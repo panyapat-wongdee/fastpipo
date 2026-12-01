@@ -74,3 +74,45 @@ def test_image_shape_integer_types():
     assert np.array_equal(a.xyxy, b.xyxy)
     assert a.image_shape == (1000, 1000)
     assert all(type(v) is int for v in a.image_shape)
+
+
+def _sv(shape, size, **kw):
+    return fpp.tile_grid(shape, size, semantics="supervision", **kw)
+
+
+def test_supervision_basic():
+    # Confirmed once against InferenceSlicer._generate_offset((1000, 1000), (512, 512), (100, 100)).
+    tiles = _sv((1000, 1000), 512, overlap_px=100)
+    xs = [0, 412, 488]
+    assert tiles.semantics == "supervision"
+    assert tiles.xyxy.tolist() == [[x, y, min(x + 512, 1000), min(y + 512, 1000)] for y in xs for x in xs]
+
+
+def test_supervision_zero_overlap_edges():
+    tiles = _sv((1000, 1000), 512, overlap_px=0)
+    assert tiles.xyxy.tolist() == [[0, 0, 512, 512], [512, 0, 1000, 512], [0, 512, 512, 1000], [512, 512, 1000, 1000]]
+
+
+def test_supervision_default_overlap():
+    assert np.array_equal(_sv((1000, 1000), 512).xyxy, _sv((1000, 1000), 512, overlap_px=100).xyxy)
+
+
+def test_supervision_one_axis_smaller_than_tile():
+    tiles = _sv((300, 2000), 512)
+    assert len(tiles) > 1
+    assert np.all(tiles.xyxy[:, 1] == 0)
+    assert np.all(tiles.xyxy[:, 3] == 300)
+    assert tiles.xyxy[:3].tolist() == [[0, 0, 512, 300], [412, 0, 924, 300], [824, 0, 1336, 300]]
+
+
+def test_supervision_rectangular():
+    # tile_size (h, w) = (256, 512) -> slice_wh (512, 256); overlap_px (h, w) = (10, 50) -> overlap_wh (50, 10).
+    tiles = _sv((600, 900), (256, 512), overlap_px=(10, 50))
+    assert tiles.xyxy.tolist() == [
+        [0, 0, 512, 256],
+        [388, 0, 900, 256],
+        [0, 246, 512, 502],
+        [388, 246, 900, 502],
+        [0, 344, 512, 600],
+        [388, 344, 900, 600],
+    ]

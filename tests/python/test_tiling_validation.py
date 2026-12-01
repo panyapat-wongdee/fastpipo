@@ -38,3 +38,24 @@ def test_auto_tile_size_ignores_overlap():
     a = fpp.tile_grid((3000, 4000), None, overlap_ratio=0.5)
     b = fpp.tile_grid((3000, 4000), None)
     assert np.array_equal(a.xyxy, b.xyxy)
+
+
+def test_supervision_requires_tile_size():
+    with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), None, semantics="supervision")
+
+
+def test_overlap_ratio_with_supervision_names_overlap_px():
+    with pytest.raises(ValueError, match="overlap_px"):
+        fpp.tile_grid((1000, 1000), 512, overlap_ratio=0.2, semantics="supervision")
+
+
+@pytest.mark.parametrize("overlap", [-1, 10.5, 512, (10, 512), True])
+def test_bad_overlap_px(overlap):
+    with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), 512, overlap_px=overlap, semantics="supervision")
+
+
+def test_supervision_default_overlap_larger_than_tile():
+    with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), 64, semantics="supervision")

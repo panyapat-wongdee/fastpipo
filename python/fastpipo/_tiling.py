@@ -14,6 +14,7 @@ import numpy as np
 
 _SEMANTICS = ("sahi", "supervision")
 _DEFAULT_RATIO = 0.2
+_DEFAULT_PX = 100
 
 
 def _is_int(value) -> bool:
@@ -51,6 +52,12 @@ def _check_size(value, name):
         raise ValueError(f"{name} must be a positive integer, got {value!r}")
     if value <= 0:
         raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def _check_px(value, name):
+    if not _is_int(value) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
     return int(value)
 
 
@@ -153,6 +160,19 @@ def _sahi_boxes(height, width, slice_height, slice_width, y_overlap, x_overlap):
     return boxes
 
 
+def _sv_axis_starts(image_size, slice_size, stride):
+    """supervision's _compute_axis_starts."""
+    if image_size <= slice_size:
+        return [0]
+    if stride == slice_size:
+        return list(range(0, image_size, stride))
+    last_start = image_size - slice_size
+    starts = list(range(0, last_start, stride))
+    if not starts or starts[-1] != last_start:
+        starts.append(last_start)
+    return starts
+
+
 def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=None, semantics="sahi") -> Tiles:
     """Tile layout of an image as SAHI or supervision would cut it.
 
@@ -179,4 +199,15 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
             y_ov, x_ov = int(rh * sh), int(rw * sw)
         return Tiles(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
 
-    raise NotImplementedError("semantics='supervision' is added in the next step")
+    if overlap_ratio is not None:
+        raise ValueError("overlap_ratio belongs to semantics='sahi'; use overlap_px with semantics='supervision'")
+    if tile_size is None:
+        raise ValueError("tile_size is required with semantics='supervision' (automatic resolution is SAHI only)")
+    sh, sw = _pair(tile_size, "tile_size", _check_size)
+    oh, ow = _pair(_DEFAULT_PX if overlap_px is None else overlap_px, "overlap_px", _check_px)
+    if oh >= sh or ow >= sw:
+        raise ValueError(f"overlap_px {(oh, ow)} must be smaller than tile_size {(sh, sw)} in both dimensions")
+    xs = _sv_axis_starts(width, sw, sw - ow)
+    ys = _sv_axis_starts(height, sh, sh - oh)
+    rows = [[x, y, min(x + sw, width), min(y + sh, height)] for y in ys for x in xs]
+    return Tiles(_freeze(rows), (height, width), "supervision")

@@ -12,6 +12,9 @@ import fastpipo as fpp  # noqa: E402
 from fastpipo import _tiling  # noqa: E402
 from sahi.slicing import get_slice_bboxes  # noqa: E402
 
+pytest.importorskip("supervision")
+from supervision.detection.tools.inference_slicer import InferenceSlicer  # noqa: E402
+
 MAX_TILES = 10_000
 
 _ratio = st.one_of(st.integers(0, 95).map(lambda i: i / 100), st.just(0.2))
@@ -60,3 +63,19 @@ def test_sahi_auto_branches():
         factors.add((h * w - 1).bit_length() - 1)
     assert labels == {"low", "medium", "high", "ultra-high"}
     assert 18 in factors and 21 in factors
+
+
+@settings(deadline=None)
+@given(
+    h=st.integers(1, 10_000),
+    w=st.integers(1, 10_000),
+    th=st.integers(16, 4096),
+    tw=st.integers(16, 4096),
+    data=st.data(),
+)
+def test_supervision_layout_matches(h, w, th, tw, data):
+    oh = data.draw(st.integers(0, th - 1))
+    ow = data.draw(st.integers(0, tw - 1))
+    assume(_tile_count_ok(h, w, th, tw, oh, ow))
+    got = fpp.tile_grid((h, w), (th, tw), overlap_px=(oh, ow), semantics="supervision").xyxy.tolist()
+    assert got == InferenceSlicer._generate_offset((w, h), (tw, th), (ow, oh)).tolist()

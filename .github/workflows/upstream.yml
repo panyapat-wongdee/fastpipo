@@ -1,0 +1,35 @@
+name: Upstream (latest SAHI and supervision)
+
+# The golden tests pin SAHI 0.14.1 and supervision 0.32.3. This weekly run installs the newest
+# releases instead, to show early when an upstream release changes behavior FastPiPo reproduces.
+# A failure here is a signal to investigate, not necessarily a FastPiPo bug.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    name: test (py3.12, latest upstream)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install scikit-build-core nanobind cmake ninja numpy
+      - name: Build and install FastPiPo
+        run: python -m pip install --no-build-isolation .
+      - name: Install the newest SAHI, supervision and test tools
+        run: |
+          python -m pip install --upgrade pytest hypothesis sahi supervision numba shapely
+          python -m pip list | grep -Ei '^(numpy|sahi|supervision|numba) '
+      - name: Run tests
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider

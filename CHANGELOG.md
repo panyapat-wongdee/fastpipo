@@ -2,9 +2,12 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.1.0
+## Unreleased
 
-First release candidate. Horizontal boxes only.
+## 0.1.0 - 2026-12-01
+
+First release. Horizontal boxes only. Wheels for Linux (glibc 2.28 or newer) on x86_64 and aarch64,
+Python 3.10 to 3.14; other platforms install from the source distribution.
 
 ### Added
 

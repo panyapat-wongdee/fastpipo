@@ -1,0 +1,47 @@
+# Contributing to FastPiPo
+
+Thanks for your interest. FastPiPo is small and early (0.x), so issues are the best place to start:
+please open one before a large pull request, so we can agree on the approach first.
+
+## Reporting a problem
+
+- **Results differ from SAHI or supervision**: use the "Result mismatch" issue form. Include the
+  library versions, the function and arguments, and the smallest input that shows the difference
+  (an `.npz` file or a few rows of boxes, scores and class ids). Exact compatibility is a core goal,
+  so these reports are especially useful.
+- **Other bugs**: use the "Bug report" form.
+- **Security issues**: do not open a public issue; see [SECURITY.md](SECURITY.md).
+
+## Development setup
+
+Needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or newer.
+
+```bash
+pip install scikit-build-core nanobind cmake ninja numpy
+pip install --no-build-isolation -e .
+pip install -r requirements-test.txt
+```
+
+## Tests
+
+```bash
+pytest tests/python -q                         # full suite, about 8 minutes
+pytest tests/python -q --ignore=tests/python/golden   # fast tests, no SAHI or supervision needed
+cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
+cmake --build build && ctest --test-dir build
+```
+
+A change to merge behavior needs a test that pins it: a hand-checked case in `tests/python`, and a
+golden test against the reference library when the behavior comes from SAHI or supervision.
+`docs/semantics.md` is the specification of what is reproduced; update it with the code.
+
+## Pull requests
+
+- Keep each pull request to one change, with a short description of why.
+- CI must pass (Python tests on x86_64 and arm64 with NumPy 1.26 and 2.x, C++ tests under
+  AddressSanitizer and UndefinedBehaviorSanitizer).
+- Format C++ with the repository's `.clang-format`.
+- Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
+- Performance claims need numbers from `benchmarks/python`, with the machine stated.
+
+By contributing you agree that your contribution is licensed under the MIT License.

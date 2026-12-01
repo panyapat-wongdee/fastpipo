@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new capability or a change to the API
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what part of your pipeline is it in?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: The API or behavior you would like, and any library it should match.
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Scale
+      description: Typical number of boxes per image, image size, and whether inference runs on CPU or GPU.

@@ -1,6 +1,9 @@
 # FastPiPo
 
 [![CI](https://github.com/panyapat-wongdee/fastpipo/actions/workflows/ci.yml/badge.svg)](https://github.com/panyapat-wongdee/fastpipo/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/fastpipo)](https://pypi.org/project/fastpipo/)
+[![Python](https://img.shields.io/pypi/pyversions/fastpipo)](https://pypi.org/project/fastpipo/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for the pre- and
 post-processing steps around deployed vision models. Version 0.1 covers one step: merging
@@ -8,8 +11,14 @@ detections from tiled inference (NMS, NMM and greedy NMM on horizontal boxes), w
 compatibility with [SAHI](https://github.com/obss/sahi) 0.14.1 and
 [supervision](https://github.com/roboflow/supervision) 0.32.3.
 
-Status: **0.1.0, early.** The API may change before 1.0. No wheels are published yet; install from
-source.
+Status: **0.1.0, early.** The API may change before 1.0.
+
+**At a glance** (single machine, details under [Performance](#performance)):
+
+- Greedy NMM postprocess 5.5× to 16.5× faster than SAHI's numba backend from 1,000 boxes, with
+  bit-identical results.
+- Up to 1.66× end to end on dense VisDrone images with `get_sliced_prediction` on a GPU.
+- Drop-in for SAHI (`fastpipo.sahi.register()`) and supervision (`fastpipo.supervision.with_nmm`).
 
 ## The problem
 
@@ -25,7 +34,16 @@ backends, on supervision, and on real VisDrone detections.
 
 ## Install
 
-From source (needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or newer):
+```bash
+pip install fastpipo
+```
+
+Wheels are published for Linux (glibc 2.28 or newer, x86_64 and aarch64) and Python 3.10 to 3.14.
+On other platforms pip builds from the source distribution, which needs a C++17 compiler; macOS
+and Windows builds are not tested in CI yet.
+
+From a clone of this repository (needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or
+newer):
 
 ```bash
 pip install scikit-build-core nanobind cmake ninja numpy
@@ -200,8 +218,14 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 ## Roadmap
 
 0.2 tile cutting utilities, 0.3 oriented boxes, 0.4 fused CPU preprocessing (optional), 0.5
-upstream work with SAHI and supervision, 1.0 wheels and documentation. Design and decisions:
+upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
+
+## Contributing and citing
+
+Bug reports, result mismatches and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Security issues: [SECURITY.md](SECURITY.md). To cite FastPiPo, use the "Cite this repository"
+button on GitHub ([CITATION.cff](CITATION.cff)).
 
 ## License
 

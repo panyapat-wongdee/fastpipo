@@ -1,0 +1,39 @@
+name: Result mismatch
+description: FastPiPo returns a different result than SAHI or supervision
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FastPiPo aims to match SAHI 0.14.1 and supervision 0.32.3 exactly. Known, documented
+        differences are listed in docs/semantics.md; please check there first.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: fastpipo, numpy, and sahi or supervision, plus Python and the OS/CPU
+      placeholder: "fastpipo 0.1.0, numpy 2.3.1, sahi 0.14.1, Python 3.12, Ubuntu 24.04 x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: call
+    attributes:
+      label: Call that differs
+      description: The FastPiPo call and the reference call, with all arguments (method, threshold, metric, class_agnostic, semantics).
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Smallest input that shows it
+      description: A few rows of boxes, scores and class ids, or attach an .npz file.
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: What differs
+      description: Kept boxes, their order, group members, classes, scores or merged boxes.
+    validations:
+      required: true

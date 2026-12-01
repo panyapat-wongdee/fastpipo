@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use FastPiPo in your work, please cite it as below."
+title: "FastPiPo: Fast pre/post-processing for deployed vision models"
+type: software
+authors:
+  - family-names: Wongdee
+    given-names: Panyapat
+version: 0.1.0
+date-released: 2026-12-01
+license: MIT
+repository-code: "https://github.com/panyapat-wongdee/fastpipo"
+keywords:
+  - object detection
+  - tiled inference
+  - non-maximum suppression
+  - non-maximum merging
+  - SAHI

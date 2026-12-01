@@ -1,0 +1,196 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.77,
+      1.77,
+      1.59
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.7.1+cu118",
+      "torchvision": "0.22.1+cu118",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.1.0"
+    },
+    "git_commit": "bec72b7",
+    "git_dirty": true,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      1.69,
+      1.81,
+      1.63
+    ]
+  },
+  "config": {
+    "tile": 512,
+    "repeat": 200,
+    "warmup": 10,
+    "shapes_hw": [
+      [
+        1080,
+        1920
+      ],
+      [
+        2160,
+        3840
+      ],
+      [
+        4320,
+        7680
+      ]
+    ],
+    "note": "record only, no speed claim"
+  },
+  "results": [
+    {
+      "shape_hw": [
+        1080,
+        1920
+      ],
+      "tiles": {
+        "fastpipo_sahi": 15,
+        "sahi_slice_image": 15,
+        "fastpipo_supervision": 15,
+        "supervision_generate_offset_crop": 15
+      },
+      "variants": {
+        "fastpipo_sahi": {
+          "median_ms": 0.11391192674636841,
+          "p95_ms": 0.12812260538339615,
+          "mean_ms": 0.11509466916322708,
+          "min_ms": 0.10628625750541687,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.1454465091228485,
+          "p95_ms": 0.16450267285108564,
+          "mean_ms": 0.14724114909768105,
+          "min_ms": 0.13683363795280457,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.10719709098339081,
+          "p95_ms": 0.11862348765134811,
+          "mean_ms": 0.10810641571879387,
+          "min_ms": 0.09864941239356995,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 0.47623924911022186,
+          "p95_ms": 0.5113314837217331,
+          "mean_ms": 0.4817693680524826,
+          "min_ms": 0.45455247163772583,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "shape_hw": [
+        2160,
+        3840
+      ],
+      "tiles": {
+        "fastpipo_sahi": 60,
+        "sahi_slice_image": 60,
+        "fastpipo_supervision": 60,
+        "supervision_generate_offset_crop": 60
+      },
+      "variants": {
+        "fastpipo_sahi": {
+          "median_ms": 0.16612187027931213,
+          "p95_ms": 0.18539614975452423,
+          "mean_ms": 0.1683405041694641,
+          "min_ms": 0.15507638454437256,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.26016682386398315,
+          "p95_ms": 0.2809407189488411,
+          "mean_ms": 0.26269612833857536,
+          "min_ms": 0.24503841996192932,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.16437843441963196,
+          "p95_ms": 0.18133129924535749,
+          "mean_ms": 0.16594288870692253,
+          "min_ms": 0.15169382095336914,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 1.1989213526248932,
+          "p95_ms": 1.2889040634036062,
+          "mean_ms": 1.2143225967884064,
+          "min_ms": 1.1511445045471191,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "shape_hw": [
+        4320,
+        7680
+      ],
+      "tiles": {
+        "fastpipo_sahi": 209,
+        "sahi_slice_image": 209,
+        "fastpipo_supervision": 209,
+        "supervision_generate_offset_crop": 209
+      },
+      "variants": {
+        "fastpipo_sahi": {
+          "median_ms": 0.3201346844434738,
+          "p95_ms": 0.34914035350084305,
+          "mean_ms": 0.3250938653945923,
+          "min_ms": 0.30679628252983093,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.6148125976324081,
+          "p95_ms": 0.668424554169178,
+          "mean_ms": 0.6305975839495659,
+          "min_ms": 0.591963529586792,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.3424733877182007,
+          "p95_ms": 0.3745773807168007,
+          "mean_ms": 0.3473305329680443,
+          "min_ms": 0.3267265856266022,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 3.6234837025403976,
+          "p95_ms": 3.8342425599694248,
+          "mean_ms": 3.6786788888275623,
+          "min_ms": 3.4910552203655243,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    }
+  ]
+}

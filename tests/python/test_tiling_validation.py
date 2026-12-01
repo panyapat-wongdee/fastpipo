@@ -59,3 +59,23 @@ def test_bad_overlap_px(overlap):
 def test_supervision_default_overlap_larger_than_tile():
     with pytest.raises(ValueError):
         fpp.tile_grid((1000, 1000), 64, semantics="supervision")
+
+
+def test_crop_shape_mismatch():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    with pytest.raises(ValueError, match=r"\(500, 500\).*\(1000, 1000\)"):
+        fpp.crop_tiles(np.zeros((500, 500, 3), dtype=np.uint8), tiles)
+    with pytest.raises(ValueError, match=r"\(3, 1000\).*\(1000, 1000\)"):
+        fpp.crop_tiles(np.zeros((3, 1000, 1000), dtype=np.uint8), tiles)
+
+
+def test_crop_unknown_layout():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    with pytest.raises(ValueError):
+        fpp.crop_tiles(np.zeros((1000, 1000, 3), dtype=np.uint8), tiles, layout="nhwc")
+
+
+def test_with_full_image_twice():
+    tiles = fpp.tile_grid((1000, 1000), 512).with_full_image()
+    with pytest.raises(ValueError):
+        tiles.with_full_image()

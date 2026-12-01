@@ -79,3 +79,29 @@ def test_supervision_layout_matches(h, w, th, tw, data):
     assume(_tile_count_ok(h, w, th, tw, oh, ow))
     got = fpp.tile_grid((h, w), (th, tw), overlap_px=(oh, ow), semantics="supervision").xyxy.tolist()
     assert got == InferenceSlicer._generate_offset((w, h), (tw, th), (ow, oh)).tolist()
+
+
+@pytest.mark.parametrize("shape", [(720, 1280), (1000, 1000), (300, 2000)])
+def test_crops_match_sahi(shape):
+    import numpy as np
+    from sahi.slicing import slice_image
+
+    image = np.random.default_rng(1).integers(0, 256, (*shape, 3), dtype=np.uint8)
+    ref = slice_image(
+        image, slice_height=512, slice_width=512, overlap_height_ratio=0.2, overlap_width_ratio=0.2
+    ).images
+    got = fpp.crop_tiles(image, fpp.tile_grid(shape, 512, overlap_ratio=0.2))
+    assert len(got) == len(ref)
+    assert all(np.array_equal(a, np.asarray(b)) for a, b in zip(got, ref))
+
+
+@pytest.mark.parametrize("shape", [(720, 1280), (1000, 1000), (300, 2000)])
+def test_crops_match_supervision(shape):
+    import numpy as np
+    from supervision.utils.image import crop_image
+
+    image = np.random.default_rng(2).integers(0, 256, (*shape, 3), dtype=np.uint8)
+    tiles = fpp.tile_grid(shape, 512, overlap_px=100, semantics="supervision")
+    got = fpp.crop_tiles(image, tiles)
+    for crop, xyxy in zip(got, tiles.xyxy):
+        assert np.array_equal(crop, crop_image(image, xyxy))

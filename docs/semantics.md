@@ -168,6 +168,10 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 - Tiles are the product of the x and y starts with rows outer, with ends clipped to the image.
 - `supervision.utils.image.crop_image` rounds and clips the box, then returns `image[y1:y2, x1:x2]` for NumPy input, which is a view. For integer in-bounds tiles it equals the slice `crop_tiles` returns.
 
+### Crops
+
+`fpp.crop_tiles` returns views (`image[y1:y2, x1:x2]` for HWC and 2-D images, `image[..., y1:y2, x1:x2]` for `layout="chw"`) and raises `ValueError` when the image's spatial shape differs from `tiles.image_shape`. It does not convert channels the way SAHI's `read_image_as_pil` does (CHW to HWC, grayscale or 1-channel to 3 channels, RGBA to RGB); "exact" means tile positions only (developer decision). Golden tests compare crops with `slice_image` and `crop_image` on 3-channel HWC uint8 input, where SAHI converts nothing. `Tiles.with_full_image()` appends `(0, 0, W, H)` last, the order `merge_tiles` expects for SAHI's full-image pass.
+
 ### FastPiPo restrictions (inputs the references accept or mishandle)
 
 - `image_shape` must be exactly two positive integers. NumPy integers are accepted; `bool` and floats (even integer-valued) are not. A longer tuple raises so a CHW `image.shape` cannot be misread.

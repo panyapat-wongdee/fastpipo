@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import numbers
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -89,6 +89,19 @@ class Tiles:
 
     def __len__(self) -> int:
         return int(self.xyxy.shape[0])
+
+    def with_full_image(self) -> "Tiles":
+        """Return a copy with the whole image ``(0, 0, width, height)`` appended as the last tile.
+
+        Use it to merge a full-image prediction with the tile predictions. SAHI's
+        ``get_sliced_prediction`` runs the full-image pass only when there is more than one slice,
+        so to match SAHI do not call this on a single-tile layout.
+        """
+        if self.has_full_image:
+            raise ValueError("this Tiles already has the full-image tile")
+        height, width = self.image_shape
+        rows = np.concatenate([self.xyxy, np.array([[0, 0, width, height]], dtype=np.int64)])
+        return replace(self, xyxy=_freeze(rows), has_full_image=True)
 
 
 def _freeze(rows) -> np.ndarray:
@@ -211,3 +224,26 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
     ys = _sv_axis_starts(height, sh, sh - oh)
     rows = [[x, y, min(x + sw, width), min(y + sh, height)] for y in ys for x in xs]
     return Tiles(_freeze(rows), (height, width), "supervision")
+
+
+def crop_tiles(image, tiles: Tiles, *, layout: str = "hwc") -> list:
+    """Views of ``image`` for every tile, in tile order.
+
+    ``layout="hwc"`` (also for 2-D images) returns ``image[y1:y2, x1:x2]``; ``layout="chw"``
+    returns ``image[..., y1:y2, x1:x2]``. Only basic slicing is used, so NumPy, torch and CuPy
+    arrays work and no pixels are copied. No channel conversion is done (SAHI's ``slice_image``
+    converts CHW, grayscale and RGBA input; FastPiPo does not).
+    """
+    if layout not in ("hwc", "chw"):
+        raise ValueError(f"layout must be 'hwc' or 'chw', got {layout!r}")
+    shape = tuple(image.shape)
+    spatial = shape[:2] if layout == "hwc" else shape[-2:]
+    if len(shape) < 2 or tuple(int(v) for v in spatial) != tuple(tiles.image_shape):
+        raise ValueError(
+            f"image spatial shape {tuple(spatial)} (layout={layout!r}) does not match "
+            f"tiles.image_shape {tuple(tiles.image_shape)}"
+        )
+    boxes = tiles.xyxy.tolist()
+    if layout == "hwc":
+        return [image[y1:y2, x1:x2] for x1, y1, x2, y2 in boxes]
+    return [image[..., y1:y2, x1:x2] for x1, y1, x2, y2 in boxes]

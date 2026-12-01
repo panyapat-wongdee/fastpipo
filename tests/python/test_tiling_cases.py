@@ -116,3 +116,41 @@ def test_supervision_rectangular():
         [0, 344, 512, 600],
         [388, 344, 900, 600],
     ]
+
+
+def test_crop_views():
+    image = np.random.default_rng(0).integers(0, 255, (1000, 1000, 3), dtype=np.uint8)
+    tiles = fpp.tile_grid(image.shape[:2], 512)
+    crops = fpp.crop_tiles(image, tiles)
+    assert len(crops) == len(tiles)
+    for crop, (x1, y1, x2, y2) in zip(crops, tiles.xyxy.tolist()):
+        assert np.array_equal(crop, image[y1:y2, x1:x2])
+        assert np.shares_memory(crop, image)
+
+
+def test_crop_hw():
+    image = np.zeros((1000, 1000), dtype=np.uint8)
+    crops = fpp.crop_tiles(image, fpp.tile_grid((1000, 1000), 512))
+    assert all(c.ndim == 2 for c in crops)
+
+
+def test_crop_chw():
+    image = np.zeros((2, 3, 1000, 1000), dtype=np.float32)
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    crops = fpp.crop_tiles(image, tiles, layout="chw")
+    for crop, (x1, y1, x2, y2) in zip(crops, tiles.xyxy.tolist()):
+        assert crop.shape == (2, 3, y2 - y1, x2 - x1)
+        assert np.shares_memory(crop, image)
+
+
+def test_with_full_image():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    full = tiles.with_full_image()
+    assert len(full) == len(tiles) + 1
+    assert full.xyxy[-1].tolist() == [0, 0, 1000, 1000]
+    assert full.has_full_image is True
+    assert full.semantics == tiles.semantics and full.image_shape == tiles.image_shape
+    assert tiles.has_full_image is False and len(tiles) == 9
+    assert not full.xyxy.flags.writeable
+    image = np.zeros((1000, 1000, 3), dtype=np.uint8)
+    assert fpp.crop_tiles(image, full)[-1].shape == image.shape

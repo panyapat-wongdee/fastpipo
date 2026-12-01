@@ -185,3 +185,98 @@ def test_method_and_semantics_errors():
         fpp.merge_tiles(*args, method="wbf")
     with pytest.raises(ValueError, match="greedy_nmm"):
         fpp.merge_tiles(*args, method="nmm", semantics="supervision")
+
+
+# --- merge_tiles accepts Tiles -------------------------------------------------------------------
+
+
+def _tiled_detections(tiles, seed=0, per_tile=40):
+    rng = np.random.default_rng(seed)
+    t = len(tiles)
+    counts = rng.integers(0, per_tile, t)
+    n = int(counts.sum())
+    xy = rng.uniform(0, 400, (n, 2))
+    wh = rng.uniform(10, 100, (n, 2))
+    boxes = np.concatenate([xy, xy + wh], axis=1).astype(np.float32)
+    scores = rng.permutation(n).astype(np.float32) / max(n, 1)
+    class_ids = rng.integers(0, 3, n)
+    return boxes, scores, class_ids, counts
+
+
+def _same(a, b):
+    assert np.array_equal(a.boxes, b.boxes)
+    assert a.boxes.dtype == b.boxes.dtype
+    assert np.array_equal(a.scores, b.scores)
+    assert np.array_equal(a.class_ids, b.class_ids)
+    assert np.array_equal(a.keep, b.keep)
+    assert np.array_equal(a.groups.indptr, b.groups.indptr)
+    assert np.array_equal(a.groups.indices, b.groups.indices)
+
+
+@pytest.mark.parametrize("method", ["greedy_nmm", "nmm", "nms"])
+def test_tiles_sahi_equals_explicit(method):
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    b, s, c, counts = _tiled_detections(tiles)
+    got = fpp.merge_tiles(b, s, c, counts, tiles, method=method)
+    want = fpp.merge_tiles(
+        b, s, c, counts, tiles.offsets, full_shape=(1000, 1000), semantics="sahi", method=method
+    )
+    _same(got, want)
+
+
+@pytest.mark.parametrize("method", ["greedy_nmm", "nms"])
+def test_tiles_supervision_equals_explicit(method):
+    tiles = fpp.tile_grid((1000, 1000), 512, semantics="supervision")
+    b, s, c, counts = _tiled_detections(tiles)
+    got = fpp.merge_tiles(b, s, c, counts, tiles, method=method)
+    want = fpp.merge_tiles(b, s, c, counts, tiles.offsets, semantics="supervision", method=method)
+    _same(got, want)
+
+
+def test_tiles_supervision_dtype():
+    tiles = fpp.tile_grid((1000, 1000), 512, semantics="supervision")
+    b, s, c, counts = _tiled_detections(tiles)
+    assert b.dtype == np.float32
+    got = fpp.merge_tiles(b, s, c, counts, tiles)
+    assert got.boxes.dtype == np.float64
+    assert got.boxes.dtype == fpp.merge_tiles(b, s, c, counts, tiles.offsets, semantics="supervision").boxes.dtype
+
+
+def test_tiles_semantics_override():
+    tiles = fpp.tile_grid((1000, 1000), 512, semantics="supervision")
+    b, s, c, counts = _tiled_detections(tiles)
+    got = fpp.merge_tiles(b, s, c, counts, tiles, semantics="sahi")
+    want = fpp.merge_tiles(b, s, c, counts, tiles.offsets, full_shape=(1000, 1000), semantics="sahi")
+    _same(got, want)
+
+
+def test_tiles_with_full_image():
+    base = fpp.tile_grid((1000, 1000), 512)
+    tiles = base.with_full_image()
+    b, s, c, counts = _tiled_detections(tiles)
+    got = fpp.merge_tiles(b, s, c, counts, tiles)
+    offsets = np.concatenate([base.offsets, [[0, 0]]])
+    want = fpp.merge_tiles(b, s, c, counts, offsets, full_shape=(1000, 1000))
+    _same(got, want)
+
+
+def test_tiles_full_shape_error():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    b, s, c, counts = _tiled_detections(tiles)
+    with pytest.raises(ValueError, match="full_shape"):
+        fpp.merge_tiles(b, s, c, counts, tiles, full_shape=(1000, 1000))
+
+
+def test_tiles_count_mismatch():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    b, s, c, counts = _tiled_detections(tiles)
+    with pytest.raises(ValueError):
+        fpp.merge_tiles(b, s, c, counts[:-1], tiles)
+
+
+def test_default_semantics_unchanged():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    b, s, c, counts = _tiled_detections(tiles)
+    got = fpp.merge_tiles(b, s, c, counts, tiles.offsets, full_shape=(1000, 1000))
+    want = fpp.merge_tiles(b, s, c, counts, tiles.offsets, full_shape=(1000, 1000), semantics="sahi")
+    _same(got, want)

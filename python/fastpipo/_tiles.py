@@ -16,6 +16,7 @@ from ._api import (
     _run_core,
 )
 from ._result import MergeResult, Groups
+from ._tiling import Tiles
 
 _log = logging.getLogger("fastpipo")
 
@@ -71,7 +72,7 @@ def merge_tiles(
     method="greedy_nmm",
     metric=None,
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
     recheck_match=True,
 ) -> MergeResult:
     """Shift per-tile detections to full-image coordinates and merge them.
@@ -97,9 +98,33 @@ def merge_tiles(
     ``full_shape`` must then be None. Scores are returned in the shift dtype, and integer boxes are
     converted to float32 first (FastPiPo's dtype policy), where supervision would keep integers.
 
+    ``tile_offsets`` may also be a :class:`fastpipo.Tiles` from :func:`fastpipo.tile_grid`. Its
+    ``offsets`` are used, ``semantics`` defaults to ``tiles.semantics``, and ``full_shape`` is taken
+    from ``tiles.image_shape`` for ``"sahi"``. Passing ``full_shape`` together with a ``Tiles``
+    raises ``ValueError``; an explicit ``semantics`` is still honored. Without a ``Tiles``,
+    ``semantics=None`` means ``"sahi"``::
+
+        tiles = fpp.tile_grid(image.shape[:2], 512).with_full_image()
+        # ... run the model on fpp.crop_tiles(image, tiles), concatenate the results ...
+        result = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles)
+
     ``keep`` and ``groups.indices`` refer to rows of the input. Row order is the tie-break order.
     ``recheck_match`` applies to ``method="nmm"`` only (see :func:`fastpipo.nmm`).
     """
+    if isinstance(tile_offsets, Tiles):
+        tiles = tile_offsets
+        if full_shape is not None:
+            raise ValueError("full_shape is taken from the Tiles (tiles.image_shape); do not pass it")
+        if semantics is None:
+            semantics = tiles.semantics
+        np_counts = np.asarray(tile_counts)
+        if np_counts.ndim == 1 and np_counts.shape[0] != len(tiles):
+            raise ValueError(f"tile_counts has {np_counts.shape[0]} entries, tiles has {len(tiles)} tiles")
+        if semantics == "sahi":
+            full_shape = tiles.image_shape
+        tile_offsets = tiles.offsets
+    elif semantics is None:
+        semantics = "sahi"
     if metric is None:
         metric = "iou" if method == "nms" else "ios"
     metric_code, threshold, pair_code = _check_options(

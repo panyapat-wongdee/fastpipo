@@ -149,3 +149,20 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 - Random boxes, extreme overlaps, zero-size boxes, empty input, NaN, inverted boxes
 - Properties: NMS output is a subset of the input, greedy NMM groups do not overlap, results do not depend on input order (after sorting with the tie-breaking rule)
 - Run with ASan/UBSan in CI
+
+## Tile layout
+
+`fpp.tile_grid` reproduces the tile rectangles (`x1, y1, x2, y2`, row-major order, rows outer) of SAHI and supervision exactly, selected by `semantics`. Image shapes and tile sizes are `(height, width)` in the FastPiPo API.
+
+### SAHI `[verified from sahi 0.14.1: slicing.py]`
+
+- Overlap in pixels is `int(ratio * tile_size)` per axis (height ratio with tile height, width ratio with tile width). Default ratio 0.2. SAHI rejects ratios >= 1.0.
+- Loop: for each row, `y_max = y_min + slice_height`; for each column, `x_max = x_min + slice_width`. If either exceeds the image, both ends are clamped to the image and `x_min`, `y_min` become `max(0, end - size)`. The next column starts at `x_max - x_overlap`, the next row at `y_max - y_overlap`. The loops stop once `x_max` / `y_max` reach the image size. FastPiPo ports the loop literally, including the in-loop update of `y_min`.
+- A tile larger than the image gives one tile `[0, 0, W, H]`. When only one axis is smaller, that axis has one clamped span.
+- `tile_size=None` selects `get_auto_slice_params`: `factor` is the smallest `n` with `2**n >= H * W`, minus one. `factor <= 18` is low (one tile, overlap equal to the tile size), `18 <= factor < 21` medium (slide 1, ratio 0.8), `21 <= factor < 24` high (slide 2, ratio 0.4), otherwise ultra-high (slide 4, ratio 0.4). The branch conditions overlap at 18 (low wins) and 21 (high). Vertical images split `(row, col) = (slide, 2 * slide)`, horizontal `(2 * slide, slide)`, square `(slide, slide)`; `slice_height = H // col`, `slice_width = W // row`. The overlap arguments are ignored in this mode.
+
+### FastPiPo restrictions (inputs the references accept or mishandle)
+
+- `image_shape` must be exactly two positive integers. NumPy integers are accepted; `bool` and floats (even integer-valued) are not. A longer tuple raises so a CHW `image.shape` cannot be misread.
+- Tile sizes must be positive integers (SAHI treats 0 as "not given"). Overlap ratios must be finite and in `[0, 1)`; negative ratios raise (SAHI would produce gaps or loop forever).
+- `overlap_px` with `semantics="sahi"` and `overlap_ratio` with `semantics="supervision"` raise `ValueError` naming the correct parameter.

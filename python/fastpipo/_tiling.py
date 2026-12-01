@@ -1,0 +1,182 @@
+"""Tile layouts that match SAHI 0.14.1 and supervision 0.32.3 exactly (see docs/semantics.md, "Tile layout").
+
+Shapes and sizes are ``(height, width)`` everywhere in the public API. The module imports neither
+SAHI nor supervision.
+"""
+
+from __future__ import annotations
+
+import math
+import numbers
+from dataclasses import dataclass
+
+import numpy as np
+
+_SEMANTICS = ("sahi", "supervision")
+_DEFAULT_RATIO = 0.2
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+
+
+def _check_image_shape(image_shape) -> tuple[int, int]:
+    try:
+        items = tuple(image_shape)
+    except TypeError:
+        raise ValueError(f"image_shape must be (height, width), got {image_shape!r}") from None
+    if len(items) != 2:
+        raise ValueError(f"image_shape must be exactly (height, width), got {image_shape!r}")
+    if not all(_is_int(v) for v in items):
+        raise ValueError(f"image_shape entries must be integers, got {image_shape!r}")
+    height, width = int(items[0]), int(items[1])
+    if height <= 0 or width <= 0:
+        raise ValueError(f"image_shape entries must be positive, got {image_shape!r}")
+    return height, width
+
+
+def _pair(value, name, check):
+    """Return ``(height, width)`` from a scalar or a 2-sequence, applying ``check`` to each entry."""
+    if isinstance(value, (tuple, list, np.ndarray)):
+        if len(value) != 2:
+            raise ValueError(f"{name} must be a number or (height, width), got {value!r}")
+        first, second = value
+    else:
+        first = second = value
+    return check(first, name), check(second, name)
+
+
+def _check_size(value, name):
+    if not _is_int(value):
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    if value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def _check_ratio(value, name):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+        raise ValueError(f"{name} must be a real number in [0, 1), got {value!r}")
+    value = float(value)
+    if not math.isfinite(value) or value < 0.0 or value >= 1.0:
+        raise ValueError(f"{name} must be in [0, 1), got {value!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class Tiles:
+    """A tile layout: ``xyxy`` ``(T, 4)`` int64 (x1, y1, x2, y2) in the reference's order.
+
+    ``image_shape`` is ``(height, width)``; ``semantics`` names the layout rule that produced it.
+    """
+
+    xyxy: np.ndarray
+    image_shape: tuple
+    semantics: str
+    has_full_image: bool = False
+
+    @property
+    def offsets(self) -> np.ndarray:
+        """``(T, 2)`` int64 read-only view of the (x, y) starting pixels, the ``tile_offsets`` of ``merge_tiles``."""
+        return self.xyxy[:, :2]
+
+    def __len__(self) -> int:
+        return int(self.xyxy.shape[0])
+
+
+def _freeze(rows) -> np.ndarray:
+    arr = np.array(rows, dtype=np.int64).reshape(-1, 4)
+    arr.flags.writeable = False
+    return arr
+
+
+def _calc_resolution_factor(resolution: int) -> int:
+    # sahi: smallest expo with 2**expo >= resolution, minus one
+    return max(resolution - 1, 0).bit_length() - 1
+
+
+def _sahi_auto_params(height: int, width: int):
+    """``(x_overlap, y_overlap, slice_width, slice_height, resolution)`` as sahi's get_auto_slice_params."""
+    factor = _calc_resolution_factor(height * width)
+    if factor <= 18:
+        resolution = "low"
+    elif 18 <= factor < 21:
+        resolution = "medium"
+    elif 21 <= factor < 24:
+        resolution = "high"
+    else:
+        resolution = "ultra-high"
+
+    if width < height:
+        orientation = "vertical"
+    elif width > height:
+        orientation = "horizontal"
+    else:
+        orientation = "square"
+
+    if resolution == "low":
+        split_row = split_col = 1
+        ratio = 1
+    else:
+        slide, ratio = {"medium": (1, 0.8), "high": (2, 0.4), "ultra-high": (4, 0.4)}[resolution]
+        if orientation == "vertical":
+            split_row, split_col = slide, slide * 2
+        elif orientation == "horizontal":
+            split_row, split_col = slide * 2, slide
+        else:
+            split_row = split_col = slide
+
+    slice_height = height // split_col
+    slice_width = width // split_row
+    x_overlap = int(slice_width * ratio)
+    y_overlap = int(slice_height * ratio)
+    return x_overlap, y_overlap, slice_width, slice_height, resolution
+
+
+def _sahi_boxes(height, width, slice_height, slice_width, y_overlap, x_overlap):
+    """Literal port of sahi.slicing.get_slice_bboxes (loop and in-loop mutation included)."""
+    boxes = []
+    y_max = y_min = 0
+    while y_max < height:
+        x_min = x_max = 0
+        y_max = y_min + slice_height
+        while x_max < width:
+            x_max = x_min + slice_width
+            if y_max > height or x_max > width:
+                x_max = min(width, x_max)
+                y_max = min(height, y_max)
+                x_min = max(0, x_max - slice_width)
+                y_min = max(0, y_max - slice_height)
+            boxes.append([x_min, y_min, x_max, y_max])
+            x_min = x_max - x_overlap
+        y_min = y_max - y_overlap
+    return boxes
+
+
+def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=None, semantics="sahi") -> Tiles:
+    """Tile layout of an image as SAHI or supervision would cut it.
+
+    ``image_shape`` is exactly ``(height, width)``. ``tile_size`` is an int or ``(height, width)``;
+    ``None`` is allowed only for ``semantics="sahi"`` and selects SAHI's automatic resolution
+    (overlap is then ignored, as in SAHI).
+
+    ``semantics="sahi"`` takes ``overlap_ratio`` (float or ``(height, width)``, default 0.2).
+    ``semantics="supervision"`` takes ``overlap_px`` (int or ``(height, width)``, default 100).
+    """
+    height, width = _check_image_shape(image_shape)
+    if semantics not in _SEMANTICS:
+        raise ValueError(f"semantics must be one of {_SEMANTICS}, got {semantics!r}")
+
+    if semantics == "sahi":
+        if overlap_px is not None:
+            raise ValueError("overlap_px belongs to semantics='supervision'; use overlap_ratio with semantics='sahi'")
+        if tile_size is None:
+            x_ov, y_ov, sw, sh, _ = _sahi_auto_params(height, width)
+        else:
+            sh, sw = _pair(tile_size, "tile_size", _check_size)
+            ratio = _DEFAULT_RATIO if overlap_ratio is None else overlap_ratio
+            rh, rw = _pair(ratio, "overlap_ratio", _check_ratio)
+            y_ov, x_ov = int(rh * sh), int(rw * sw)
+        return Tiles(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
+
+    raise NotImplementedError("semantics='supervision' is added in the next step")

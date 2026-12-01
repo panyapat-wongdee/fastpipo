@@ -4,6 +4,7 @@ from . import sahi, supervision
 from ._api import greedy_nmm, nmm, nms, nms_result
 from ._result import GreedyNmmResult, Groups, MergeResult
 from ._tiles import merge_tiles
+from ._tiling import Tiles, tile_grid
 
 __version__ = "0.1.0"
 
@@ -11,6 +12,8 @@ __all__ = [
     "GreedyNmmResult",
     "Groups",
     "MergeResult",
+    "Tiles",
+    "tile_grid",
     "greedy_nmm",
     "nmm",
     "nms",

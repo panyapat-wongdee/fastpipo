@@ -1,0 +1,310 @@
+"""Public Python API: validation, dtype policy and dispatch to the C++ core."""
+
+from __future__ import annotations
+
+import logging
+import math
+
+import numpy as np
+
+from . import _core
+from ._result import Groups, MergeResult
+
+_log = logging.getLogger("fastpipo")
+
+_METRICS = {"iou": 0, "ios": 1}
+_PAIR_SEARCH = {"auto": 0, "grid": 1, "brute_force": 2}
+_METHODS = {"nms": 0, "greedy_nmm": 1, "nmm": 2}
+_SEMANTICS = {"sahi": 0, "supervision": 1}
+
+
+def _prepare_boxes(boxes):
+    arr = np.asarray(boxes)
+    if arr.ndim == 3 and arr.shape[1:] == (4, 2):
+        raise NotImplementedError("oriented boxes (N, 4, 2) are planned for v0.3")
+    if arr.ndim != 2 or arr.shape[1] != 4:
+        raise ValueError(f"boxes must have shape (N, 4), got {arr.shape}")
+    if arr.dtype not in (np.float32, np.float64):
+        _log.debug("boxes: converting dtype %s to float32", arr.dtype)
+        arr = arr.astype(np.float32)
+    if not arr.flags["C_CONTIGUOUS"]:
+        _log.debug("boxes: copying non-contiguous input to a contiguous array")
+        arr = np.ascontiguousarray(arr)
+    return arr
+
+
+def _prepare_scores(scores, n, dtype):
+    arr = np.asarray(scores)
+    if arr.ndim != 1:
+        raise ValueError(f"scores must have shape (N,), got {arr.shape}")
+    if arr.shape[0] != n:
+        raise ValueError(f"scores has length {arr.shape[0]}, boxes has length {n}")
+    if arr.dtype != dtype or not arr.flags["C_CONTIGUOUS"]:
+        _log.debug("scores: converting to contiguous %s", np.dtype(dtype).name)
+        arr = np.ascontiguousarray(arr, dtype=dtype)
+    return arr
+
+
+def _prepare_class_ids(class_ids, n):
+    if class_ids is None:
+        return None
+    arr = np.asarray(class_ids)
+    if arr.ndim != 1:
+        raise ValueError(f"class_ids must have shape (N,), got {arr.shape}")
+    if arr.shape[0] != n:
+        raise ValueError(f"class_ids has length {arr.shape[0]}, boxes has length {n}")
+    if arr.dtype.kind == "f":
+        if not np.all(np.isfinite(arr)) or not np.all(arr == np.round(arr)):
+            raise ValueError("class_ids must be integer-valued")
+        # float64 values at or above 2**63 do not fit int64 (the cast would wrap and merge classes)
+        if arr.size and (arr.min() < -(2.0**63) or arr.max() >= 2.0**63):
+            raise ValueError("class_ids must fit in int64")
+    elif arr.dtype == np.uint64 and arr.size and arr.max() > np.iinfo(np.int64).max:
+        raise ValueError("class_ids must fit in int64")
+    elif arr.dtype.kind not in "iu":
+        raise ValueError(f"class_ids must be integer or integer-valued float, got {arr.dtype}")
+    if arr.dtype != np.int64 or not arr.flags["C_CONTIGUOUS"]:
+        _log.debug("class_ids: converting to contiguous int64")
+        arr = np.ascontiguousarray(arr, dtype=np.int64)
+    return arr
+
+
+def _empty_result(dtype) -> MergeResult:
+    i64 = np.zeros(0, dtype=np.int64)
+    return MergeResult(
+        boxes=np.zeros((0, 4), dtype=dtype),
+        scores=np.zeros(0, dtype=dtype),
+        class_ids=i64.copy(),
+        keep=i64.copy(),
+        groups=Groups(
+            indptr=np.zeros(1, dtype=np.int64),
+            indices=i64.copy(),
+            merged=np.zeros(0, dtype=np.bool_),
+        ),
+    )
+
+
+def _check_options(semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True):
+    """Validate shared options. Returns (metric_code, threshold, pair_code)."""
+    if not isinstance(recheck_match, (bool, np.bool_)):
+        raise TypeError(f"recheck_match must be a bool, got {type(recheck_match).__name__}")
+    if not recheck_match and not (method == "nmm" and semantics == "sahi"):
+        raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
+    if method not in _METHODS:
+        raise ValueError(f"unknown method {method!r}; expected one of {sorted(_METHODS)}")
+    if semantics not in _SEMANTICS:
+        raise ValueError(f"unknown semantics {semantics!r}; expected 'sahi' or 'supervision'")
+    if semantics == "supervision" and method == "nmm":
+        raise ValueError(
+            "semantics='supervision' has no transitive NMM; use greedy_nmm(semantics='supervision')"
+        )
+    metric_code = _METRICS.get(str(metric).lower())
+    if metric_code is None:
+        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+    pair_code = _PAIR_SEARCH.get(pair_search)
+    if pair_code is None:
+        raise ValueError(f"unknown pair_search {pair_search!r}")
+    threshold = float(threshold)
+    if math.isnan(threshold):
+        raise ValueError("threshold must not be NaN")
+    if semantics == "supervision" and not 0.0 <= threshold <= 1.0:
+        raise ValueError(f"threshold must be in [0, 1] with semantics='supervision', got {threshold}")
+    return metric_code, threshold, pair_code
+
+
+def _check_finite(b, s):
+    if not np.all(np.isfinite(b)):
+        raise ValueError("boxes contain NaN or inf")
+    if not np.all(np.isfinite(s)):
+        raise ValueError("scores contain NaN or inf")
+
+
+def _run_core(
+    b,
+    s,
+    c,
+    metric_code,
+    threshold,
+    class_agnostic,
+    pair_code,
+    method="greedy_nmm",
+    semantics="sahi",
+    recheck_match=True,
+    phase2=None,
+) -> MergeResult:
+    """Call the C++ core on validated, contiguous arrays (no validation here).
+
+    ``phase2`` is an optional ``(boxes (N, 4), scores (N,))`` pair of float64 C-contiguous arrays in
+    input order: the values SAHI's phase 2 uses (``ObjectPrediction`` coordinates and scores), while
+    ``b`` and ``s`` hold their float32 copies for phase 1. The result's boxes and scores are then
+    float64 and equal SAHI's merged values bit for bit.
+    """
+    if b.shape[0] == 0:
+        return _empty_result(np.float64 if phase2 is not None else b.dtype)
+    fn = _core.run_f32 if b.dtype == np.float32 else _core.run_f64
+    p2b, p2s = phase2 if phase2 is not None else (None, None)
+    ob, os_, oc, keep, indptr, indices, merged, ob64, os64 = fn(
+        _METHODS[method],
+        _SEMANTICS[semantics],
+        b,
+        s,
+        c,
+        metric_code,
+        threshold,
+        bool(class_agnostic),
+        pair_code,
+        bool(recheck_match),
+        p2b,
+        p2s,
+    )
+    if phase2 is not None:
+        ob, os_ = ob64, os64
+    return MergeResult(
+        boxes=ob,
+        scores=os_,
+        class_ids=oc,
+        keep=keep,
+        groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
+    )
+
+
+def _merge_impl(
+    method,
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    threshold=0.5,
+    metric="ios",
+    class_agnostic=False,
+    semantics="sahi",
+    pair_search="auto",
+    recheck_match=True,
+    phase2=None,
+) -> MergeResult:
+    metric_code, threshold, pair_code = _check_options(
+        semantics, metric, threshold, pair_search, method, recheck_match
+    )
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    s = _prepare_scores(scores, n, b.dtype)
+    c = _prepare_class_ids(class_ids, n)
+    _check_finite(b, s)
+    return _run_core(
+        b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2
+    )
+
+
+def _greedy_nmm_impl(boxes, scores, class_ids=None, **kw) -> MergeResult:
+    return _merge_impl("greedy_nmm", boxes, scores, class_ids, **kw)
+
+
+def greedy_nmm(
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    threshold=0.5,
+    metric="ios",
+    class_agnostic=False,
+    semantics="sahi",
+) -> MergeResult:
+    """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
+
+    ``boxes`` is ``(N, 4)`` xyxy (float32/float64 C-contiguous input is used
+    without a copy). Returns merged boxes, scores and class ids plus the phase 1
+    groups as CSR arrays. See ``docs/semantics.md`` for the exact
+    semantics.
+    """
+    return _merge_impl(
+        "greedy_nmm",
+        boxes,
+        scores,
+        class_ids,
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+        semantics=semantics,
+    )
+
+
+def nmm(
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    threshold=0.5,
+    metric="ios",
+    class_agnostic=False,
+    semantics="sahi",
+    recheck_match=True,
+) -> MergeResult:
+    """Transitive non-maximum merging that matches SAHI's ``NMMPostprocess``.
+
+    A box joins a group when a box already in the group matches it and has a higher score (or is
+    an exact duplicate). With ``recheck_match=True`` (default, SAHI 0.14.1) phase 2 re-checks each
+    member against the grown keeper box, so members that joined only through another member can be
+    dropped. ``recheck_match=False`` merges every member, as proposed in SAHI PR #1524. Only
+    ``semantics="sahi"`` exists: supervision has no transitive NMM.
+    """
+    return _merge_impl(
+        "nmm",
+        boxes,
+        scores,
+        class_ids,
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+        semantics=semantics,
+        recheck_match=recheck_match,
+    )
+
+
+def nms_result(
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    threshold=0.5,
+    metric="iou",
+    class_agnostic=False,
+    semantics="sahi",
+) -> MergeResult:
+    """Like :func:`nms` but returns the full result (kept rows and suppressor groups)."""
+    return _merge_impl(
+        "nms",
+        boxes,
+        scores,
+        class_ids,
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+        semantics=semantics,
+    )
+
+
+def nms(
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    threshold=0.5,
+    metric="iou",
+    class_agnostic=False,
+    semantics="sahi",
+) -> np.ndarray:
+    """Non-maximum suppression. Returns the input indices of the kept boxes (int64).
+
+    With ``semantics="sahi"`` the order is that of SAHI's ``batched_nms`` (score descending,
+    stable), with ``"supervision"`` ascending input order (supervision returns a mask). Boxes of
+    different classes never suppress each other unless ``class_agnostic`` is true.
+    """
+    return nms_result(
+        boxes,
+        scores,
+        class_ids,
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+        semantics=semantics,
+    ).keep

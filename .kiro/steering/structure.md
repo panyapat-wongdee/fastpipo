@@ -1,0 +1,57 @@
+# Project structure
+
+v0.1 is implemented. Follow this layout when creating files, and update this document if it changes.
+
+```text
+fastpipo/
+├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
+├── pyproject.toml              # scikit-build-core config (version 0.1.0)
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, numba, shapely
+├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
+├── CHANGELOG.md
+├── secret/                    # ignored: private files, never committed
+├── .clang-format               # applied to include/ and src/ (not enforced in CI yet)
+├── .github/workflows/ci.yml    # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm, cpp-sanitizers
+├── include/fastpipo/           # public C++ headers
+│   ├── types.hpp               # Metric, Method, Semantics, PairSearch, MergeOptions, MergeResult
+│   ├── merge.hpp               # merge<Geometry, T>() declaration
+│   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64; OBB planned
+│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp
+│   └── spatial/grid.hpp        # multi-level uniform grid
+├── src/
+│   ├── core/merge.cpp          # shared driver: buckets, rank, candidates, phase 2, output order
+│   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64)
+├── python/fastpipo/            # Python package (import fastpipo as fpp)
+│   ├── __init__.py
+│   ├── _api.py                 # validation, dtype policy, nms / greedy_nmm / nmm, dispatch to _core
+│   ├── _result.py              # MergeResult (alias GreedyNmmResult), Groups
+│   ├── _tiles.py               # merge_tiles for every method
+│   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
+│   └── supervision.py          # with_nms, with_nmm for sv.Detections
+├── tests/
+│   ├── cpp/                    # Catch2 tests (test_hbb, test_grid, test_merge)
+│   └── python/
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_edge_cases.py   # no reference library
+│       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer;
+│       │                       # sahi_methods.py holds the shared matrix
+│       └── property/           # grid vs brute force; hypothesis invariants
+├── benchmarks/
+│   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
+│   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
+│   │                           # capture_raw.py, bench_supervision.py, summarize_day2.py, summarize_v0_1.py, run_*.sh
+│   ├── results/                # step0/, spike_day2/, v0.1/ (JSON + README.md each)
+│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores
+└── docs/
+    ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives
+    ├── semantics.md            # exact SAHI / supervision rules and golden test criteria
+    └── decisions.md            # decision log
+```
+
+## Rules
+
+- Private or unpublished files (the planning document) live in `secret/`, which is ignored by `.gitignore`. Never move files out of `secret/` into the repository, and never quote their personal content.
+
+- Core C++ in `include/` and `src/core/` must not include Python or nanobind headers.
+- Adapters for SAHI and supervision live in the Python package. Import those libraries lazily so they stay optional dependencies.
+- Spike and benchmark code goes in `benchmarks/python/`, not in the package. Golden tests import the SAHI reference helpers from `benchmarks/python/bench_common.py` through `tests/python/golden/sahi_reference.py`.
+- All files, comments, and commit messages are in English. Do not add translations.

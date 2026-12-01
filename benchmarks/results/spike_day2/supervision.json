@@ -1,0 +1,225 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.41,
+      2.0,
+      2.3
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.7.1+cu118",
+      "torchvision": "0.22.1+cu118",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "fastpipo": "0.0.1.dev0"
+    },
+    "git_commit": "pre-0.1.0 spike code",
+    "git_dirty": true,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": "0",
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      2.07,
+      2.06,
+      2.29
+    ]
+  },
+  "config": {
+    "supervision_version": "0.32.3",
+    "model": "visdrone-yolo26n.pt",
+    "imgsz": 640,
+    "conf": 0.1,
+    "slice_wh": [
+      512,
+      512
+    ],
+    "overlap_wh": [
+      102,
+      102
+    ],
+    "thread_workers": 1,
+    "note": "supervision runs no full-image pass and tiles slightly differently from SAHI; box counts are not comparable to SAHI's",
+    "combos": {
+      "nms_iou_b1": {
+        "overlap_filter": "NON_MAX_SUPPRESSION",
+        "overlap_metric": "IOU",
+        "batch_size": 1
+      },
+      "nms_iou_b8": {
+        "overlap_filter": "NON_MAX_SUPPRESSION",
+        "overlap_metric": "IOU",
+        "batch_size": 8
+      },
+      "nmm_ios_b1": {
+        "overlap_filter": "NON_MAX_MERGE",
+        "overlap_metric": "IOS",
+        "batch_size": 1
+      },
+      "nmm_ios_b8": {
+        "overlap_filter": "NON_MAX_MERGE",
+        "overlap_metric": "IOS",
+        "batch_size": 8
+      }
+    }
+  },
+  "results": [
+    {
+      "image": "0000295_02000_d_0000031",
+      "variants": {
+        "nms_iou_b1": {
+          "median_ms": 124.69219788908958,
+          "p95_ms": 128.58666703104973,
+          "mean_ms": 125.07356721907854,
+          "min_ms": 122.02183529734612,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 74.8410876840353,
+          "concat_median_ms": 0.17640367150306702,
+          "filter_median_ms": 45.37501931190491,
+          "filter_share": 0.36389621868935845,
+          "zero_cost_filter_ceiling": 1.5720705164487139,
+          "boxes_into_filter": 1097,
+          "boxes_out": 536
+        },
+        "nms_iou_b8": {
+          "median_ms": 81.01270534098148,
+          "p95_ms": 84.35394782572985,
+          "mean_ms": 81.37173485010862,
+          "min_ms": 77.58451625704765,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 31.98530338704586,
+          "concat_median_ms": 0.1697242259979248,
+          "filter_median_ms": 45.481469482183456,
+          "filter_share": 0.5614115624302696,
+          "zero_cost_filter_ceiling": 2.2800418669062874,
+          "boxes_into_filter": 1097,
+          "boxes_out": 536
+        },
+        "nmm_ios_b1": {
+          "median_ms": 139.14631865918636,
+          "p95_ms": 156.01724330335855,
+          "mean_ms": 141.92961808294058,
+          "min_ms": 135.90851053595543,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 74.38962906599045,
+          "concat_median_ms": 0.17549283802509308,
+          "filter_median_ms": 60.77932007610798,
+          "filter_share": 0.4368014954457824,
+          "zero_cost_filter_ceiling": 1.7755728964364335,
+          "boxes_into_filter": 1097,
+          "boxes_out": 423
+        },
+        "nmm_ios_b8": {
+          "median_ms": 95.58818116784096,
+          "p95_ms": 101.63139626383781,
+          "mean_ms": 96.4439244940877,
+          "min_ms": 93.39457750320435,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 31.780388206243515,
+          "concat_median_ms": 0.16934983432292938,
+          "filter_median_ms": 60.12508273124695,
+          "filter_share": 0.6290012216643686,
+          "zero_cost_filter_ceiling": 2.6954266655167527,
+          "boxes_into_filter": 1097,
+          "boxes_out": 423
+        }
+      },
+      "fpp_reference": {
+        "label": "different semantics (SAHI greedy NMM, not supervision NMS/NMM)",
+        "boxes": 1097,
+        "median_ms": 0.5515608936548233,
+        "p95_ms": 0.5910772830247879,
+        "mean_ms": 0.5595045164227486,
+        "min_ms": 0.5386956036090851,
+        "n": 20,
+        "noisy": false
+      }
+    },
+    {
+      "image": "visdrone_mosaic_2x2",
+      "variants": {
+        "nms_iou_b1": {
+          "median_ms": 712.6028370112181,
+          "p95_ms": 744.3816667422652,
+          "mean_ms": 712.5893648713827,
+          "min_ms": 669.4840304553509,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 252.70098634064198,
+          "concat_median_ms": 0.43654628098011017,
+          "filter_median_ms": 448.1855686753988,
+          "filter_share": 0.6289416002820984,
+          "zero_cost_filter_ceiling": 2.6949935664042464,
+          "boxes_into_filter": 2861,
+          "boxes_out": 1771
+        },
+        "nms_iou_b8": {
+          "median_ms": 565.1329439133406,
+          "p95_ms": 581.6969161853194,
+          "mean_ms": 558.1371735781431,
+          "min_ms": 525.280524045229,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 107.49195143580437,
+          "concat_median_ms": 0.4307180643081665,
+          "filter_median_ms": 446.86212204396725,
+          "filter_share": 0.7907203550187841,
+          "zero_cost_filter_ceiling": 4.778295567587358,
+          "boxes_into_filter": 2861,
+          "boxes_out": 1771
+        },
+        "nmm_ios_b1": {
+          "median_ms": 453.2315842807293,
+          "p95_ms": 463.7273918837309,
+          "mean_ms": 454.40273750573397,
+          "min_ms": 447.9726441204548,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 251.68495811522007,
+          "concat_median_ms": 0.4368852823972702,
+          "filter_median_ms": 188.56787867844105,
+          "filter_share": 0.41605193728432455,
+          "zero_cost_filter_ceiling": 1.7124810644108608,
+          "boxes_into_filter": 2861,
+          "boxes_out": 1429
+        },
+        "nmm_ios_b8": {
+          "median_ms": 308.95567312836647,
+          "p95_ms": 314.89954087883234,
+          "mean_ms": 310.7966598123312,
+          "min_ms": 304.8537001013756,
+          "n": 20,
+          "noisy": false,
+          "callback_median_ms": 107.78318718075752,
+          "concat_median_ms": 0.43910741806030273,
+          "filter_median_ms": 190.2579925954342,
+          "filter_share": 0.6158099984666241,
+          "zero_cost_filter_ceiling": 2.6028787735464447,
+          "boxes_into_filter": 2861,
+          "boxes_out": 1429
+        }
+      },
+      "fpp_reference": {
+        "label": "different semantics (SAHI greedy NMM, not supervision NMS/NMM)",
+        "boxes": 2861,
+        "median_ms": 1.1058375239372253,
+        "p95_ms": 1.1942865327000618,
+        "mean_ms": 1.1221861466765404,
+        "min_ms": 1.0868608951568604,
+        "n": 20,
+        "noisy": false
+      }
+    }
+  ]
+}

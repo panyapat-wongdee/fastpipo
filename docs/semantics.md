@@ -1,0 +1,151 @@
+# Merge semantics
+
+FastPiPo reproduces two reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
+
+### Definition of SAHI-style greedy NMM `[verified from sahi 0.14.1: postprocess/combine.py, _numpy_backend.py, _numba_backend.py, utils.py]`
+
+SAHI works in two phases: the first groups boxes using the original boxes; the second merges boxes one at a time, re-checking against the grown box.
+
+```text
+input: P (N, 6) float32 = [x1, y1, x2, y2, score, class_id], metric ∈ {IOU, IOS}, thr
+       (SAHI converts ObjectPrediction to float32 in object_prediction_list_to_numpy)
+
+metric(a, b):
+    inter = max(0, min(a.x2,b.x2) - max(a.x1,b.x1)) * max(0, min(a.y2,b.y2) - max(a.y1,b.y1))
+    IOU: inter / (area_a + area_b - inter)     0 if denominator <= 0
+    IOS: inter / min(area_a, area_b)           0 if denominator <= 0
+    match when metric >= thr  (equal to threshold counts)
+
+if class_agnostic: run once on the whole set; otherwise run per class (ordered by np.unique of class_id)
+
+# Phase 1: grouping on original boxes (backend: numpy / numba / torchvision)
+order = sort by score descending; ties broken by x1, y1, x2, y2 ascending
+        (np.lexsort((y2, x2, y1, x1, -score)))
+suppressed = [False] * N
+for i in order:
+    if suppressed[i]: continue
+    members[i] = [j for j in order after i if not suppressed[j] and metric(box_i, box_j) >= thr]
+                 # uses i's original box, not the merged box; members follow `order`
+    suppressed[members[i]] = True
+# no chained merging (an absorbed j does not go on to absorb other boxes)
+
+# Phase 2: merging (combine._apply_merge, computed in float64 via Python objects)
+for k in keepers (in dict insertion order):
+    B, s, c = box_k, score_k, class_k
+    for j in members[k]:
+        if metric(B, box_j) >= thr:          # re-check against the grown box B
+            c = c if s > score_j else class_j  # class of the higher score; on a tie, j's class
+            B = union(B, box_j)                # (min x1, min y1, max x2, max y2)
+            s = max(s, score_j)
+        else:
+            drop j                              # neither merged nor kept as a separate box
+    output (B, s, c)
+```
+
+Phase 2 reads the float64 values of each `ObjectPrediction`; phase 1 reads their float32 rounding. FastPiPo reproduces both (see "Precision" below).
+
+Observations:
+
+- **Boxes can be lost in phase 2** `[verified with a real example]` Boxes A=[0,0,10,10] s=0.9, B=[0,0,20,10] s=0.8, C=[0,0,8,10] s=0.7, IoU thr 0.5: in phase 1, A absorbs B and C, but in phase 2, after merging B the box becomes [0,0,20,10], whose IoU with C is only 0.4, so C is dropped and one box remains. The `"sahi"` mode must reproduce this.
+- Phase 2 checks in float64 while phase 1 uses float32, so pairs whose metric is very close to the threshold may be decided differently between the two phases.
+- Phase 2 uses IoU/IoS formulas without a zero-denominator guard, so zero-area boxes yield NaN (NaN >= thr is false, so they are dropped).
+- threshold <= 0 has a separate shortcut (every pair counts as a match); FastPiPo replicates it (see the NMM section below).
+- When model confidence is below 0.1, SAHI switches to NMS/IOU on its own unless `force_postprocess_type` is set. The adapter must respect this behavior.
+- SAHI forces NMS for Ultralytics OBB results (no NMM on OBB).
+
+### Differences between SAHI and supervision `[verified from supervision 0.32.3: detection/utils/iou_and_nms.py, detection/core.py]`
+
+| Aspect | SAHI (`semantics="sahi"`) | supervision (`semantics="supervision"`) |
+| --- | --- | --- |
+| Order on equal scores | x1, y1, x2, y2 ascending (deterministic) | Unstable `argsort`; result depends on NumPy's implementation |
+| Match condition | `>= thr` (NMS, NMM, greedy NMM) | NMM: `>= thr` and greater than 0. NMS: strictly `> thr` |
+| Metric precision | float32 (numpy backend), float64 (numba dense path) | Computed in float64, rounded to float32 (`box_iou_batch`); NMM compares in float32, NMS compares the float32 value with the float64 threshold |
+| Re-check against grown box | Yes (phase 2) | No; merges the whole group from original boxes |
+| Score of merged box | Maximum | Area-weighted average in float64, cast to float32; the keeper's score when the total area is ≤ 0 |
+| Merged box | Union | Union (OBB uses projection along the angle of the highest-scoring box) |
+| Class of merged box | That of the higher score | That of the highest score (the group's first box) |
+| Threshold range | Any; ≤ 0 matches every pair | `[0, 1]`, otherwise `ValueError` |
+
+Verified against the installed sources of SAHI 0.14.1 and supervision 0.32.3 (30 Nov – 1 Dec 2026). Read this before changing any NMS or NMM logic.
+
+## Metrics
+
+- `inter = max(0, min(x2) - max(x1)) * max(0, min(y2) - max(y1))`
+- IoU = inter / (area_a + area_b - inter); IoS = inter / min(area_a, area_b). Return 0 when the denominator is ≤ 0.
+- Match when `metric >= thr` (equality matches).
+- Precision (verified on SAHI 0.14.1): the numpy backend always builds its metric matrix in float32, even for float64 input. The numba dense path casts to float64. FastPiPo computes phase 1 in the input dtype, so float32 input follows SAHI numpy and float64 input follows SAHI numba. On float32 input the two SAHI backends can disagree on a pair whose metric is within a few float32 ULPs of the threshold (seen with box areas above 2^24 px²). `tests/python/golden/test_greedy_nmm_sahi_boundary.py` pins this.
+
+## Ordering (all modes)
+
+Sort by score descending, then x1, y1, x2, y2 ascending, then original index ascending. Equivalent to `np.lexsort((y2, x2, y1, x1, -score))` plus index. Use this even in `"supervision"` mode so results are reproducible.
+
+## `semantics="sahi"` (default) greedy NMM
+
+- Class-aware runs per class in `np.unique(class_id)` order; class-agnostic runs once.
+- Phase 1, on original float32 boxes: for each unsuppressed i in order, members = later unsuppressed j with metric(box_i, box_j) >= thr; suppress them. No chaining.
+- Phase 2, per keeper in insertion order, starting from B = box_k: for each member j, re-check metric(B, box_j) >= thr against the grown box. If it matches, the class becomes the higher-score class (on a tie, j's class), B becomes the union, and the score becomes the max. Otherwise **drop j entirely**.
+- The A/B/C case must reproduce: A=[0,0,10,10] 0.9, B=[0,0,20,10] 0.8, C=[0,0,8,10] 0.7, IoU 0.5 yields one box.
+- SAHI computes phase 2 in float64 and has no zero-denominator guard (zero-area boxes give NaN and are dropped). Document any deviation.
+- SAHI's phase 1 uses the float32 postprocess array; its phase 2 (re-check, union, max score, class of the strictly higher score) uses the float64 coordinates and scores of each `ObjectPrediction`. FastPiPo passes those float64 values to the core as `Phase2Input` (`merge_tiles(semantics="sahi")`: float64 clamp and shift, float32 rounding for phase 1; `Fast*Postprocess`: `bbox.to_xyxy()` and `score.value`), and returns float64 boxes and scores. Results are bit-identical; golden tests compare with `array_equal` and no near-threshold exemption for phase 2 (`tests/python/golden/test_phase2_float64.py` pins a case where float32 phase 2 would drop a member that SAHI merges).
+- Threshold ≤ 0 for NMM follows SAHI's `nmm_match_all` shortcut, which differs from its general loop: only the top box of a bucket claims (all lower scores and its own exact duplicates); other boxes with the top score stay keepers without members, even when they duplicate each other. Greedy NMM and NMS give the same result either way.
+- A positive threshold that rounds to 0 in float32 (below about 1.4e-45) matches every pair on float32 input, as SAHI's numpy backend does; the grid is not used then.
+- threshold ≤ 0 is a SAHI special case. Either replicate it or reject it, and document the choice.
+
+## `semantics="sahi"` NMS
+
+- Same buckets and rank order as greedy NMM. For each unsuppressed box in rank order, keep it and suppress every later box with metric >= thr.
+- Output order: `batched_nms` re-sorts all keepers by score descending with a stable sort over (class ascending, rank). Class-agnostic `nms` returns rank order.
+- threshold <= 0 keeps only the first box of each bucket (SAHI's `nms_match_all`; the general loop gives the same).
+
+## `semantics="sahi"` NMM (transitive)
+
+- Phase 1, per bucket, boxes in rank order. A box not yet assigned becomes a keeper; an assigned box extends its keeper's group. The current box c claims every unassigned box j with metric(c, j) >= thr that c dominates: score_j < score_c, or j is an exact duplicate of c (same score and same four coordinates). With equal scores and different boxes there is no claim (SAHI's `dominates` rule).
+- Members of a group are listed in claim order: for each processed box in rank order, its newly claimed boxes in ascending input index order (`np.where` order; the CSR sparse path gives the same order).
+- Phase 2 is the greedy NMM phase 2 (re-check against the grown keeper box, drop on no match). In SAHI 0.14.1 this drops members that joined only through another member. Match it by default (`recheck_match=True`).
+- SAHI PR #1524 (open on 30 Nov 2026; diff read on that date) changes only `_apply_merge` for NMM: `if not recheck_match or has_match(...)` with `NMMPostprocess._recheck_match = False`, so every listed member is merged with `merge_object_prediction_pair` (union, max score, class of the strictly higher score, else the member's). FastPiPo offers this as `recheck_match=False` (`fpp.nmm`, `fpp.sahi.nmm`, `merge_tiles(method="nmm")`). `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI, so a SAHI release with the PR is followed automatically. The golden reference for `False` is SAHI 0.14.1's `NMMPostprocess` with `has_match` patched to always match.
+- Claim order is by input index, and phase 2 depends on it, so the final boxes of NMM depend on input order. Only the phase 1 group sets are order independent (property tests check exactly that).
+- The numba NMM backend computes the metric in float64 and then rounds the matrix to float32.
+
+## `semantics="supervision"` (verified on supervision 0.32.3)
+
+- Metric: computed in float64 from the input values, rounded to float32. Areas are `(x2 - x1) * (y2 - y1)` without clamping; the metric is 0 where the denominator is <= 0.
+- Threshold must be in `[0, 1]`, otherwise `ValueError`.
+- NMS: suppress later boxes of the same class with `float64(m32) > thr` (strictly greater). Output is a boolean mask in input order.
+- Greedy NMM (supervision calls it NMM): the highest-scoring remaining box takes every remaining box of its bucket with `m32 >= float32(thr)` and `m32 > 0`. No chaining and no re-check against the grown box: the whole group merges from original boxes. Group order: highest score first, members by descending score.
+- Merge: box is the union (dtype `promote_types(input, float32)`); score is `dot(areas, scores) / sum(areas)` in float64 cast to float32, or the keeper's score when the total area is <= 0; class, tracker id and data come from the keeper (the first maximum score). Singleton groups are returned unchanged.
+- Output order: classes in `np.unique` order (or one bucket when class-agnostic), groups in creation order.
+- supervision has no transitive NMM.
+- Inverted boxes: FastPiPo clamps every area at 0, in the matching metric and in the weighted score. supervision does not clamp (a doubly inverted box has a positive area there). This is the one documented difference besides tie order.
+- A group whose total area is 0 cannot occur: members need a positive metric, so every member has positive area. The `total area <= 0` fallback in supervision is therefore unreachable here.
+- Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `full_shape`.
+- supervision orders equal scores with an unstable `argsort`. FastPiPo uses the SAHI tie rule instead, so golden tests use distinct scores per bucket.
+
+## Adapter behavior to preserve
+
+- SAHI switches to NMS/IoU when model confidence < 0.1 unless `force_postprocess_type` is set.
+- SAHI forces NMS for Ultralytics OBB results.
+- The SAHI adapter builds ObjectPrediction only for output boxes, never pair-by-pair like `_apply_merge`.
+- SAHI PR #1524 may change NMM (not greedy NMM) semantics. Check its status before implementing NMM mode.
+
+## How equality is tested
+
+Compare against SAHI (both numpy and numba backends), supervision, and torchvision (for NMS), with reference versions pinned in CI.
+
+| What is compared | Pass criterion |
+| --- | --- |
+| Keeper set (NMS: kept indices, NMM: keepers) | 100% match |
+| Members of each group | 100% match, compared as ordered lists (the order decides phase 2 in sahi mode) |
+| Output order | Must equal the reference's order (sahi mode). supervision mode: equal on inputs without equal scores in a bucket (supervision's order on ties is unstable) |
+| Merged box coordinates | Bit-exact (v0.1: phase 2 uses SAHI's float64 `ObjectPrediction` values; the earlier tolerance of 1e-5 relative or 1e-3 px is no longer needed) |
+| Merged score | Bit-exact in both modes |
+| Merged class | 100% match |
+
+- **Near-threshold cases:** SAHI's own numpy (float32) and numba (float64) backends can decide a pair within a few float32 units of the threshold differently. The main golden datasets drop such pairs (`benchmarks/python/bench_common.py`, `drop_ambiguous`); boundary tests keep exact ties on purpose.
+- **Cover both SAHI regimes:** N < 2,000 (dense) and N ≥ 2,000 (sparse), since they use different code paths.
+- Special-rule test cases: the A/B/C example above (box lost in phase 2), multiple equal scores, exact duplicate boxes, threshold = 0 and 1.
+
+### Property tests and sanitizers
+
+- Random boxes, extreme overlaps, zero-size boxes, empty input, NaN, inverted boxes
+- Properties: NMS output is a subset of the input, greedy NMM groups do not overlap, results do not depend on input order (after sorting with the tie-breaking rule)
+- Run with ASan/UBSan in CI

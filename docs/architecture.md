@@ -1,0 +1,103 @@
+# FastPiPo architecture (v0.1)
+
+FastPiPo merges detections from tiled inference. The C++ core works on flat arrays; Python adds
+validation, dtype handling and adapters for SAHI and supervision.
+
+```text
+ adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
+                                 python/fastpipo/supervision.py  with_nms(), with_nmm()
+ Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
+                                 python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
+ bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released
+ C++ core (no Python types)      src/core/merge.cpp              the shared driver
+                                 include/fastpipo/algorithms/    phase 1 per method
+                                 include/fastpipo/geometry/      HBB metrics
+                                 include/fastpipo/spatial/       the grid
+```
+
+## Layers
+
+- **Core** (`include/`, `src/core/`). Namespace `fastpipo`. No Python or nanobind headers. Geometry
+  (`HbbGeometry<T>`) is separate from the algorithms, so oriented boxes can reuse them later.
+  `merge<Geometry, T>()` is instantiated for float and double.
+- **Bindings** (`src/bindings/module.cpp`). One templated function per dtype turns arrays into
+  pointers, releases the GIL, and returns the result vectors as NumPy arrays without copying.
+- **Python API** (`_api.py`, `_tiles.py`). Validates shapes, dtypes and options, converts inputs
+  only when needed (float32/float64 C-contiguous arrays are used as they are), and maps option names
+  to codes. `merge_tiles` does the SAHI preprocessing (clamp, drop empty boxes, add tile offsets)
+  in NumPy and then calls the same core function.
+- **Adapters** (`sahi.py`, `supervision.py`). They import SAHI and supervision only when called.
+  The SAHI classes build `ObjectPrediction` objects for output boxes only. The supervision
+  functions delegate to supervision whenever the input is outside what the core reproduces.
+
+## Algorithm structure
+
+`merge()` (in `src/core/merge.cpp`) does the following for every call.
+
+1. **Buckets.** Stable grouping by class id in ascending order, or one bucket when class-agnostic or
+   when no class ids are given.
+2. **Rank.** Within a bucket, sort by score descending, then x1, y1, x2, y2 ascending, then input
+   index ascending. Boxes, scores and classes are copied into rank order.
+3. **Candidates.** For each box p, the later boxes q > p that can overlap it: the grid for buckets of
+   64 or more boxes (when a match needs a positive intersection), brute force otherwise.
+4. **Phase 1.** Decides which boxes belong to which keeper, per method:
+   - NMS and greedy NMM (`greedy_nmm_phase1`): each unsuppressed box in rank order takes all later
+     unsuppressed boxes that match it. NMS calls the taken boxes "suppressed".
+   - NMM (`nmm_phase1`): a box not yet assigned becomes a keeper; every box visited claims the
+     unassigned later boxes it matches and dominates (lower score, or an exact duplicate).
+5. **Phase 2.** Turns groups into output rows (see the table below).
+6. **Output order.** Greedy NMM and NMM: buckets ascending, keepers in rank order. NMS with sahi
+   semantics: stable sort of all keepers by score descending (as `batched_nms`). NMS with
+   supervision semantics: ascending input index.
+
+The result is a `MergeResult`: merged boxes, scores and class ids, the input index of each keeper
+(`keep`), and the phase 1 groups as CSR arrays (`indptr`, `indices`, `merged`).
+
+## Where each semantics rule lives
+
+| Rule | Location |
+| --- | --- |
+| Metric in the input dtype (sahi phase 1) | `HbbGeometry::metric` (`geometry/hbb.hpp`) |
+| Metric in double, rounded to float (supervision) | `HbbGeometry::metric_sv` |
+| Phase 2 metric in double, NaN on a zero denominator (sahi) | `HbbGeometry::metric64` |
+| Match decision per method and semantics | the `matches` lambdas in `process_bucket` |
+| sahi phase 2: re-check against the grown box, drop on no match (skipped for NMM with `recheck_members = false`, SAHI PR #1524); float64 values from `Phase2Input` when given | `sahi_phase2` |
+| Float64 phase 2 inputs (SAHI `ObjectPrediction` values) | `merge_tiles` in `_tiles.py`, `_FastPostprocess.__call__` in `sahi.py` |
+| supervision phase 2: union, area-weighted score, no re-check | `supervision_phase2` |
+| NMS output rows | `nms_phase2` and the ordering step at the end of `merge()` |
+| NMM dominance and claim order | `claims` lambda in `process_bucket`, `nmm_phase1` |
+| Threshold range check for supervision | `_check_options` in `_api.py` |
+| Clamp and filter before the shift (sahi); shift with NumPy promotion and no clamp (supervision) | `merge_tiles` in `_tiles.py` |
+| Following the installed SAHI's NMM rule | `installed_nmm_recheck_match` in `sahi.py` |
+
+The exact rules, with the observed behavior of the references, are in
+`docs/semantics.md`.
+
+## The grid
+
+`UniformGrid` (`include/fastpipo/spatial/grid.hpp`) returns, for each box p, a superset of the
+later boxes with positive overlap. It is exact because the caller evaluates the real metric on every
+candidate and the grid never misses an overlapping pair.
+
+- Only boxes with positive width and height are indexed.
+- Level 0 has cells of the median box size, grown until there are at most 4m cells. Each further
+  level has cells 4 times larger, up to one cell covering everything.
+- A box is stored at the finest level where it covers at most 36 cells, in CSR arrays (counting
+  pass, prefix sum, fill in ascending position order).
+- A query visits, at every non-empty level, the cells its own box covers. If two boxes share an
+  interior point, the cell holding that point at the second box's level lies in both cell ranges at
+  that level, so the pair is found. A stamp array removes duplicates.
+- For IoU with threshold t > 0, a pair needs `min(area) / max(area) >= t`. The grid keeps each
+  level's minimum and maximum box area and skips levels that cannot hold a match; the driver also
+  drops candidates whose area ratio is clearly too small. This only removes pairs that cannot match.
+
+Tests compare the grid with brute force for every method and semantics (`tests/python/property/`,
+`tests/cpp/test_grid.cpp`).
+
+## Tests
+
+- `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
+- `tests/python/golden/`: bit-level comparison with SAHI 0.14.1 (numpy and numba backends) and
+  supervision 0.32.3, including a test that fails when a SAHI code path is never exercised.
+- `tests/python/property/`: grid against brute force, and hypothesis invariants.
+- `tests/cpp/`: Catch2 tests, built with `-DFASTPIPO_BUILD_TESTS=ON`.

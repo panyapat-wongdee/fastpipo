@@ -1,0 +1,15 @@
+# Benchmark results
+
+| Directory | What |
+| --- | --- |
+| `step0/` | Spike step 0: where `get_sliced_prediction` spends its time (CPU and GPU) |
+| `spike_day2/` | Spike day 2: array-native merge path, SAHI adapter, three-level benchmarks, decision gate |
+| `v0.1/` | v0.1: NMS, NMM, supervision adapter (function level and end to end), multi-level grid |
+
+Each directory has a README with setup, protocol, results and their limits, plus the raw JSON.
+All numbers come from one shared machine and are labeled as such.
+
+The `git_commit` fields name the code that was measured: "pre-0.1.0 spike code" for step 0 and
+spike day 2 (spike scripts and an earlier core, before v0.1.0) and "v0.1.0 (code identical)" for
+`v0.1/` (only documentation changed after the measurement). The development history before
+v0.1.0 is not published.

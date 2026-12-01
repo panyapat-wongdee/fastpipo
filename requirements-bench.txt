@@ -1,0 +1,9 @@
+supervision==0.32.3
+ultralytics==8.4.222
+torch==2.7.1
+torchvision==0.22.1
+sahi==0.14.1
+numba
+shapely
+numpy
+powerboxes==0.3.1

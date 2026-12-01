@@ -1,0 +1,37 @@
+# Product: FastPiPo
+
+FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for pre/post-processing of deployed vision models. The first target is merging detections from tiled inference (NMS, NMM, greedy NMM), integrated with SAHI and supervision. The full speedup needs a one-line change in user code; a drop-in SAHI backend exists for compatibility.
+
+Everything in the repo is written in English only. The decision log is `docs/decisions.md`; treat it as binding. When a decision changes, add a row there instead of silently diverging. The developer keeps a private planning document outside the repository; never add it, or quote its personal sections, to the repo.
+
+## Selling point
+
+- Position (decided after spike step 0): array-native merging for tiled detection on GPU. Per-tile model outputs are shifted to full-image coordinates and merged with greedy NMM that matches SAHI exactly, returning arrays without creating Python objects.
+- The drop-in SAHI postprocess backend is a compatibility layer, not the headline. Measured on day 2 (GPU, imgsz 640, batch 8, vs SAHI+numba): drop-in 1.06–1.31×, array-native 1.11–1.66× (1.66× densest image, 1.51× 2×2 mosaic). State the limit: the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.16–1.22×.
+- supervision users (v0.1, measured 1 Dec 2026): `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` is 1.5–4.2× faster end to end than the slicer's own filter on dense VisDrone images (8.3× for NMS on the 4×4 mosaic) and 1.01–1.47× on sparse ones, because supervision's filter is slow Python, not because the core differs from the SAHI case.
+- SAHI PR #1524 (transitive NMM merge) is available as `recheck_match=False`; the default stays SAHI 0.14.1.
+- Target users: GPU inference on dense scenes (≥ ~1,000 raw boxes per image) or large images, and batch jobs.
+- Do not pitch "fast NMS". powerboxes already has R-tree NMS 3–4× faster than SAHI numba. NMS exists for completeness only.
+- Do not pitch CPU or edge speed. On CPU, postprocessing is ≤ 1.5% of total time. aarch64 wheels are a support claim only; ARM numbers come from cloud ARM runners and must be labeled "ARM server, not an edge device".
+
+## Scope
+
+- In scope: NMS / NMM / greedy NMM on HBB and OBB, IoU and IoS metrics, spatial grid index, tile utilities, Python bindings, SAHI and supervision adapters.
+- Cuttable: fused CPU preprocessing (letterbox + normalize + BGR→RGB + HWC→CHW, AVX2/NEON). Never block other work on it.
+- Not in v1: instance masks, keypoints/pose, classification, running inference, GPU kernels. Do not add these without being asked.
+
+## Roadmap
+
+- Spike (decision gate): step 0 and days 1 and 2 are done and the gate passed (`benchmarks/results/step0/README.md`, `benchmarks/results/spike_day2/README.md`); continuing to v0.1 is the developer's decision. Day 1: greedy NMM (sahi mode) with a grid, minimal bindings, golden tests vs SAHI. Day 2: array-native merge path with tile offsets, minimal SAHI adapter, three-level benchmarks, supervision `InferenceSlicer` measurement.
+- Gate: golden tests 100% match; level-2 full postprocess ≥ 2× faster than warmed-up SAHI numba at 1,000+ boxes on real/seam sets and no slower on the clustered set; level-3 array-native path ≥ 1.3× faster end-to-end than SAHI+numba on the densest step 0 image and the 2×2 mosaic (GPU, imgsz 640, batch 8, conf 0.1).
+- v0.1 (spec `.kiro/specs/v0.1-core/`; **implemented as 0.1.0 (30 Nov – 1 Dec 2026); CI runs for the first time on the developer's push**): HBB NMS/NMM/greedy NMM, supervision mode, multi-level grid, `merge_tiles` for all methods, SAHI drop-in classes, supervision adapter, golden/property/C++ tests, initial CI · v0.2 tile cutting utilities · v0.3 OBB · v0.4 fused preprocessing (cuttable) · v0.5 upstream work with SAHI and supervision · v1.0 wheels, docs, benchmark page.
+- Principle: correctness before speed.
+
+## Naming
+
+- Prose, README title, docs: **FastPiPo**. Package, repo, import, C++ namespace, CMake target: **fastpipo** (`fastpipo::fastpipo`). Import alias: `fpp`.
+- Never write Fastpipo, FastPipo, or FASTPIPO. Never put "sahi" or "yolo" in the project name.
+
+## Scope discipline
+
+Keep changes scoped to the current spec, avoid speculative work, and leave the repo maintainable without Kiro: tests, CI, reproducible benchmarks, and a decision log.

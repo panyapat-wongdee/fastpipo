@@ -1,0 +1,64 @@
+# Changelog
+
+FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
+
+## 0.1.0
+
+First release candidate. Horizontal boxes only.
+
+### Added
+
+- Merging functions that return NumPy arrays: `fpp.nms` (kept indices), `fpp.greedy_nmm`, `fpp.nmm`
+  (transitive NMM as in SAHI 0.14.1), each with IoU or IoS and class-aware or class-agnostic
+  buckets. Results carry the phase 1 groups as CSR arrays.
+- `semantics="sahi"` (default) matches SAHI 0.14.1 exactly; `semantics="supervision"` matches
+  supervision 0.32.3 for NMS and greedy NMM.
+- `fpp.merge_tiles`: shifts per-tile detections to full-image coordinates (SAHI's clamp, filter and
+  offset) and merges them for every method.
+- SAHI adapters: `fpp.sahi.FastGreedyNMMPostprocess`, `FastNMMPostprocess`, `FastNMSPostprocess`,
+  array entry points `fpp.sahi.nms/nmm/greedy_nmm`, and `fpp.sahi.register()` / `unregister()` to
+  plug the classes into `get_sliced_prediction`.
+- supervision adapter: `fpp.supervision.with_nms` and `with_nmm` for `sv.Detections`.
+- `recheck_match=False` for `fpp.nmm`, `fpp.sahi.nmm` and `merge_tiles(method="nmm")`: the NMM
+  behavior proposed in SAHI PR #1524 (every member merges). `FastNMMPostprocess` follows the
+  installed SAHI by default; `fpp.sahi.register(nmm_recheck_match=...)` can force either behavior.
+- Bit-exact phase 2 for the SAHI classes and `merge_tiles`: phase 1 runs on float32 copies, phase 2
+  on SAHI's float64 `ObjectPrediction` values (core `Phase2Input`). `merge_tiles(semantics="sahi")`
+  returns float64 boxes and scores. Measured cost on real VisDrone captures: 0.07 to 0.5 ms more per
+  `merge_tiles` call, 2% to 4% for the drop-in class.
+- `merge_tiles(semantics="supervision")` reproduces `sv.InferenceSlicer`'s shift (no clamp or filter,
+  NumPy type promotion).
+- Multi-level grid for candidate search; brute force below 64 boxes per bucket.
+- Test suite: hand-checked cases, golden tests against SAHI (numpy and numba backends) and
+  supervision, a test that every SAHI code path is exercised, hypothesis property tests, Catch2 C++
+  tests (also run under AddressSanitizer and UndefinedBehaviorSanitizer), and a GitHub Actions
+  workflow.
+
+### Changed
+
+- The internal `_core.greedy_nmm_f32/f64` entry points were removed; `_core.run_f32/run_f64`
+  replace them.
+- The spike result class `GreedyNmmResult` is now `MergeResult`; the old name is kept as an alias.
+- The grid no longer has an overflow list. On a mixed-scale set with IoU at 20,000 boxes the greedy
+  NMM kernel takes 18.5 ms instead of 54.6 ms (2.94×, just under the 3× target); other sets are within 9%.
+
+### Fixed (from the v0.1 review)
+
+- NMM with threshold ≤ 0 now follows SAHI's match-all shortcut when boxes tied with the top score
+  duplicate each other.
+- A float32 threshold so small that it rounds to 0 gave different results on buckets of 64 or more
+  boxes (grid) than on smaller ones.
+- Boxes whose extent overflows float64 made the grid loop forever.
+- Float class ids outside the int64 range were wrapped into one class; they now raise `ValueError`.
+- `fastpipo.supervision.with_nmm` returned float64 confidences where supervision returns float32
+  (float64 input, every group merged).
+
+### Known limits
+
+- No oriented boxes (planned for 0.3), masks, tile cutting, or fused preprocessing.
+- SAHI's `NMMPostprocess` is reproduced as released in 0.14.1 by default: members that joined a
+  group only through another member can be dropped in phase 2. The PR #1524 behavior is optional and
+  is tested against SAHI's code with the PR's one-line change applied, not against a SAHI release.
+- supervision orders equal scores with an unstable sort; FastPiPo uses the SAHI tie rule, so
+  results agree with supervision when scores are distinct.
+- Benchmark numbers come from one machine and are labeled as such.

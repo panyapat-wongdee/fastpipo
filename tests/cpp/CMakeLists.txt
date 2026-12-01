@@ -1,0 +1,14 @@
+include(FetchContent)
+FetchContent_Declare(
+  Catch2
+  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+  GIT_TAG v3.8.1)
+FetchContent_MakeAvailable(Catch2)
+
+add_executable(fastpipo_tests test_hbb.cpp test_grid.cpp test_merge.cpp)
+target_link_libraries(fastpipo_tests PRIVATE fastpipo::fastpipo Catch2::Catch2WithMain)
+target_compile_options(fastpipo_tests PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
+
+list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+include(Catch)
+catch_discover_tests(fastpipo_tests)

@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# CMake/CTest
+Testing/
+
+# Private files kept next to the repository, never committed
+secret/

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (py${{ matrix.python }}, numpy ${{ matrix.numpy }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+        numpy: ["1.26.*", "<2.6"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install build tools and NumPy
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install scikit-build-core nanobind cmake ninja "numpy${{ matrix.numpy }}"
+          python -c "import numpy; print('numpy', numpy.__version__)"
+      - name: Build and install FastPiPo
+        run: python -m pip install --no-build-isolation .
+      - name: Install test requirements (NumPy stays as pinned)
+        run: |
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          if [[ "${{ matrix.numpy }}" == 1.26* ]]; then
+            # sahi 0.14.1 requires opencv-python>=4.12, whose metadata demands NumPy 2, but the
+            # wheels also run on NumPy 1.26. Install sahi and opencv without dependency resolution.
+            python -m pip install -c constraints.txt $(grep -Ev '^sahi' requirements-test.txt) \
+              click fire pillow pyyaml requests tqdm matplotlib
+            python -m pip install --no-deps sahi==0.14.1 opencv-python==5.1.0.95  # verified with NumPy 1.26.4
+          else
+            python -m pip install -c constraints.txt -r requirements-test.txt
+          fi
+      - name: Run tests
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+
+  test-arm:
+    name: test (arm64, py3.12)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install scikit-build-core nanobind cmake ninja "numpy<2.6"
+      - name: Build and install FastPiPo
+        run: python -m pip install --no-build-isolation .
+      - name: Install test requirements
+        run: |
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          python -m pip install -c constraints.txt -r requirements-test.txt
+      - name: Run tests
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+
+  cpp-sanitizers:
+    name: C++ tests (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S . -B build-san -G Ninja
+          -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
+          -DCMAKE_BUILD_TYPE=Debug
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+      - name: Build
+        run: cmake --build build-san
+      - name: Test
+        run: ctest --test-dir build-san --output-on-failure

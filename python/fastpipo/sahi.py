@@ -1,0 +1,295 @@
+"""SAHI-format entry points. Does not import the ``sahi`` package."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ._api import _merge_impl
+from ._api import greedy_nmm as _greedy_nmm
+from ._api import nmm as _nmm
+from ._api import nms as _nms
+from ._result import MergeResult
+
+
+def greedy_nmm(
+    predictions,
+    *,
+    threshold: float = 0.5,
+    metric: str = "ios",
+    class_agnostic: bool = False,
+) -> MergeResult:
+    """Greedy NMM on SAHI's ``(N, 6)`` ``[x1, y1, x2, y2, score, class_id]`` array."""
+    arr = np.asarray(predictions)
+    if arr.ndim != 2 or arr.shape[1] != 6:
+        raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    return _greedy_nmm(
+        arr[:, :4],
+        arr[:, 4],
+        arr[:, 5],
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+    )
+
+
+def nmm(
+    predictions,
+    *,
+    threshold: float = 0.5,
+    metric: str = "ios",
+    class_agnostic: bool = False,
+    recheck_match: bool = True,
+) -> MergeResult:
+    """Transitive NMM on SAHI's ``(N, 6)`` array (``recheck_match``: see :func:`fastpipo.nmm`)."""
+    arr = np.asarray(predictions)
+    if arr.ndim != 2 or arr.shape[1] != 6:
+        raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    return _nmm(
+        arr[:, :4],
+        arr[:, 4],
+        arr[:, 5],
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+        recheck_match=recheck_match,
+    )
+
+
+def installed_nmm_recheck_match() -> bool:
+    """Whether the installed SAHI's ``NMMPostprocess`` re-checks members against the grown box.
+
+    SAHI 0.14.1 always does (``True``). SAHI PR #1524 adds a class attribute ``_recheck_match`` set
+    to ``False`` for ``NMMPostprocess``; if a release ships it, this returns that value.
+    """
+    from sahi.postprocess.combine import NMMPostprocess
+
+    return bool(getattr(NMMPostprocess, "_recheck_match", True))
+
+
+def nms(
+    predictions,
+    *,
+    threshold: float = 0.5,
+    metric: str = "iou",
+    class_agnostic: bool = False,
+) -> np.ndarray:
+    """NMS on SAHI's ``(N, 6)`` array. Returns kept input indices, in SAHI's output order."""
+    arr = np.asarray(predictions)
+    if arr.ndim != 2 or arr.shape[1] != 6:
+        raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    return _nms(
+        arr[:, :4],
+        arr[:, 4],
+        arr[:, 5],
+        threshold=threshold,
+        metric=metric,
+        class_agnostic=class_agnostic,
+    )
+
+
+class _FastPostprocess:
+    """Shared body of the SAHI postprocess classes (boxes only).
+
+    ``__call__`` passes lists shorter than two through, delegates predictions with masks to the
+    matching SAHI class, reads boxes, scores and class ids in one pass, calls FastPiPo once, and
+    builds ``ObjectPrediction`` objects only for the output boxes. The ``sahi`` package is imported
+    lazily, so importing ``fastpipo`` does not require it.
+    """
+
+    _method = "greedy_nmm"
+    _sahi_class_name = "GreedyNMMPostprocess"
+
+    def __init__(
+        self, match_threshold: float = 0.5, match_metric: str = "IOU", class_agnostic: bool = True
+    ) -> None:
+        self.match_threshold = match_threshold
+        self.match_metric = match_metric
+        self.class_agnostic = class_agnostic
+
+    def __call__(self, object_predictions):
+        preds = list(object_predictions)
+        if len(preds) < 2:
+            return preds
+        if any(p.mask is not None for p in preds):
+            import sahi.postprocess.combine as combine
+
+            return getattr(combine, self._sahi_class_name)(
+                match_threshold=self.match_threshold,
+                match_metric=self.match_metric,
+                class_agnostic=self.class_agnostic,
+            )(preds)
+
+        # SAHI's postprocess array is the float32 rounding of bbox.to_xyxy() (the stored, unshifted
+        # box), score and category id; its phase 2 then uses the float64 originals.
+        arr64 = np.array([(*p.bbox.box, p.score.value, p.category.id) for p in preds], dtype=np.float64)
+        return self._merge(preds, arr64.astype(np.float32), arr64)
+
+    def _merge(self, preds, arr, arr64):
+        raise NotImplementedError
+
+
+class _FastMergePostprocess(_FastPostprocess):
+    """Postprocess classes that merge boxes (greedy NMM and NMM)."""
+
+    def _run(self, arr, phase2):
+        return _merge_impl(
+            "greedy_nmm",
+            arr[:, :4],
+            arr[:, 4],
+            arr[:, 5],
+            threshold=self.match_threshold,
+            metric=self.match_metric,
+            class_agnostic=self.class_agnostic,
+            phase2=phase2,
+        )
+
+    def _merge(self, preds, arr, arr64):
+        phase2 = (np.ascontiguousarray(arr64[:, :4]), np.ascontiguousarray(arr64[:, 4]))
+        r = self._run(arr, phase2)
+        merged_cum = np.concatenate(([0], np.cumsum(r.groups.merged, dtype=np.int64)))
+        has_merge = (merged_cum[r.groups.indptr[1:]] - merged_cum[r.groups.indptr[:-1]]) > 0
+        keep = r.keep.tolist()
+        if not has_merge.any():
+            return [preds[k] for k in keep]
+
+        from sahi.prediction import ObjectPrediction
+
+        name_of = {p.category.id: p.category.name for p in preds}
+        boxes = r.boxes.tolist()
+        scores = r.scores.tolist()
+        classes = r.class_ids.tolist()
+        out = []
+        for t, k in enumerate(keep):
+            if has_merge[t]:
+                keeper = preds[k]
+                out.append(
+                    ObjectPrediction(
+                        bbox=boxes[t],
+                        category_id=classes[t],
+                        category_name=name_of.get(classes[t]),
+                        score=scores[t],
+                        shift_amount=list(keeper.bbox.shift_amount),
+                        full_shape=None,
+                    )
+                )
+            else:
+                out.append(preds[k])
+        return out
+
+
+class FastGreedyNMMPostprocess(_FastMergePostprocess):
+    """Drop-in replacement for SAHI's ``GreedyNMMPostprocess`` (boxes only).
+
+    Keepers that absorbed no member are returned as the original input objects; the others become
+    new ``ObjectPrediction`` objects. Predictions with masks are delegated to SAHI. Use
+    :func:`register` to plug it into ``get_sliced_prediction``.
+    """
+
+    _method = "greedy_nmm"
+    _sahi_class_name = "GreedyNMMPostprocess"
+
+
+class FastNMMPostprocess(_FastMergePostprocess):
+    """Drop-in replacement for SAHI's ``NMMPostprocess`` (transitive NMM, boxes only).
+
+    ``recheck_match=None`` (default) follows the installed SAHI (see
+    :func:`installed_nmm_recheck_match`): SAHI 0.14.1 re-checks each member against the grown
+    keeper box and drops it on no match; SAHI PR #1524 merges every member. ``True`` or ``False``
+    forces one behavior. Predictions with masks are delegated to SAHI's own class, which always
+    uses the installed SAHI's behavior.
+    """
+
+    _method = "nmm"
+    _sahi_class_name = "NMMPostprocess"
+    _default_recheck_match = None
+
+    def __init__(
+        self,
+        match_threshold: float = 0.5,
+        match_metric: str = "IOU",
+        class_agnostic: bool = True,
+        recheck_match: bool | None = None,
+    ) -> None:
+        super().__init__(match_threshold, match_metric, class_agnostic)
+        if recheck_match is None:
+            recheck_match = self._default_recheck_match
+        self.recheck_match = installed_nmm_recheck_match() if recheck_match is None else bool(recheck_match)
+
+    def _run(self, arr, phase2):
+        return _merge_impl(
+            "nmm",
+            arr[:, :4],
+            arr[:, 4],
+            arr[:, 5],
+            threshold=self.match_threshold,
+            metric=self.match_metric,
+            class_agnostic=self.class_agnostic,
+            recheck_match=self.recheck_match,
+            phase2=phase2,
+        )
+
+
+class FastNMSPostprocess(_FastPostprocess):
+    """Drop-in replacement for SAHI's ``NMSPostprocess`` (boxes only).
+
+    Returns the kept input objects in SAHI's output order (score descending).
+    """
+
+    _method = "nms"
+    _sahi_class_name = "NMSPostprocess"
+
+    def _merge(self, preds, arr, arr64):
+        keep = nms(
+            arr,
+            threshold=self.match_threshold,
+            metric=self.match_metric,
+            class_agnostic=self.class_agnostic,
+        )
+        return [preds[k] for k in keep.tolist()]
+
+
+_REPLACEMENTS = {
+    "GREEDYNMM": FastGreedyNMMPostprocess,
+    "NMM": FastNMMPostprocess,
+    "NMS": FastNMSPostprocess,
+}
+_saved_originals: dict | None = None
+
+
+def register(nmm_recheck_match: bool | None = None) -> dict:
+    """Make SAHI use the FastPiPo classes for ``GREEDYNMM``, ``NMM`` and ``NMS``.
+
+    Replaces entries of ``sahi.predict.POSTPROCESS_NAME_TO_CLASS`` and returns the original
+    classes. Calling it again returns the same originals. SAHI switches to ``NMS`` on its own for
+    low model confidence, before this lookup, so that case uses :class:`FastNMSPostprocess` too.
+
+    ``nmm_recheck_match`` sets the ``NMM`` behavior (see :class:`FastNMMPostprocess`): ``None``
+    follows the installed SAHI, ``False`` gives SAHI PR #1524's transitive merge.
+    """
+    global _saved_originals
+    import sahi.predict as predict
+
+    table = predict.POSTPROCESS_NAME_TO_CLASS
+    if _saved_originals is None:
+        _saved_originals = {name: table[name] for name in _REPLACEMENTS}
+    replacements = dict(_REPLACEMENTS)
+    if nmm_recheck_match is not None:
+        replacements["NMM"] = type(
+            "FastNMMPostprocess",
+            (FastNMMPostprocess,),
+            {"_default_recheck_match": bool(nmm_recheck_match), "__module__": __name__},
+        )
+    table.update(replacements)
+    return dict(_saved_originals)
+
+
+def unregister(saved: dict | None = None) -> None:
+    """Restore SAHI's own classes (the ones ``register`` returned, unless ``saved`` is given)."""
+    global _saved_originals
+    import sahi.predict as predict
+
+    originals = saved if saved is not None else _saved_originals
+    if originals is None:
+        return
+    predict.POSTPROCESS_NAME_TO_CLASS.update(originals)
+    _saved_originals = None

@@ -1,2 +1,209 @@
-# fastpipo
-FastPiPo: Fast pre/post-processing for deployed vision models
+# FastPiPo
+
+[![CI](https://github.com/panyapat-wongdee/fastpipo/actions/workflows/ci.yml/badge.svg)](https://github.com/panyapat-wongdee/fastpipo/actions/workflows/ci.yml)
+
+FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for the pre- and
+post-processing steps around deployed vision models. Version 0.1 covers one step: merging
+detections from tiled inference (NMS, NMM and greedy NMM on horizontal boxes), with exact
+compatibility with [SAHI](https://github.com/obss/sahi) 0.14.1 and
+[supervision](https://github.com/roboflow/supervision) 0.32.3.
+
+Status: **0.1.0, early.** The API may change before 1.0. No wheels are published yet; install from
+source.
+
+## The problem
+
+Tiled inference (slicing a large image, running the model on each tile, and merging the results)
+produces thousands of overlapping boxes on dense scenes. SAHI and supervision merge them in Python
+and NumPy. On a GPU, where the model itself is fast, that merge step is a visible part of the
+total time.
+
+FastPiPo does the merge in C++ on arrays. Its results are bit-identical to the reference
+libraries: keepers, their order, group members, classes, scores and merged boxes (see "Precision"
+below for the one case where SAHI's own backends disagree). The golden tests check this on both SAHI
+backends, on supervision, and on real VisDrone detections.
+
+## Install
+
+From source (needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or newer):
+
+```bash
+pip install scikit-build-core nanobind cmake ninja numpy
+pip install --no-build-isolation .
+```
+
+NumPy 1.26 and 2.x are supported with the same build. SAHI and supervision are optional and are
+imported only by the adapter modules.
+
+## Three ways to use it
+
+### 1. Arrays (the fast path)
+
+Take the model's per-tile outputs as arrays and merge them without creating Python objects.
+
+```python
+import numpy as np
+import fastpipo as fpp
+
+# Per-tile detections in tile coordinates, rows of all tiles concatenated.
+boxes = np.array([[5, 0, 15, 10], [0, 0, 10, 10], [100, 100, 110, 110]], dtype=np.float32)
+scores = np.array([0.9, 0.8, 0.7], dtype=np.float32)
+class_ids = np.array([0, 0, 1])
+tile_counts = [1, 2]                  # rows per tile
+tile_offsets = [[0, 0], [5, 0]]       # (x, y) of each tile in the full image
+
+result = fpp.merge_tiles(
+    boxes, scores, class_ids, tile_counts, tile_offsets,
+    full_shape=(3000, 4000), method="greedy_nmm", threshold=0.5, metric="ios",
+)
+result.boxes, result.scores, result.class_ids   # merged detections
+result.keep                                      # input row of each kept box
+result.groups                                    # phase 1 members per kept box (CSR arrays)
+```
+
+`merge_tiles` applies SAHI's clamp, filter and offset steps, then merges; with SAHI semantics the
+result boxes and scores are float64, like SAHI's `ObjectPrediction` values. With
+`semantics="supervision"` it shifts boxes the way `sv.InferenceSlicer` does instead (no clamp, no
+filter, NumPy type promotion). If your boxes are already in full-image coordinates, call the
+functions directly:
+
+```python
+fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # indices of kept boxes
+fpp.greedy_nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")
+fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM (SAHI's NMM)
+fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as proposed in SAHI PR #1524
+```
+
+float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 4)` xyxy.
+`class_agnostic=True` ignores class ids. `fpp.sahi.nms/greedy_nmm/nmm` take SAHI's `(N, 6)` arrays.
+
+### 2. SAHI drop-in classes
+
+```python
+import fastpipo.sahi
+from sahi.predict import get_sliced_prediction
+
+fastpipo.sahi.register()          # replaces GREEDYNMM, NMM and NMS in SAHI's lookup table
+result = get_sliced_prediction(image, detection_model, postprocess_type="GREEDYNMM")
+fastpipo.sahi.unregister()        # restores SAHI's classes
+```
+
+Or use `FastGreedyNMMPostprocess`, `FastNMMPostprocess` and `FastNMSPostprocess` directly. They
+build `ObjectPrediction` objects only for output boxes and hand predictions with masks to SAHI.
+`register()` is explicit; importing FastPiPo changes nothing.
+
+### 3. supervision
+
+```python
+import fastpipo.supervision as fsv
+
+merged = fsv.with_nmm(detections, threshold=0.5, overlap_metric="IOS")
+kept = fsv.with_nms(detections, threshold=0.5)
+```
+
+These take the same arguments as `Detections.with_nmm` and `with_nms` and return the same
+`Detections` (tracker ids, `data` columns and metadata of the winners included). Masks, oriented
+boxes, integer boxes and unusual dtypes are passed to supervision's own method.
+
+With `InferenceSlicer`, turn its own filter off and merge afterwards:
+
+```python
+import supervision as sv
+import fastpipo.supervision as fsv
+
+slicer = sv.InferenceSlicer(callback=callback, slice_wh=(512, 512), overlap_wh=(100, 100),
+                            overlap_filter=sv.OverlapFilter.NONE)
+detections = fsv.with_nmm(slicer(image), threshold=0.5, overlap_metric="IOS")
+# same result as InferenceSlicer(..., overlap_filter=sv.OverlapFilter.NON_MAX_MERGE,
+#                                iou_threshold=0.5, overlap_metric="IOS")(image)
+```
+
+FastPiPo orders equal scores deterministically (SAHI's tie rule); supervision uses an unstable
+sort, so the two agree whenever scores are distinct.
+
+## Semantics
+
+`semantics="sahi"` (default) and `semantics="supervision"` select which library's behavior is
+reproduced. They differ, on purpose:
+
+| | `"sahi"` | `"supervision"` |
+| --- | --- | --- |
+| Metric | in the input dtype (float32 stays float32) | in float64, rounded to float32 |
+| NMS match | `metric >= threshold` | `metric > threshold` |
+| Greedy NMM | phase 2 re-checks each member against the grown box and can drop it | every member merges; score is the area-weighted mean |
+| Transitive NMM | `fpp.nmm`, as in SAHI 0.14.1 | not available |
+| Threshold | any | must be in [0, 1] |
+
+Ties between equal scores follow SAHI's rule (then x1, y1, x2, y2, input index) in both modes;
+supervision itself orders them with an unstable sort, so results agree with supervision when scores
+are distinct. Inverted boxes count as zero area. The full rules are in
+`docs/semantics.md`.
+
+**Precision.** SAHI decides which boxes match in float32 (the array its postprocess builds), then
+grows merged boxes, re-checks members and picks scores and classes from the float64 values stored in
+each `ObjectPrediction`. FastPiPo does the same: its SAHI classes pass those float64 values to the
+core for phase 2, and `merge_tiles(semantics="sahi")` shifts tiles in float64 as SAHI does and returns
+float64 boxes and scores. The results are bit-identical to SAHI's, including the rare member whose
+overlap with the grown box is within a float32 rounding of the threshold. Functions that receive only
+SAHI's float32 `(N, 6)` array (`fpp.sahi.greedy_nmm/nmm/nms`) compute from those float32 values, so
+their merged boxes can differ from SAHI's by float32 rounding of the coordinates (at most a few
+1e-5 px on 4,000 px images); keepers, members, classes and scores are still identical. The one place where SAHI
+itself is not deterministic across backends remains: on float32 input its numpy and numba backends
+can disagree on a pair within a few float32 units of the threshold; FastPiPo follows the numpy
+backend there (`docs/semantics.md`).
+
+SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member.
+FastPiPo reproduces this release behavior by default. `recheck_match=False` gives the behavior of
+SAHI PR #1524 (open on 30 Nov 2026), which merges every member. `FastNMMPostprocess` follows
+whichever behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)`
+forces the PR behavior inside `get_sliced_prediction`.
+
+## Performance
+
+Measured on one shared machine (Xeon Gold 5218, single-threaded, GPU0 for the model), against
+SAHI 0.14.1 with its numba backend and supervision 0.32.3. Details, setup and caveats: `benchmarks/results/spike_day2/README.md`
+and `benchmarks/results/v0.1/README.md`.
+
+| Measurement | Result |
+| --- | --- |
+| Greedy NMM postprocess call, drop-in class vs SAHI numba, N ≥ 1,000 | 5.5× to 16.5× |
+| End to end, `get_sliced_prediction` replaced by the array path, densest VisDrone image, GPU, imgsz 640, batch 8 | 1.66× |
+| Same, 2×2 mosaic (3,161 raw boxes) | 1.51× |
+| Same, median-density and 1920×1080 images | 1.11× to 1.18× |
+| Same, imgsz 1280, batch 1 | 1.16× to 1.22× |
+| SAHI drop-in classes only (no array path), end to end | 1.06× to 1.31× |
+| supervision `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision`, vs its own filter, dense images (1,097 to 8,279 boxes), imgsz 640, batch 1 and 8 | 1.5× to 4.2× (8.3× for NMS on a 4×4 mosaic) |
+| Same, sparse images (148 and 457 boxes) | 1.01× to 1.47× |
+
+Limits, stated plainly:
+
+- The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with
+  fast inference. With slow inference or sparse images it is a few percent.
+- On CPU, post-processing is at most 1.5% of the total time, so there is little to gain. FastPiPo is
+  not an edge-device accelerator.
+- NMS is included for completeness. powerboxes is faster below about 500 boxes; FastPiPo is
+  1.3× to 6× faster than powerboxes' `rtree_nms` from 1,000 boxes on these test sets.
+- All numbers are single-machine measurements; synthetic sets are not evidence about real data.
+
+## Testing
+
+```bash
+pip install -r requirements-test.txt
+pytest tests/python -q                                   # about 8 minutes
+cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF && cmake --build build && ctest --test-dir build
+```
+
+The Python tests include golden tests against SAHI 0.14.1 (both backends) and supervision 0.32.3, a
+test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
+use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.
+
+## Roadmap
+
+0.2 tile cutting utilities, 0.3 oriented boxes, 0.4 fused CPU preprocessing (optional), 0.5
+upstream work with SAHI and supervision, 1.0 wheels and documentation. Design and decisions:
+`docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
+
+## License
+
+MIT. Tests and benchmarks run SAHI (MIT), supervision (MIT) and, for end-to-end benchmarks,
+Ultralytics (AGPL-3.0) models and code; none of those are part of FastPiPo or committed here.

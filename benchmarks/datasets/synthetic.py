@@ -1,0 +1,252 @@
+"""Deterministic synthetic detection sets for golden tests and benchmarks.
+
+Both generators return an ``(n, 6)`` float32 array ``[x1, y1, x2, y2, score, class_id]``
+(SAHI's prediction layout). For a given seed the output is identical across runs.
+Coordinates are multiples of 1/64 px, so they are exact in float32, and they are
+non-negative with ``x2 >= x1`` and ``y2 >= y1``, as SAHI requires.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+_QUANT = 64.0
+
+
+def _object_boxes(rng, n_obj, image_wh, num_classes):
+    """Random objects: (x1, y1, x2, y2) float64, base score, class id."""
+    width, height = image_wh
+    base = 0.015 * min(width, height)
+    w = base * np.exp(rng.normal(0.0, 0.5, n_obj))
+    h = base * np.exp(rng.normal(0.0, 0.5, n_obj))
+    cx = rng.uniform(0.0, width, n_obj)
+    cy = rng.uniform(0.0, height, n_obj)
+    boxes = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1)
+    score = rng.uniform(0.3, 0.95, n_obj)
+    cls = rng.integers(0, num_classes, n_obj)
+    return boxes, score, cls
+
+
+def _finalize(boxes, scores, classes, obj_id, n, image_wh, rng):
+    """Order by object, truncate to n rows, shuffle, quantize and pack."""
+    order = np.argsort(obj_id, kind="stable")[:n]
+    if order.shape[0] != n:
+        raise RuntimeError("generator produced fewer boxes than requested")
+    boxes, scores, classes = boxes[order], scores[order], classes[order]
+    perm = rng.permutation(n)
+    boxes, scores, classes = boxes[perm], scores[perm], classes[perm]
+
+    width, height = image_wh
+    boxes = np.clip(boxes, 0.0, [width, height, width, height])
+    boxes = np.round(boxes * _QUANT) / _QUANT
+    boxes[:, 2] = np.maximum(boxes[:, 2], boxes[:, 0])
+    boxes[:, 3] = np.maximum(boxes[:, 3], boxes[:, 1])
+
+    out = np.empty((n, 6), dtype=np.float32)
+    out[:, :4] = boxes
+    out[:, 4] = np.clip(scores, 0.05, 0.999)
+    out[:, 5] = classes
+    return out
+
+
+def uniform(n, num_classes=3, image_wh=(4000, 3000), seed=0):
+    """Objects placed uniformly, each with 1-3 jittered duplicate boxes.
+
+    Duplicates are offset by at most 10% of the object size, with score jitter of
+    +-0.05, and share the object's class.
+    """
+    rng = np.random.default_rng(seed)
+    n_obj = n // 2 + 2  # every object yields at least 2 boxes
+    obj, base_score, cls = _object_boxes(rng, n_obj, image_wh, num_classes)
+    copies = 1 + rng.integers(1, 4, n_obj)  # original + 1..3 duplicates
+    obj_id = np.repeat(np.arange(n_obj), copies)
+    size = np.stack([obj[:, 2] - obj[:, 0], obj[:, 3] - obj[:, 1]] * 2, axis=1)
+    boxes = obj[obj_id].copy()
+    jitter = rng.uniform(-0.1, 0.1, (obj_id.shape[0], 4)) * size[obj_id]
+    is_dup = np.ones(obj_id.shape[0], dtype=bool)
+    is_dup[np.cumsum(copies) - copies] = False  # first box of each object stays exact
+    boxes[is_dup] += jitter[is_dup]
+    scores = base_score[obj_id] + rng.uniform(-0.05, 0.05, obj_id.shape[0])
+    return _finalize(boxes, scores, cls[obj_id], obj_id, n, image_wh, rng)
+
+
+def _tile_origins(extent, tile, step):
+    """Tile start positions along one axis, last tile shifted to fit (SAHI style)."""
+    if extent <= tile:
+        return [0]
+    starts = list(range(0, extent - tile, step))
+    starts.append(extent - tile)
+    return starts
+
+
+def seam(n, num_classes=3, image_wh=(4000, 3000), tile=512, overlap=0.2, seed=0):
+    """Simulated tiled inference: one clipped, jittered box per tile an object meets.
+
+    A tile reports an object only when the clipped part is at least 25% of the
+    object's area, as a detector would; the tile with the largest overlap always
+    reports it. Objects on seams yield 2-4 partial boxes with jittered scores.
+    """
+    rng = np.random.default_rng(seed)
+    width, height = image_wh
+    step = max(1, int(tile * (1.0 - overlap)))
+    xs = _tile_origins(width, tile, step)
+    ys = _tile_origins(height, tile, step)
+
+    n_obj = n // 2 + 2
+    while True:
+        obj, base_score, cls = _object_boxes(rng, n_obj, image_wh, num_classes)
+        area = (obj[:, 2] - obj[:, 0]) * (obj[:, 3] - obj[:, 1])
+        rows_box, rows_obj = [], []
+        best_frac = np.zeros(n_obj)
+        best_box = np.zeros((n_obj, 4))
+        for ty in ys:
+            for tx in xs:
+                clip = np.stack(
+                    [
+                        np.maximum(obj[:, 0], tx),
+                        np.maximum(obj[:, 1], ty),
+                        np.minimum(obj[:, 2], tx + tile),
+                        np.minimum(obj[:, 3], ty + tile),
+                    ],
+                    axis=1,
+                )
+                cw = clip[:, 2] - clip[:, 0]
+                ch = clip[:, 3] - clip[:, 1]
+                frac = np.where((cw > 0) & (ch > 0), cw * ch / area, 0.0)
+                better = frac > best_frac
+                best_frac[better] = frac[better]
+                best_box[better] = clip[better]
+                keep = frac >= 0.25
+                if keep.any():
+                    rows_box.append(clip[keep])
+                    rows_obj.append(np.nonzero(keep)[0])
+                    # Jitter inside the tile so reported boxes stay within it.
+                    jb = rows_box[-1]
+                    sz = np.stack([jb[:, 2] - jb[:, 0], jb[:, 3] - jb[:, 1]] * 2, axis=1)
+                    jb = jb + rng.uniform(-0.05, 0.05, jb.shape) * sz
+                    jb[:, [0, 2]] = np.clip(jb[:, [0, 2]], tx, tx + tile)
+                    jb[:, [1, 3]] = np.clip(jb[:, [1, 3]], ty, ty + tile)
+                    rows_box[-1] = jb
+        covered = np.zeros(n_obj, dtype=bool)
+        for ids in rows_obj:
+            covered[ids] = True
+        orphan = np.nonzero(~covered & (best_frac > 0))[0]
+        if orphan.size:
+            rows_box.append(best_box[orphan])
+            rows_obj.append(orphan)
+        obj_id = np.concatenate(rows_obj)
+        if obj_id.shape[0] >= n:
+            break
+        n_obj *= 2  # not enough boxes: draw more objects (same rng stream, still deterministic)
+    boxes = np.concatenate(rows_box)
+    scores = base_score[obj_id] + rng.uniform(-0.05, 0.05, obj_id.shape[0])
+    return _finalize(boxes, scores, cls[obj_id], obj_id, n, image_wh, rng)
+
+
+def _with_duplicates(obj, base_score, cls, n, image_wh, rng):
+    """Give every object 1-3 jittered duplicates (like ``uniform``), then finalize to n rows."""
+    n_obj = obj.shape[0]
+    copies = 1 + rng.integers(1, 4, n_obj)  # original + 1..3 duplicates
+    obj_id = np.repeat(np.arange(n_obj), copies)
+    size = np.stack([obj[:, 2] - obj[:, 0], obj[:, 3] - obj[:, 1]] * 2, axis=1)
+    boxes = obj[obj_id].copy()
+    jitter = rng.uniform(-0.1, 0.1, (obj_id.shape[0], 4)) * size[obj_id]
+    is_dup = np.ones(obj_id.shape[0], dtype=bool)
+    is_dup[np.cumsum(copies) - copies] = False  # the first box of each object stays exact
+    boxes[is_dup] += jitter[is_dup]
+    scores = base_score[obj_id] + rng.uniform(-0.05, 0.05, obj_id.shape[0])
+    return _finalize(boxes, scores, cls[obj_id], obj_id, n, image_wh, rng)
+
+
+CLUSTER_REGIONS = 6
+CLUSTER_SIDE = 300  # px; 6 regions cover 540,000 px^2, 4.5% of a 4000 x 3000 image
+CLUSTER_SHARE = 0.85
+
+
+def cluster_regions(image_wh=(4000, 3000), seed=0):
+    """The dense regions used by ``clustered`` as an (R, 4) array of x1, y1, x2, y2."""
+    rng = np.random.default_rng([seed, 1])
+    width, height = image_wh
+    x = rng.uniform(0, width - CLUSTER_SIDE, CLUSTER_REGIONS)
+    y = rng.uniform(0, height - CLUSTER_SIDE, CLUSTER_REGIONS)
+    return np.stack([x, y, x + CLUSTER_SIDE, y + CLUSTER_SIDE], axis=1)
+
+
+def clustered(n, num_classes=3, image_wh=(4000, 3000), seed=0):
+    """Most objects packed into a few small regions (shelves, crowds): bad for a grid.
+
+    85% of object centers fall inside six 300 x 300 px regions (4.5% of the default image);
+    the rest are uniform. Sizes and duplicates follow ``uniform``.
+    """
+    rng = np.random.default_rng(seed)
+    regions = cluster_regions(image_wh, seed)
+    n_obj = n // 2 + 2
+    obj, base_score, cls = _object_boxes(rng, n_obj, image_wh, num_classes)
+    w = obj[:, 2] - obj[:, 0]
+    h = obj[:, 3] - obj[:, 1]
+    cx = rng.uniform(0.0, image_wh[0], n_obj)
+    cy = rng.uniform(0.0, image_wh[1], n_obj)
+    in_region = rng.random(n_obj) < CLUSTER_SHARE
+    which = rng.integers(0, CLUSTER_REGIONS, n_obj)
+    cx = np.where(in_region, regions[which, 0] + rng.uniform(0, CLUSTER_SIDE, n_obj), cx)
+    cy = np.where(in_region, regions[which, 1] + rng.uniform(0, CLUSTER_SIDE, n_obj), cy)
+    obj = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1)
+    return _with_duplicates(obj, base_score, cls, n, image_wh, rng)
+
+
+def mixed_scale(n, num_classes=3, image_wh=(4000, 3000), seed=0):
+    """Very small and very large boxes together (150x size range): bad for a uniform grid.
+
+    Width is log-uniform in [10, 1500] px, height follows with the aspect ratio clipped to
+    [1/8, 8]. Centers are uniform; duplicates follow ``uniform``.
+    """
+    rng = np.random.default_rng(seed)
+    n_obj = n // 2 + 2
+    _, base_score, cls = _object_boxes(rng, n_obj, image_wh, num_classes)
+    w = np.exp(rng.uniform(np.log(10.0), np.log(1500.0), n_obj))
+    h = np.clip(np.exp(rng.uniform(np.log(10.0), np.log(1500.0), n_obj)), w / 8.0, w * 8.0)
+    h = np.minimum(h, 1500.0)
+    cx = rng.uniform(0.0, image_wh[0], n_obj)
+    cy = rng.uniform(0.0, image_wh[1], n_obj)
+    obj = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1)
+    return _with_duplicates(obj, base_score, cls, n, image_wh, rng)
+
+
+def dense_cluster(n, num_classes=3, image_wh=(4000, 3000), region=300.0, seed=0):
+    """Many large boxes piled into one small region (mean degree far above 150).
+
+    Used to reach SAHI's streaming path for NMS and greedy NMM, which needs a mean
+    degree above 150, and the NMM streaming path (above 40). With ``n`` boxes per bucket
+    of at least a few thousand, almost every box intersects hundreds of others.
+    """
+    rng = np.random.default_rng(seed)
+    width, height = image_wh
+    x0 = rng.uniform(0.0, width - region)
+    y0 = rng.uniform(0.0, height - region)
+    w = 60.0 * np.exp(rng.normal(0.0, 0.4, n))
+    h = 60.0 * np.exp(rng.normal(0.0, 0.4, n))
+    cx = x0 + rng.uniform(0.0, region, n)
+    cy = y0 + rng.uniform(0.0, region, n)
+    boxes = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1)
+    scores = rng.uniform(0.3, 0.95, n)
+    classes = rng.integers(0, num_classes, n)
+    return _finalize(boxes, scores, classes, np.arange(n), n, image_wh, rng)
+
+
+def distinct_scores(arr, seed=0):
+    """Copy of ``arr`` with unique scores (needed where a reference breaks ties unstably).
+
+    The score order of ``arr`` is kept; equal scores are ordered randomly (seeded). New scores are
+    multiples of 2**-16 in [0.05, 0.999], so they are exact in float32.
+    """
+    arr = np.array(arr, dtype=np.float32, copy=True)
+    n = arr.shape[0]
+    if n == 0:
+        return arr
+    if n > 60000:
+        raise ValueError("distinct_scores supports at most 60000 rows")
+    rng = np.random.default_rng(seed)
+    order = np.lexsort((rng.random(n), arr[:, 4]))
+    levels = np.round(np.linspace(0.05, 0.999, n) * 65536.0) / 65536.0
+    arr[order, 4] = levels.astype(np.float32)
+    return arr

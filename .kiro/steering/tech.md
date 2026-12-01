@@ -1,0 +1,63 @@
+# Tech stack and conventions
+
+## Stack
+
+| Area | Choice |
+| --- | --- |
+| C++ | C++17. Use C++20 only when there is a concrete need, and record it in the decision log |
+| Bindings | nanobind 3.x (stable ABI on Python 3.12+). Do not use pybind11 unless a decision is logged |
+| Build | scikit-build-core + CMake ≥ 3.20 |
+| Python | 3.10+ |
+| NumPy | 1.26 and 2.x from one wheel. Do not link against the NumPy C API |
+| C++ tests / bench | Catch2 v3 (fetched by CMake `FetchContent`, built only with `-DFASTPIPO_BUILD_TESTS=ON`); google/benchmark later |
+| Python tests / bench | pytest, hypothesis; `timeit` / pyperf |
+| Quality | clang-format (`.clang-format` in the repo), ASan/UBSan on the C++ tests in CI; clang-tidy later |
+| CI | GitHub Actions: Linux x86_64 (Python 3.10 and 3.12, NumPy 1.26 and 2.x) and `ubuntu-24.04-arm`; the user pushes, so CI results are seen only after a push |
+| Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
+
+Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3. Pin them in test requirements and CI.
+
+## C++ design
+
+- Everything lives in `namespace fastpipo`.
+- Separate geometry (HBB, OBB) from algorithm (NMS, NMM, greedy NMM) using templates or policy classes, so OBB slots in without API changes.
+- No Python or nanobind types in the core library. Bindings are a thin layer on top.
+- Avoid per-box heap allocation in hot loops. Prefer flat arrays and CSR (`indptr`, `indices`) for groups.
+
+## Python API rules
+
+- Take and return NumPy arrays. Release the GIL during computation. Support `out=` for preallocated buffers where applicable.
+- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners. Until OBB is implemented, `(N, 4, 2)` raises `NotImplementedError` with a clear message.
+- Parameter names must not assume xyxy.
+- dtype and layout policy:
+  - boxes: float32/float64 C-contiguous is zero-copy. Other dtypes are converted to float32; non-contiguous input is copied. Each copy emits a debug-level `logging` message, not an error.
+  - scores: converted to the boxes dtype.
+  - class_ids: int32/int64, integer-valued floats, or None.
+  - Compute metrics in the input dtype (float32 stays float32) to match SAHI phase 1.
+- Validation: N=0 returns an empty result. NaN/inf in boxes or scores raises `ValueError`. Inverted boxes (x2 < x1) count as zero area.
+- `fpp.sahi.greedy_nmm(predictions, ...)` accepts SAHI's `(N, 6)` float32 array directly.
+
+## Testing and benchmarks
+
+- Golden tests against SAHI (numpy and numba backends), supervision, and torchvision (NMS), using the criteria in `docs/semantics.md` ("How equality is tested"). Report near-threshold pairs (|metric − thr| < 1e-6) as "ambiguous", not failures.
+- Cover SAHI's dense (N < 2,000) and sparse (N ≥ 2,000) regimes.
+- Property tests: NMS output is a subset of input, greedy NMM groups are disjoint, results are independent of input order after tie-break sorting.
+- Benchmarks always report three levels separately: kernel, full postprocess, end-to-end. Baseline is the warmed-up SAHI numba backend from the latest PyPI release, selected explicitly with `set_postprocess_backend("numba")`. SAHI's `auto` picks torchvision on GPU machines; report "vs auto" only as a separate, labeled number. Use powerboxes as the NMS baseline. torchvision `batched_nms` on the same boxes is a reference point for "merging vs plain NMS" cost, always labeled as a different algorithm. Do not add cv2 or hand-written numpy/torchvision greedy NMM baselines; SAHI's numpy and torchvision backends already cover those runtimes.
+- Box counts must come from a model trained for the domain (e.g., VisDrone-fine-tuned for VisDrone). COCO-pretrained models undercount and understate postprocessing cost.
+- Measure the `ObjectPrediction`-free (array-native) path end-to-end, not only the postprocess call.
+- Datasets: uniform, seam, clustered, mixed-scale, real (VisDrone, SKU-110K). Sizes 500, 1k, 2k, 5k, 20k.
+- Report median and p95 with machine specs, library versions, and thread count. Never present synthetic or single-machine numbers as final.
+- Do not add tests unless the user asks or the task's spec includes them.
+
+## Licensing and code reuse
+
+- Project license: MIT.
+- Reading SAHI/supervision code to match semantics is fine. If code is copied, keep its MIT copyright notice.
+- Never copy code from AGPL-3.0 projects (Ultralytics, boxmot). Reimplement from the algorithm description.
+- AGPL-3.0 model weights (Ultralytics checkpoints, VisDrone fine-tunes) may be downloaded and run for benchmarks, but never committed to the repo.
+
+## Repo hygiene
+
+- The repo is public. Check for secrets (API keys, tokens, `.env`) before every commit.
+- README and docs are written in English.
+- Semantic versioning; 0.x means the API may still change.

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Versions
       description: fastpipo, numpy, and sahi or supervision, plus Python and the OS/CPU
-      placeholder: "fastpipo 0.1.0, numpy 2.3.1, sahi 0.14.1, Python 3.12, Ubuntu 24.04 x86_64"
+      placeholder: "fastpipo 0.2.0, numpy 2.3.1, sahi 0.14.1, Python 3.12, Ubuntu 24.04 x86_64"
     validations:
       required: true
   - type: textarea

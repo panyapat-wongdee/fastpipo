@@ -5,7 +5,7 @@ v0.1 is implemented. Follow this layout when creating files, and update this doc
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.1.0)
+├── pyproject.toml              # scikit-build-core config (version 0.2.0)
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, numba, shapely
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
@@ -25,21 +25,22 @@ fastpipo/
 │   ├── __init__.py
 │   ├── _api.py                 # validation, dtype policy, nms / greedy_nmm / nmm, dispatch to _core
 │   ├── _result.py              # MergeResult (alias GreedyNmmResult), Groups
-│   ├── _tiles.py               # merge_tiles for every method
+│   ├── _tiles.py               # merge_tiles for every method (also accepts Tiles)
+│   ├── _tiling.py              # Tiles, tile_grid (sahi / supervision layouts), crop_tiles
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm for sv.Detections
 ├── tests/
 │   ├── cpp/                    # Catch2 tests (test_hbb, test_grid, test_merge)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_edge_cases.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py   # no reference library
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer;
 │       │                       # sahi_methods.py holds the shared matrix
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
-│   │                           # capture_raw.py, bench_supervision.py, summarize_day2.py, summarize_v0_1.py, run_*.sh
-│   ├── results/                # step0/, spike_day2/, v0.1/ (JSON + README.md each)
+│   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, summarize_day2.py, summarize_v0_1.py, run_*.sh
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/ (JSON + README.md each)
 │   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives

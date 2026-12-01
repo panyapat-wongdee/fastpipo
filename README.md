@@ -11,7 +11,7 @@ detections from tiled inference (NMS, NMM and greedy NMM on horizontal boxes), w
 compatibility with [SAHI](https://github.com/obss/sahi) 0.14.1 and
 [supervision](https://github.com/roboflow/supervision) 0.32.3.
 
-Status: **0.1.0, early.** The API may change before 1.0.
+Status: **0.2.0, early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -38,7 +38,7 @@ backends, on supervision, and on real VisDrone detections.
 pip install fastpipo
 ```
 
-Wheels are published for Linux (glibc 2.28 or newer, x86_64 and aarch64) and Python 3.10 to 3.14.
+Wheels are published for Linux (glibc 2.28 or newer, and musl, x86_64 and aarch64) and Python 3.10 to 3.14.
 On other platforms pip builds from the source distribution, which needs a C++17 compiler; macOS
 and Windows builds are not tested in CI yet.
 
@@ -94,6 +94,26 @@ fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as pro
 
 float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 4)` xyxy.
 `class_agnostic=True` ignores class ids. `fpp.sahi.nms/greedy_nmm/nmm` take SAHI's `(N, 6)` arrays.
+
+#### Cutting tiles without SAHI or supervision
+
+`fpp.tile_grid` computes the tile layout of SAHI (`semantics="sahi"`, overlap as a ratio) or of
+`sv.InferenceSlicer` (`semantics="supervision"`, overlap in pixels) exactly, `fpp.crop_tiles` returns
+views of the image, and `merge_tiles` takes the layout directly (offsets, semantics and image shape
+come from it):
+
+```python
+tiles = fpp.tile_grid(image.shape[:2], 512, overlap_ratio=0.2).with_full_image()
+crops = fpp.crop_tiles(image, tiles)          # views, no copy; the last one is the whole image
+# ... run your model on each crop; concatenate boxes, scores, class_ids; count rows per crop ...
+result = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles)
+
+tiles = fpp.tile_grid(image.shape[:2], 512, overlap_px=100, semantics="supervision")
+```
+
+Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
+HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's automatic resolution. Tile cutting
+takes about 0.1 to 0.3 ms per image; it is not where the time goes (`benchmarks/results/v0.2/`).
 
 ### 2. SAHI drop-in classes
 
@@ -217,7 +237,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 ## Roadmap
 
-0.2 tile cutting utilities, 0.3 oriented boxes, 0.4 fused CPU preprocessing (optional), 0.5
+0.3 oriented boxes, 0.4 fused CPU preprocessing (optional), 0.5
 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 

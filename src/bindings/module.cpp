@@ -88,7 +88,7 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
 }  // namespace
 
 NB_MODULE(_core, m) {
-    m.def("version", [] { return "0.1.0"; });
+    m.def("version", [] { return "0.2.0"; });
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,

@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.1)
+# FastPiPo architecture (v0.2)
 
 FastPiPo merges detections from tiled inference. The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
@@ -26,6 +26,10 @@ validation, dtype handling and adapters for SAHI and supervision.
   only when needed (float32/float64 C-contiguous arrays are used as they are), and maps option names
   to codes. `merge_tiles` does the SAHI preprocessing (clamp, drop empty boxes, add tile offsets)
   in NumPy and then calls the same core function.
+- **Tiling** (`_tiling.py`). Pure Python and NumPy, no C++. `tile_grid` ports SAHI's `get_slice_bboxes`
+  (with its automatic resolution rule) and supervision's `_generate_offset` and returns a frozen
+  `Tiles`; `crop_tiles` slices views; `merge_tiles` accepts a `Tiles` and takes offsets, semantics
+  and `full_shape` from it. Imports neither SAHI nor supervision.
 - **Adapters** (`sahi.py`, `supervision.py`). They import SAHI and supervision only when called.
   The SAHI classes build `ObjectPrediction` objects for output boxes only. The supervision
   functions delegate to supervision whenever the input is outside what the core reproduces.

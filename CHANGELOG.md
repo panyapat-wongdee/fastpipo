@@ -4,6 +4,27 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-02
+
+Tile cutting utilities. No change to the merge algorithms.
+
+### Added
+
+- `fpp.tile_grid(image_shape, tile_size, overlap_ratio=..., overlap_px=..., semantics=...)` returns the
+  tile layout of SAHI 0.14.1 (`get_slice_bboxes`, including `auto_slice_resolution`) or supervision
+  0.32.3 (`InferenceSlicer`) as an immutable `fpp.Tiles` (`xyxy`, `offsets`, `image_shape`,
+  `semantics`). Golden tests compare every tile with the references.
+- `fpp.crop_tiles(image, tiles, layout="hwc"|"chw")` returns views of the image (works with torch
+  and CuPy tensors). It does not convert channels as SAHI's `read_image_as_pil` does.
+- `Tiles.with_full_image()` appends the whole-image tile that `merge_tiles` expects last.
+- musllinux wheels (x86_64 and aarch64).
+
+### Changed
+
+- `merge_tiles` accepts a `Tiles` in place of `tile_offsets`. The `semantics` default is now `None`:
+  the semantics of the `Tiles`, otherwise `"sahi"`, so existing calls behave as before. For SAHI
+  semantics `full_shape` is taken from the `Tiles`; passing both raises `ValueError`.
+
 ## 0.1.0 - 2026-12-01
 
 First release. Horizontal boxes only. Wheels for Linux (glibc 2.28 or newer) on x86_64 and aarch64,

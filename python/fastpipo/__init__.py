@@ -6,7 +6,7 @@ from ._result import GreedyNmmResult, Groups, MergeResult
 from ._tiles import merge_tiles
 from ._tiling import Tiles, crop_tiles, tile_grid
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "GreedyNmmResult",

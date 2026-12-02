@@ -38,6 +38,8 @@ def _check_image_shape(image_shape) -> tuple[int, int]:
 
 def _pair(value, name, check):
     """Return ``(height, width)`` from a scalar or a 2-sequence, applying ``check`` to each entry."""
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        value = value.item()
     if isinstance(value, (tuple, list, np.ndarray)):
         if len(value) != 2:
             raise ValueError(f"{name} must be a number or (height, width), got {value!r}")
@@ -70,7 +72,7 @@ def _check_ratio(value, name):
     return value
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Tiles:
     """A tile layout: ``xyxy`` ``(T, 4)`` int64 (x1, y1, x2, y2) in the reference's order.
 
@@ -81,6 +83,34 @@ class Tiles:
     image_shape: tuple
     semantics: str
     has_full_image: bool = False
+
+    def __post_init__(self):
+        arr = np.asarray(self.xyxy)
+        if arr.ndim != 2 or arr.shape[1] != 4:
+            raise ValueError(f"xyxy must have shape (T, 4), got {arr.shape}")
+        if arr.dtype.kind not in "iu":
+            raise ValueError(f"xyxy must be an integer array, got {arr.dtype}")
+        if self.semantics not in _SEMANTICS:
+            raise ValueError(f"semantics must be one of {_SEMANTICS}, got {self.semantics!r}")
+        base = np.array(arr, dtype=np.int64)  # a private copy
+        base.flags.writeable = False
+        # A view of a read-only base cannot be made writable again.
+        object.__setattr__(self, "xyxy", base.view())
+        object.__setattr__(self, "image_shape", _check_image_shape(self.image_shape))
+        object.__setattr__(self, "has_full_image", bool(self.has_full_image))
+
+    def __eq__(self, other):
+        if not isinstance(other, Tiles):
+            return NotImplemented
+        return (
+            self.image_shape == other.image_shape
+            and self.semantics == other.semantics
+            and self.has_full_image == other.has_full_image
+            and np.array_equal(self.xyxy, other.xyxy)
+        )
+
+    def __hash__(self):
+        return hash((self.image_shape, self.semantics, self.has_full_image, self.xyxy.tobytes()))
 
     @property
     def offsets(self) -> np.ndarray:

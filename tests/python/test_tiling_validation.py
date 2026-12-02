@@ -85,3 +85,54 @@ def test_auto_resolution_zero_slice_raises():
     # SAHI's automatic split gives slice_height = 1 // 2 = 0 here and its loop never ends.
     with pytest.raises(ValueError, match="automatic"):
         fpp.tile_grid((1, 2097153))
+
+
+def test_zero_dim_arrays_are_scalars():
+    a = fpp.tile_grid((1000, 1000), np.array(512), overlap_ratio=np.array(0.2))
+    assert np.array_equal(a.xyxy, fpp.tile_grid((1000, 1000), 512, overlap_ratio=0.2).xyxy)
+    with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), np.array(512.0))
+    with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), 512, overlap_ratio=np.array(1.0))
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"xyxy": np.zeros((2, 3), dtype=np.int64)},
+        {"xyxy": np.zeros((2, 4)), "image_shape": (10, 10)},  # float dtype
+        {"xyxy": np.zeros((2, 4), dtype=np.int64), "image_shape": (3, 10, 10)},
+        {"xyxy": np.zeros((2, 4), dtype=np.int64), "semantics": "yolo"},
+    ],
+)
+def test_tiles_constructor_validates(kwargs):
+    args = {"xyxy": np.zeros((1, 4), dtype=np.int64), "image_shape": (10, 10), "semantics": "sahi"}
+    args.update(kwargs)
+    with pytest.raises(ValueError):
+        fpp.Tiles(**args)
+
+
+def test_tiles_direct_construction_is_read_only():
+    src = np.array([[0, 0, 5, 5]], dtype=np.int64)
+    tiles = fpp.Tiles(src, [10, 10], "sahi")  # a list is normalized to a tuple
+    assert tiles.image_shape == (10, 10)
+    with pytest.raises(ValueError):
+        tiles.xyxy.setflags(write=True)
+    src[0, 0] = 9  # the caller's array is not shared
+    assert tiles.xyxy[0, 0] == 0
+
+
+def test_tiles_from_tile_grid_cannot_be_made_writable():
+    tiles = fpp.tile_grid((1000, 1000), 512)
+    with pytest.raises(ValueError):
+        tiles.xyxy.setflags(write=True)
+
+
+def test_tiles_equality_and_hash():
+    a = fpp.tile_grid((1000, 1000), 512)
+    b = fpp.tile_grid((1000, 1000), 512)
+    c = fpp.tile_grid((1000, 1000), 256)
+    assert a == b and hash(a) == hash(b)
+    assert a != c
+    assert a != fpp.tile_grid((1000, 1000), 512, overlap_px=100, semantics="supervision")
+    assert {a, b, c} == {a, c}

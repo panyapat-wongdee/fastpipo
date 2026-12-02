@@ -111,7 +111,8 @@ result = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles)
 tiles = fpp.tile_grid(image.shape[:2], 512, overlap_px=100, semantics="supervision")
 ```
 
-Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
+Call `with_full_image()` only for more than one tile: SAHI skips its full-image pass when there is a
+single slice, and `InferenceSlicer` has no full-image pass at all. Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
 HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's automatic resolution. Tile cutting
 takes about 0.1 to 0.3 ms per image; it is not where the time goes (`benchmarks/results/v0.2/`).
 

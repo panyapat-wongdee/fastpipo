@@ -310,8 +310,9 @@ def test_obb_tiles_sahi_raises():
     corners, scores, classes, counts, _ = _obb_tiles()
     tiles = fpp.tile_grid((400, 600), 256, overlap_ratio=0.2, semantics="sahi")
     counts = [len(corners)] + [0] * (len(tiles) - 1)
-    with pytest.raises(ValueError, match="axis-aligned envelopes"):
+    with pytest.raises(ValueError, match="axis-aligned envelopes") as e:
         fpp.merge_tiles(corners, scores, classes, counts, tiles)
+    assert "tile_grid" in str(e.value) and "semantics='supervision'" in str(e.value)  # says how to fix it
     with pytest.raises(ValueError, match="axis-aligned envelopes"):
         fpp.merge_tiles(corners, scores, classes, counts, tiles.offsets, semantics="sahi")
 

@@ -109,7 +109,11 @@ public:
     }
 
 private:
-    static constexpr int kMaxVertices = 16;
+    // Each clip edge adds at most one point per input vertex (itself) and per input edge (a
+    // crossing), so a polygon at most doubles per edge: 4 clips of a quad give at most 4 * 2^4
+    // vertices. Convex quads stay at 8; the headroom keeps self-intersecting input (outside the
+    // contract) from overrunning the buffers.
+    static constexpr int kMaxVertices = 64;
 
     // supervision `_polygon_areas`: shoelace after translating to the first corner, in double.
     // The first and last terms are exactly 0, so the summation order cannot matter.

@@ -19,11 +19,15 @@ target_include_directories(fastpipo PUBLIC
 target_compile_features(fastpipo PUBLIC cxx_std_17)
 set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Results must not depend on FMA availability: no contraction, no fast-math.
+# Results must not depend on FMA availability: no contraction, no fast-math. The flag is PUBLIC
+# because the geometry classes are header templates: the Python module and the tests instantiate
+# them too, and a fused multiply-add there would change the bits of the supervision-exact OBB
+# overlap (the linker keeps one of several identical inline copies).
 if(MSVC)
-  target_compile_options(fastpipo PRIVATE /fp:precise)
+  target_compile_options(fastpipo PUBLIC /fp:precise)
 else()
-  target_compile_options(fastpipo PRIVATE -ffp-contract=off -Wall -Wextra)
+  target_compile_options(fastpipo PUBLIC -ffp-contract=off)
+  target_compile_options(fastpipo PRIVATE -Wall -Wextra)
 endif()
 
 option(FASTPIPO_BUILD_TESTS "Build the C++ unit tests (fetches Catch2)" OFF)

@@ -115,10 +115,13 @@ def merge_tiles(
     ``keep`` and ``groups.indices`` refer to rows of the input. Row order is the tie-break order.
     ``recheck_match`` applies to ``method="nmm"`` only (see :func:`fastpipo.nmm`).
     """
+    semantics_from_tiles = False
+    sahi_layout = isinstance(tile_offsets, Tiles) and tile_offsets.semantics == "sahi"
     if isinstance(tile_offsets, Tiles):
         tiles = tile_offsets
         if full_shape is not None:
             raise ValueError("full_shape is taken from the Tiles (tiles.image_shape); do not pass it")
+        semantics_from_tiles = semantics is None
         if semantics is None:
             semantics = tiles.semantics
         np_counts = np.asarray(tile_counts)
@@ -130,7 +133,15 @@ def merge_tiles(
     oriented = np.ndim(boxes) == 3
     if semantics is None and not oriented:
         semantics = "sahi"
-    semantics = _resolve_semantics(semantics, oriented)
+    try:
+        semantics = _resolve_semantics(semantics, oriented)
+    except ValueError as err:
+        if sahi_layout and semantics_from_tiles:
+            raise ValueError(
+                f"{err} These Tiles use the SAHI layout: build them with "
+                "fpp.tile_grid(..., semantics='supervision') or pass tiles.offsets."
+            ) from None
+        raise
     if metric is None:
         metric = "iou" if method == "nms" else "ios"
     metric_code, threshold, pair_code = _check_options(

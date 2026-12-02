@@ -11,7 +11,7 @@ detections from tiled inference (NMS, NMM and greedy NMM on horizontal boxes), w
 compatibility with [SAHI](https://github.com/obss/sahi) 0.14.1 and
 [supervision](https://github.com/roboflow/supervision) 0.32.3.
 
-Status: **0.2.0, early.** The API may change before 1.0.
+Status: **0.3.0, early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -99,7 +99,8 @@ float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 
 
 `(N, 4, 2)` corner arrays are supported by `nms`, `greedy_nmm` and `merge_tiles` with supervision
 semantics, which is the default for that shape. The results match supervision 0.32.3's oriented-box
-filters bit for bit (corners, envelopes, scores, classes).
+filters bit for bit (corners, envelopes, scores, classes) whenever the scores within a class are
+distinct. With tied scores supervision orders them with an unstable sort, so its output can differ.
 
 ```python
 corners = np.array([[[0, 0], [40, 0], [40, 10], [0, 10]],
@@ -243,7 +244,7 @@ images, imgsz 640, batch 8, threshold 0.5, IoU (`benchmarks/results/v0.3/README.
 | --- | --- |
 | Core grouping vs supervision's, 6 to 2,989 raw boxes | 29× to 1,787× |
 | `with_nms` / `with_nmm` call, 249 to 2,989 raw boxes | NMS 250× to 1,240×, NMM 17× to 41× (the corner merge runs in NumPy) |
-| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 8.7× to 36.9×, NMM 4.7× to 11.5× |
+| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 8.7× to 36.9×, NMM 4.7× to 11.5× (two of the four contain tied confidences, so their NMM output differs from supervision's by tie order) |
 | Same, 2 dense val images with 189 and 363 tiles (about 1,400 boxes) | 1.5× to 2.1× |
 | Same, sparse DOTA8 images (1 to 37 boxes) | 1.0× to 1.3× |
 

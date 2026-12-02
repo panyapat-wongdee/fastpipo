@@ -1,6 +1,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include "fastpipo/geometry/obb.hpp"
@@ -85,4 +87,35 @@ TEMPLATE_TEST_CASE("ObbGeometry overlap of axis-aligned squares", "[obb]", float
         REQUIRE(key[0] == 7);
         REQUIRE(key[3] == 13);
     }
+}
+
+// Non-convex (self-intersecting) quads are outside the contract, but must not corrupt memory: each
+// clip edge at most doubles the vertex count, so the fixed buffers are sized for 4 * 2^4 vertices.
+// Run under ASan/UBSan in CI.
+TEST_CASE("ObbGeometry survives self-intersecting quads", "[obb]") {
+    std::uint64_t state = 99;
+    auto rnd = [&] {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) / 9007199254740992.0;
+    };
+    const std::size_t n = 400;
+    std::vector<double> c(8 * n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double cx = rnd() * 20, cy = rnd() * 20, r = 5 + rnd() * 25;
+        for (int k = 0; k < 4; ++k) {  // corners at random angles: bow-ties, stars, slivers
+            const double a = rnd() * 6.283185307179586;
+            c[8 * i + 2 * k] = cx + r * std::cos(a);
+            c[8 * i + 2 * k + 1] = cy + r * std::sin(a);
+        }
+    }
+    ObbGeometry<double> g(c.data(), n);
+    double sum = 0.0;
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < n; ++j) {
+            const double v = g.metric_sv(i, j, i % 2 ? Metric::IoU : Metric::IoS);
+            REQUIRE(v >= 0.0);
+            REQUIRE(v <= 1.0);
+            sum += v;
+        }
+    REQUIRE(sum > 0.0);
 }

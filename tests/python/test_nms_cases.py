@@ -108,8 +108,6 @@ def test_validation():
         fpp.nms(b, s, metric="giou")
     with pytest.raises(ValueError, match="NaN or inf"):
         fpp.nms(np.array([[np.nan, 0, 1, 1]], np.float32), np.array([0.5], np.float32))
-    with pytest.raises(NotImplementedError):
-        fpp.nms(np.zeros((2, 4, 2), np.float32), s)
 
 
 def test_sahi_threshold_may_exceed_one():

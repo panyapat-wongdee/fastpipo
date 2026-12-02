@@ -174,11 +174,6 @@ def test_bad_full_shape():
         fpp.merge_tiles(f32([[0, 0, 10, 10]]), f32([0.9]), None, [1], [[0, 0]], full_shape=(0, 100))
 
 
-def test_obb_not_implemented():
-    with pytest.raises(NotImplementedError, match="v0.3"):
-        fpp.merge_tiles(np.zeros((2, 4, 2), np.float32), np.zeros(2, np.float32), None, [2], [[0, 0]])
-
-
 def test_method_and_semantics_errors():
     args = (f32([[0, 0, 10, 10]]), f32([0.9]), None, [1], [[0, 0]])
     with pytest.raises(ValueError, match="unknown method"):

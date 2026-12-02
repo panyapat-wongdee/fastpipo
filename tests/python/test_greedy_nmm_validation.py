@@ -53,11 +53,6 @@ def test_wrong_shapes(boxes_shape, scores_shape):
         fpp.greedy_nmm(np.zeros(boxes_shape, np.float32), np.zeros(scores_shape, np.float32))
 
 
-def test_obb_not_implemented():
-    with pytest.raises(NotImplementedError, match="v0.3"):
-        fpp.greedy_nmm(np.zeros((2, 4, 2), np.float32), np.zeros(2, np.float32))
-
-
 def test_unknown_metric_and_semantics():
     b, s = np.zeros((1, 4), np.float32), np.zeros(1, np.float32)
     with pytest.raises(ValueError):

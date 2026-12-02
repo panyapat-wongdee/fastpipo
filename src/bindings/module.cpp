@@ -87,10 +87,46 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
                           wrap(std::move(r.scores64), {r.scores64.size()}));
 }
 
-// Test-only: overlap of P pairs of oriented boxes, `subject[p]` against `clip[p]`.
 template <typename T>
 using ObbMat = nb::ndarray<const T, nb::shape<-1, 4, 2>, nb::c_contig, nb::device::cpu>;
 
+template <typename T>
+nb::tuple run_obb_py(int method, int semantics, ObbMat<T> boxes, Vec<T> scores,
+                     std::optional<ClassVec> class_ids, int metric, double threshold,
+                     bool class_agnostic, int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
+        throw std::invalid_argument("boxes, scores and class_ids must have the same length");
+    if (method < 0 || method > 2) throw std::invalid_argument("invalid method code");
+    if (semantics < 0 || semantics > 1) throw std::invalid_argument("invalid semantics code");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    if (pair_search < 0 || pair_search > 2) throw std::invalid_argument("invalid pair_search code");
+
+    MergeOptions opt;
+    opt.method = static_cast<Method>(method);
+    opt.semantics = static_cast<Semantics>(semantics);
+    opt.metric = metric == 0 ? Metric::IoU : Metric::IoS;
+    opt.threshold = threshold;
+    opt.class_agnostic = class_agnostic;
+    opt.pair_search = static_cast<PairSearch>(pair_search);
+
+    const T* b = boxes.data();
+    const T* s = scores.data();
+    const std::int64_t* c = class_ids ? class_ids->data() : nullptr;
+    MergeResult<T> r;
+    {
+        nb::gil_scoped_release release;
+        r = merge<ObbGeometry<T>, T>(b, s, c, n, opt);
+    }
+    const std::size_t k = r.keep.size();
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.boxes), {k, 4, 2}), wrap(std::move(r.scores), {k}),
+                          wrap(std::move(r.class_ids), {k}), wrap(std::move(r.keep), {k}),
+                          wrap(std::move(r.indptr), {k + 1}), wrap(std::move(r.indices), {m}),
+                          wrap(std::move(r.merged), {m}));
+}
+
+// Test-only: overlap of P pairs of oriented boxes, `subject[p]` against `clip[p]`.
 template <typename T>
 nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, int metric) {
     const std::size_t p = subject.shape(0);
@@ -118,11 +154,17 @@ NB_MODULE(_core, m) {
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
+    m.def("run_obb_f32", &run_obb_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
+          nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
+          nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
+    m.def("run_obb_f64", &run_obb_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
+          nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
+          nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f64", &run_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,

@@ -111,6 +111,28 @@ void supervision_phase2(const Phase1& ph, const std::vector<T>& rb, const std::v
     }
 }
 
+// OBB greedy NMM output: the keeper's own corners and score, members flagged merged. Merged corners,
+// envelopes and scores are computed by the caller (python/fastpipo/_obb.py), which must call the
+// same NumPy functions as supervision to stay bit-exact.
+template <class Geometry, typename T>
+void oriented_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>& rs,
+                     const std::vector<std::int64_t>& rc, const std::vector<std::int64_t>& order,
+                     MergeResult<T>& out) {
+    constexpr std::size_t S = Geometry::kStride;
+    for (std::size_t k = 0; k < ph.keepers.size(); ++k) {
+        const std::size_t p = ph.keepers[k];
+        for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
+            out.indices.push_back(order[ph.members[i]]);
+            out.merged.push_back(1);
+        }
+        for (std::size_t c = 0; c < S; ++c) out.boxes.push_back(rb[S * p + c]);
+        out.scores.push_back(rs[p]);
+        out.class_ids.push_back(rc[p]);
+        out.keep.push_back(order[p]);
+        out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
+    }
+}
+
 // NMS output: the kept rows unchanged; members are the boxes the keeper suppressed.
 template <class Geometry, typename T>
 void nms_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>& rs,
@@ -123,7 +145,7 @@ void nms_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>
             out.indices.push_back(order[ph.members[i]]);
             out.merged.push_back(0);
         }
-        for (std::size_t c = 0; c < 4; ++c) out.boxes.push_back(rb[S * p + c]);
+        for (std::size_t c = 0; c < S; ++c) out.boxes.push_back(rb[S * p + c]);
         out.scores.push_back(rs[p]);
         if (p2.boxes) {
             const std::size_t src = static_cast<std::size_t>(order[p]);
@@ -143,14 +165,16 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
                     const Phase2Input& p2, MergeResult<T>& out) {
     constexpr std::size_t S = Geometry::kStride;
 
-    // Rank: score desc, then x1, y1, x2, y2 asc, then input index asc.
+    // Rank: score desc, then the geometry's tie key (x1, y1, x2, y2 for HBB, the envelope for OBB)
+    // asc, then input index asc.
     std::sort(order.begin(), order.end(), [&](std::int64_t a, std::int64_t b) {
         const T sa = scores[a], sb = scores[b];
         if (sa != sb) return sa > sb;
-        const T* ba = boxes + S * static_cast<std::size_t>(a);
-        const T* bb = boxes + S * static_cast<std::size_t>(b);
+        T ka[4], kb[4];
+        Geometry::tie_key(boxes + S * static_cast<std::size_t>(a), ka);
+        Geometry::tie_key(boxes + S * static_cast<std::size_t>(b), kb);
         for (std::size_t k = 0; k < 4; ++k)
-            if (ba[k] != bb[k]) return ba[k] < bb[k];
+            if (ka[k] != kb[k]) return ka[k] < kb[k];
         return a < b;
     });
 
@@ -165,7 +189,7 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
         if (class_ids) rc[p] = class_ids[src];
     }
 
-    const Geometry geom(rb.data());
+    const Geometry geom(rb.data(), m);
     const T thr = static_cast<T>(opt.threshold);
     const bool supervision = opt.semantics == Semantics::Supervision;
     // The grid is exact only when a match needs a positive intersection: every supervision rule
@@ -178,7 +202,7 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
     const bool use_grid = grid_ok && (opt.pair_search == PairSearch::Grid ||
                                       (opt.pair_search == PairSearch::Auto && m >= kGridMinBoxes));
     std::optional<UniformGrid<T>> grid;
-    if (use_grid) grid.emplace(rb.data(), m);
+    if (use_grid) grid.emplace(geom.grid_boxes(), m);
 
     // IoU <= min(area) / max(area), so a pair whose area ratio is clearly below the threshold
     // cannot match. The margin keeps the filter safe against rounding in the metric. Large boxes
@@ -190,7 +214,10 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
     std::vector<double> areas;
     const double effective = std::min({opt.threshold, static_cast<double>(thr),
                                        static_cast<double>(static_cast<float>(opt.threshold))});
-    const bool area_filter = grid && opt.metric == Metric::IoU && effective >= 1e-6;
+    // Off for OBB: its overlap runs on float32 polygons, so the bound has no proven margin (correctness
+    // first).
+    const bool area_filter =
+        !Geometry::kOriented && grid && opt.metric == Metric::IoU && effective >= 1e-6;
     const double ratio_floor = effective * 0.999;
     if (area_filter) {
         areas.resize(m);
@@ -224,41 +251,43 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
             matches, /*candidates_sorted=*/true);
     };
 
-    if (opt.method == Method::Nmm) {
-        // SAHI dominance: c claims q when q has a lower score, or is an exact duplicate of c. Equal
-        // scores with different boxes do not claim each other.
-        //
-        // Threshold <= 0 is SAHI's `nmm_match_all` shortcut, not its general loop: only the top box
-        // of the bucket claims (every lower score and its own exact duplicates). Other boxes with
-        // the top score stay keepers without members, even when they duplicate each other, where
-        // the general loop would let the first of them claim the rest.
-        const bool match_all = opt.threshold <= 0.0;
-        auto claims = [&](std::size_t c, std::size_t q) {
-            if (match_all && c != 0) return false;
-            if (!(geom.metric(c, q, opt.metric) >= thr)) return false;
-            if (rs[q] < rs[c]) return true;
-            return rs[q] == rs[c] && std::equal(rb.begin() + static_cast<std::ptrdiff_t>(S * c),
-                                                rb.begin() + static_cast<std::ptrdiff_t>(S * c + 4),
-                                                rb.begin() + static_cast<std::ptrdiff_t>(S * q));
-        };
-        auto input_index = [&](std::size_t q) { return order[q]; };
-        Phase1 ph;
-        if (grid) {
-            ph = nmm_phase1(
-                m, grid_candidates,
-                [&](std::size_t c, std::size_t q) { return geom.overlaps(c, q) && claims(c, q); },
-                input_index);
-        } else {
-            ph = nmm_phase1(
-                m,
-                [&](std::size_t c, auto&& visit) {
-                    if (match_all && c != 0) return;  // only the top box claims (see above)
-                    for (std::size_t q = c + 1; q < m; ++q) visit(q);
-                },
-                claims, input_index);
+    if constexpr (!Geometry::kOriented) {
+        if (opt.method == Method::Nmm) {
+            // SAHI dominance: c claims q when q has a lower score, or is an exact duplicate of c. Equal
+            // scores with different boxes do not claim each other.
+            //
+            // Threshold <= 0 is SAHI's `nmm_match_all` shortcut, not its general loop: only the top box
+            // of the bucket claims (every lower score and its own exact duplicates). Other boxes with
+            // the top score stay keepers without members, even when they duplicate each other, where
+            // the general loop would let the first of them claim the rest.
+            const bool match_all = opt.threshold <= 0.0;
+            auto claims = [&](std::size_t c, std::size_t q) {
+                if (match_all && c != 0) return false;
+                if (!(geom.metric(c, q, opt.metric) >= thr)) return false;
+                if (rs[q] < rs[c]) return true;
+                return rs[q] == rs[c] && std::equal(rb.begin() + static_cast<std::ptrdiff_t>(S * c),
+                                                    rb.begin() + static_cast<std::ptrdiff_t>(S * c + 4),
+                                                    rb.begin() + static_cast<std::ptrdiff_t>(S * q));
+            };
+            auto input_index = [&](std::size_t q) { return order[q]; };
+            Phase1 ph;
+            if (grid) {
+                ph = nmm_phase1(
+                    m, grid_candidates,
+                    [&](std::size_t c, std::size_t q) { return geom.overlaps(c, q) && claims(c, q); },
+                    input_index);
+            } else {
+                ph = nmm_phase1(
+                    m,
+                    [&](std::size_t c, auto&& visit) {
+                        if (match_all && c != 0) return;  // only the top box claims (see above)
+                        for (std::size_t q = c + 1; q < m; ++q) visit(q);
+                    },
+                    claims, input_index);
+            }
+            sahi_phase2<Geometry, T>(ph, rb, rs, rc, order, opt, p2, out);
+            return;
         }
-        sahi_phase2<Geometry, T>(ph, rb, rs, rc, order, opt, p2, out);
-        return;
     }
 
     if (opt.method == Method::Nms) {
@@ -269,32 +298,44 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
                 return static_cast<double>(geom.metric_sv(p, q, opt.metric)) > opt.threshold;
             });
         } else {
-            ph = phase1(
-                [&](std::size_t p, std::size_t q) { return geom.metric(p, q, opt.metric) >= thr; });
+            if constexpr (!Geometry::kOriented) {
+                ph = phase1([&](std::size_t p, std::size_t q) {
+                    return geom.metric(p, q, opt.metric) >= thr;
+                });
+            }
         }
         nms_phase2<Geometry, T>(ph, rb, rs, rc, order, p2, out);
         return;
     }
 
     if (supervision) {
-        // m32 >= float(thr) and m32 > 0; no chaining and no re-check against the grown box.
-        const float thr32 = static_cast<float>(opt.threshold);
+        // Match: metric >= thr and metric > 0, with the candidate q as the subject and the keeper
+        // p as the clip (supervision's operand order; HBB is symmetric). No chaining and no
+        // re-check against the grown box. HBB rounds the metric to float32 and compares against
+        // float(thr); OBB stays in double.
+        using Sv = typename Geometry::SvMetric;
+        const Sv thr_sv = static_cast<Sv>(opt.threshold);
         Phase1 ph = phase1([&](std::size_t p, std::size_t q) {
-            const float m32 = geom.metric_sv(p, q, opt.metric);
-            return m32 >= thr32 && m32 > 0.0f;
+            const Sv m_sv = geom.metric_sv(q, p, opt.metric);
+            return m_sv >= thr_sv && m_sv > Sv(0);
         });
-        supervision_phase2<Geometry, T>(ph, rb, rs, rc, order, out);
+        if constexpr (Geometry::kOriented)
+            oriented_phase2<Geometry, T>(ph, rb, rs, rc, order, out);
+        else
+            supervision_phase2<Geometry, T>(ph, rb, rs, rc, order, out);
         return;
     }
 
-    Phase1 ph =
-        phase1([&](std::size_t p, std::size_t q) { return geom.metric(p, q, opt.metric) >= thr; });
-    sahi_phase2<Geometry, T>(ph, rb, rs, rc, order, opt, p2, out);
+    if constexpr (!Geometry::kOriented) {
+        Phase1 ph = phase1(
+            [&](std::size_t p, std::size_t q) { return geom.metric(p, q, opt.metric) >= thr; });
+        sahi_phase2<Geometry, T>(ph, rb, rs, rc, order, opt, p2, out);
+    }
 }
 
 // Reorders the K output rows (and their CSR groups) by `perm` (new row r is old row perm[r]).
 template <typename T>
-void reorder_rows(MergeResult<T>& r, const std::vector<std::size_t>& perm) {
+void reorder_rows(MergeResult<T>& r, const std::vector<std::size_t>& perm, std::size_t stride) {
     const std::size_t k = perm.size();
     MergeResult<T> o;
     o.boxes.reserve(r.boxes.size());
@@ -306,8 +347,8 @@ void reorder_rows(MergeResult<T>& r, const std::vector<std::size_t>& perm) {
     o.merged.reserve(r.merged.size());
     o.indptr.push_back(0);
     for (std::size_t row : perm) {
-        o.boxes.insert(o.boxes.end(), r.boxes.begin() + static_cast<std::ptrdiff_t>(4 * row),
-                       r.boxes.begin() + static_cast<std::ptrdiff_t>(4 * row + 4));
+        o.boxes.insert(o.boxes.end(), r.boxes.begin() + static_cast<std::ptrdiff_t>(stride * row),
+                       r.boxes.begin() + static_cast<std::ptrdiff_t>(stride * row + stride));
         o.scores.push_back(r.scores[row]);
         o.class_ids.push_back(r.class_ids[row]);
         o.keep.push_back(r.keep[row]);
@@ -331,6 +372,16 @@ void reorder_rows(MergeResult<T>& r, const std::vector<std::size_t>& perm) {
 template <class Geometry, typename T>
 MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_ids, std::size_t n,
                      const MergeOptions& options, const Phase2Input& phase2) {
+    if constexpr (Geometry::kOriented) {
+        if (options.semantics != Semantics::Supervision)
+            throw std::invalid_argument(
+                "oriented boxes support semantics='supervision' only (SAHI has no oriented-box "
+                "geometry)");
+        if (options.method == Method::Nmm)
+            throw std::invalid_argument("supervision has no transitive NMM, so neither do oriented boxes");
+        if (phase2.boxes != nullptr || phase2.scores != nullptr)
+            throw std::invalid_argument("phase 2 inputs are not defined for oriented boxes");
+    }
     const bool implemented = options.method != Method::Nmm || options.semantics == Semantics::Sahi;
     if (!implemented)
         throw std::invalid_argument("this (method, semantics) combination is not implemented yet");
@@ -383,7 +434,7 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
             std::sort(perm.begin(), perm.end(),
                       [&](std::size_t a, std::size_t b) { return out.keep[a] < out.keep[b]; });
         }
-        reorder_rows(out, perm);
+        reorder_rows(out, perm, Geometry::kStride);
     }
     return out;
 }
@@ -396,5 +447,14 @@ template MergeResult<double> merge<HbbGeometry<double>, double>(const double*, c
                                                                 const std::int64_t*, std::size_t,
                                                                 const MergeOptions&,
                                                                 const Phase2Input&);
+
+template MergeResult<float> merge<ObbGeometry<float>, float>(const float*, const float*,
+                                                            const std::int64_t*, std::size_t,
+                                                            const MergeOptions&,
+                                                            const Phase2Input&);
+template MergeResult<double> merge<ObbGeometry<double>, double>(const double*, const double*,
+                                                               const std::int64_t*, std::size_t,
+                                                               const MergeOptions&,
+                                                               const Phase2Input&);
 
 }  // namespace fastpipo

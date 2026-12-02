@@ -194,3 +194,111 @@ TEST_CASE("phase 2 inputs: float64 values decide the re-check and give float64 o
     };
     REQUIRE_THROWS_AS(sv_with_p2(), std::invalid_argument);
 }
+
+// ---- Oriented boxes (supervision semantics) -------------------------------------------------
+
+#include <cmath>
+
+namespace {
+
+// Rotated rectangle: centre, size, angle in radians; corners in a fixed winding order.
+void push_rect(std::vector<float>& out, double cx, double cy, double w, double h, double a) {
+    const double c = std::cos(a), s = std::sin(a);
+    const double lx[4] = {-w / 2, w / 2, w / 2, -w / 2};
+    const double ly[4] = {-h / 2, -h / 2, h / 2, h / 2};
+    for (int k = 0; k < 4; ++k) {
+        out.push_back(static_cast<float>(cx + lx[k] * c - ly[k] * s));
+        out.push_back(static_cast<float>(cy + lx[k] * s + ly[k] * c));
+    }
+}
+
+MergeResult<float> run_obb(Method method, const std::vector<float>& corners,
+                           const std::vector<float>& scores, double threshold,
+                           Metric metric = Metric::IoU, bool agnostic = true,
+                           const std::vector<std::int64_t>* classes = nullptr,
+                           PairSearch ps = PairSearch::Auto,
+                           Semantics semantics = Semantics::Supervision) {
+    MergeOptions opt;
+    opt.method = method;
+    opt.semantics = semantics;
+    opt.metric = metric;
+    opt.threshold = threshold;
+    opt.class_agnostic = agnostic;
+    opt.pair_search = ps;
+    return merge<ObbGeometry<float>, float>(corners.data(), scores.data(),
+                                            classes ? classes->data() : nullptr, scores.size(),
+                                            opt);
+}
+
+// A and B nearly coincide (IoU > 0.5); C crosses A as an X: envelopes overlap, polygons barely do.
+std::vector<float> x_shape_boxes() {
+    std::vector<float> c;
+    const double pi4 = std::atan(1.0);
+    push_rect(c, 50, 50, 40, 6, pi4);
+    push_rect(c, 51, 50, 40, 6, pi4);
+    push_rect(c, 50, 50, 40, 6, -pi4);
+    return c;
+}
+
+}  // namespace
+
+TEST_CASE("OBB NMS keeps the X-shaped box", "[merge][obb]") {
+    const auto r = run_obb(Method::Nms, x_shape_boxes(), {0.9f, 0.8f, 0.7f}, 0.5);
+    REQUIRE(r.keep == V{0, 2});
+    REQUIRE(r.boxes.size() == 2 * 8);
+    REQUIRE(members(r, 0) == V{1});
+}
+
+TEST_CASE("OBB greedy NMM groups the near duplicate only", "[merge][obb]") {
+    const auto r = run_obb(Method::GreedyNmm, x_shape_boxes(), {0.9f, 0.8f, 0.7f}, 0.5);
+    REQUIRE(r.keep == V{0, 2});
+    REQUIRE(members(r, 0) == V{1});
+    REQUIRE(members(r, 1).empty());
+    REQUIRE(r.merged == std::vector<std::uint8_t>{1});
+    // The keeper rows are returned unchanged; Python merges the corners.
+    REQUIRE(r.boxes.size() == 2 * 8);
+    REQUIRE(r.scores[0] == 0.9f);
+}
+
+TEST_CASE("OBB rejects sahi semantics and transitive NMM", "[merge][obb]") {
+    const auto boxes = x_shape_boxes();
+    const std::vector<float> scores = {0.9f, 0.8f, 0.7f};
+    REQUIRE_THROWS_AS(run_obb(Method::Nms, boxes, scores, 0.5, Metric::IoU, true, nullptr,
+                              PairSearch::Auto, Semantics::Sahi),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(run_obb(Method::Nmm, boxes, scores, 0.5), std::invalid_argument);
+}
+
+TEST_CASE("OBB grid and brute force agree on clustered boxes", "[merge][obb]") {
+    std::uint64_t state = 12345;
+    auto rnd = [&] {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) / 9007199254740992.0;
+    };
+    std::vector<float> corners, scores;
+    std::vector<std::int64_t> classes;
+    const double pi = std::acos(-1.0);
+    for (int obj = 0; obj < 170; ++obj) {
+        const double cx = rnd() * 600, cy = rnd() * 400, w = 10 + rnd() * 90, h = 10 + rnd() * 90;
+        const double a = (rnd() - 0.5) * pi;
+        for (int d = 0; d < 3 && corners.size() < 500 * 8; ++d) {
+            push_rect(corners, cx + (rnd() - 0.5) * 4, cy + (rnd() - 0.5) * 4, w, h,
+                      a + (rnd() - 0.5) * 0.05);
+            scores.push_back(static_cast<float>(0.05 + 0.9 * rnd()));
+            classes.push_back(static_cast<std::int64_t>(rnd() * 3));
+        }
+    }
+    REQUIRE(scores.size() == 500);
+    for (Method method : {Method::Nms, Method::GreedyNmm}) {
+        for (Metric metric : {Metric::IoU, Metric::IoS}) {
+            const auto g = run_obb(method, corners, scores, 0.3, metric, false, &classes,
+                                   PairSearch::Grid);
+            const auto b = run_obb(method, corners, scores, 0.3, metric, false, &classes,
+                                   PairSearch::BruteForce);
+            REQUIRE(g.keep == b.keep);
+            REQUIRE(g.indptr == b.indptr);
+            REQUIRE(g.indices == b.indices);
+            REQUIRE(g.keep.size() < 500);  // something was suppressed
+        }
+    }
+}

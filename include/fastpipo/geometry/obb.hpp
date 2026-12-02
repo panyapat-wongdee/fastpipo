@@ -26,6 +26,7 @@ public:
     static constexpr std::size_t kStride = 8;
     using Scalar = T;
     using SvMetric = double;
+    static constexpr bool kOriented = true;
 
     explicit ObbGeometry(const T* corners, std::size_t n)
         : c_(corners), env_(4 * n), local_(8 * n), area_(n) {

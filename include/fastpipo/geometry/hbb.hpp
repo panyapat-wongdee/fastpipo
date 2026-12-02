@@ -18,7 +18,9 @@ public:
     using Scalar = T;
     using SvMetric = float;
 
-    explicit HbbGeometry(const T* boxes) : b_(boxes) {}
+    static constexpr bool kOriented = false;
+    // The count is unused; it keeps the constructor shape of ObbGeometry.
+    explicit HbbGeometry(const T* boxes, std::size_t = 0) : b_(boxes) {}
 
     // The boxes themselves are the grid input.
     const T* grid_boxes() const { return b_; }

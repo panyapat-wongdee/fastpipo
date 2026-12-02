@@ -238,8 +238,8 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 ## Roadmap
 
-0.3 oriented boxes, 0.4 fused CPU preprocessing (optional), 0.5
-upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
+0.3 oriented boxes, 0.4 soft-NMS and weighted box fusion, 0.5 fused CPU preprocessing (optional),
+0.6 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

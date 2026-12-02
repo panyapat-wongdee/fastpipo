@@ -16,15 +16,15 @@ Everything in the repo is written in English only. The decision log is `docs/dec
 
 ## Scope
 
-- In scope: NMS / NMM / greedy NMM on HBB and OBB, IoU and IoS metrics, spatial grid index, tile utilities, Python bindings, SAHI and supervision adapters.
+- In scope: NMS / NMM / greedy NMM on HBB and OBB, soft-NMS and weighted box fusion on HBB (planned for v0.4), IoU and IoS metrics, spatial grid index, tile utilities, Python bindings, SAHI and supervision adapters.
 - Cuttable: fused CPU preprocessing (letterbox + normalize + BGR→RGB + HWC→CHW, AVX2/NEON). Never block other work on it.
-- Not in v1: instance masks, keypoints/pose, classification, running inference, GPU kernels. Do not add these without being asked.
+- Not in v1: instance masks, keypoints/pose (may be revisited after v0.4 if still wanted), classification, running inference, GPU kernels. Do not add these without being asked.
 
 ## Roadmap
 
 - Spike (decision gate): step 0 and days 1 and 2 are done and the gate passed (`benchmarks/results/step0/README.md`, `benchmarks/results/spike_day2/README.md`); continuing to v0.1 is the developer's decision. Day 1: greedy NMM (sahi mode) with a grid, minimal bindings, golden tests vs SAHI. Day 2: array-native merge path with tile offsets, minimal SAHI adapter, three-level benchmarks, supervision `InferenceSlicer` measurement.
 - Gate: golden tests 100% match; level-2 full postprocess ≥ 2× faster than warmed-up SAHI numba at 1,000+ boxes on real/seam sets and no slower on the clustered set; level-3 array-native path ≥ 1.3× faster end-to-end than SAHI+numba on the densest step 0 image and the 2×2 mosaic (GPU, imgsz 640, batch 8, conf 0.1).
-- v0.1 (spec `.kiro/specs/v0.1-core/`; **implemented as 0.1.0 (30 Nov – 1 Dec 2026); CI runs for the first time on the developer's push**): HBB NMS/NMM/greedy NMM, supervision mode, multi-level grid, `merge_tiles` for all methods, SAHI drop-in classes, supervision adapter, golden/property/C++ tests, initial CI · v0.2 (spec `.kiro/specs/v0.2-tiles/`; **implemented as 0.2.0 (2 Dec 2026)**): `tile_grid`, `crop_tiles`, `Tiles`, `merge_tiles` accepts `Tiles`, musllinux wheels · v0.3 OBB · v0.4 fused preprocessing (cuttable) · v0.5 upstream work with SAHI and supervision · v1.0 wheels, docs, benchmark page.
+- v0.1 (spec `.kiro/specs/v0.1-core/`; **implemented as 0.1.0 (30 Nov – 1 Dec 2026); CI runs for the first time on the developer's push**): HBB NMS/NMM/greedy NMM, supervision mode, multi-level grid, `merge_tiles` for all methods, SAHI drop-in classes, supervision adapter, golden/property/C++ tests, initial CI · v0.2 (spec `.kiro/specs/v0.2-tiles/`; **released as 0.2.0 (2 Dec 2026)**): `tile_grid`, `crop_tiles`, `Tiles`, `merge_tiles` accepts `Tiles`, musllinux wheels · v0.3 OBB (step 0 speed check first) · v0.4 soft-NMS and weighted box fusion on HBB (scope set in its own spec) · v0.5 fused preprocessing (cuttable) · v0.6 upstream work with SAHI and supervision · v1.0 wheels, docs, benchmark page.
 - Principle: correctness before speed.
 
 ## Naming

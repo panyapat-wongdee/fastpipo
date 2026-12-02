@@ -1,7 +1,7 @@
 supervision==0.32.3
 ultralytics==8.4.222
-torch==2.7.1
-torchvision==0.22.1
+torch==2.13.0
+torchvision==0.28.0
 sahi==0.14.1
 numba
 shapely

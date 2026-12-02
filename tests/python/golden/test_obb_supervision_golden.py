@@ -109,3 +109,59 @@ def test_obb_default_xyxy_is_the_corner_envelope():
     a = fpp.greedy_nmm(corners, scores, classes, threshold=0.3, metric="iou")
     b = fpp.greedy_nmm(corners, scores, classes, threshold=0.3, metric="iou", xyxy=env)
     assert np.array_equal(a.boxes, b.boxes) and np.array_equal(a.scores, b.scores)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("offset_dtype", [np.int64, np.int32, np.int16])
+def test_obb_merge_tiles_matches_slicer_filter(dtype, offset_dtype):
+    from supervision.detection.utils.boxes import move_boxes, move_oriented_boxes
+
+    tiles = fpp.tile_grid((600, 800), 320, overlap_px=100, semantics="supervision")
+    rng = np.random.default_rng(11)
+    per_tile = []
+    counts = []
+    for t, (ox, oy) in enumerate(tiles.offsets):
+        n = int(rng.integers(0, 90))
+        corners, _, classes = synthetic.obb_clustered(max(n, 1), num_classes=3, image_wh=(320, 320), seed=100 + t)
+        corners, classes = corners[:n].astype(dtype), classes[:n]
+        scores = ((rng.permutation(n) + 1.0) / (n + 1.0)).astype(dtype)
+        env = np.stack(
+            [corners[..., 0].min(-1), corners[..., 1].min(-1), corners[..., 0].max(-1), corners[..., 1].max(-1)], -1
+        ) if n else np.zeros((0, 4), dtype)
+        per_tile.append((corners, env, scores, classes))
+        counts.append(n)
+    # distinct scores across the whole image so that supervision's unstable sort cannot matter
+    all_scores = np.concatenate([p[2] for p in per_tile]).astype(np.float64)
+    all_scores = (np.random.default_rng(5).permutation(len(all_scores)) + 1.0) / (len(all_scores) + 1.0)
+    all_scores = all_scores.astype(dtype)
+    pos = 0
+    slices = []
+    for corners, env, _, classes in per_tile:
+        n = len(corners)
+        det = sv.Detections(xyxy=env, confidence=all_scores[pos : pos + n], class_id=classes,
+                            data={"xyxyxyxy": corners})
+        pos += n
+        slices.append(det)
+    offsets = tiles.offsets.astype(offset_dtype)
+    moved = []
+    for det, off in zip(slices, offsets):
+        det = det.__class__(xyxy=move_boxes(det.xyxy, off), confidence=det.confidence, class_id=det.class_id,
+                            data={"xyxyxyxy": move_oriented_boxes(det.data["xyxyxyxy"], off)})
+        moved.append(det)
+    merged = sv.Detections.merge(moved)
+    corners = np.concatenate([p[0] for p in per_tile])
+    classes = np.concatenate([p[3] for p in per_tile])
+
+    for method in ("greedy_nmm", "nms"):
+        if method == "greedy_nmm":
+            ref = merged.with_nmm(threshold=0.4, overlap_metric=OverlapMetric.IOS)
+            got = fpp.merge_tiles(corners, all_scores, classes, counts, offsets, threshold=0.4, metric="ios")
+        else:
+            ref = merged.with_nms(threshold=0.4, overlap_metric=OverlapMetric.IOU)
+            got = fpp.merge_tiles(corners, all_scores, classes, counts, offsets, threshold=0.4, metric="iou",
+                                  method="nms")
+        assert np.array_equal(got.boxes, ref.data["xyxyxyxy"]), method
+        assert got.boxes.dtype == ref.data["xyxyxyxy"].dtype
+        assert np.array_equal(got.xyxy, ref.xyxy)
+        assert np.array_equal(got.scores, ref.confidence)
+        assert np.array_equal(got.class_ids, ref.class_id)

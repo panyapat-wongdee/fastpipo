@@ -13,7 +13,9 @@ from ._api import (
     _prepare_boxes,
     _prepare_class_ids,
     _prepare_scores,
+    _resolve_semantics,
     _run_core,
+    _run_core_obb,
 )
 from ._result import MergeResult, Groups
 from ._tiling import Tiles
@@ -80,7 +82,9 @@ def merge_tiles(
     ``method`` is ``"greedy_nmm"`` (default), ``"nmm"`` or ``"nms"``. ``metric`` defaults to
     ``"ios"`` for merging and ``"iou"`` for NMS.
 
-    ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, the rows of all tiles concatenated in
+    ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision
+    semantics only, the default for that shape; ``method`` ``"greedy_nmm"`` or ``"nms"``; the corners are
+    shifted like ``move_oriented_boxes`` and the result has ``boxes`` ``(K, 4, 2)`` and ``xyxy``), the rows of all tiles concatenated in
     tile order. ``tile_counts`` ``(T,)`` gives the rows per tile and ``tile_offsets`` ``(T, 2)``
     the ``(x, y)`` starting pixel of each tile. Include a full-image prediction as one more
     tile with offset ``(0, 0)``, listed last, to match SAHI's ``perform_standard_pred``.
@@ -123,8 +127,10 @@ def merge_tiles(
         if semantics == "sahi":
             full_shape = tiles.image_shape
         tile_offsets = tiles.offsets
-    elif semantics is None:
+    oriented = np.ndim(boxes) == 3
+    if semantics is None and not oriented:
         semantics = "sahi"
+    semantics = _resolve_semantics(semantics, oriented)
     if metric is None:
         metric = "iou" if method == "nms" else "ios"
     metric_code, threshold, pair_code = _check_options(
@@ -144,8 +150,14 @@ def merge_tiles(
         if dtype not in (np.float32, np.float64):
             dtype = np.dtype(np.float64)
         if n == 0:
-            return _empty_result(dtype)
+            return _empty_result(dtype, oriented=b.ndim == 3)
         row_off = np.repeat(raw.astype(dtype), counts, axis=0)
+        if b.ndim == 3:
+            # move_oriented_boxes: corners + [dx, dy] under NumPy promotion. The score weights are the
+            # envelopes of the moved corners, which equal the moved envelopes (exact in float64).
+            w = np.ascontiguousarray(b.astype(dtype) + row_off[:, np.newaxis, :])
+            s = s.astype(dtype)
+            return _run_core_obb(w, s, c, metric_code, threshold, class_agnostic, pair_code, method)
         w = b.astype(dtype) + np.concatenate([row_off, row_off], axis=1)
         s = s.astype(dtype)
         r = _run_core(w, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics)

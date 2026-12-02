@@ -275,3 +275,59 @@ def test_default_semantics_unchanged():
     got = fpp.merge_tiles(b, s, c, counts, tiles.offsets, full_shape=(1000, 1000))
     want = fpp.merge_tiles(b, s, c, counts, tiles.offsets, full_shape=(1000, 1000), semantics="sahi")
     _same(got, want)
+
+
+# ---- oriented boxes -----------------------------------------------------------------------------
+
+
+def _obb_tiles():
+    from benchmarks.datasets import synthetic
+
+    corners, _, classes = synthetic.obb_clustered(120, num_classes=2, image_wh=(300, 200), seed=3)
+    scores = (np.random.default_rng(3).permutation(120) + 1.0) / 121.0
+    counts = [50, 0, 40, 30]
+    tiles = fpp.tile_grid((400, 600), 256, overlap_px=64, semantics="supervision")
+    assert len(tiles) >= 4
+    return corners.astype(np.float32), scores.astype(np.float32), classes, counts, tiles
+
+
+def test_obb_tiles_equals_shifted_call():
+    corners, scores, classes, counts, tiles = _obb_tiles()
+    offsets = tiles.offsets[:4]
+    r = fpp.merge_tiles(corners, scores, classes, counts, offsets)
+    row_off = np.repeat(offsets, counts, axis=0)
+    shifted = corners + row_off[:, None, :]  # float32 + int64 -> float64
+    assert shifted.dtype == np.float64
+    ref = fpp.greedy_nmm(shifted, scores.astype(np.float64), classes, semantics="supervision")
+    for f in ("boxes", "scores", "class_ids", "keep", "xyxy"):
+        assert np.array_equal(getattr(r, f), getattr(ref, f)), f
+    assert r.boxes.dtype == np.float64 and r.boxes.shape[1:] == (4, 2)
+    n = fpp.merge_tiles(corners, scores, classes, counts, offsets, method="nms", metric="iou")
+    assert np.array_equal(n.keep, fpp.nms(shifted, scores.astype(np.float64), classes, semantics="supervision"))
+
+
+def test_obb_tiles_sahi_raises():
+    corners, scores, classes, counts, _ = _obb_tiles()
+    tiles = fpp.tile_grid((400, 600), 256, overlap_ratio=0.2, semantics="sahi")
+    counts = [len(corners)] + [0] * (len(tiles) - 1)
+    with pytest.raises(ValueError, match="axis-aligned envelopes"):
+        fpp.merge_tiles(corners, scores, classes, counts, tiles)
+    with pytest.raises(ValueError, match="axis-aligned envelopes"):
+        fpp.merge_tiles(corners, scores, classes, counts, tiles.offsets, semantics="sahi")
+
+
+def test_obb_full_shape_raises():
+    corners, scores, classes, counts, tiles = _obb_tiles()
+    with pytest.raises(ValueError, match="full_shape"):
+        fpp.merge_tiles(corners, scores, classes, counts, tiles.offsets[:4], full_shape=(400, 600))
+
+
+def test_obb_nmm_raises():
+    corners, scores, classes, counts, tiles = _obb_tiles()
+    with pytest.raises(ValueError, match="transitive"):
+        fpp.merge_tiles(corners, scores, classes, counts, tiles.offsets[:4], method="nmm")
+
+
+def test_obb_tiles_empty():
+    r = fpp.merge_tiles(np.zeros((0, 4, 2), np.float32), np.zeros(0, np.float32), None, [0, 0], [[0, 0], [5, 5]])
+    assert r.boxes.shape == (0, 4, 2) and r.xyxy.shape == (0, 4)

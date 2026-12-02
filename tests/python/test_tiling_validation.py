@@ -79,3 +79,9 @@ def test_with_full_image_twice():
     tiles = fpp.tile_grid((1000, 1000), 512).with_full_image()
     with pytest.raises(ValueError):
         tiles.with_full_image()
+
+
+def test_auto_resolution_zero_slice_raises():
+    # SAHI's automatic split gives slice_height = 1 // 2 = 0 here and its loop never ends.
+    with pytest.raises(ValueError, match="automatic"):
+        fpp.tile_grid((1, 2097153))

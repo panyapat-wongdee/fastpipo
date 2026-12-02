@@ -205,6 +205,11 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
             raise ValueError("overlap_px belongs to semantics='supervision'; use overlap_ratio with semantics='sahi'")
         if tile_size is None:
             x_ov, y_ov, sw, sh, _ = _sahi_auto_params(height, width)
+            if sw <= 0 or sh <= 0:
+                raise ValueError(
+                    f"SAHI's automatic tile size is empty for image_shape {(height, width)} "
+                    "(a very thin image); pass tile_size explicitly"
+                )
         else:
             sh, sw = _pair(tile_size, "tile_size", _check_size)
             ratio = _DEFAULT_RATIO if overlap_ratio is None else overlap_ratio

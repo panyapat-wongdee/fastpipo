@@ -242,17 +242,18 @@ images, imgsz 640, batch 8, threshold 0.5, IoU (`benchmarks/results/v0.3/README.
 
 | Measurement | Result |
 | --- | --- |
-| Core grouping vs supervision's, 6 to 2,989 raw boxes | 29× to 1,787× |
-| `with_nms` / `with_nmm` call, 249 to 2,989 raw boxes | NMS 250× to 1,240×, NMM 17× to 41× (the corner merge runs in NumPy) |
-| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 8.7× to 36.9×, NMM 4.7× to 11.5× (two of the four contain tied confidences, so their NMM output differs from supervision's by tie order) |
-| Same, 2 dense val images with 189 and 363 tiles (about 1,400 boxes) | 1.5× to 2.1× |
+| Core grouping vs supervision's, 6 to 2,989 raw boxes | 27× to 1,720× |
+| `with_nms` / `with_nmm` call, 249 to 2,989 raw boxes | NMS 247× to 1,261×, NMM 16× to 41× (the corner merge runs in NumPy) |
+| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 7.7× to 37.8×, NMM 4.7× to 11.2× (one of the four, `val_P0262`, contains tied confidences, so its NMM output differs from supervision's by tie order) |
+| Same, 2 dense val images with 189 and 363 tiles (about 1,400 boxes) | 1.5× to 2.0× |
 | Same, sparse DOTA8 images (1 to 37 boxes) | 1.0× to 1.3× |
 
 DOTA images are for academic use only (https://captain-whu.github.io/DOTA/dataset.html); they are used
 for benchmarks and not redistributed. Dataset: Xia et al., "DOTA: A Large-Scale Dataset for Object
-Detection in Aerial Images", CVPR 2018. Two dense images contain tied confidences, where supervision's
-unstable sort and FastPiPo's deterministic rule give different NMM output; with the ties broken the
-outputs are bit-identical.
+Detection in Aerial Images", CVPR 2018. One dense image contains tied confidences, where supervision's
+unstable sort and FastPiPo's deterministic rule give different NMM output; with the tie broken the
+output is bit-identical. These numbers were measured on torch 2.11.0, the newest that runs on the
+benchmark machine's driver (see `benchmarks/results/v0.3/README.md`).
 
 Limits, stated plainly:
 

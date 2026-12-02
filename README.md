@@ -95,6 +95,27 @@ fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as pro
 float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 4)` xyxy.
 `class_agnostic=True` ignores class ids. `fpp.sahi.nms/greedy_nmm/nmm` take SAHI's `(N, 6)` arrays.
 
+#### Oriented boxes
+
+`(N, 4, 2)` corner arrays are supported by `nms`, `greedy_nmm` and `merge_tiles` with supervision
+semantics, which is the default for that shape. The results match supervision 0.32.3's oriented-box
+filters bit for bit (corners, envelopes, scores, classes).
+
+```python
+corners = np.array([[[0, 0], [40, 0], [40, 10], [0, 10]],
+                    [[1, 0], [41, 0], [41, 10], [1, 10]]], dtype=np.float32)   # (N, 4, 2)
+scores = np.array([0.9, 0.8], dtype=np.float32)
+r = fpp.greedy_nmm(corners, scores, class_ids=None, threshold=0.5, metric="iou")
+r.boxes   # (K, 4, 2) merged corners
+r.xyxy    # (K, 4) envelopes of the merged corners
+fpp.nms(corners, scores, threshold=0.5)          # indices of kept boxes
+```
+
+`semantics="sahi"` with oriented boxes raises `ValueError`: SAHI has no oriented-box geometry (it
+merges the axis-aligned envelopes, which the SAHI classes already reproduce). `fpp.nmm` raises too,
+because supervision has no transitive NMM. Corners must form convex quadrilaterals; this is not
+checked. See `docs/semantics.md` for the rules.
+
 #### Cutting tiles without SAHI or supervision
 
 `fpp.tile_grid` computes the tile layout of SAHI (`semantics="sahi"`, overlap as a ratio) or of
@@ -141,8 +162,9 @@ kept = fsv.with_nms(detections, threshold=0.5)
 ```
 
 These take the same arguments as `Detections.with_nmm` and `with_nms` and return the same
-`Detections` (tracker ids, `data` columns and metadata of the winners included). Masks, oriented
-boxes, integer boxes and unusual dtypes are passed to supervision's own method.
+`Detections` (tracker ids, `data` columns and metadata of the winners included), also for oriented
+boxes (`data["xyxyxyxy"]`). Masks, integer boxes and corners, mixed float dtypes and other unusual
+inputs are passed to supervision's own method.
 
 With `InferenceSlicer`, turn its own filter off and merge afterwards:
 
@@ -214,6 +236,23 @@ and `benchmarks/results/v0.1/README.md`.
 | supervision `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision`, vs its own filter, dense images (1,097 to 8,279 boxes), imgsz 640, batch 1 and 8 | 1.5× to 4.2× (8.3× for NMS on a 4×4 mosaic) |
 | Same, sparse images (148 and 457 boxes) | 1.01× to 1.47× |
 
+Oriented boxes (v0.3), against supervision 0.32.3's oriented-box filters, `yolo26n-obb` on DOTA
+images, imgsz 640, batch 8, threshold 0.5, IoU (`benchmarks/results/v0.3/README.md`):
+
+| Measurement | Result |
+| --- | --- |
+| Core grouping vs supervision's, 6 to 2,989 raw boxes | 29× to 1,787× |
+| `with_nms` / `with_nmm` call, 249 to 2,989 raw boxes | NMS 250× to 1,240×, NMM 17× to 41× (the corner merge runs in NumPy) |
+| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 8.7× to 36.9×, NMM 4.7× to 11.5× |
+| Same, 2 dense val images with 189 and 363 tiles (about 1,400 boxes) | 1.5× to 2.1× |
+| Same, sparse DOTA8 images (1 to 37 boxes) | 1.0× to 1.3× |
+
+DOTA images are for academic use only (https://captain-whu.github.io/DOTA/dataset.html); they are used
+for benchmarks and not redistributed. Dataset: Xia et al., "DOTA: A Large-Scale Dataset for Object
+Detection in Aerial Images", CVPR 2018. Two dense images contain tied confidences, where supervision's
+unstable sort and FastPiPo's deterministic rule give different NMM output; with the ties broken the
+outputs are bit-identical.
+
 Limits, stated plainly:
 
 - The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with
@@ -238,7 +277,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 ## Roadmap
 
-0.3 oriented boxes, 0.4 soft-NMS and weighted box fusion, 0.5 fused CPU preprocessing (optional),
+0.3 oriented boxes (done), 0.4 soft-NMS and weighted box fusion, 0.5 fused CPU preprocessing (optional),
 0.6 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 

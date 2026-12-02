@@ -10,7 +10,7 @@ from fastpipo import _api
 
 
 def test_version():
-    assert fpp.__version__ == "0.2.0"
+    assert fpp.__version__ == "0.3.0"
     assert fpp._core.version() == fpp.__version__  # Python package and C++ module agree
 
 

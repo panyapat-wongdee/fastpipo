@@ -18,10 +18,19 @@ validation, dtype handling and adapters for SAHI and supervision.
 ## Layers
 
 - **Core** (`include/`, `src/core/`). Namespace `fastpipo`. No Python or nanobind headers. Geometry
-  (`HbbGeometry<T>`) is separate from the algorithms, so oriented boxes can reuse them later.
-  `merge<Geometry, T>()` is instantiated for float and double.
+  (`HbbGeometry<T>`, `ObbGeometry<T>`) is separate from the algorithms. `merge<Geometry, T>()` is
+  instantiated for both geometries, float and double. `ObbGeometry` stores corners (stride 8), the
+  float32 local polygons and the float64 areas, exposes the corner envelopes to the grid, and
+  implements supervision's polygon overlap (`metric_sv`). Its operand order is part of the contract:
+  clipping is not bit-symmetric, so NMS passes (higher-ranked box, lower-ranked box) and greedy NMM
+  passes (candidate, keeper). The area-ratio filter of the HBB path is off for OBB.
 - **Bindings** (`src/bindings/module.cpp`). One templated function per dtype turns arrays into
   pointers, releases the GIL, and returns the result vectors as NumPy arrays without copying.
+- **Oriented boxes** (`_obb.py`). The core only finds the groups. The merged corners, their envelope
+  and the weighted score of every multi-member group are computed in NumPy with the same calls and
+  shapes as supervision's `_merge_detection_group`, because `np.arctan2` and small matmuls differ
+  from libm and from hand-written multiply-adds in the last bits. The loop runs once per group with
+  members.
 - **Python API** (`_api.py`, `_tiles.py`). Validates shapes, dtypes and options, converts inputs
   only when needed (float32/float64 C-contiguous arrays are used as they are), and maps option names
   to codes. `merge_tiles` does the SAHI preprocessing (clamp, drop empty boxes, add tile offsets)
@@ -41,7 +50,8 @@ validation, dtype handling and adapters for SAHI and supervision.
 1. **Buckets.** Stable grouping by class id in ascending order, or one bucket when class-agnostic or
    when no class ids are given.
 2. **Rank.** Within a bucket, sort by score descending, then x1, y1, x2, y2 ascending, then input
-   index ascending. Boxes, scores and classes are copied into rank order.
+   index ascending (OBB uses the corner envelope in place of x1, y1, x2, y2). Boxes, scores and
+   classes are copied into rank order.
 3. **Candidates.** For each box p, the later boxes q > p that can overlap it: the grid for buckets of
    64 or more boxes (when a match needs a positive intersection), brute force otherwise.
 4. **Phase 1.** Decides which boxes belong to which keeper, per method:

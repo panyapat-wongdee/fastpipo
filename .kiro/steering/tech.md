@@ -27,7 +27,7 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3. Pin t
 ## Python API rules
 
 - Take and return NumPy arrays. Release the GIL during computation. Support `out=` for preallocated buffers where applicable.
-- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners. Until OBB is implemented, `(N, 4, 2)` raises `NotImplementedError` with a clear message.
+- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners. OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`.
 - Parameter names must not assume xyxy.
 - dtype and layout policy:
   - boxes: float32/float64 C-contiguous is zero-copy. Other dtypes are converted to float32; non-contiguous input is copied. Each copy emits a debug-level `logging` message, not an error.

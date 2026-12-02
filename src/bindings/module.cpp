@@ -149,7 +149,7 @@ nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, 
 }  // namespace
 
 NB_MODULE(_core, m) {
-    m.def("version", [] { return "0.2.0"; });
+    m.def("version", [] { return "0.3.0"; });
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),

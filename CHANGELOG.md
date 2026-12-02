@@ -4,6 +4,41 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-02
+
+Oriented boxes. HBB behavior is unchanged.
+
+### Added
+
+- `fpp.nms`, `fpp.nms_result` and `fpp.greedy_nmm` accept `(N, 4, 2)` corner arrays. They reproduce
+  supervision 0.32.3 (`oriented_box_non_max_suppression`, `oriented_box_non_max_merge` and the OBB branch
+  of `_merge_detection_group`) bit for bit: keep sets, groups, merged corners, envelopes, scores and
+  classes, for IoU and IoS, class-aware and class-agnostic, float32 and float64. The polygon overlap runs
+  in C++ (`ObbGeometry`) on the grid index; the merge of corners and scores runs in NumPy to stay
+  bit-exact.
+- `fpp.merge_tiles` accepts `(N, 4, 2)` corners (supervision semantics, `"greedy_nmm"` and `"nms"`).
+- `fastpipo.supervision.with_nms` and `with_nmm` handle `Detections` that carry `data["xyxyxyxy"]`
+  instead of delegating, so `InferenceSlicer(overlap_filter=NONE)` plus the adapter is fast for OBB models.
+- `MergeResult.xyxy`: `(K, 4)` envelopes of the output rows for oriented boxes, `None` for HBB.
+  `greedy_nmm(..., xyxy=)` sets the boxes whose areas weight the merged score (OBB only).
+- Benchmarks against supervision on DOTA-domain boxes (`benchmarks/results/v0.3/`).
+
+### Changed
+
+- The `semantics` default of `nms`, `nms_result`, `greedy_nmm`, `nmm` and `merge_tiles` is now `None`:
+  `"sahi"` for `(N, 4)` and `"supervision"` for `(N, 4, 2)`. Existing HBB calls behave as before.
+- Boxes of any other shape raise `ValueError` that lists `(N, 4)` and `(N, 4, 2)`.
+- `(N, 4, 2)` no longer raises `NotImplementedError`.
+
+### Errors
+
+- Oriented boxes with `semantics="sahi"` raise `ValueError` (SAHI has no oriented-box geometry); `nmm` on
+  oriented boxes raises as well (supervision has no transitive NMM).
+
+### Differences from supervision
+
+- Tie order on equal scores (FastPiPo's deterministic rule) and integer corners (converted to float32).
+
 ## 0.2.0 - 2026-12-02
 
 Tile cutting utilities. No change to the merge algorithms.

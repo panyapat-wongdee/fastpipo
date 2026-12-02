@@ -15,33 +15,35 @@ fastpipo/
 ├── include/fastpipo/           # public C++ headers
 │   ├── types.hpp               # Metric, Method, Semantics, PairSearch, MergeOptions, MergeResult
 │   ├── merge.hpp               # merge<Geometry, T>() declaration
-│   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64; OBB planned
+│   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64
+│   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp
 │   └── spatial/grid.hpp        # multi-level uniform grid
 ├── src/
 │   ├── core/merge.cpp          # shared driver: buckets, rank, candidates, phase 2, output order
-│   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64)
+│   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_f32 / run_obb_f64)
 ├── python/fastpipo/            # Python package (import fastpipo as fpp)
 │   ├── __init__.py
 │   ├── _api.py                 # validation, dtype policy, nms / greedy_nmm / nmm, dispatch to _core
+│   ├── _obb.py                 # OBB corner merge, envelope and score of groups in NumPy (bit-exact with supervision)
 │   ├── _result.py              # MergeResult (alias GreedyNmmResult), Groups
 │   ├── _tiles.py               # merge_tiles for every method (also accepts Tiles)
 │   ├── _tiling.py              # Tiles, tile_grid (sahi / supervision layouts), crop_tiles
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm for sv.Detections
 ├── tests/
-│   ├── cpp/                    # Catch2 tests (test_hbb, test_grid, test_merge)
+│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py   # no reference library
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer;
 │       │                       # sahi_methods.py holds the shared matrix
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
-│   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, summarize_day2.py, summarize_v0_1.py, run_*.sh
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/ (JSON + README.md each)
-│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores
+│   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/ (JSON + README.md each)
+│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, obb_clustered
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives
     ├── semantics.md            # exact SAHI / supervision rules and golden test criteria

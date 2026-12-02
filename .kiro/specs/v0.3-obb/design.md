@@ -143,9 +143,10 @@ The builder re-reads these functions before coding and records any difference in
   `float(np.arctan2(...))`. The builder checks that any batching over groups stays bit-identical to the per-group calls
   (vectorized `arctan2` matched scalar calls in step 0; matmul batching was not checked). If it does not, use a per-group
   loop. Its cost is small next to the overlap work, which step 0 shows is the slow part. Measure it.
-- **Score in C++**, reusing `supervision_phase2`'s accumulation (a builder check found it equal to supervision's
-  `np.dot` / `sum` after rounding to float32 in 12,000 random groups of 3–100 members; the golden tests still decide). It is fed the `xyxy` areas, without FastPiPo's HBB
-  zero-clamp deviation: envelopes are never inverted, and the adapter's `xyxy` come from the model.
+- **Score in Python with NumPy too** (plan decision): the loop over multi-member groups already exists for the corners,
+  so the score uses supervision's own expression (`np.dot(areas, confidences) / total` on the `xyxy` areas, cast to
+  float32) in the same loop. A builder check found the C++ `supervision_phase2` accumulation equal after float32
+  rounding in 12,000 random groups, but computing it in NumPy removes the question.
 
 ### Python API
 
@@ -182,8 +183,8 @@ The builder re-reads these functions before coding and records any difference in
   - Bucketing, ranking and output order are shared with HBB.
   - Candidate search uses the grid on envelopes, or brute force. The grid must return a superset of the
     strictly-overlapping envelope pairs.
-  - The supervision NMS and greedy NMM loops run on `ObbGeometry`. For OBB, phase 2 produces groups and scores only;
-    corners are merged in Python.
+  - The supervision NMS and greedy NMM loops run on `ObbGeometry`. For OBB, phase 2 produces the groups and
+    the keeper rows only; corners, `xyxy` and scores of merged groups are computed in Python.
 - Bindings: `_core.run_f32` / `run_f64` accept the OBB geometry through a flag or new entry points (builder's call).
 
 ### Tests

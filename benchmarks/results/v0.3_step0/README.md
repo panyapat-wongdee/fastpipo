@@ -27,6 +27,8 @@ Columns: `infer_tiles` is tile inference for the whole image (crop views, batche
 - Box counts are low: DOTA8 holds sparse scenes, and dense DOTA scenes (harbors, parking lots) give more boxes, so these numbers understate the cost.
 - Conclusion: a C++ OBB path matching supervision is worth building (v0.3). The size of the end-to-end gain must be measured on denser DOTA images once it exists.
 
+Data license: DOTA images and annotations (DOTA8 is a subset) are for academic use only (https://captain-whu.github.io/DOTA/dataset.html); they are used here for benchmarking and are not redistributed. Dataset: Xia et al., "DOTA: A Large-Scale Dataset for Object Detection in Aerial Images", CVPR 2018.
+
 Limits: single machine, 11 images, one small model. Not final numbers.
 
 Machine: Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz (64 logical CPUs), Linux-5.4.0-216-generic-x86_64-with-glibc2.31, Python 3.12.16, torch threads 1. Libraries: supervision 0.32.3, ultralytics 8.4.222, torch 2.7.1+cu118, numpy 2.5.4, fastpipo 0.2.0.

@@ -210,8 +210,11 @@ The builder re-reads these functions before coding and records any difference in
   - Kernel: the core call.
   - Full postprocess: `fpp.supervision.with_nms` / `with_nmm` against `Detections.with_nms` / `with_nmm`.
   - End to end: `InferenceSlicer(overlap_filter=NONE)` + adapter against `InferenceSlicer` with its own filter.
-- Data: DOTA8 and its mosaics (as step 0), plus denser DOTA-v1.0 validation images if the developer obtains them; the
-  number of boxes per image is reported.
+- Data: DOTA8 and its mosaics (as step 0), plus the densest DOTA-v1.0 **validation** images (the model was trained on
+  the DOTA-v1.0 train split), from Ultralytics' `DOTAv1.zip`. The number of boxes per image is reported.
+- DOTA license: images and annotations are for academic use only. The developer runs FastPiPo as a non-commercial
+  project and accepts this use (decision of 2 Dec 2026). Images, labels and weights are never committed; results cite
+  the DOTA paper and state the license.
 - Results go in `benchmarks/results/v0.3/`. There is no speed gate: correctness is the gate, and speed is measured and
   reported with the box counts.
 

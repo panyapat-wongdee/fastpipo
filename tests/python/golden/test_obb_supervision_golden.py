@@ -163,5 +163,35 @@ def test_obb_merge_tiles_matches_slicer_filter(dtype, offset_dtype):
         assert np.array_equal(got.boxes, ref.data["xyxyxyxy"]), method
         assert got.boxes.dtype == ref.data["xyxyxyxy"].dtype
         assert np.array_equal(got.xyxy, ref.xyxy)
+        assert got.scores.dtype == ref.confidence.dtype, method
         assert np.array_equal(got.scores, ref.confidence)
         assert np.array_equal(got.class_ids, ref.class_id)
+
+
+def _two_boxes(dtype):
+    a = np.array([[0, 0], [40, 0], [40, 10], [0, 10]], dtype=dtype)
+    return np.stack([a, a + np.array([1, 0], dtype=dtype)]), np.array([0.9, 0.8], dtype=dtype)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_obb_score_dtype_follows_supervision(dtype):
+    """Merged groups get float32 scores; the output is float32 when every group merged, else it
+    is the promotion with the input dtype (what `Detections.merge` gives)."""
+    corners, scores = _two_boxes(dtype)
+    for extra in (False, True):  # False: one merged group; True: a merged group and a singleton
+        c, s, cl = corners, scores, np.zeros(2, dtype=np.int64)
+        if extra:
+            far = corners[:1] + np.array([500, 500], dtype=dtype)
+            c, s, cl = np.concatenate([corners, far]), np.append(scores, dtype(0.7)), np.zeros(3, dtype=np.int64)
+        e = np.stack([c[..., 0].min(-1), c[..., 1].min(-1), c[..., 0].max(-1), c[..., 1].max(-1)], -1)
+        ref = sv.Detections(xyxy=e, confidence=s, class_id=cl, data={"xyxyxyxy": c}).with_nmm(
+            threshold=0.5, overlap_metric=OverlapMetric.IOU)
+        got = fpp.greedy_nmm(c, s, cl, threshold=0.5, metric="iou", xyxy=e)
+        assert got.scores.dtype == ref.confidence.dtype, (dtype, extra)
+        assert np.array_equal(got.scores, ref.confidence)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_obb_nms_score_dtype_is_the_input_dtype(dtype):
+    corners, scores = _two_boxes(dtype)
+    assert fpp.nms_result(corners, scores, threshold=0.5).scores.dtype == dtype

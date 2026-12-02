@@ -58,3 +58,15 @@ def test_integer_corners_are_converted_to_float32(caplog):
     ints = OBB.astype(np.int32)
     r = fpp.nms_result(ints, S)
     assert r.boxes.dtype == np.float32
+
+
+@pytest.mark.parametrize("semantics", [None, "sahi", "supervision"])
+@pytest.mark.parametrize("shape", [(2, 4, 3), (2, 3, 2), (2, 4, 2, 1)])
+def test_malformed_shape_reports_the_shape_first(shape, semantics):
+    with pytest.raises(ValueError, match=r"must have shape \(N, 4\) or \(N, 4, 2\)"):
+        fpp.nms(np.zeros(shape, dtype=np.float32), S, semantics=semantics)
+
+
+def test_malformed_shape_in_merge_tiles_reports_the_shape_first():
+    with pytest.raises(ValueError, match=r"must have shape \(N, 4\) or \(N, 4, 2\)"):
+        fpp.merge_tiles(np.zeros((2, 4, 3), np.float32), S, None, [2], [[0, 0]], semantics="sahi")

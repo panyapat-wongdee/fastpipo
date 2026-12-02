@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 
@@ -119,6 +120,12 @@ def _check_finite(b, s):
         raise ValueError("scores contain NaN or inf")
 
 
+def _is_oriented(boxes):
+    """True for an ``(N, 4, 2)`` array. Other shapes are rejected later by ``_prepare_boxes``."""
+    arr = np.asarray(boxes)
+    return arr.ndim == 3 and arr.shape[1:] == (4, 2)
+
+
 def _resolve_semantics(semantics, oriented):
     """``None`` means the default of the box layout: sahi for (N, 4), supervision for (N, 4, 2)."""
     if semantics is None:
@@ -132,8 +139,16 @@ def _resolve_semantics(semantics, oriented):
     return semantics
 
 
-def _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight_xyxy=None):
-    """Oriented-box core call plus the NumPy corner merge for greedy NMM (validated inputs)."""
+def _run_core_obb(
+    b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight_xyxy=None, score_dtype=None
+):
+    """Oriented-box core call plus the NumPy corner merge for greedy NMM (validated inputs).
+
+    ``score_dtype`` is the dtype of the caller's scores (default: that of ``s``). The result's scores
+    follow ``Detections.merge``: a merged group has a float32 score, singletons keep the input dtype,
+    and the concatenation is float32 when every group merged, else the promotion with the input dtype.
+    """
+    score_dtype = np.dtype(score_dtype if score_dtype is not None else s.dtype)
     if b.shape[0] == 0:
         return _empty_result(b.dtype, oriented=True)
     fn = _core.run_obb_f32 if b.dtype == np.float32 else _core.run_obb_f64
@@ -149,10 +164,13 @@ def _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, me
     )
     weight = weight_xyxy if weight_xyxy is not None else _obb.corner_envelope(b)
     if method == "greedy_nmm":
-        return _obb.merge_groups(b, weight, s, result)
+        merged = _obb.merge_groups(b, weight, s, result)
+        sizes = np.diff(merged.groups.indptr)
+        out_dtype = np.dtype(np.float32) if np.all(sizes > 0) else np.result_type(np.float32, score_dtype)
+        return dataclasses.replace(merged, scores=merged.scores.astype(out_dtype, copy=False))
     return MergeResult(
         boxes=result.boxes,
-        scores=result.scores,
+        scores=result.scores.astype(score_dtype, copy=False),
         class_ids=result.class_ids,
         keep=result.keep,
         groups=result.groups,
@@ -239,7 +257,7 @@ def _merge_impl(
     phase2=None,
     xyxy=None,
 ) -> MergeResult:
-    oriented = np.ndim(boxes) == 3
+    oriented = _is_oriented(boxes)
     semantics = _resolve_semantics(semantics, oriented)
     metric_code, threshold, pair_code = _check_options(
         semantics, metric, threshold, pair_search, method, recheck_match

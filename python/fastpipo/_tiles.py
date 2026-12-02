@@ -10,6 +10,7 @@ from ._api import (
     _check_finite,
     _check_options,
     _empty_result,
+    _is_oriented,
     _prepare_boxes,
     _prepare_class_ids,
     _prepare_scores,
@@ -99,7 +100,8 @@ def merge_tiles(
     With ``semantics="supervision"`` rows are processed as ``sv.InferenceSlicer`` does: no clamp
     and no filter, and the offset is added with NumPy's type promotion (float32 boxes with integer
     offsets are shifted and merged in float64, as supervision's ``move_boxes`` does).
-    ``full_shape`` must then be None. Scores are returned in the shift dtype, and integer boxes are
+    ``full_shape`` must then be None. Scores are returned in the shift dtype (for oriented boxes: as ``Detections.merge`` gives them, see
+    ``docs/semantics.md``), and integer boxes are
     converted to float32 first (FastPiPo's dtype policy), where supervision would keep integers.
 
     ``tile_offsets`` may also be a :class:`fastpipo.Tiles` from :func:`fastpipo.tile_grid`. Its
@@ -130,7 +132,7 @@ def merge_tiles(
         if semantics == "sahi":
             full_shape = tiles.image_shape
         tile_offsets = tiles.offsets
-    oriented = np.ndim(boxes) == 3
+    oriented = _is_oriented(boxes)
     if semantics is None and not oriented:
         semantics = "sahi"
     try:
@@ -167,8 +169,11 @@ def merge_tiles(
             # move_oriented_boxes: corners + [dx, dy] under NumPy promotion. The score weights are the
             # envelopes of the moved corners, which equal the moved envelopes (exact in float64).
             w = np.ascontiguousarray(b.astype(dtype) + row_off[:, np.newaxis, :])
+            score_dtype = s.dtype
             s = s.astype(dtype)
-            return _run_core_obb(w, s, c, metric_code, threshold, class_agnostic, pair_code, method)
+            return _run_core_obb(
+                w, s, c, metric_code, threshold, class_agnostic, pair_code, method, score_dtype=score_dtype
+            )
         w = b.astype(dtype) + np.concatenate([row_off, row_off], axis=1)
         s = s.astype(dtype)
         r = _run_core(w, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics)

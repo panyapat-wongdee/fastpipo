@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from . import _core
+from . import _core, _obb
 from ._result import Groups, MergeResult
 
 _log = logging.getLogger("fastpipo")
@@ -20,10 +20,9 @@ _SEMANTICS = {"sahi": 0, "supervision": 1}
 
 def _prepare_boxes(boxes):
     arr = np.asarray(boxes)
-    if arr.ndim == 3 and arr.shape[1:] == (4, 2):
-        raise NotImplementedError("oriented boxes (N, 4, 2) are planned for v0.3")
-    if arr.ndim != 2 or arr.shape[1] != 4:
-        raise ValueError(f"boxes must have shape (N, 4), got {arr.shape}")
+    oriented = arr.ndim == 3 and arr.shape[1:] == (4, 2)
+    if not oriented and (arr.ndim != 2 or arr.shape[1] != 4):
+        raise ValueError(f"boxes must have shape (N, 4) or (N, 4, 2), got {arr.shape}")
     if arr.dtype not in (np.float32, np.float64):
         _log.debug("boxes: converting dtype %s to float32", arr.dtype)
         arr = arr.astype(np.float32)
@@ -69,10 +68,11 @@ def _prepare_class_ids(class_ids, n):
     return arr
 
 
-def _empty_result(dtype) -> MergeResult:
+def _empty_result(dtype, oriented=False) -> MergeResult:
     i64 = np.zeros(0, dtype=np.int64)
     return MergeResult(
-        boxes=np.zeros((0, 4), dtype=dtype),
+        boxes=np.zeros((0, 4, 2) if oriented else (0, 4), dtype=dtype),
+        xyxy=np.zeros((0, 4), dtype=dtype) if oriented else None,
         scores=np.zeros(0, dtype=dtype),
         class_ids=i64.copy(),
         keep=i64.copy(),
@@ -117,6 +117,62 @@ def _check_finite(b, s):
         raise ValueError("boxes contain NaN or inf")
     if not np.all(np.isfinite(s)):
         raise ValueError("scores contain NaN or inf")
+
+
+def _resolve_semantics(semantics, oriented):
+    """``None`` means the default of the box layout: sahi for (N, 4), supervision for (N, 4, 2)."""
+    if semantics is None:
+        return "supervision" if oriented else "sahi"
+    if oriented and semantics == "sahi":
+        raise ValueError(
+            "oriented boxes (N, 4, 2) support semantics='supervision' only: SAHI has no oriented-box "
+            "geometry (it merges the axis-aligned envelopes). Use semantics='supervision', or pass the "
+            "axis-aligned envelopes (N, 4) with semantics='sahi'."
+        )
+    return semantics
+
+
+def _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight_xyxy=None):
+    """Oriented-box core call plus the NumPy corner merge for greedy NMM (validated inputs)."""
+    if b.shape[0] == 0:
+        return _empty_result(b.dtype, oriented=True)
+    fn = _core.run_obb_f32 if b.dtype == np.float32 else _core.run_obb_f64
+    ob, os_, oc, keep, indptr, indices, merged = fn(
+        _METHODS[method], _SEMANTICS["supervision"], b, s, c, metric_code, threshold, bool(class_agnostic), pair_code
+    )
+    result = MergeResult(
+        boxes=ob,
+        scores=os_,
+        class_ids=oc,
+        keep=keep,
+        groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
+    )
+    weight = weight_xyxy if weight_xyxy is not None else _obb.corner_envelope(b)
+    if method == "greedy_nmm":
+        return _obb.merge_groups(b, weight, s, result)
+    return MergeResult(
+        boxes=result.boxes,
+        scores=result.scores,
+        class_ids=result.class_ids,
+        keep=result.keep,
+        groups=result.groups,
+        xyxy=np.ascontiguousarray(weight[keep]),
+    )
+
+
+def _prepare_weight_xyxy(xyxy, n, oriented):
+    if xyxy is None:
+        return None
+    if not oriented:
+        raise ValueError("xyxy= is only used with oriented boxes (N, 4, 2)")
+    arr = np.asarray(xyxy)
+    if arr.shape != (n, 4):
+        raise ValueError(f"xyxy must have shape ({n}, 4), got {arr.shape}")
+    if arr.dtype not in (np.float32, np.float64):
+        arr = arr.astype(np.float64)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("xyxy contains NaN or inf")
+    return arr
 
 
 def _run_core(
@@ -177,11 +233,14 @@ def _merge_impl(
     threshold=0.5,
     metric="ios",
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
     pair_search="auto",
     recheck_match=True,
     phase2=None,
+    xyxy=None,
 ) -> MergeResult:
+    oriented = np.ndim(boxes) == 3
+    semantics = _resolve_semantics(semantics, oriented)
     metric_code, threshold, pair_code = _check_options(
         semantics, metric, threshold, pair_search, method, recheck_match
     )
@@ -190,6 +249,9 @@ def _merge_impl(
     s = _prepare_scores(scores, n, b.dtype)
     c = _prepare_class_ids(class_ids, n)
     _check_finite(b, s)
+    weight = _prepare_weight_xyxy(xyxy, n, b.ndim == 3)
+    if b.ndim == 3:
+        return _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight)
     return _run_core(
         b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2
     )
@@ -207,7 +269,8 @@ def greedy_nmm(
     threshold=0.5,
     metric="ios",
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
+    xyxy=None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
 
@@ -215,6 +278,12 @@ def greedy_nmm(
     without a copy). Returns merged boxes, scores and class ids plus the phase 1
     groups as CSR arrays. See ``docs/semantics.md`` for the exact
     semantics.
+
+    ``semantics=None`` selects ``"sahi"`` for ``(N, 4)`` boxes and ``"supervision"`` for oriented
+    boxes ``(N, 4, 2)`` (corners). Oriented boxes reproduce supervision's
+    ``oriented_box_non_max_merge`` only. The result then holds ``(K, 4, 2)`` merged corners and
+    ``xyxy`` ``(K, 4)``; ``xyxy=`` (optional ``(N, 4)``) gives the boxes whose areas weight the
+    merged score, the corner envelopes by default.
     """
     return _merge_impl(
         "greedy_nmm",
@@ -225,6 +294,7 @@ def greedy_nmm(
         metric=metric,
         class_agnostic=class_agnostic,
         semantics=semantics,
+        xyxy=xyxy,
     )
 
 
@@ -236,7 +306,7 @@ def nmm(
     threshold=0.5,
     metric="ios",
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
     recheck_match=True,
 ) -> MergeResult:
     """Transitive non-maximum merging that matches SAHI's ``NMMPostprocess``.
@@ -268,7 +338,7 @@ def nms_result(
     threshold=0.5,
     metric="iou",
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
 ) -> MergeResult:
     """Like :func:`nms` but returns the full result (kept rows and suppressor groups)."""
     return _merge_impl(
@@ -291,7 +361,7 @@ def nms(
     threshold=0.5,
     metric="iou",
     class_agnostic=False,
-    semantics="sahi",
+    semantics=None,
 ) -> np.ndarray:
     """Non-maximum suppression. Returns the input indices of the kept boxes (int64).
 

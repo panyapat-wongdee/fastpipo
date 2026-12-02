@@ -18,11 +18,15 @@ class Groups:
 
 @dataclass(frozen=True)
 class MergeResult:
-    boxes: np.ndarray  # (K, 4), input dtype
+    boxes: np.ndarray  # (K, 4) xyxy, or (K, 4, 2) corners for oriented boxes; input dtype
     scores: np.ndarray  # (K,), input dtype
     class_ids: np.ndarray  # (K,) int64
     keep: np.ndarray  # (K,) int64, input index of each keeper
     groups: Groups
+    # Oriented boxes only: (K, 4) axis-aligned xyxy of each output row. A merged group gets the
+    # envelope of its merged corners, a singleton keeps its input `xyxy` (the corner envelope by
+    # default). None for axis-aligned results.
+    xyxy: np.ndarray | None = None
 
 
 # Name used by the spike releases.

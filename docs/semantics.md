@@ -120,6 +120,32 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `full_shape`.
 - supervision orders equal scores with an unstable `argsort`. FastPiPo uses the SAHI tie rule instead, so golden tests use distinct scores per bucket.
 
+## `semantics="supervision"` on OBB (verified on supervision 0.32.3)
+
+`(N, 4, 2)` corner arrays are supported by `nms`, `nms_result` and `greedy_nmm` with `semantics="supervision"` (the default for that shape). Corners are `(x0, y0, ..., x3, y3)` in either winding order. They must form convex quadrilaterals; supervision calls other shapes undefined, and FastPiPo does not check convexity. `semantics="sahi"` raises `ValueError` (SAHI has no oriented-box geometry: it merges the axis-aligned envelopes, which the SAHI adapter already reproduces). `nmm` raises, because supervision has no transitive NMM. The flat `(N, 8)` layout is not accepted: use `corners.reshape(-1, 4, 2)`.
+
+### Overlap (`oriented_box_iou_batch`)
+
+- Candidate pairs have strictly overlapping envelopes, `min(x2) > max(x1)` and `min(y2) > max(y1)`. Other pairs have overlap 0.
+- Each polygon is translated to its envelope minimum (in the input dtype) and cast to float32. A pair is rebased to the smaller of the two origins: the offset is computed in the input dtype, cast to float32 and added in float32.
+- The polygons are clipped by Sutherland-Hodgman in float64. The subject is clipped by the edges of the clip polygon. The orientation sign comes from the clip's signed area, a point is inside when `sign * cross >= 0`, and a crossing is `prev + (cross(edge, start - prev) / cross(edge, dir)) * dir`. Consecutive duplicate points and a closing duplicate are removed. The area follows `cv2.contourArea` term by term (`prev.x * y - prev.y * x` from the last point, summed left to right, times 0.5).
+- Box areas are the shoelace formula in float64 after translating to the first corner.
+- Metric: IoU `inter / (area_a + area_b - inter)`, IoS `inter / min(area_a, area_b)`. It is 0 unless `inter > 0` and the denominator is > 0. It stays in float64 (supervision's HBB path rounds to float32; the OBB path does not) and is clipped to `[0, 1]`.
+- **Clipping is not bit-symmetric, so the operand order is part of the rule.** NMS: in score-sorted order the lower position is the subject and the higher position is the clip. Greedy NMM: the remaining boxes are subjects and the keeper is the clip. FastPiPo uses the same order in each case. The multiply and add of a crossing are separate operations: the build sets `-ffp-contract=off`, since fused multiply-adds would change the bits on aarch64.
+
+### NMS and greedy NMM
+
+- Threshold in `[0, 1]`. NMS suppresses later boxes of the same class with `overlap > thr` (strict). Greedy NMM takes every remaining box of the bucket with `overlap >= thr` and `overlap > 0`. There is no re-check against the grown box. Output order is as for HBB supervision: NMS returns the kept indices in ascending input order, greedy NMM lists groups in creation order per class in `np.unique` order.
+- Merge of a group with more than one member (`_merge_detection_group`, `_merge_obb_corners`): the winner is the keeper (class comes from it). The score is `float32(dot(areas, confidences) / sum(areas))`, with float64 areas `w * h` of the weight boxes (`xyxy=`, the corner envelopes by default), or the keeper's score when the total is <= 0. The corners are the winner-angle projection: translate all corners by the winner's first corner, take `angle = arctan2(e_y, e_x)` of its first edge, rotate into that frame, take the bounding rectangle, rotate back, add the origin and cast to the input dtype. `xyxy` of the merged row is the min/max of the merged corners. A singleton group is returned unchanged (`xyxy` is its weight box).
+- **The corner merge, the envelope and the score run in NumPy** (`python/fastpipo/_obb.py`), once per multi-member group, with the same calls and shapes as supervision. `np.arctan2` differs from libm `atan2`, and a small `@` matmul differs from `a*c + b*d`, in the last bits (measured on NumPy 2.5.4), so a C++ port would not be bit-exact across NumPy builds. The core returns only the groups.
+- The weight boxes are the corner envelopes for Ultralytics OBB models, where `xyxy` is the min/max of `xyxyxyxy`.
+
+### Differences from supervision
+
+- **Tie order**: equal scores in one bucket are ordered by the SAHI tie rule (envelope x1, y1, x2, y2, then input index), where supervision's `argsort` is unstable. Golden tests use distinct scores per bucket.
+- **Integer corners**: FastPiPo converts them to float32. supervision computes with exact object arithmetic.
+- The grid index works on envelopes and returns a superset of the strictly overlapping pairs; the area-ratio filter of the HBB path is off for OBB.
+
 ## Adapter behavior to preserve
 
 - SAHI switches to NMS/IoU when model confidence < 0.1 unless `force_postprocess_type` is set.

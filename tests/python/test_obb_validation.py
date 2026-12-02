@@ -1,0 +1,60 @@
+"""Errors for oriented boxes."""
+
+import numpy as np
+import pytest
+
+import fastpipo as fpp
+
+OBB = np.array([[[0, 0], [10, 0], [10, 5], [0, 5]], [[1, 0], [11, 0], [11, 5], [1, 5]]], dtype=np.float32)
+S = np.array([0.9, 0.8], dtype=np.float32)
+
+
+@pytest.mark.parametrize("fn", [fpp.nms, fpp.nms_result, fpp.greedy_nmm])
+def test_sahi_semantics_on_obb_raises(fn):
+    with pytest.raises(ValueError) as e:
+        fn(OBB, S, semantics="sahi")
+    assert "semantics='supervision'" in str(e.value) and "axis-aligned envelopes" in str(e.value)
+
+
+def test_nmm_on_obb_raises():
+    with pytest.raises(ValueError, match="transitive"):
+        fpp.nmm(OBB, S)
+
+
+def test_xyxy_argument_validation():
+    hbb = np.array([[0, 0, 10, 5], [1, 0, 11, 5]], dtype=np.float32)
+    with pytest.raises(ValueError, match="oriented"):
+        fpp.greedy_nmm(hbb, S, xyxy=hbb)
+    with pytest.raises(ValueError, match="xyxy"):
+        fpp.greedy_nmm(OBB, S, xyxy=np.zeros((3, 4)), semantics="supervision")
+    with pytest.raises(ValueError, match="xyxy"):
+        fpp.greedy_nmm(OBB, S, xyxy=np.zeros((2, 3)))
+    bad = np.array([[0, 0, np.nan, 5], [1, 0, 11, 5]])
+    with pytest.raises(ValueError, match="xyxy"):
+        fpp.greedy_nmm(OBB, S, xyxy=bad)
+
+
+@pytest.mark.parametrize("shape", [(2, 5), (2, 8), (2, 3, 2), (2, 4, 3), (4,), (2, 4, 2, 1)])
+def test_shape_error_lists_both_shapes(shape):
+    with pytest.raises(ValueError) as e:
+        fpp.nms(np.zeros(shape, dtype=np.float32), S)
+    assert "(N, 4)" in str(e.value) and "(N, 4, 2)" in str(e.value)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_non_finite_corners_raise(bad):
+    obb = OBB.copy()
+    obb[0, 0, 0] = bad
+    with pytest.raises(ValueError, match="NaN or inf"):
+        fpp.greedy_nmm(obb, S)
+
+
+def test_threshold_range_for_obb():
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        fpp.nms(OBB, S, threshold=1.5)
+
+
+def test_integer_corners_are_converted_to_float32(caplog):
+    ints = OBB.astype(np.int32)
+    r = fpp.nms_result(ints, S)
+    assert r.boxes.dtype == np.float32

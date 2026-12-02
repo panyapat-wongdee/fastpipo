@@ -16,8 +16,20 @@ class HbbGeometry {
 public:
     static constexpr std::size_t kStride = 4;
     using Scalar = T;
+    using SvMetric = float;
 
     explicit HbbGeometry(const T* boxes) : b_(boxes) {}
+
+    // The boxes themselves are the grid input.
+    const T* grid_boxes() const { return b_; }
+
+    // Key for the deterministic tie-break: the box itself.
+    static void tie_key(const T* box, T out[4]) {
+        out[0] = box[0];
+        out[1] = box[1];
+        out[2] = box[2];
+        out[3] = box[3];
+    }
 
     T area(std::size_t i) const {
         const T* p = b_ + kStride * i;

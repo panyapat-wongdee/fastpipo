@@ -5,7 +5,7 @@ FetchContent_Declare(
   GIT_TAG v3.8.1)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(fastpipo_tests test_hbb.cpp test_grid.cpp test_merge.cpp)
+add_executable(fastpipo_tests test_hbb.cpp test_grid.cpp test_merge.cpp test_obb.cpp)
 target_link_libraries(fastpipo_tests PRIVATE fastpipo::fastpipo Catch2::Catch2WithMain)
 target_compile_options(fastpipo_tests PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 

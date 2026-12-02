@@ -250,3 +250,51 @@ def distinct_scores(arr, seed=0):
     levels = np.round(np.linspace(0.05, 0.999, n) * 65536.0) / 65536.0
     arr[order, 4] = levels.astype(np.float32)
     return arr
+
+
+def obb_clustered(n, num_classes=3, image_wh=(4000, 3000), seed=0):
+    """Rotated rectangles in clusters, with duplicates and jitter.
+
+    Returns ``(corners (n, 4, 2) float64, scores (n,) float64, class_ids (n,) int64)``. Angles are
+    uniform in [-90, 90] degrees, with exact 0, 45 and 90 degree cases mixed in. Sizes are 8-200 px.
+    Corners are listed in a fixed winding order starting from the rectangle's (-w/2, -h/2) corner.
+    """
+    rng = np.random.default_rng(seed)
+    width, height = image_wh
+    n_obj = max(1, n // 3)
+    cx = rng.uniform(0.0, width, n_obj)
+    cy = rng.uniform(0.0, height, n_obj)
+    w = np.exp(rng.uniform(np.log(8.0), np.log(200.0), n_obj))
+    h = np.exp(rng.uniform(np.log(8.0), np.log(200.0), n_obj))
+    ang = rng.uniform(-90.0, 90.0, n_obj)
+    special = rng.random(n_obj) < 0.2
+    ang[special] = rng.choice([0.0, 45.0, 90.0, -45.0], special.sum())
+    ang = np.deg2rad(ang)
+    base_score = rng.uniform(0.3, 0.95, n_obj)
+    base_cls = rng.integers(0, num_classes, n_obj)
+
+    obj = rng.integers(0, n_obj, n)
+    obj[:n_obj] = np.arange(n_obj)[: min(n, n_obj)]
+    jitter = rng.random(n) < 0.8
+    j = lambda s: np.where(jitter, rng.normal(0.0, s, n), 0.0)  # noqa: E731
+    bw = np.maximum(w[obj] * (1 + j(0.05)), 2.0)
+    bh = np.maximum(h[obj] * (1 + j(0.05)), 2.0)
+    bx = cx[obj] + j(3.0)
+    by = cy[obj] + j(3.0)
+    ba = ang[obj] + j(0.03)
+    c, s = np.cos(ba), np.sin(ba)
+    local = np.stack(
+        [
+            np.stack([-bw / 2, -bh / 2], 1),
+            np.stack([bw / 2, -bh / 2], 1),
+            np.stack([bw / 2, bh / 2], 1),
+            np.stack([-bw / 2, bh / 2], 1),
+        ],
+        axis=1,
+    )
+    rot = np.stack([np.stack([c, -s], 1), np.stack([s, c], 1)], axis=1)  # (n, 2, 2)
+    corners = np.einsum("nkj,nij->nki", local, rot) + np.stack([bx, by], 1)[:, None, :]
+    scores = np.clip(base_score[obj] + j(0.05), 0.05, 0.999)
+    classes = np.where(rng.random(n) < 0.9, base_cls[obj], rng.integers(0, num_classes, n))
+    perm = rng.permutation(n)
+    return corners[perm], scores[perm], classes[perm].astype(np.int64)

@@ -2,6 +2,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/optional.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -9,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/merge.hpp"
 
 namespace nb = nanobind;
@@ -85,10 +87,37 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
                           wrap(std::move(r.scores64), {r.scores64.size()}));
 }
 
+// Test-only: overlap of P pairs of oriented boxes, `subject[p]` against `clip[p]`.
+template <typename T>
+using ObbMat = nb::ndarray<const T, nb::shape<-1, 4, 2>, nb::c_contig, nb::device::cpu>;
+
+template <typename T>
+nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, int metric) {
+    const std::size_t p = subject.shape(0);
+    if (clip.shape(0) != p) throw std::invalid_argument("subject and clip must have the same length");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    const Metric m = metric == 0 ? Metric::IoU : Metric::IoS;
+    std::vector<double> out(p);
+    {
+        nb::gil_scoped_release release;
+        // One geometry over subject rows followed by clip rows.
+        std::vector<T> all(16 * p);
+        std::copy(subject.data(), subject.data() + 8 * p, all.begin());
+        std::copy(clip.data(), clip.data() + 8 * p, all.begin() + 8 * p);
+        ObbGeometry<T> g(all.data(), 2 * p);
+        for (std::size_t k = 0; k < p; ++k) out[k] = g.metric_sv(k, p + k, m);
+    }
+    return wrap(std::move(out), {p});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
     m.def("version", [] { return "0.2.0"; });
+    m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
+          nb::arg("metric"));
+    m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),
+          nb::arg("metric"));
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,

@@ -11,6 +11,7 @@ pytest.importorskip("supervision")
 import supervision as sv  # noqa: E402
 
 import fastpipo.supervision as fsv  # noqa: E402
+from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
 from benchmarks import datasets  # noqa: E402
 
 import sahi_reference  # noqa: E402,F401  (puts benchmarks/python on sys.path)
@@ -144,3 +145,118 @@ def test_with_nmm_float64_confidence_dtype(all_merged):
 def test_importing_the_adapter_does_not_import_supervision():
     code = "import sys, fastpipo, fastpipo.supervision; assert 'supervision' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# ---- oriented boxes -----------------------------------------------------------------------------
+
+
+def make_obb_detections(n, dtype, seed=7, extras=True, conf_dtype=None, xyxy_dtype=None):
+    corners, _, classes = datasets.obb_clustered(n, num_classes=3, seed=seed)
+    corners = corners.astype(dtype)
+    scores = ((np.random.default_rng(seed).permutation(n) + 1.0) / (n + 1.0)).astype(conf_dtype or dtype)
+    env = np.stack(
+        [corners[..., 0].min(-1), corners[..., 1].min(-1), corners[..., 0].max(-1), corners[..., 1].max(-1)], -1
+    ).astype(xyxy_dtype or dtype)
+    data = {"xyxyxyxy": corners}
+    kw = {}
+    if extras:
+        data["class_name"] = np.array([f"c{int(c)}" for c in classes])
+        data["area_id"] = np.arange(n) * 3
+        kw = dict(tracker_id=np.arange(n, dtype=np.int64) + 1000, metadata={"source": "test"})
+    return sv.Detections(xyxy=env, confidence=scores, class_id=classes, data=data, **kw)
+
+
+def assert_same_obb(a, b):
+    assert_same(a, b)
+    assert a.data["xyxyxyxy"].dtype == b.data["xyxyxyxy"].dtype
+
+
+@pytest.mark.parametrize("fn", ["with_nms", "with_nmm"])
+@pytest.mark.parametrize("agnostic", [False, True], ids=["aware", "agnostic"])
+@pytest.mark.parametrize("metric", ["IOU", "IOS"])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_obb_matches_supervision(dtype, metric, agnostic, fn):
+    metric = OverlapMetric.from_value(metric)  # supervision's OBB path rejects strings
+    det = make_obb_detections(500, dtype)
+    for threshold in (0.3, 0.5):
+        expected = getattr(det, fn)(threshold=threshold, class_agnostic=agnostic, overlap_metric=metric)
+        got = getattr(fsv, fn)(det, threshold=threshold, class_agnostic=agnostic, overlap_metric=metric)
+        assert_same_obb(expected, got)
+        assert len(got) < len(det)
+
+
+@pytest.mark.parametrize("fn", ["with_nms", "with_nmm"])
+def test_obb_uses_the_fast_path(fn, monkeypatch):
+    det = make_obb_detections(200, np.float32)
+    assert fsv._fast_path(det, False)
+
+    def boom(*a, **k):
+        raise AssertionError("delegated to supervision")
+
+    monkeypatch.setattr(fsv, "_delegate", boom)
+    getattr(fsv, fn)(det, 0.5)
+
+
+@pytest.mark.parametrize("fn", ["with_nms", "with_nmm"])
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(conf_dtype=np.float64),  # float64 confidences with float32 corners would be rounded
+        dict(xyxy_dtype=np.float64),  # xyxy dtype differs from the corners
+    ],
+    ids=["conf64", "xyxy64"],
+)
+def test_obb_mixed_dtype_delegates(fn, kw):
+    det = make_obb_detections(300, np.float32, **kw)
+    assert not fsv._fast_path(det, False)
+    assert_same_obb(getattr(det, fn)(threshold=0.4), getattr(fsv, fn)(det, threshold=0.4))
+    assert_same_obb(
+        getattr(det, fn)(threshold=0.4, overlap_metric=OverlapMetric.IOS),
+        getattr(fsv, fn)(det, threshold=0.4, overlap_metric="IOS"),
+    )
+
+
+@pytest.mark.parametrize("fn", ["with_nms", "with_nmm"])
+def test_obb_malformed_corners_delegate(fn):
+    det = make_obb_detections(50, np.float32, extras=False)
+    det.data["xyxyxyxy"] = det.data["xyxyxyxy"].astype(np.int32)
+    assert not fsv._fast_path(det, False)
+
+
+@pytest.mark.filterwarnings("ignore:Detections returned by the callback")
+@pytest.mark.parametrize("filt,fn", [("NON_MAX_MERGE", "with_nmm"), ("NON_MAX_SUPPRESSION", "with_nms")])
+@pytest.mark.parametrize("metric", ["IOU", "IOS"])
+def test_obb_inference_slicer(filt, fn, metric):
+    image = np.zeros((600, 800, 3), dtype=np.uint8)
+    counts = [int(c) for c in np.random.default_rng(1).integers(0, 80, 40)]
+    all_scores = ((np.random.default_rng(2).permutation(sum(counts)) + 1.0) / (sum(counts) + 1.0)).astype(np.float32)
+    starts = np.concatenate([[0], np.cumsum(counts)])
+
+    def make_slicer(overlap_filter):
+        calls = iter(range(len(counts)))
+
+        def callback(_tile):
+            i = next(calls)
+            n = counts[i]
+            corners, _, classes = datasets.obb_clustered(max(n, 1), num_classes=3, image_wh=(320, 320), seed=100 + i)
+            corners, classes = corners[:n].astype(np.float32), classes[:n]
+            env = np.stack(
+                [corners[..., 0].min(-1), corners[..., 1].min(-1), corners[..., 0].max(-1), corners[..., 1].max(-1)],
+                -1,
+            ) if n else np.zeros((0, 4), np.float32)
+            return sv.Detections(
+                xyxy=env, confidence=all_scores[starts[i] : starts[i + 1]], class_id=classes,
+                data={"xyxyxyxy": corners},
+            )
+
+        return sv.InferenceSlicer(
+            callback=callback, slice_wh=(320, 320), overlap_wh=(100, 100), overlap_filter=overlap_filter,
+            iou_threshold=0.4, overlap_metric=OverlapMetric.from_value(metric), thread_workers=1,
+        )
+
+    plain = make_slicer(sv.OverlapFilter.NONE)(image)
+    expected = make_slicer(getattr(sv.OverlapFilter, filt))(image)
+    assert plain.xyxy.dtype == np.float64 and plain.data["xyxyxyxy"].dtype == np.float64
+    assert len(expected) < len(plain)
+    got = getattr(fsv, fn)(plain, threshold=0.4, class_agnostic=False, overlap_metric=metric)
+    assert_same_obb(expected, got)

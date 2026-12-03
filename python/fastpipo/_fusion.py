@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 
@@ -166,6 +167,14 @@ _CONF_TYPES = ("avg", "max", "box_and_model_avg", "absent_model_aware_avg")
 _F32_DIVISION = np.lib.NumpyVersion(np.__version__) < "2.0.0"  # `float32_array /= np.float64`, see semantics.md
 
 
+def _warn_non_finite(fused):
+    """The reference's NumPy division warns when a cluster's total score is 0 (NaN or inf coordinates)."""
+    if np.isnan(fused).any():
+        warnings.warn("invalid value encountered in divide", RuntimeWarning, stacklevel=3)
+    if np.isinf(fused).any():
+        warnings.warn("divide by zero encountered in divide", RuntimeWarning, stacklevel=3)
+
+
 def _eb_check_conf_type(conf_type):
     if conf_type not in _CONF_TYPES:
         raise ValueError(
@@ -305,6 +314,7 @@ def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overfl
     fused, row_scores, row_weights, code_k, indptr, indices = _core.eb_fuse(
         b, s_eff, w_eff, codes, order.astype(np.int64), thr, 0, conf_type == "max", _F32_DIVISION
     )
+    _warn_non_finite(fused)
     row_scores = _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights)
     final = _tie_order(fused, row_scores)
     return FusionResult(
@@ -339,6 +349,7 @@ def _eb_nmw_rows(b, s_eff, c, thr, with_class):
     fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
         b, s_eff, np.zeros(n), codes, order.astype(np.int64), thr, 1, False, _F32_DIVISION
     )
+    _warn_non_finite(fused)
     fused = fused.astype(np.float32)
     row_scores = row_scores.astype(np.float32)
     final = _tie_order(fused, row_scores)

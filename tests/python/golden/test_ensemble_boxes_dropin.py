@@ -265,3 +265,31 @@ def test_eb_forwarders_call_reference(monkeypatch):
         monkeypatch.setattr(eb, name, fake)
         assert getattr(fpp_eb, name)([1], [2], [3], weights=[1], iou_thr=0.3) == "result"
         assert calls[-1] == (([1], [2], [3]), {"weights": [1], "iou_thr": 0.3})
+
+
+# --- final review fixes ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("weight_dtype", [np.float32, np.float16, np.int32])
+@pytest.mark.parametrize("name", ["weighted_boxes_fusion", "non_maximum_weighted", "weighted_boxes_fusion_experimental"])
+@pytest.mark.parametrize("conf_type", ["avg", "box_and_model_avg", "absent_model_aware_avg"])
+def test_eb_non_float64_weights_match(weight_dtype, name, conf_type):
+    b, s, l = synthetic.ensemble_lists(300, 3, seed=14)
+    weights = np.array([3, 7, 5] if weight_dtype is np.int32 else [0.3, 0.7, 0.55], dtype=weight_dtype)
+    kwargs = {"conf_type": conf_type} if name != "non_maximum_weighted" else {}
+    _both(name, b, s, l, weights=weights, iou_thr=0.5, **kwargs)
+    _both(name, b, s, l, weights=list(weights), iou_thr=0.5, **kwargs)
+
+
+def test_eb_zero_conf_cluster_warns_like_the_reference():
+    boxes = [np.array([[0.1, 0.1, 0.5, 0.5], [0.12, 0.1, 0.52, 0.5]])]
+    scores = [np.array([0.0, 0.0])]
+    labels = [np.array([0, 0])]
+    with warnings.catch_warnings(record=True) as ref_record:
+        warnings.simplefilter("always")
+        eb.weighted_boxes_fusion(boxes, scores, labels, iou_thr=0.5)
+    with warnings.catch_warnings(record=True) as got_record:
+        warnings.simplefilter("always")
+        fpp_eb.weighted_boxes_fusion(boxes, scores, labels, iou_thr=0.5)
+    assert any(issubclass(w.category, RuntimeWarning) for w in ref_record)
+    assert any(issubclass(w.category, RuntimeWarning) for w in got_record)

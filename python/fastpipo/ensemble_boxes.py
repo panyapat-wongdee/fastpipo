@@ -70,6 +70,14 @@ def _checked_weights(weights):
     return arr
 
 
+def _row_scores(raw, models, weights):
+    """`float(score) * weights[t]` for every row, computed as the reference computes it per box: a Python
+    float times a NumPy scalar of the weights' own dtype (float32 weights give a float32 product on NumPy 2)."""
+    if weights.dtype == np.float64 or weights.dtype.kind in "iu":
+        return raw * weights[models].astype(np.float64)
+    return np.array([float(x) * weights[t] for x, t in zip(raw, models)], dtype=np.float64)
+
+
 def _length_check(boxes, scores, labels, t):
     if len(boxes[t]) != len(scores[t]):
         raise ValueError(
@@ -207,9 +215,11 @@ def weighted_boxes_fusion(
     if rows is None:
         return _empty_triple()
     b, s, labels, models = rows
-    w = weights.astype(np.float64)
-    w_eff = w[models]
-    result = _eb_wbf_rows(b, s * w_eff, w_eff, labels, models, w, float(iou_thr), conf_type, allows_overflow, True)
+    w_eff = weights.astype(np.float64)[models]
+    result = _eb_wbf_rows(
+        b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
+        allows_overflow, True,
+    )
     return result.boxes, result.scores, _round_joined_labels(result.class_ids, result.groups)
 
 
@@ -224,7 +234,7 @@ def non_maximum_weighted(boxes_list, scores_list, labels_list, weights=None, iou
     if rows is None:
         return _empty_triple()
     b, s, labels, models = rows
-    result = _eb_nmw_rows(b, s * weights[models], labels, float(iou_thr), True)
+    result = _eb_nmw_rows(b, _row_scores(s, models, weights), labels, float(iou_thr), True)
     return result.boxes, result.scores, result.class_ids.astype(np.float32)
 
 
@@ -290,7 +300,7 @@ def weighted_boxes_fusion_experimental(
     codes = np.searchsorted(unique_labels, data[:, 0]).astype(np.int64)
     result = _eb_seed(
         np.ascontiguousarray(data[:, 4:]), np.ascontiguousarray(data[:, 1]), np.ascontiguousarray(data[:, 2]),
-        codes, data[:, 3].astype(np.int64), weights.astype(np.float64), float(iou_thr), conf_type, allows_overflow,
+        codes, data[:, 3].astype(np.int64), weights, float(iou_thr), conf_type, allows_overflow,
         True,
     )
     return result.boxes, result.scores, unique_labels[result.class_ids].astype(np.float32)

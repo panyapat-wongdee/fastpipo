@@ -4,36 +4,18 @@
 #include <cmath>
 #include <numeric>
 
+#include "buckets.hpp"
 #include "fastpipo/geometry/hbb.hpp"
 #include "fastpipo/spatial/grid.hpp"
 
 namespace fastpipo {
 namespace {
 
+using detail::Buckets;
+using detail::make_buckets;
+
 constexpr std::size_t kGridMinBucket = 64;
 constexpr std::size_t kHeapMinBucket = 32;
-
-// Input indices grouped by class id (ascending), each group in input order.
-struct Buckets {
-    std::vector<std::int64_t> idx;
-    std::vector<std::size_t> start;  // bucket b is idx[start[b] .. start[b+1])
-};
-
-Buckets make_buckets(const std::int64_t* class_ids, std::size_t n) {
-    Buckets b;
-    b.idx.resize(n);
-    std::iota(b.idx.begin(), b.idx.end(), std::int64_t{0});
-    if (class_ids != nullptr)
-        std::stable_sort(b.idx.begin(), b.idx.end(), [&](std::int64_t x, std::int64_t y) {
-            return class_ids[x] < class_ids[y];
-        });
-    b.start.push_back(0);
-    for (std::size_t k = 1; k <= n; ++k)
-        if (k == n || (class_ids != nullptr && class_ids[b.idx[k]] != class_ids[b.idx[k - 1]]))
-            b.start.push_back(k);
-    if (n == 0) b.start = {0};
-    return b;
-}
 
 // Calls emit(p, q) for every local pair p < q whose boxes may overlap, q ascending for each p.
 // `local` holds the bucket boxes (m * 4 values of type B).

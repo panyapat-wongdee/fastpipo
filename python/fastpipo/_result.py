@@ -42,3 +42,13 @@ class SoftNmsResult:
     # (all when None), in input order. ensemble_boxes: the final layout of the reference loop
     # (buckets by ascending class id), filtered the same way.
     keep: np.ndarray
+
+
+@dataclass(frozen=True)
+class FusionResult:
+    """Result of `weighted_boxes_fusion` and `non_maximum_weighted`."""
+
+    boxes: np.ndarray  # (K, 4), fused boxes
+    scores: np.ndarray  # (K,)
+    class_ids: np.ndarray | None  # (K,) int64, None when the input had no class ids
+    groups: Groups  # members of each fused box (input indices); `merged` is all True

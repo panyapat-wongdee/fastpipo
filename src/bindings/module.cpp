@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "fastpipo/algorithms/fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/merge.hpp"
@@ -262,6 +263,29 @@ nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<T> scores,
     return wrap(std::move(keep), {k});
 }
 
+// ---- weighted box fusion (v0.4) ----
+
+nb::tuple sv_wbf_py(Mat<double> boxes, Vec<double> scores, std::optional<ClassVec> class_ids,
+                    int metric, double thr, int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
+        throw std::invalid_argument("boxes, scores and class_ids must have the same length");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    const PairSearch ps = pair_search_from(pair_search);
+    SvFusion r;
+    {
+        nb::gil_scoped_release release;
+        r = sv_wbf(boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr, n,
+                   metric == 0 ? Metric::IoU : Metric::IoS, thr, ps);
+    }
+    const std::size_t k = r.sizes.size();
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.boxes), {k, 4}), wrap(std::move(r.weight_sums), {k}),
+                          wrap(std::move(r.sizes), {k}), wrap(std::move(r.exponents), {k}),
+                          wrap(std::move(r.class_ids), {k}), wrap(std::move(r.indptr), {k + 1}),
+                          wrap(std::move(r.indices), {m}));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -274,6 +298,8 @@ NB_MODULE(_core, m) {
           nb::arg("pair_search") = 0);
     m.def("eb_pairs_f64", &eb_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("pair_search") = 0);
+    m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_decay_sum", &sv_decay_sum_py, nb::arg("i"), nb::arg("j"), nb::arg("value"),
           nb::arg("rank"));
     m.def("soft_select_f32", &soft_select_py<float>, nb::arg("scores"), nb::arg("class_ids").none(),

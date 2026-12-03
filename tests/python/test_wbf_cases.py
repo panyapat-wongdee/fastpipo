@@ -1,0 +1,80 @@
+import numpy as np
+import pytest
+from hypothesis import given, strategies as st
+
+import fastpipo as fpp
+
+
+def test_wbf_sv_docstring_examples():
+    boxes = np.array([[0.0, 0.0, 10.0, 10.0], [1.0, 1.0, 11.0, 11.0]])
+    result = fpp.weighted_boxes_fusion(boxes, np.array([0.9, 0.8]), np.array([0, 0]), iou_threshold=0.5)
+    assert np.round(result.scores, 8).tolist() == [0.85]
+    boxes = np.array([[0.0, 0.0, 10.0, 10.0], [50.0, 50.0, 60.0, 60.0], [1.0, 1.0, 11.0, 11.0]])
+    scores = np.array([0.9, 0.9, 0.8])
+    classes = np.array([0, 0, 0])
+    assert np.round(fpp.weighted_boxes_fusion(boxes, scores, classes).scores, 8).tolist() == [0.9, 0.85]
+    with_models = fpp.weighted_boxes_fusion(boxes, scores, classes, num_models=2)
+    assert np.round(with_models.scores, 8).tolist() == [0.85, 0.45]
+
+
+def test_wbf_sv_all_duplicates():
+    boxes = np.tile(np.array([[0.0, 0.0, 10.0, 10.0]]), (5000, 1))
+    result = fpp.weighted_boxes_fusion(boxes, np.full(5000, 0.5))
+    assert result.groups.indptr.tolist() == [0, 5000]
+    assert result.groups.indices.tolist() == list(range(5000))
+    assert result.boxes.shape == (1, 4)
+    assert result.class_ids is None
+    assert result.groups.merged.all()
+
+
+@given(seed=st.integers(0, 10_000), n=st.integers(1, 80), classes=st.integers(1, 3))
+def test_wbf_groups_partition(seed, n, classes):
+    rng = np.random.default_rng(seed)
+    xy = rng.random((n, 2)) * 30
+    boxes = np.hstack([xy, xy + rng.random((n, 2)) * 15 + 0.5])
+    scores = rng.random(n)
+    result = fpp.weighted_boxes_fusion(boxes, scores, rng.integers(0, classes, n), iou_threshold=0.3)
+    assert sorted(result.groups.indices.tolist()) == list(range(n))
+    assert result.groups.indptr[0] == 0 and result.groups.indptr[-1] == n
+    assert len(result.boxes) == len(result.scores) == len(result.class_ids) == len(result.groups.indptr) - 1
+    assert np.all(np.diff(result.scores) <= 0)  # sorted by descending score
+
+
+def test_wbf_validation():
+    good = np.array([[0.0, 0.0, 10.0, 10.0], [1.0, 1.0, 11.0, 11.0]])
+    scores = np.array([0.9, 0.8])
+    with pytest.raises(ValueError, match="NaN or inf"):
+        fpp.weighted_boxes_fusion(np.array([[0, 0, np.nan, 4.0]]), np.array([0.5]))
+    with pytest.raises(ValueError, match="NaN or inf"):
+        fpp.weighted_boxes_fusion(good, np.array([0.9, np.inf]))
+    with pytest.raises(ValueError, match="non-negative"):
+        fpp.weighted_boxes_fusion(good, np.array([0.9, -0.1]))
+    with pytest.raises(ValueError, match="x1 <= x2"):
+        fpp.weighted_boxes_fusion(np.array([[5.0, 0.0, 1.0, 4.0]]), np.array([0.5]))
+    with pytest.raises(ValueError, match="iou_threshold"):
+        fpp.weighted_boxes_fusion(good, scores, iou_threshold=1.5)
+    with pytest.raises(ValueError, match="iou_threshold"):
+        fpp.weighted_boxes_fusion(good, scores, iou_threshold=float("nan"))
+    with pytest.raises(ValueError, match="num_models"):
+        fpp.weighted_boxes_fusion(good, scores, num_models=0)
+    with pytest.raises(ValueError, match="num_models"):
+        fpp.weighted_boxes_fusion(good, scores, num_models=True)
+    with pytest.raises(ValueError, match="metric"):
+        fpp.weighted_boxes_fusion(good, scores, metric="giou")
+    with pytest.raises(NotImplementedError, match="v0.5"):
+        fpp.weighted_boxes_fusion(np.zeros((2, 4, 2)), scores)
+    with pytest.raises(ValueError, match="conf_type"):
+        fpp.weighted_boxes_fusion(good, scores, conf_type="max")
+    with pytest.raises(ValueError, match="model_weights"):
+        fpp.weighted_boxes_fusion(good, scores, model_weights=[1.0])
+    empty = fpp.weighted_boxes_fusion(np.zeros((0, 4)), np.zeros(0))
+    assert empty.boxes.shape == (0, 4) and empty.scores.shape == (0,) and empty.groups.indptr.tolist() == [0]
+
+
+def test_wbf_dtype_follows_supervision():
+    boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11]], dtype=np.float32)
+    scores = np.array([0.9, 0.8], dtype=np.float32)
+    result = fpp.weighted_boxes_fusion(boxes, scores)
+    assert result.boxes.dtype == np.float32 and result.scores.dtype == np.float32
+    result = fpp.weighted_boxes_fusion(boxes.astype(np.float64), scores.astype(np.float64))
+    assert result.boxes.dtype == np.float64

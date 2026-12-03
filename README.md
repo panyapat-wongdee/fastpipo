@@ -6,12 +6,13 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for the pre- and
-post-processing steps around deployed vision models. Version 0.1 covers one step: merging
-detections from tiled inference (NMS, NMM and greedy NMM on horizontal boxes), with exact
-compatibility with [SAHI](https://github.com/obss/sahi) 0.14.1 and
-[supervision](https://github.com/roboflow/supervision) 0.32.3.
+post-processing steps around deployed vision models. It covers merging detections from tiled
+inference (NMS, NMM and greedy NMM on horizontal and oriented boxes) and, since 0.4, soft-NMS and
+weighted box fusion for model ensembles and test-time augmentation, with exact compatibility with
+[SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
+0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.3.0, early.** The API may change before 1.0.
+Status: **0.4.0, early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -19,6 +20,10 @@ Status: **0.3.0, early.** The API may change before 1.0.
   bit-identical results.
 - Up to 1.66× end to end on dense VisDrone images with `get_sliced_prediction` on a GPU.
 - Drop-in for SAHI (`fastpipo.sahi.register()`) and supervision (`fastpipo.supervision.with_nmm`).
+- Weighted box fusion 5× to 15× and soft-NMS 9× to 19× faster than ensemble-boxes, and 10× to 130× faster than
+  supervision's soft-NMS and WBF, with bit-identical results; a one-line import change
+  (`from fastpipo import ensemble_boxes`). The end-to-end gain is smaller (1.2× to 1.45× for a three-pass
+  TTA on dense VisDrone images), see [Performance](#performance).
 
 ## The problem
 
@@ -53,7 +58,7 @@ pip install --no-build-isolation .
 NumPy 1.26 and 2.x are supported with the same build. SAHI and supervision are optional and are
 imported only by the adapter modules.
 
-## Three ways to use it
+## Ways to use it
 
 ### 1. Arrays (the fast path)
 
@@ -183,6 +188,35 @@ detections = fsv.with_nmm(slicer(image), threshold=0.5, overlap_metric="IOS")
 FastPiPo orders equal scores deterministically (SAHI's tie rule); supervision uses an unstable
 sort, so the two agree whenever scores are distinct.
 
+The same module has `with_soft_nms` (Gaussian soft-NMS of `Detections`, with an optional
+`score_threshold`) and array versions of supervision's `box_soft_non_max_suppression` and
+`box_weighted_box_fusion`; `fpp.merge_tiles(..., method="soft_nms")` and `method="wbf"` do the
+same on per-tile arrays.
+
+### 4. ensemble-boxes drop-in
+
+```python
+from fastpipo import ensemble_boxes as ensemble_boxes   # instead of: import ensemble_boxes
+
+boxes, scores, labels = ensemble_boxes.weighted_boxes_fusion(
+    boxes_list, scores_list, labels_list, weights=[2, 1], iou_thr=0.55, skip_box_thr=0.0,
+    conf_type="box_and_model_avg",
+)
+```
+
+`weighted_boxes_fusion`, `non_maximum_weighted`, `weighted_boxes_fusion_experimental`, `soft_nms`,
+`nms` and `nms_method` take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
+bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
+Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
+are not reproduced, NaN and inf raise only where they would make the result meaningless, and equal
+scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably. The rotated, quadrangle,
+3D and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.5 and
+0.6); `ensemble-boxes` is not a dependency of FastPiPo.
+
+For arrays in your own coordinates use `fpp.soft_nms`, `fpp.weighted_boxes_fusion` and
+`fpp.non_maximum_weighted` (`semantics="supervision"` or `"ensemble_boxes"`); they do not clamp to
+[0, 1].
+
 ## Semantics
 
 `semantics="sahi"` (default) and `semantics="supervision"` select which library's behavior is
@@ -255,6 +289,23 @@ unstable sort and FastPiPo's deterministic rule give different NMM output; with 
 output is bit-identical. These numbers were measured on torch 2.11.0, the newest that runs on the
 benchmark machine's driver (see `benchmarks/results/v0.3/README.md`).
 
+Soft-NMS and weighted box fusion (v0.4), against ensemble-boxes 1.0.11 and supervision 0.32.3
+(`benchmarks/results/v0.4/README.md`; synthetic boxes for the first two rows, 3 models, 500 to
+20,000 boxes; the last three rows use `visdrone-yolo26n` on the 8 densest VisDrone val images):
+
+| Measurement | Result |
+| --- | --- |
+| `fastpipo.ensemble_boxes` vs `ensemble_boxes`: WBF / soft-NMS / NMS | 5× to 15× / 9× to 19× / 1.7× to 4× |
+| Same: NMW, experimental WBF (up to 5,000 boxes) | 11× to 600× (the reference is quadratic), 1.6× to 10× |
+| `fastpipo.supervision` vs supervision: soft-NMS / WBF array functions | 10× to 133× / 38× to 92× (supervision's soft-NMS builds an N×N matrix: 2 to 3 minutes at 20,000 boxes) |
+| TTA end to end (original, flip, 1.25× resize), 786 to 1,521 boxes, fusion step 11 to 21 ms vs 1.6 to 2.4 ms | 1.2× to 1.45× |
+| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 630 to 1,683 raw boxes | 1.4× to 5× |
+| Same with WBF vs `box_weighted_box_fusion` | 2.5× to 4.9× |
+
+These are single-machine numbers with one small model and 765×1360 images; the end-to-end gain
+depends on the box count and on how slow inference is. The speedup is in the post-processing step; it
+does not make the model faster.
+
 Limits, stated plainly:
 
 - The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with
@@ -269,18 +320,20 @@ Limits, stated plainly:
 
 ```bash
 pip install -r requirements-test.txt
-pytest tests/python -q                                   # about 8 minutes
+pytest tests/python -q                                   # about 12 minutes
 cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF && cmake --build build && ctest --test-dir build
 ```
 
-The Python tests include golden tests against SAHI 0.14.1 (both backends) and supervision 0.32.3, a
+The Python tests include golden tests against SAHI 0.14.1 (both backends), supervision 0.32.3 and
+ensemble-boxes 1.0.11, a
 test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
 use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.
 
 ## Roadmap
 
-0.3 oriented boxes (done), 0.4 soft-NMS and weighted box fusion, 0.5 fused CPU preprocessing (optional),
-0.6 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
+0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
+boxes (done), 0.5 rotated and quadrangle fusion, 0.6 3D and 1D fusion, 0.7 fused CPU preprocessing (optional),
+0.8 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

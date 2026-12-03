@@ -1,6 +1,6 @@
 # Merge semantics
 
-FastPiPo reproduces two reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
+FastPiPo reproduces three reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision 0.32.3 and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
 
 ### Definition of SAHI-style greedy NMM `[verified from sahi 0.14.1: postprocess/combine.py, _numpy_backend.py, _numba_backend.py, utils.py]`
 
@@ -270,8 +270,33 @@ Probe `supervision_fusion`: a loop of plain float64 scalar operations reproduces
 - Loop for `i = 0..N-1`: `pos = i + 1`; for `i != N-1`, `maxpos = argmax(scores[pos:])` (first index), `maxscore = scores[pos + maxpos]`, else `maxscore = scores[-1]`; if `scores[i] < maxscore` swap row, score and area of `i` with `pos + maxpos`. IoU of row `i` against the suffix: `ovr_y = max(0, min(y2) - max(y1))`, `ovr_x = max(0, min(x2) - max(x1))`, `ovr = ovr_y * ovr_x`, `ovr = ovr / ((area_i + area_j) - ovr)`. Weight: linear (`method == 1`) `1.0 - ovr` where `ovr > Nt`, else 1.0; Gaussian (`method == 2`) `exp(-(ovr * ovr) / sigma)` on an array; **any other value (0, 4, ...) is a hard rule inside the soft loop**: weight 0 where `ovr > Nt`, else 1. After the loop keep `score > thresh` in the final layout order. There is no sort, so the output order is the swap layout, not score order.
 - Returns boxes, scores, labels concatenated over labels. Nothing kept gives empty arrays of the concatenation dtypes.
 
+### How FastPiPo applies these rules
+
+- `fpp.soft_nms(..., semantics="supervision" | "ensemble_boxes")`, `fpp.weighted_boxes_fusion(...)` (also `clustering="seed"` for the experimental WBF) and `fpp.non_maximum_weighted(...)` take `(N, 4)` boxes and do not clamp to [0, 1] or skip boxes. `fastpipo.ensemble_boxes` is the ensemble-boxes input handling (the per-function prefilter above) followed by those calls. `fastpipo.supervision.with_soft_nms`, `box_soft_non_max_suppression` and `box_weighted_box_fusion`, and `fpp.merge_tiles(method="soft_nms" | "wbf")`, follow supervision.
+- C++ finds the overlapping pairs (the grid, and `EnvelopeIndex` for fused boxes that move) and runs the sequential loops: the soft-NMS selection (an indexed heap on score and swap-layout position, with a scan fallback when a NaN appears), the WBF and NMW clustering, and the fused-box arithmetic. NumPy runs every `exp`, the `conf_type` rescale and the experimental WBF's set operations and fused box.
+- The index returns a superset of the clusters a fused box can match (`thr >= 0`); it is disabled for `thr < 0`, and for the rest of a bucket once a fused coordinate is not finite (a zero-confidence cluster).
+- supervision `Fraction` path: `python/fastpipo/_fusion_exact.py`, per class, with the reference's condition.
+
+### NaN and inf
+
+Raise only where a non-finite value reaches the algorithm and makes the output meaningless; values the reference clamps or filters first are accepted.
+
+| Input | `fastpipo.ensemble_boxes` | `fastpipo.supervision` | core `fpp.*` |
+| --- | --- | --- | --- |
+| NaN coordinate | `ValueError` (unless the reference drops the box silently: `prepare_boxes` area filter, experimental `area > 0`) | soft-NMS: `ValueError`; WBF: where supervision raises | `ValueError` |
+| ±inf coordinate | accepted, clamped to [0, 1] | soft-NMS: delegated to supervision; WBF: supervision's `ValueError` | `ValueError` |
+| score NaN or inf | `ValueError` unless `skip_box_thr` removes it (WBF, NMW); the experimental WBF drops NaN by its `>=` filter | soft-NMS: NaN raises, inf delegated | `ValueError` |
+| weights NaN or inf | `ValueError` | n/a | `ValueError` |
+| parameters (`iou_thr`, `skip_box_thr`, `thresh`, `sigma`, thresholds) | NaN raises, ±inf accepted (`thresh=-inf` keeps every box, `sigma=inf` means no decay) | NaN `sigma` raises, `sigma=inf` accepted | NaN raises, ±inf accepted |
+| the four forwarders | not checked | n/a | n/a |
+
 ### Documented differences from the references
 
-- `exit()` becomes `ValueError` with the same text; `print()` messages are not reproduced; `warnings.warn` calls are.
-- NaN and inf raise only where they reach the algorithm and make the output meaningless (see `docs/decisions.md`).
-- Tie order where the reference uses an unstable `argsort` (supervision soft-NMS; ensemble-boxes WBF, NMW, NMS, experimental WBF): FastPiPo's tie rule, golden tests use distinct scores per bucket. Where the reference is deterministic (supervision WBF; the ensemble-boxes soft-NMS loop) FastPiPo matches its tie order.
+- `exit()` becomes `ValueError` with the same text; `print()` messages are not reproduced; `warnings.warn` calls are (same text and category, once per box in the reference's order).
+- NaN and inf: the table above.
+- Tie order where the reference uses an unstable `argsort` (supervision soft-NMS; ensemble-boxes WBF, NMW, NMS, experimental WBF): FastPiPo's tie rule (score descending, then x1, y1, x2, y2 ascending, then input index); golden tests use distinct scores or compare tied results as sets of rows. Where the reference is deterministic (supervision WBF; the ensemble-boxes soft-NMS loop) FastPiPo matches its tie order. The two NumPy versions order ties differently in the reference itself.
+- Gaussian soft-NMS with `sigma == 0` in the ensemble-boxes rule raises `ValueError` (the reference returns NaN scores for every box after the first).
+- `fpp.soft_nms` keeps float32 or float64 scores in their own dtype (other dtypes become float64; the drop-in converts integer scores to float64, where the reference would truncate on every step); the supervision result dtype is `result_type(boxes, scores, class ids)` of the original dtypes.
+- The core returns exact int64 class ids; the drop-in rounds the label of fused clusters through float32 as ensemble-boxes does.
+- Inverted boxes in supervision soft-NMS: areas are clamped at 0 (the existing difference of `metric_sv`); supervision WBF rejects them, as the reference does.
+- `fastpipo.ensemble_boxes` float16 boxes with `method=3` raise `NotImplementedError("float16")`, as the reference does (numba); integer and other float dtypes convert to float64 and the output keeps the input dtype.

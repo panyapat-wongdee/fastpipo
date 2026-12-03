@@ -332,7 +332,7 @@ nb::tuple seed_neighbors_py(Mat<double> boxes, std::optional<ClassVec> class_ids
 }  // namespace
 
 NB_MODULE(_core, m) {
-    m.def("version", [] { return "0.3.0"; });
+    m.def("version", [] { return "0.4.0"; });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);
     m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),

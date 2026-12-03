@@ -43,6 +43,8 @@ jobs:
           fi
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Reference probes (exp slicing, sum order, NEP 50)
+        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
 
   test-arm:
     name: test (arm64, py3.12)
@@ -64,6 +66,8 @@ jobs:
           python -m pip install -c constraints.txt -r requirements-test.txt
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Reference probes (exp slicing, sum order, NEP 50)
+        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
 
   cpp-sanitizers:
     name: C++ tests (ASan + UBSan)

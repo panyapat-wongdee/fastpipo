@@ -15,7 +15,7 @@
 | CI | GitHub Actions: Linux x86_64 (Python 3.10 and 3.12, NumPy 1.26 and 2.x) and `ubuntu-24.04-arm`; the user pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
-Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3. Pin them in test requirements and CI.
+Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime one; it pulls in numba and pandas). Pin them in test requirements and CI.
 
 ## C++ design
 
@@ -39,7 +39,7 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3. Pin t
 
 ## Testing and benchmarks
 
-- Golden tests against SAHI (numpy and numba backends), supervision, and torchvision (NMS), using the criteria in `docs/semantics.md` ("How equality is tested"). Report near-threshold pairs (|metric − thr| < 1e-6) as "ambiguous", not failures.
+- Golden tests against SAHI (numpy and numba backends), supervision, ensemble-boxes and torchvision (NMS), using the criteria in `docs/semantics.md` ("How equality is tested"). Report near-threshold pairs (|metric − thr| < 1e-6) as "ambiguous", not failures.
 - Cover SAHI's dense (N < 2,000) and sparse (N ≥ 2,000) regimes.
 - Property tests: NMS output is a subset of input, greedy NMM groups are disjoint, results are independent of input order after tie-break sorting.
 - Benchmarks always report three levels separately: kernel, full postprocess, end-to-end. Baseline is the warmed-up SAHI numba backend from the latest PyPI release, selected explicitly with `set_postprocess_backend("numba")`. SAHI's `auto` picks torchvision on GPU machines; report "vs auto" only as a separate, labeled number. Use powerboxes as the NMS baseline. torchvision `batched_nms` on the same boxes is a reference point for "merging vs plain NMS" cost, always labeled as a different algorithm. Do not add cv2 or hand-written numpy/torchvision greedy NMM baselines; SAHI's numpy and torchvision backends already cover those runtimes.

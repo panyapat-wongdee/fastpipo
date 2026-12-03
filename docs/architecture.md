@@ -1,11 +1,12 @@
-# FastPiPo architecture (v0.2)
+# FastPiPo architecture (v0.4)
 
-FastPiPo merges detections from tiled inference. The C++ core works on flat arrays; Python adds
+FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
 
 ```text
  adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
-                                 python/fastpipo/supervision.py  with_nms(), with_nmm()
+                                 python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), array functions
+                                 python/fastpipo/ensemble_boxes.py  the six HBB functions of ensemble-boxes (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
                                  python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released
@@ -42,6 +43,27 @@ validation, dtype handling and adapters for SAHI and supervision.
 - **Adapters** (`sahi.py`, `supervision.py`). They import SAHI and supervision only when called.
   The SAHI classes build `ObjectPrediction` objects for output boxes only. The supervision
   functions delegate to supervision whenever the input is outside what the core reproduces.
+
+## Soft-NMS and fusion (v0.4)
+
+These do not use `merge()`. Each has a C++ part for pair search and sequential loops, and a NumPy part for everything whose bits depend on NumPy.
+
+| Piece | Where |
+| --- | --- |
+| Pair lists: supervision metric rounded to float32, ensemble-boxes IoU in float64 (`sv_overlap_pairs`, `eb_overlap_pairs`) | `src/core/soft_nms.cpp` |
+| supervision decay sum `S_j` in rank order (`sv_decay_sum`); `exp` and the product in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`sv_decayed`) |
+| ensemble-boxes selection loop (`soft_select`: indexed heap, swap layout, scan fallback); pair weights in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`eb_soft_arrays`) |
+| ensemble-boxes NMS typing (`eb_nms`, float32 areas and differences widened to float64) | `soft_nms.cpp` |
+| supervision WBF (`sv_wbf`: stable visit order, `frexp`/`ldexp` weights, offsets from the cluster origin) | `src/core/fusion.cpp`; the exact path in `_fusion_exact.py` |
+| ensemble-boxes WBF and NMW clustering and float32 fused rows (`eb_fuse`) | `fusion.cpp` |
+| Moving-box candidate search | `include/fastpipo/spatial/envelope_index.hpp` |
+| Experimental WBF neighbors (`seed_neighbors`); sets and fused box in Python | `fusion.cpp`, `_fusion.py` (`_eb_seed`) |
+| `conf_type` rescale, class codes, final ordering | `_fusion.py` |
+| ensemble-boxes input handling (prefilter, swap, clamp, zero-area skip, weights) | `python/fastpipo/ensemble_boxes.py` |
+
+`EnvelopeIndex` is a dynamic multi-level grid over cluster envelopes. The envelope of a cluster is the union of every box it has held and its fused box, so it only grows, and a re-insertion happens only when its cell range or level changes. A query returns every cluster whose envelope shares positive area with the box, a superset of the clusters a fused box can match with an overlap above a non-negative threshold. Identical boxes never move the fused box, so 5,000 duplicates stay one cluster in one cell.
+
+Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.exp` of a slice equals the same elements of a whole-array call, NumPy sums reduce in a fixed order that the C++ loops follow, and the float32-by-float64 division follows the installed NumPy version (a flag set at import).
 
 ## Algorithm structure
 

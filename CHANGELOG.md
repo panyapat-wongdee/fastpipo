@@ -4,6 +4,32 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.4.0 (unreleased, held together with 0.3.0)
+
+Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
+ensemble-boxes 1.0.11. Existing behavior is unchanged.
+
+### Added
+
+- `fpp.soft_nms` (Gaussian for supervision; Gaussian and linear for ensemble-boxes), `fpp.weighted_boxes_fusion`
+  (with `clustering="seed"` for the experimental WBF) and `fpp.non_maximum_weighted`, selected by
+  `semantics="supervision"` (default) or `"ensemble_boxes"`. Results equal the references bit for bit, with the
+  documented differences (`docs/semantics.md`). New result classes `SoftNmsResult` and `FusionResult`.
+- `fastpipo.ensemble_boxes`: drop-in for the six HBB functions of ensemble-boxes 1.0.11 (`weighted_boxes_fusion`,
+  `non_maximum_weighted`, `weighted_boxes_fusion_experimental`, `soft_nms`, `nms`, `nms_method`). The rotated,
+  quadrangle, 3D and 1D functions forward to the installed `ensemble_boxes` until 0.5 and 0.6.
+- `fastpipo.supervision.with_soft_nms`, `box_soft_non_max_suppression` and `box_weighted_box_fusion`.
+- `fpp.merge_tiles(method="soft_nms" | "wbf", sigma=, num_models=)` (supervision semantics).
+- C++: `EnvelopeIndex` (candidate search for fused boxes that move), soft-NMS selection, WBF and NMW clustering.
+- Supervision's exact `Fraction` branch of WBF, reimplemented in Python without a supervision dependency.
+- Benchmarks against ensemble-boxes and supervision (`benchmarks/results/v0.4/`) and the reference probe
+  (`benchmarks/results/v0.4_step0/`, also run in CI).
+- Test requirement `ensemble-boxes==1.0.11` (pulls in numba and pandas; not a dependency of FastPiPo).
+
+### Changed
+
+- `merge_tiles` accepts the methods `"soft_nms"` and `"wbf"`; `"wbf"` is no longer an unknown method.
+
 ## 0.3.0 - 2026-12-02
 
 Oriented boxes. HBB behavior is unchanged.

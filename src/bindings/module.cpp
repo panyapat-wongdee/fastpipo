@@ -246,7 +246,7 @@ nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, Index
 }
 
 template <typename T>
-nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<T> scores,
+nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
                                                std::optional<ClassVec> class_ids, double iou_thr,
                                                int pair_search) {
     const std::size_t n = boxes.shape(0);

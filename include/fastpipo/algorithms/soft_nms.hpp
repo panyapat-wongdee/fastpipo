@@ -57,10 +57,11 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
                             SelectMode mode = SelectMode::Auto);
 
 // ensemble-boxes `nms_float_fast` per bucket (typing of T reproduced, see semantics.md). Returns the
-// kept input indices: buckets in ascending class id, each in selection (rank) order. Ties in score
-// follow the FastPiPo rule (x1, y1, x2, y2 ascending, then input index).
+// kept input indices: buckets in ascending class id, each in selection (rank) order. Scores are
+// float64 (a float32 score converts exactly, so the order is the reference's). Ties in score follow
+// the FastPiPo rule (x1, y1, x2, y2 ascending, then input index).
 template <typename T>
-std::vector<std::int64_t> eb_nms(const T* boxes, const T* scores, const std::int64_t* class_ids,
+std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std::int64_t* class_ids,
                                  std::size_t n, double iou_thr,
                                  PairSearch search = PairSearch::Auto);
 
@@ -69,7 +70,7 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const T* scores, const std::int
                                                         std::size_t, Metric, PairSearch);       \
     extern template PairList<double> eb_overlap_pairs<T>(const T*, const std::int64_t*,         \
                                                          std::size_t, PairSearch);              \
-    extern template std::vector<std::int64_t> eb_nms<T>(const T*, const T*,                     \
+    extern template std::vector<std::int64_t> eb_nms<T>(const T*, const double*,                \
                                                         const std::int64_t*, std::size_t,       \
                                                         double, PairSearch);
 FASTPIPO_SOFT_NMS_EXTERN(float)

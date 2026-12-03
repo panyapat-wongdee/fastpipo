@@ -283,13 +283,17 @@ def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf
     thr = _eb_threshold(iou_threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
     with_class = class_ids is not None
-    n = len(b)
-    if clustering == "seed":
-        return _eb_seed(b, s, c, ids, weights, thr, conf_type, allows_overflow, with_class)
-    if n == 0:
-        return _empty_fusion(np.float64, with_class)
     w_eff = weights[ids]
     s_eff = s * w_eff
+    if clustering == "seed":
+        return _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class)
+    return _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class)
+
+
+def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class):
+    """Sequential ensemble-boxes WBF on prepared float64 rows (`s_eff` is `score * weight`)."""
+    if len(b) == 0:
+        return _empty_fusion(np.float64, with_class)
     codes, class_of_code = _first_seen_codes(c)
     order = _tie_order(b, s_eff, codes)
     fused, row_scores, row_weights, code_k, indptr, indices = _core.eb_fuse(
@@ -316,12 +320,14 @@ def non_maximum_weighted(
     """
     thr = _eb_threshold(iou_threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
-    with_class = class_ids is not None
+    weights = np.array(weights) / max(weights)
+    return _eb_nmw_rows(b, s * weights[ids], c, thr, class_ids is not None)
+
+
+def _eb_nmw_rows(b, s_eff, c, thr, with_class):
     n = len(b)
     if n == 0:
         return _empty_fusion(np.float32, with_class)
-    weights = np.array(weights) / max(weights)
-    s_eff = s * weights[ids]
     codes, class_of_code = _first_seen_codes(c)
     order = _tie_order(b, s_eff, codes)
     fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
@@ -360,12 +366,10 @@ def _experimental_weighted_box(boxes, conf_type):
     return box
 
 
-def _eb_seed(b, s, c, ids, weights, thr, conf_type, allows_overflow, with_class):
+def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class):
     n = len(b)
     if n == 0:
         return _empty_fusion(np.float32, with_class)
-    w_eff = weights[ids]
-    s_eff = s * w_eff
     # global order by descending score (the reference sorts all rows, then splits by label)
     global_order = _tie_order(b, s_eff)
     data = np.column_stack([c.astype(np.float64), s_eff, w_eff, ids.astype(np.float64), b])[global_order]

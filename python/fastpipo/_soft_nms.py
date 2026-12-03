@@ -116,14 +116,25 @@ def soft_nms(
             keep = np.flatnonzero(decayed > score_threshold).astype(np.int64)
         return SoftNmsResult(scores=decayed, keep=keep)
 
-    # ensemble-boxes: pair IoUs in C++, pair weights in NumPy, selection loop in C++
+    # ensemble-boxes
     if n == 0:
         return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
+    out_scores, keep = eb_soft_arrays(b, s, c, method, iou_threshold, sigma, score_threshold)
+    return SoftNmsResult(scores=out_scores, keep=keep)
+
+
+def eb_soft_arrays(b, s, c, rule, iou_threshold, sigma, score_threshold):
+    """ensemble-boxes `cpu_soft_nms_float` on prepared arrays (float32/float64 boxes and scores, int64
+    classes or None). `rule` is "gaussian", "linear" or "hard" (the reference's branch for any method
+    other than 1 and 2: weight 0 where the IoU exceeds `iou_threshold`). Returns (scores, keep)."""
     i, j, value = (_core.eb_pairs_f32 if b.dtype == np.float32 else _core.eb_pairs_f64)(b, c)
-    if method == "linear":
+    if rule == "linear":
         weight = np.ones(value.shape[0])
         mask = value > iou_threshold
         weight[mask] = 1.0 - value[mask]
+    elif rule == "hard":
+        weight = np.ones(value.shape[0])
+        weight[value > iou_threshold] = 0
     else:
         ovr = value.copy()
         np.multiply(ovr, ovr, out=ovr)
@@ -137,4 +148,4 @@ def soft_nms(
         keep = layout
     else:
         keep = layout[out_scores[layout] > score_threshold]
-    return SoftNmsResult(scores=out_scores, keep=np.ascontiguousarray(keep, dtype=np.int64))
+    return out_scores, np.ascontiguousarray(keep, dtype=np.int64)

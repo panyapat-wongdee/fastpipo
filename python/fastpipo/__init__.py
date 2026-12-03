@@ -1,6 +1,6 @@
 """FastPiPo: fast pre/post-processing for deployed vision models."""
 
-from . import sahi, supervision
+from . import ensemble_boxes, sahi, supervision
 from ._api import greedy_nmm, nmm, nms, nms_result
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._result import FusionResult, GreedyNmmResult, Groups, MergeResult, SoftNmsResult
@@ -27,6 +27,7 @@ __all__ = [
     "soft_nms",
     "weighted_boxes_fusion",
     "merge_tiles",
+    "ensemble_boxes",
     "sahi",
     "supervision",
     "__version__",

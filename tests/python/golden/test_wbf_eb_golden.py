@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks"))
 from datasets import synthetic  # noqa: E402
 
 import fastpipo as fpp  # noqa: E402
+from ensemble_reference import assert_same_modulo_ties  # noqa: E402
 
 eb = pytest.importorskip("ensemble_boxes")
 
@@ -47,10 +48,7 @@ def test_wbf_eb_golden(conf_type, allows_overflow, n_models, weights_kind, n_per
         b, s, c, iou_threshold=0.55, semantics="ensemble_boxes", model_ids=ids, model_weights=mw,
         conf_type=conf_type, allows_overflow=allows_overflow,
     )
-    assert got.boxes.dtype == ref[0].dtype and got.scores.dtype == ref[1].dtype
-    assert np.array_equal(got.boxes, ref[0])
-    assert np.array_equal(got.scores, ref[1])
-    assert np.array_equal(got.class_ids.astype(np.float64), ref[2])
+    assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float64)))
     assert sorted(got.groups.indices.tolist()) == list(range(len(b)))
 
 
@@ -59,7 +57,7 @@ def test_wbf_eb_thresholds(thr):
     boxes_list, scores_list, labels_list, weights, (b, s, c, ids, mw) = _problem(400, 3, "random", seed=4)
     ref = eb.weighted_boxes_fusion(boxes_list, scores_list, labels_list, weights=weights, iou_thr=thr)
     got = fpp.weighted_boxes_fusion(b, s, c, iou_threshold=thr, semantics="ensemble_boxes", model_ids=ids, model_weights=mw)
-    assert np.array_equal(got.boxes, ref[0]) and np.array_equal(got.scores, ref[1])
+    assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float64)))
 
 
 @pytest.mark.parametrize("n_models", [1, 3, 5])
@@ -69,11 +67,8 @@ def test_nmw_eb_golden(n_models, weights_kind, n_per_model):
     boxes_list, scores_list, labels_list, weights, (b, s, c, ids, mw) = _problem(n_per_model, n_models, weights_kind, seed=2)
     ref = eb.non_maximum_weighted(boxes_list, scores_list, labels_list, weights=weights, iou_thr=0.55)
     got = fpp.non_maximum_weighted(b, s, c, iou_threshold=0.55, model_ids=ids, model_weights=mw)
-    assert got.boxes.dtype == ref[0].dtype == np.float32
-    assert got.scores.dtype == ref[1].dtype
-    assert np.array_equal(got.boxes, ref[0])
-    assert np.array_equal(got.scores, ref[1])
-    assert np.array_equal(got.class_ids.astype(np.float32), ref[2])
+    assert ref[0].dtype == np.float32
+    assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float32)))
 
 
 @pytest.mark.parametrize("conf_type", ["avg", "box_and_model_avg", "absent_model_aware_avg"])
@@ -90,10 +85,8 @@ def test_wbf_experimental_golden(conf_type, allows_overflow, n_models, n_per_mod
         b, s, c, iou_threshold=0.55, semantics="ensemble_boxes", clustering="seed", model_ids=ids,
         model_weights=mw, conf_type=conf_type, allows_overflow=allows_overflow,
     )
-    assert got.boxes.dtype == ref[0].dtype == np.float32
-    assert np.array_equal(got.boxes, ref[0])
-    assert np.array_equal(got.scores, ref[1])
-    assert np.array_equal(got.class_ids.astype(np.float32), ref[2])
+    assert ref[0].dtype == np.float32
+    assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float32)))
 
 
 def test_wbf_eb_all_duplicates():

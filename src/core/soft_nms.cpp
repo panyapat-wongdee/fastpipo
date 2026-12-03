@@ -342,7 +342,7 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
 }
 
 template <typename T>
-std::vector<std::int64_t> eb_nms(const T* boxes, const T* scores, const std::int64_t* class_ids,
+std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std::int64_t* class_ids,
                                  std::size_t n, double iou_thr, PairSearch search) {
     std::vector<std::int64_t> keep;
     const Buckets bk = make_buckets(class_ids, n);
@@ -406,7 +406,7 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const T* scores, const std::int
                                                  Metric, PairSearch);                           \
     template PairList<double> eb_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,   \
                                                   PairSearch);                                  \
-    template std::vector<std::int64_t> eb_nms<T>(const T*, const T*, const std::int64_t*,       \
+    template std::vector<std::int64_t> eb_nms<T>(const T*, const double*, const std::int64_t*,   \
                                                  std::size_t, double, PairSearch);
 FASTPIPO_SOFT_NMS_INSTANTIATE(float)
 FASTPIPO_SOFT_NMS_INSTANTIATE(double)

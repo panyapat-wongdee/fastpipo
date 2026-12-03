@@ -1,0 +1,430 @@
+"""Drop-in replacement for the HBB functions of ensemble-boxes 1.0.11.
+
+    from fastpipo import ensemble_boxes as eb       # instead of: import ensemble_boxes as eb
+    boxes, scores, labels = eb.weighted_boxes_fusion(boxes_list, scores_list, labels_list)
+
+The six HBB functions run on FastPiPo and return what ensemble-boxes returns (same values bit for bit,
+same dtypes), apart from the differences listed in `docs/semantics.md` ("Documented differences"): `exit()`
+becomes `ValueError`, `print()` messages are not reproduced (`warnings.warn` calls are), NaN and inf raise
+`ValueError` where they would make the result meaningless, and tie order follows FastPiPo's rule where the
+reference sorts unstably. `weighted_boxes_fusion_rotated`, `_quadrangle`, `_3d` and `_1d` forward to the
+installed ensemble-boxes until FastPiPo implements them (v0.5 and v0.6).
+
+The input handling follows ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion), MIT
+License, Copyright (c) 2020 ZFTurbo (Roman Solovyev): the order of the swap, clamp and zero-area checks and
+the per-function prefilter. The notice applies to those parts.
+"""
+
+from __future__ import annotations
+
+import inspect
+import math
+import warnings
+
+import numpy as np
+
+from ._fusion import _F32_DIVISION, _eb_check_conf_type, _eb_nmw_rows, _eb_seed, _eb_wbf_rows
+from ._soft_nms import eb_soft_arrays
+
+__all__ = [
+    "weighted_boxes_fusion",
+    "non_maximum_weighted",
+    "nms_method",
+    "nms",
+    "soft_nms",
+    "weighted_boxes_fusion_experimental",
+    "weighted_boxes_fusion_3d",
+    "weighted_boxes_fusion_1d",
+    "weighted_boxes_fusion_rotated",
+    "weighted_boxes_fusion_quadrangle",
+]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# shared helpers
+
+
+def _not_nan(name, value):
+    try:
+        is_nan = math.isnan(float(value))
+    except (TypeError, ValueError):
+        return
+    if is_nan:
+        raise ValueError(f"{name} must not be NaN")
+
+
+def _weights_array(weights, n_models):
+    """`weights` as the reference prepares it: ones when missing or of the wrong length (the reference
+    prints a message), then `np.array`. NaN and inf raise."""
+    if weights is None:
+        weights = np.ones(n_models)
+    if len(weights) != n_models:
+        weights = np.ones(n_models)
+    return weights
+
+
+def _checked_weights(weights):
+    arr = np.array(weights)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("weights contain NaN or inf")
+    return arr
+
+
+def _length_check(boxes, scores, labels, t):
+    if len(boxes[t]) != len(scores[t]):
+        raise ValueError(
+            "Error. Length of boxes arrays not equal to length of scores array: {} != {}".format(
+                len(boxes[t]), len(scores[t])
+            )
+        )
+    if len(boxes[t]) != len(labels[t]):
+        raise ValueError(
+            "Error. Length of boxes arrays not equal to length of labels array: {} != {}".format(
+                len(boxes[t]), len(labels[t])
+            )
+        )
+
+
+def _below(scores, thr):
+    """`score < thr` for every score, as the reference's scalar comparison does it. NumPy 1.x compares a
+    float32 scalar with a Python float in float64, NumPy 2 in float32."""
+    arr = np.asarray(scores)
+    if _F32_DIVISION and arr.dtype == np.float32:
+        arr = arr.astype(np.float64)
+    return arr < thr
+
+
+_CLAMP_WARNINGS = {
+    "x1": ("X1 < 0 in box. Set it to 0.", "X1 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+    "x2": ("X2 < 0 in box. Set it to 0.", "X2 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+    "y1": ("Y1 < 0 in box. Set it to 0.", "Y1 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+    "y2": ("Y2 < 0 in box. Set it to 0.", "Y2 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+}
+
+
+def _prefilter(boxes_list, scores_list, labels_list, thr):
+    """`prefilter_boxes` of WBF and NMW, vectorized per model. Returns float64 boxes `(m, 4)`, raw scores,
+    int64 labels and model indices of the rows that survive, in the reference's iteration order."""
+    parts_b, parts_s, parts_l, parts_t = [], [], [], []
+    for t in range(len(boxes_list)):
+        _length_check(boxes_list, scores_list, labels_list, t)
+        count = len(boxes_list[t])
+        if count == 0:
+            continue
+        scores = np.asarray(scores_list[t])
+        keep = ~_below(scores, thr)
+        rows = np.flatnonzero(keep)
+        if rows.size == 0:
+            continue
+        barr = np.asarray(boxes_list[t], dtype=np.float64)
+        if barr.ndim != 2 or barr.shape[1] < 4:
+            raise ValueError(f"boxes of model {t} must have shape (N, 4)")
+        x1, y1, x2, y2 = (barr[rows, k].copy() for k in range(4))
+        larr = np.asarray(labels_list[t])[rows]
+        if larr.dtype.kind == "f":
+            if not np.all(np.isfinite(larr)):
+                raise ValueError("labels contain NaN or inf")
+            larr = np.trunc(larr)
+        larr = larr.astype(np.int64)
+
+        swap_x, swap_y = x2 < x1, y2 < y1
+        x1, x2 = np.where(swap_x, x2, x1), np.where(swap_x, x1, x2)
+        y1, y2 = np.where(swap_y, y2, y1), np.where(swap_y, y1, y2)
+        coords = {"x1": x1, "x2": x2, "y1": y1, "y2": y2}
+        low, high = {}, {}
+        for name in ("x1", "x2", "y1", "y2"):
+            low[name] = coords[name] < 0
+            high[name] = coords[name] > 1
+            coords[name] = np.where(high[name], 1.0, np.where(low[name], 0.0, coords[name]))
+        zero = (coords["x2"] - coords["x1"]) * (coords["y2"] - coords["y1"]) == 0.0
+
+        flagged = swap_x | swap_y | zero
+        for name in coords:
+            flagged = flagged | low[name] | high[name]
+        for k in np.flatnonzero(flagged):
+            if swap_x[k]:
+                warnings.warn("X2 < X1 value in box. Swap them.")
+            if swap_y[k]:
+                warnings.warn("Y2 < Y1 value in box. Swap them.")
+            for name in ("x1", "x2", "y1", "y2"):
+                if low[name][k]:
+                    warnings.warn(_CLAMP_WARNINGS[name][0])
+                if high[name][k]:
+                    warnings.warn(_CLAMP_WARNINGS[name][1])
+            if zero[k]:
+                warnings.warn("Zero area box skipped: {}.".format(boxes_list[t][int(rows[k])]))
+        ok = ~zero
+        if not ok.any():
+            continue
+        box = np.stack([coords["x1"][ok], coords["y1"][ok], coords["x2"][ok], coords["y2"][ok]], axis=1)
+        raw = scores[rows[ok]].astype(np.float64)
+        if np.isnan(box).any():
+            raise ValueError("boxes contain NaN")
+        if not np.all(np.isfinite(raw)):
+            raise ValueError("scores contain NaN or inf")
+        parts_b.append(box)
+        parts_s.append(raw)
+        parts_l.append(larr[ok])
+        parts_t.append(np.full(int(ok.sum()), t, dtype=np.int64))
+    if not parts_b:
+        return None
+    return (np.concatenate(parts_b), np.concatenate(parts_s), np.concatenate(parts_l), np.concatenate(parts_t))
+
+
+def _empty_triple():
+    return np.zeros((0, 4)), np.zeros((0,)), np.zeros((0,))
+
+
+def _round_joined_labels(class_ids, groups):
+    """A joined cluster stores its label through a float32 array in the reference."""
+    labels = class_ids.astype(np.float64)
+    joined = np.diff(groups.indptr) > 1
+    labels[joined] = labels[joined].astype(np.float32)
+    return labels
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# WBF, NMW, experimental WBF
+
+
+def weighted_boxes_fusion(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+):
+    """Weighted boxes fusion, ensemble-boxes 1.0.11 semantics. Returns ``(boxes, scores, labels)``."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _eb_check_conf_type(conf_type)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    rows = _prefilter(boxes_list, scores_list, labels_list, skip_box_thr)
+    if rows is None:
+        return _empty_triple()
+    b, s, labels, models = rows
+    w = weights.astype(np.float64)
+    w_eff = w[models]
+    result = _eb_wbf_rows(b, s * w_eff, w_eff, labels, models, w, float(iou_thr), conf_type, allows_overflow, True)
+    return result.boxes, result.scores, _round_joined_labels(result.class_ids, result.groups)
+
+
+def non_maximum_weighted(boxes_list, scores_list, labels_list, weights=None, iou_thr=0.55, skip_box_thr=0.0):
+    """Non-maximum weighted fusion, ensemble-boxes 1.0.11 semantics. Returns float32 ``(boxes, scores, labels)``."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    weights = np.array(weights) / max(weights)
+    rows = _prefilter(boxes_list, scores_list, labels_list, skip_box_thr)
+    if rows is None:
+        return _empty_triple()
+    b, s, labels, models = rows
+    result = _eb_nmw_rows(b, s * weights[models], labels, float(iou_thr), True)
+    return result.boxes, result.scores, result.class_ids.astype(np.float32)
+
+
+def _experimental_prefilter(boxes, scores, labels, weights, thr, skip_checks):
+    """`prefilter_boxes` of the experimental WBF: concatenate, filter, sort pairs, clamp, drop zero area.
+    Returns the filtered rows `[label, score * weight, weight, model, x1, y1, x2, y2]` and the labels the
+    reference sees before filtering."""
+    all_boxes = np.concatenate(boxes, axis=0)
+    all_scores = np.expand_dims(np.concatenate(scores, axis=0), axis=1)
+    all_labels = np.expand_dims(np.concatenate(labels, axis=0), axis=1)
+    unique_labels = np.unique(all_labels, return_counts=False)
+
+    wp, tp = [], []
+    for i in range(len(boxes)):
+        wp.append(np.full(len(boxes[i]), weights[i]))
+        tp.append(np.full(len(boxes[i]), i))
+    all_weights = np.expand_dims(np.concatenate(wp), axis=1)
+    all_index = np.expand_dims(np.concatenate(tp), axis=1)
+    all_scaled_scores = all_scores * all_weights
+
+    data = np.concatenate([all_labels, all_scaled_scores, all_weights, all_index, all_boxes], axis=1)
+    data = data[data[:, 1] >= thr]
+    if not skip_checks:
+        data[:, [4, 6]] = np.sort(data[:, [4, 6]], axis=1)
+        data[:, [5, 7]] = np.sort(data[:, [5, 7]], axis=1)
+        part = data[:, 4:]
+        part[part < 0.0] = 0.0
+        part[part > 1.0] = 1.0
+        data[:, 4:] = part
+        area = (data[:, 6] - data[:, 4]) * (data[:, 7] - data[:, 5])
+        data = data[area > 0.0]
+    return data, unique_labels
+
+
+def weighted_boxes_fusion_experimental(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+    skip_checks=False,
+):
+    """Experimental seed-based weighted boxes fusion, ensemble-boxes 1.0.11 semantics (float32 results)."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _eb_check_conf_type(conf_type)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    data, unique_labels = _experimental_prefilter(boxes_list, scores_list, labels_list, weights, skip_box_thr, skip_checks)
+    if len(unique_labels) == 0:
+        return _empty_triple()
+    if data.size:
+        if not np.all(np.isfinite(data[:, 4:])):
+            raise ValueError("boxes contain NaN or inf")
+        if not np.all(np.isfinite(data[:, 1])):
+            raise ValueError("scores contain NaN or inf")
+    present = np.unique(data[:, 0])
+    if len(present) != len(unique_labels) or not np.array_equal(present, unique_labels):
+        raise ValueError("need at least one array to stack")  # a label lost all its boxes, as np.stack in the reference
+    codes = np.searchsorted(unique_labels, data[:, 0]).astype(np.int64)
+    result = _eb_seed(
+        np.ascontiguousarray(data[:, 4:]), np.ascontiguousarray(data[:, 1]), np.ascontiguousarray(data[:, 2]),
+        codes, data[:, 3].astype(np.int64), weights.astype(np.float64), float(iou_thr), conf_type, allows_overflow,
+        True,
+    )
+    return result.boxes, result.scores, unique_labels[result.class_ids].astype(np.float32)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# NMS and soft-NMS
+
+
+def _prepare_boxes(boxes, scores, labels):
+    """`prepare_boxes` of ensemble_boxes_nms without the prints."""
+    result_boxes = boxes.copy()
+    cond = result_boxes < 0
+    if cond.any():
+        result_boxes[cond] = 0
+    cond = result_boxes > 1
+    if cond.any():
+        result_boxes[cond] = 1
+    boxes1 = result_boxes.copy()
+    result_boxes[:, 0] = np.min(boxes1[:, [0, 2]], axis=1)
+    result_boxes[:, 2] = np.max(boxes1[:, [0, 2]], axis=1)
+    result_boxes[:, 1] = np.min(boxes1[:, [1, 3]], axis=1)
+    result_boxes[:, 3] = np.max(boxes1[:, [1, 3]], axis=1)
+    area = (result_boxes[:, 2] - result_boxes[:, 0]) * (result_boxes[:, 3] - result_boxes[:, 1])
+    if (area == 0).any():
+        keep = area > 0
+        result_boxes, scores, labels = result_boxes[keep], scores[keep], labels[keep]
+    return result_boxes, scores, labels
+
+
+def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0.001, weights=None):
+    """NMS (``method=3``), linear (1) or Gaussian (2) soft-NMS, ensemble-boxes 1.0.11 semantics."""
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("sigma", sigma)
+    _not_nan("thresh", thresh)
+    if weights is not None:
+        if len(boxes) == len(weights):
+            weights = np.array(weights)
+            if not np.all(np.isfinite(weights)):
+                raise ValueError("weights contain NaN or inf")
+            scores = [(np.array(scores[i]) * weights[i]) / weights.sum() for i in range(len(weights))]
+
+    filtered_boxes, filtered_scores, filtered_labels = [], [], []
+    for i in range(len(boxes)):
+        if len(boxes[i]) != len(scores[i]) or len(boxes[i]) != len(labels[i]):
+            continue
+        if len(boxes[i]) == 0:
+            continue
+        filtered_boxes.append(boxes[i])
+        filtered_scores.append(scores[i])
+        filtered_labels.append(labels[i])
+    if len(filtered_boxes) == 0:
+        return _empty_triple()
+
+    boxes = np.concatenate(filtered_boxes)
+    scores = np.concatenate(filtered_scores)
+    labels = np.concatenate(filtered_labels)
+    boxes, scores, labels = _prepare_boxes(boxes, scores, labels)
+    if len(boxes) == 0:
+        return _empty_triple()
+    if boxes.dtype.kind == "f" and np.isnan(boxes).any():
+        raise ValueError("boxes contain NaN")
+    if scores.dtype.kind == "f" and not np.all(np.isfinite(scores)):
+        raise ValueError("scores contain NaN or inf")
+    if labels.dtype.kind == "f" and not np.all(np.isfinite(labels)):
+        raise ValueError("labels contain NaN or inf")
+
+    _, codes = np.unique(labels, return_inverse=True)
+    codes = np.ascontiguousarray(codes.reshape(-1), dtype=np.int64)
+    if method == 3:
+        if boxes.dtype == np.float16:
+            raise NotImplementedError("float16")  # numba has no float16 support; the reference fails the same way
+        from . import _core
+
+        work = boxes if boxes.dtype in (np.float32, np.float64) else boxes.astype(np.float64)
+        work = np.ascontiguousarray(work)
+        keep = (_core.eb_nms_f32 if work.dtype == np.float32 else _core.eb_nms_f64)(
+            work, np.ascontiguousarray(scores, dtype=np.float64), codes, float(iou_thr)
+        )
+        return boxes[keep], scores[keep], labels[keep]
+
+    work = boxes if boxes.dtype in (np.float32, np.float64) else boxes.astype(np.float64)
+    work_scores = scores if scores.dtype in (np.float32, np.float64) else scores.astype(np.float64)
+    rule = "linear" if method == 1 else "gaussian" if method == 2 else "hard"
+    if rule == "gaussian" and float(sigma) == 0.0:
+        raise ValueError("sigma must not be 0 with method=2 (the reference returns NaN scores)")
+    out_scores, keep = eb_soft_arrays(
+        np.ascontiguousarray(work), np.ascontiguousarray(work_scores), codes, rule, iou_thr, sigma, thresh
+    )
+    return boxes[keep], out_scores[keep], labels[keep]
+
+
+def nms(boxes, scores, labels, iou_thr=0.5, weights=None):
+    """Standard NMS, ensemble-boxes 1.0.11 semantics."""
+    return nms_method(boxes, scores, labels, method=3, iou_thr=iou_thr, weights=weights)
+
+
+def soft_nms(boxes, scores, labels, method=2, iou_thr=0.5, sigma=0.5, thresh=0.001, weights=None):
+    """Soft-NMS (``method`` 1 linear, 2 Gaussian), ensemble-boxes 1.0.11 semantics."""
+    return nms_method(boxes, scores, labels, method=method, iou_thr=iou_thr, sigma=sigma, thresh=thresh, weights=weights)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# functions that still forward to the installed ensemble-boxes
+
+
+def _forwarder(name, version):
+    def forward(*args, **kwargs):
+        try:
+            import ensemble_boxes as reference
+        except ImportError as exc:
+            raise ImportError(
+                f"fastpipo.ensemble_boxes.{name} forwards to ensemble-boxes until FastPiPo {version}; "
+                "install ensemble-boxes==1.0.11"
+            ) from exc
+        return getattr(reference, name)(*args, **kwargs)
+
+    forward.__name__ = forward.__qualname__ = name
+    forward.__doc__ = f"Forwards to ensemble_boxes.{name} until FastPiPo {version}."
+    parameters = [
+        inspect.Parameter("boxes_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
+        inspect.Parameter("scores_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
+        inspect.Parameter("labels_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
+        inspect.Parameter("weights", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None),
+        inspect.Parameter("iou_thr", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=0.55),
+        inspect.Parameter("skip_box_thr", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=0.0),
+        inspect.Parameter("conf_type", inspect.Parameter.POSITIONAL_OR_KEYWORD, default="avg"),
+        inspect.Parameter("allows_overflow", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=False),
+    ]
+    forward.__signature__ = inspect.Signature(parameters)
+    return forward
+
+
+weighted_boxes_fusion_rotated = _forwarder("weighted_boxes_fusion_rotated", "v0.5")
+weighted_boxes_fusion_quadrangle = _forwarder("weighted_boxes_fusion_quadrangle", "v0.5")
+weighted_boxes_fusion_3d = _forwarder("weighted_boxes_fusion_3d", "v0.6")
+weighted_boxes_fusion_1d = _forwarder("weighted_boxes_fusion_1d", "v0.6")

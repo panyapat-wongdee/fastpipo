@@ -2,7 +2,7 @@
 
 from . import sahi, supervision
 from ._api import greedy_nmm, nmm, nms, nms_result
-from ._fusion import weighted_boxes_fusion
+from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._result import FusionResult, GreedyNmmResult, Groups, MergeResult, SoftNmsResult
 from ._soft_nms import soft_nms
 from ._tiles import merge_tiles
@@ -23,6 +23,7 @@ __all__ = [
     "nmm",
     "nms",
     "nms_result",
+    "non_maximum_weighted",
     "soft_nms",
     "weighted_boxes_fusion",
     "merge_tiles",

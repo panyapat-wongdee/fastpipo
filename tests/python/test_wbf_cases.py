@@ -78,3 +78,21 @@ def test_wbf_dtype_follows_supervision():
     assert result.boxes.dtype == np.float32 and result.scores.dtype == np.float32
     result = fpp.weighted_boxes_fusion(boxes.astype(np.float64), scores.astype(np.float64))
     assert result.boxes.dtype == np.float64
+
+
+@given(seed=st.integers(0, 10_000), n=st.integers(1, 60), mode=st.sampled_from(["wbf", "nmw", "seed"]))
+def test_wbf_eb_groups_partition(seed, n, mode):
+    rng = np.random.default_rng(seed)
+    xy = rng.random((n, 2)) * 0.7
+    boxes = np.hstack([xy, xy + rng.random((n, 2)) * 0.25 + 0.02])
+    scores = rng.random(n) * 0.9 + 0.05
+    classes = rng.integers(0, 3, n)
+    if mode == "nmw":
+        result = fpp.non_maximum_weighted(boxes, scores, classes, iou_threshold=0.4)
+    else:
+        result = fpp.weighted_boxes_fusion(
+            boxes, scores, classes, iou_threshold=0.4, semantics="ensemble_boxes",
+            clustering="seed" if mode == "seed" else "sequential",
+        )
+    assert sorted(result.groups.indices.tolist()) == list(range(n))
+    assert result.groups.indptr[-1] == n

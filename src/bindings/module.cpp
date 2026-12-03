@@ -286,6 +286,49 @@ nb::tuple sv_wbf_py(Mat<double> boxes, Vec<double> scores, std::optional<ClassVe
                           wrap(std::move(r.indices), {m}));
 }
 
+nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights, ClassVec class_ids,
+                     IndexVec<void> order, double thr, int mode, bool conf_max, bool f32_division,
+                     int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n || order.shape(0) != n)
+        throw std::invalid_argument("boxes, scores, weights, class_ids and order must have the same length");
+    if (mode < 0 || mode > 1) throw std::invalid_argument("invalid mode code");
+    std::vector<std::uint8_t> seen(n, 0);
+    for (std::size_t k = 0; k < n; ++k) {
+        const std::int64_t o = order.data()[k];
+        if (o < 0 || static_cast<std::size_t>(o) >= n || seen[static_cast<std::size_t>(o)])
+            throw std::invalid_argument("order must be a permutation of range(n)");
+        seen[static_cast<std::size_t>(o)] = 1;
+    }
+    const PairSearch ps = pair_search_from(pair_search);
+    EbFusion r;
+    {
+        nb::gil_scoped_release release;
+        r = eb_fuse(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n, thr,
+                    static_cast<EbMode>(mode), conf_max, f32_division, ps);
+    }
+    const std::size_t k = r.scores.size();
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.boxes), {k, 4}), wrap(std::move(r.scores), {k}),
+                          wrap(std::move(r.weights), {k}), wrap(std::move(r.class_ids), {k}),
+                          wrap(std::move(r.indptr), {k + 1}), wrap(std::move(r.indices), {m}));
+}
+
+nb::tuple seed_neighbors_py(Mat<double> boxes, std::optional<ClassVec> class_ids, double thr,
+                            int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (class_ids && class_ids->shape(0) != n)
+        throw std::invalid_argument("boxes and class_ids must have the same length");
+    const PairSearch ps = pair_search_from(pair_search);
+    Csr r;
+    {
+        nb::gil_scoped_release release;
+        r = seed_neighbors(boxes.data(), class_ids ? class_ids->data() : nullptr, n, thr, ps);
+    }
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.indptr), {n + 1}), wrap(std::move(r.indices), {m}));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -298,6 +341,11 @@ NB_MODULE(_core, m) {
           nb::arg("pair_search") = 0);
     m.def("eb_pairs_f64", &eb_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("pair_search") = 0);
+    m.def("eb_fuse", &eb_fuse_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("weights"),
+          nb::arg("class_ids"), nb::arg("order"), nb::arg("thr"), nb::arg("mode"),
+          nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0);
+    m.def("seed_neighbors", &seed_neighbors_py, nb::arg("boxes"), nb::arg("class_ids").none(),
+          nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_decay_sum", &sv_decay_sum_py, nb::arg("i"), nb::arg("j"), nb::arg("value"),

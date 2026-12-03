@@ -88,11 +88,14 @@ def weighted_boxes_fusion(
     if semantics not in _FUSION_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_FUSION_SEMANTICS)}")
     if semantics == "ensemble_boxes":
-        raise NotImplementedError("semantics='ensemble_boxes' arrives with the ensemble-boxes rule (v0.4, task 4)")
+        return _eb_fusion(
+            boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
+            model_weights, allows_overflow, clustering,
+        )
     if conf_type != "avg":
         raise ValueError("conf_type applies to semantics='ensemble_boxes' only")
     if model_ids is not None or model_weights is not None:
-        raise ValueError("model_ids and model_weights (model_weights) apply to semantics='ensemble_boxes' only")
+        raise ValueError("model_ids and model_weights apply to semantics='ensemble_boxes' only")
     if allows_overflow:
         raise ValueError("allows_overflow applies to semantics='ensemble_boxes' only")
     if clustering != "sequential":
@@ -147,4 +150,283 @@ def weighted_boxes_fusion(
         scores=np.ascontiguousarray(out_scores[order]),
         class_ids=None if c is None else np.ascontiguousarray(cls_ids[order]),
         groups=Groups(indptr=new_indptr, indices=indices[gather], merged=np.ones(total, dtype=np.bool_)),
+    )
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ensemble-boxes rule
+
+_CONF_TYPES = ("avg", "max", "box_and_model_avg", "absent_model_aware_avg")
+_F32_DIVISION = np.lib.NumpyVersion(np.__version__) < "2.0.0"  # `float32_array /= np.float64`, see semantics.md
+
+
+def _eb_check_conf_type(conf_type):
+    if conf_type not in _CONF_TYPES:
+        raise ValueError(
+            f'Unknown conf_type: {conf_type}. Must be "avg", "max" or "box_and_model_avg", or "absent_model_aware_avg"'
+        )
+
+
+def _eb_threshold(iou_threshold):
+    thr = float(iou_threshold)
+    if math.isnan(thr):
+        raise ValueError("iou_threshold must not be NaN")
+    return thr
+
+
+def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
+    """Validated float64 rows: boxes, raw scores, classes, model ids, model weights."""
+    if _is_oriented(boxes):
+        raise NotImplementedError("oriented boxes (N, 4, 2) are not supported before v0.5")
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    s_raw = np.asarray(scores)
+    if s_raw.ndim != 1 or s_raw.shape[0] != n:
+        raise ValueError(f"scores must have shape ({n},), got {s_raw.shape}")
+    c = _prepare_class_ids(class_ids, n)
+    c = np.zeros(n, dtype=np.int64) if c is None else c
+    if model_ids is None:
+        ids = np.zeros(n, dtype=np.int64)
+    else:
+        ids = np.asarray(model_ids)
+        if ids.shape != (n,) or ids.dtype.kind not in "iu":
+            raise ValueError(f"model_ids must be an integer array of shape ({n},)")
+        ids = ids.astype(np.int64)
+        if n and ids.min() < 0:
+            raise ValueError("model_ids must be non-negative")
+    if model_weights is None:
+        weights = np.ones(int(ids.max()) + 1 if n else 1)
+    else:
+        weights = np.asarray(model_weights, dtype=np.float64)
+        if weights.ndim != 1 or weights.size == 0:
+            raise ValueError("model_weights must be a non-empty 1-D array")
+        if not np.all(np.isfinite(weights)):
+            raise ValueError("model_weights contain NaN or inf")
+    if n and ids.max() >= len(weights):
+        raise ValueError("model_ids refers to a model without a weight")
+    bf = np.ascontiguousarray(b, dtype=np.float64)
+    sf = np.ascontiguousarray(s_raw, dtype=np.float64)
+    _check_finite(bf, sf)
+    return bf, sf, c, ids, weights
+
+
+def _first_seen_codes(c):
+    """Class codes in first-seen order, and the class id of each code."""
+    uniq, first, inverse = np.unique(c, return_index=True, return_inverse=True)
+    by_first = np.argsort(first, kind="stable")
+    rank = np.empty(len(uniq), dtype=np.int64)
+    rank[by_first] = np.arange(len(uniq), dtype=np.int64)
+    return rank[inverse.reshape(-1)], uniq[by_first]
+
+
+def _tie_order(b, score, *leading):
+    """Indices sorted by `leading` keys, then descending score, then the FastPiPo tie rule."""
+    idx = np.arange(len(score))
+    return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score) + tuple(reversed(leading)))
+
+
+def _empty_fusion(dtype, with_class=True):
+    i64 = np.zeros(0, dtype=np.int64)
+    return FusionResult(
+        boxes=np.zeros((0, 4), dtype=dtype),
+        scores=np.zeros(0, dtype=dtype),
+        class_ids=i64 if with_class else None,
+        groups=Groups(indptr=np.zeros(1, dtype=np.int64), indices=i64.copy(), merged=np.zeros(0, dtype=np.bool_)),
+    )
+
+
+def _permute_groups(indptr, indices, order):
+    sizes = np.diff(indptr)[order]
+    new_indptr = np.concatenate([[0], np.cumsum(sizes)]).astype(np.int64)
+    total = int(new_indptr[-1])
+    gather = np.repeat(indptr[:-1][order] - new_indptr[:-1], sizes) + np.arange(total, dtype=np.int64)
+    return Groups(indptr=new_indptr, indices=indices[gather], merged=np.ones(total, dtype=np.bool_))
+
+
+def _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights):
+    """Per-cluster confidence rescale of ensemble-boxes WBF, with the reference's expressions."""
+    sizes = np.diff(indptr)
+    total = weights.sum()
+    if conf_type == "box_and_model_avg":
+        out = row_scores.copy()
+        for k in range(len(sizes)):
+            members = indices[indptr[k] : indptr[k + 1]]
+            score = row_scores[k] * len(members) / row_weights[k]
+            _, idx = np.unique(ids[members], return_index=True)
+            out[k] = score * w_eff[members][idx].sum() / total
+        return out
+    if conf_type == "absent_model_aware_avg":
+        out = row_scores.copy()
+        for k in range(len(sizes)):
+            members = indices[indptr[k] : indptr[k + 1]]
+            models = np.unique(ids[members]).astype(int)
+            mask = np.ones(len(weights), dtype=bool)
+            mask[models] = False
+            out[k] = row_scores[k] * len(members) / (row_weights[k] + weights[mask].sum())
+        return out
+    if conf_type == "max":
+        return row_scores / weights.max()
+    if not allows_overflow:
+        return row_scores * np.minimum(len(weights), sizes) / total
+    return row_scores * sizes / total
+
+
+def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
+               model_weights, allows_overflow, clustering):
+    if str(metric).lower() != "iou":
+        raise ValueError("semantics='ensemble_boxes' supports metric='iou' only")
+    if num_models is not None:
+        raise ValueError("num_models applies to semantics='supervision' only (use model_weights)")
+    if clustering not in ("sequential", "seed"):
+        raise ValueError(f"unknown clustering {clustering!r}; expected 'sequential' or 'seed'")
+    _eb_check_conf_type(conf_type)
+    thr = _eb_threshold(iou_threshold)
+    b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
+    with_class = class_ids is not None
+    n = len(b)
+    if clustering == "seed":
+        return _eb_seed(b, s, c, ids, weights, thr, conf_type, allows_overflow, with_class)
+    if n == 0:
+        return _empty_fusion(np.float64, with_class)
+    w_eff = weights[ids]
+    s_eff = s * w_eff
+    codes, class_of_code = _first_seen_codes(c)
+    order = _tie_order(b, s_eff, codes)
+    fused, row_scores, row_weights, code_k, indptr, indices = _core.eb_fuse(
+        b, s_eff, w_eff, codes, order.astype(np.int64), thr, 0, conf_type == "max", _F32_DIVISION
+    )
+    row_scores = _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights)
+    final = _tie_order(fused, row_scores)
+    return FusionResult(
+        boxes=np.ascontiguousarray(fused[final]),
+        scores=np.ascontiguousarray(row_scores[final]),
+        class_ids=np.ascontiguousarray(class_of_code[code_k][final]) if with_class else None,
+        groups=_permute_groups(indptr, indices, final),
+    )
+
+
+def non_maximum_weighted(
+    boxes, scores, class_ids=None, *, iou_threshold=0.55, model_ids=None, model_weights=None
+) -> FusionResult:
+    """Non-maximum weighted fusion (ensemble-boxes 1.0.11 rule) of ``(N, 4)`` boxes.
+
+    Boxes join the cluster whose first box they overlap most (IoU strictly above ``iou_threshold``); each
+    cluster is fused with weights ``score * IoU(box, first box)``. The result has float32 boxes and
+    scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
+    """
+    thr = _eb_threshold(iou_threshold)
+    b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
+    with_class = class_ids is not None
+    n = len(b)
+    if n == 0:
+        return _empty_fusion(np.float32, with_class)
+    weights = np.array(weights) / max(weights)
+    s_eff = s * weights[ids]
+    codes, class_of_code = _first_seen_codes(c)
+    order = _tie_order(b, s_eff, codes)
+    fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
+        b, s_eff, np.zeros(n), codes, order.astype(np.int64), thr, 1, False, _F32_DIVISION
+    )
+    fused = fused.astype(np.float32)
+    row_scores = row_scores.astype(np.float32)
+    final = _tie_order(fused, row_scores)
+    return FusionResult(
+        boxes=np.ascontiguousarray(fused[final]),
+        scores=np.ascontiguousarray(row_scores[final]),
+        class_ids=np.ascontiguousarray(class_of_code[code_k][final]) if with_class else None,
+        groups=_permute_groups(indptr, indices, final),
+    )
+
+
+# Experimental WBF: clusters are seeded by the best remaining box. The member order is CPython's set
+# order and decides the rounding of the fused box, so the sets and the fused-box arithmetic are the
+# reference's own Python and NumPy code; only the IoU matrix is replaced by the C++ neighbor search.
+
+
+def _experimental_weighted_box(boxes, conf_type):
+    """`get_weighted_box` of ensemble_boxes_wbf_experimental (rows: label, score, weight, model, x1..y2)."""
+    box = np.zeros(8, dtype=np.float32)
+    conf = boxes[:, 1].sum()
+    w = boxes[:, 2].sum()
+    box[4:] = (boxes[:, 1:2] * boxes[:, 4:]).sum(axis=0)
+    box[0] = boxes[0, 0]
+    if conf_type == "max":
+        box[1] = np.array(boxes[:, 1]).max()
+    else:
+        box[1] = conf / len(boxes)
+    box[2] = w
+    box[3] = -1
+    box[4:] /= conf
+    return box
+
+
+def _eb_seed(b, s, c, ids, weights, thr, conf_type, allows_overflow, with_class):
+    n = len(b)
+    if n == 0:
+        return _empty_fusion(np.float32, with_class)
+    w_eff = weights[ids]
+    s_eff = s * w_eff
+    # global order by descending score (the reference sorts all rows, then splits by label)
+    global_order = _tie_order(b, s_eff)
+    data = np.column_stack([c.astype(np.float64), s_eff, w_eff, ids.astype(np.float64), b])[global_order]
+    origin = global_order
+    overall = []
+    members_all = []
+    labels_all = []
+    for label in np.unique(data[:, 0]):
+        cond = data[:, 0] == label
+        rows = data[cond]
+        rows_origin = origin[cond]
+        indptr, indices = _core.seed_neighbors(np.ascontiguousarray(rows[:, 4:]), None, thr)
+        new_boxes = []
+        weighted_boxes = []
+        member_lists = []
+        used = set()
+        for j in range(len(rows)):
+            if j in used:
+                continue
+            set_loc = set(indices[indptr[j] : indptr[j + 1]].tolist())
+            locations = list(set_loc - used)
+            bs = rows[locations]
+            if conf_type == "avg":
+                new_boxes.append(len(bs))
+            elif conf_type in ("box_and_model_avg", "absent_model_aware_avg"):
+                new_boxes.append(bs)
+            weighted_boxes.append(_experimental_weighted_box(bs, conf_type))
+            member_lists.append(rows_origin[locations])
+            used |= set_loc
+        table = np.stack(weighted_boxes, axis=0)
+        for i in range(len(table)):
+            clustered = new_boxes[i]
+            if conf_type == "box_and_model_avg":
+                clustered = np.array(clustered)
+                table[i, 1] = table[i, 1] * len(clustered) / table[i, 2]
+                _, idx = np.unique(clustered[:, 3], return_index=True)
+                table[i, 1] = table[i, 1] * clustered[idx, 2].sum() / weights.sum()
+            elif conf_type == "absent_model_aware_avg":
+                clustered = np.array(clustered)
+                models = np.unique(clustered[:, 3]).astype(int)
+                mask = np.ones(len(weights), dtype=bool)
+                mask[models] = False
+                table[i, 1] = table[i, 1] * len(clustered) / (table[i, 2] + weights[mask].sum())
+            elif conf_type == "max":
+                table[i, 1] = table[i, 1] / weights.max()
+            elif not allows_overflow:
+                table[i, 1] = table[i, 1] * min(len(weights), clustered) / weights.sum()
+            else:
+                table[i, 1] = table[i, 1] * clustered / weights.sum()
+        overall.append(table)
+        members_all.extend(member_lists)
+        labels_all.extend([int(label)] * len(table))
+    overall = np.concatenate(overall, axis=0)
+    fused, row_scores = overall[:, 4:], overall[:, 1]
+    final = _tie_order(fused, row_scores)
+    sizes = np.array([len(m) for m in members_all], dtype=np.int64)
+    indptr = np.concatenate([[0], np.cumsum(sizes)]).astype(np.int64)
+    indices = np.concatenate(members_all).astype(np.int64)
+    return FusionResult(
+        boxes=np.ascontiguousarray(fused[final]),
+        scores=np.ascontiguousarray(row_scores[final]),
+        class_ids=np.array(labels_all, dtype=np.int64)[final] if with_class else None,
+        groups=_permute_groups(indptr, indices, final),
     )

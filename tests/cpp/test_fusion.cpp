@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
@@ -108,4 +110,163 @@ TEST_CASE("sv_wbf on 5000 identical boxes makes one cluster", "[fusion]") {
     }
     const auto r = sv_wbf(boxes.data(), scores.data(), nullptr, n, Metric::IoU, 0.5);
     REQUIRE(r.sizes == std::vector<std::int64_t>{5000});
+}
+
+namespace {
+
+// Hand model of get_weighted_box (WBF): float32 accumulation, float64 products.
+void wbf_hand(const std::vector<std::array<double, 4>>& members, const std::vector<double>& scores,
+              bool f32_division, float out[4], double& conf) {
+    float c[4] = {0, 0, 0, 0};
+    conf = 0.0;
+    for (std::size_t m = 0; m < members.size(); ++m) {
+        for (int k = 0; k < 4; ++k) c[k] = static_cast<float>(static_cast<double>(c[k]) + scores[m] * members[m][k]);
+        conf += scores[m];
+    }
+    for (int k = 0; k < 4; ++k)
+        out[k] = f32_division ? c[k] / static_cast<float>(conf)
+                              : static_cast<float>(static_cast<double>(c[k]) / conf);
+}
+
+}  // namespace
+
+TEST_CASE("eb_fuse WBF rounds a joined cluster through float32, a singleton stays float64", "[fusion]") {
+    const std::vector<double> boxes = {0.1, 0.1, 0.5, 0.5, 0.12, 0.1, 0.52, 0.5, 0.7, 0.7, 0.9, 0.9};
+    const std::vector<double> scores = {0.9, 0.8, 0.3};
+    const std::vector<double> weights = {1.0, 1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0, 0};
+    const std::vector<std::int64_t> order = {0, 1, 2};
+    for (bool f32_division : {false, true}) {
+        const auto r = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), 3, 0.5,
+                               EbMode::Wbf, false, f32_division);
+        REQUIRE(r.indptr == std::vector<std::int64_t>{0, 2, 3});
+        float hand[4];
+        double conf;
+        wbf_hand({{0.1, 0.1, 0.5, 0.5}, {0.12, 0.1, 0.52, 0.5}}, {0.9, 0.8}, f32_division, hand, conf);
+        for (int k = 0; k < 4; ++k) REQUIRE(r.boxes[k] == static_cast<double>(hand[k]));
+        REQUIRE(r.scores[0] == static_cast<double>(static_cast<float>(conf / 2.0)));
+        REQUIRE(r.weights[0] == 2.0);
+        // singleton: untouched float64 values
+        REQUIRE(r.boxes[4] == 0.7);
+        REQUIRE(r.scores[1] == 0.3);
+    }
+}
+
+TEST_CASE("eb_fuse WBF conf_max takes the largest member score", "[fusion]") {
+    const std::vector<double> boxes = {0.1, 0.1, 0.5, 0.5, 0.12, 0.1, 0.52, 0.5};
+    const std::vector<double> scores = {0.8, 0.9};
+    const std::vector<double> weights = {1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0};
+    const std::vector<std::int64_t> order = {1, 0};
+    const auto r = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), 2, 0.5,
+                           EbMode::Wbf, true, false);
+    REQUIRE(r.scores[0] == static_cast<double>(static_cast<float>(0.9)));
+    REQUIRE(r.indices == std::vector<std::int64_t>{1, 0});
+}
+
+TEST_CASE("eb_fuse NMW weights members by score times IoU with the first box", "[fusion]") {
+    const std::vector<double> boxes = {0.1, 0.1, 0.5, 0.5, 0.2, 0.1, 0.6, 0.5, 0.7, 0.7, 0.9, 0.9};
+    const std::vector<double> scores = {0.9, 0.8, 0.3};
+    const std::vector<double> weights = {1.0, 1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0, 0};
+    const std::vector<std::int64_t> order = {0, 1, 2};
+    const auto r = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), 3, 0.5,
+                           EbMode::Nmw, false, false);
+    REQUIRE(r.indptr == std::vector<std::int64_t>{0, 2, 3});
+    const double inter = (0.5 - 0.2) * (0.5 - 0.1);
+    const double iou = inter / (((0.5 - 0.1) * (0.5 - 0.1) + (0.6 - 0.2) * (0.5 - 0.1)) - inter);
+    const double w0 = 0.9 * 1.0, w1 = 0.8 * iou;
+    float c = 0;
+    float expected[4];
+    const double a[4] = {0.1, 0.1, 0.5, 0.5}, b[4] = {0.2, 0.1, 0.6, 0.5};
+    for (int k = 0; k < 4; ++k) {
+        c = 0;
+        c = static_cast<float>(static_cast<double>(c) + w0 * a[k]);
+        c = static_cast<float>(static_cast<double>(c) + w1 * b[k]);
+        expected[k] = static_cast<float>(static_cast<double>(c) / (w0 + w1));
+        REQUIRE(r.boxes[static_cast<std::size_t>(k)] == static_cast<double>(expected[k]));
+    }
+    REQUIRE(r.scores[0] == static_cast<double>(static_cast<float>(0.9)));
+    // the singleton also goes through the float32 row: c = f32(0.3 * 0.7), then divided by 0.3
+    const float s = static_cast<float>(0.3 * 0.7);
+    REQUIRE(r.boxes[4] == static_cast<double>(static_cast<float>(static_cast<double>(s) / 0.3)));
+}
+
+TEST_CASE("eb_fuse: a cluster whose scores are all zero gets NaN coordinates, like the reference", "[fusion]") {
+    const std::vector<double> boxes = {0.1, 0.1, 0.5, 0.5, 0.12, 0.1, 0.52, 0.5, 0.11, 0.1, 0.51, 0.5};
+    const std::vector<double> scores = {0.0, 0.0, 0.0};
+    const std::vector<double> weights = {1.0, 1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0, 0};
+    const std::vector<std::int64_t> order = {0, 1, 2};
+    const auto r = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), 3, 0.5,
+                           EbMode::Wbf, false, false);
+    // the first join gives a NaN fused box, and a NaN IoU makes the next box join it at once
+    REQUIRE(r.indptr == std::vector<std::int64_t>{0, 3});
+    REQUIRE(std::isnan(r.boxes[0]));
+}
+
+TEST_CASE("eb_fuse with the envelope index equals brute force", "[fusion]") {
+    std::mt19937_64 rng(5);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    for (int trial = 0; trial < 10; ++trial) {
+        const std::size_t n = 200 + 120 * trial;
+        std::vector<double> boxes(4 * n), scores(n), weights(n, 1.0);
+        std::vector<std::int64_t> cls(n), order(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const double cx = std::floor(u(rng) * 8) / 8 + u(rng) * 0.04;
+            const double cy = std::floor(u(rng) * 8) / 8 + u(rng) * 0.04;
+            const double w = 0.02 + u(rng) * 0.08, h = 0.02 + u(rng) * 0.08;
+            boxes[4 * i] = cx, boxes[4 * i + 1] = cy, boxes[4 * i + 2] = cx + w, boxes[4 * i + 3] = cy + h;
+            scores[i] = (static_cast<double>(i) + 1.0) / (static_cast<double>(n) + 1.0);
+            cls[i] = static_cast<std::int64_t>(i % 3);
+        }
+        // buckets contiguous by class, each by descending score
+        std::vector<std::int64_t> idx(n);
+        for (std::size_t i = 0; i < n; ++i) idx[i] = static_cast<std::int64_t>(i);
+        std::stable_sort(idx.begin(), idx.end(), [&](std::int64_t a, std::int64_t b) {
+            if (cls[a] != cls[b]) return cls[a] < cls[b];
+            return scores[a] > scores[b];
+        });
+        order = idx;
+        for (EbMode mode : {EbMode::Wbf, EbMode::Nmw})
+            for (double thr : {0.0, 0.3, 0.6}) {
+                const auto a = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n,
+                                       thr, mode, false, false, PairSearch::Grid);
+                const auto b = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n,
+                                       thr, mode, false, false, PairSearch::BruteForce);
+                REQUIRE(a.boxes == b.boxes);
+                REQUIRE(a.scores == b.scores);
+                REQUIRE(a.indices == b.indices);
+                REQUIRE(a.indptr == b.indptr);
+            }
+    }
+}
+
+TEST_CASE("seed_neighbors on four boxes", "[fusion]") {
+    const std::vector<double> boxes = {0, 0, 10, 10, 1, 0, 11, 10, 50, 50, 60, 60, 0, 0, 10, 10};
+    const auto r = seed_neighbors(boxes.data(), nullptr, 4, 0.5);
+    REQUIRE(r.indptr == std::vector<std::int64_t>{0, 3, 6, 7, 10});
+    REQUIRE(r.indices == std::vector<std::int64_t>{0, 1, 3, 0, 1, 3, 2, 0, 1, 3});
+}
+
+TEST_CASE("seed_neighbors with the grid equals brute force; classes stay apart", "[fusion]") {
+    std::mt19937_64 rng(9);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    const std::size_t n = 500;
+    std::vector<double> boxes(4 * n);
+    std::vector<std::int64_t> cls(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double x = u(rng) * 0.9, y = u(rng) * 0.9, w = 0.02 + u(rng) * 0.1, h = 0.02 + u(rng) * 0.1;
+        boxes[4 * i] = x, boxes[4 * i + 1] = y, boxes[4 * i + 2] = x + w, boxes[4 * i + 3] = y + h;
+        cls[i] = static_cast<std::int64_t>(i / 250);
+    }
+    for (double thr : {0.0, 0.4}) {
+        const auto a = seed_neighbors(boxes.data(), cls.data(), n, thr, PairSearch::Grid);
+        const auto b = seed_neighbors(boxes.data(), cls.data(), n, thr, PairSearch::BruteForce);
+        REQUIRE(a.indptr == b.indptr);
+        REQUIRE(a.indices == b.indices);
+        for (std::size_t row = 0; row < n; ++row)
+            for (auto k = a.indptr[row]; k < a.indptr[row + 1]; ++k)
+                REQUIRE(cls[static_cast<std::size_t>(a.indices[static_cast<std::size_t>(k)])] == cls[row]);
+    }
 }

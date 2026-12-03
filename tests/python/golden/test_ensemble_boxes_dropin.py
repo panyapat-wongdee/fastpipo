@@ -293,3 +293,46 @@ def test_eb_zero_conf_cluster_warns_like_the_reference():
         fpp_eb.weighted_boxes_fusion(boxes, scores, labels, iou_thr=0.5)
     assert any(issubclass(w.category, RuntimeWarning) for w in ref_record)
     assert any(issubclass(w.category, RuntimeWarning) for w in got_record)
+
+
+# --- minor review findings ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["weighted_boxes_fusion", "non_maximum_weighted"])
+def test_eb_float16_scores_near_threshold_match(name):
+    # float16(0.2998) is below 0.2999 in float64 but equals it once the threshold is rounded to float16
+    boxes = [np.array([[0.1, 0.1, 0.4, 0.4], [0.5, 0.5, 0.9, 0.9], [0.0, 0.5, 0.2, 0.9]])]
+    scores = [np.array([np.float16(0.2998), np.float16(0.8), np.float16(0.2998)], dtype=np.float16)]
+    labels = [np.array([0, 0, 1])]
+    _both(name, boxes, scores, labels, skip_box_thr=0.2999)
+
+
+@pytest.mark.parametrize("method", [3, 0])
+def test_eb_nms_with_extra_box_columns_matches(method):
+    b, s, l = synthetic.ensemble_lists(120, 2, seed=15)
+    extra = [np.hstack([x, np.full((len(x), 1), 0.5)]) for x in b]
+    if method == 3:
+        _both("nms", extra, s, l)
+    else:
+        with pytest.raises(ValueError, match="4 columns"):
+            fpp_eb.soft_nms(extra, s, l)
+
+
+def test_eb_experimental_extra_box_columns_raise_like_the_reference():
+    b, s, l = synthetic.ensemble_lists(40, 2, seed=16)
+    extra = [np.hstack([x, np.full((len(x), 1), 0.5)]) for x in b]
+    with pytest.raises(ValueError) as ref_exc:
+        eb.weighted_boxes_fusion_experimental(extra, s, l)
+    with pytest.raises(ValueError) as got_exc:
+        fpp_eb.weighted_boxes_fusion_experimental(extra, s, l)
+    assert str(got_exc.value) == str(ref_exc.value)
+
+
+@pytest.mark.parametrize("name", ["nms", "soft_nms"])
+def test_eb_minus_inf_scores_match(name):
+    b, s, l = synthetic.ensemble_lists(150, 2, seed=17)
+    s = [x.copy() for x in s]
+    s[0][3] = -np.inf
+    s[1][10] = -np.inf
+    _both(name, b, s, l)
+    _both(name, b, s, l, iou_thr=0.2) if name == "nms" else _both(name, b, s, l, method=1, iou_thr=0.2, thresh=-np.inf)

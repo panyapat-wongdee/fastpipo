@@ -97,7 +97,7 @@ def _below(scores, thr):
     """`score < thr` for every score, as the reference's scalar comparison does it. NumPy 1.x compares a
     float32 scalar with a Python float in float64, NumPy 2 in float32."""
     arr = np.asarray(scores)
-    if _F32_DIVISION and arr.dtype == np.float32:
+    if _F32_DIVISION and arr.dtype.kind == "f" and arr.dtype != np.float64:
         arr = arr.astype(np.float64)
     return arr < thr
 
@@ -297,6 +297,11 @@ def weighted_boxes_fusion_experimental(
     present = np.unique(data[:, 0])
     if len(present) != len(unique_labels) or not np.array_equal(present, unique_labels):
         raise ValueError("need at least one array to stack")  # a label lost all its boxes, as np.stack in the reference
+    if data.shape[1] != 8:
+        # boxes with extra columns: the reference fails in `get_weighted_box` when it assigns the sums
+        raise ValueError(
+            f"could not broadcast input array from shape ({data.shape[1] - 4},) into shape (4,)"
+        )
     codes = np.searchsorted(unique_labels, data[:, 0]).astype(np.int64)
     result = _eb_seed(
         np.ascontiguousarray(data[:, 4:]), np.ascontiguousarray(data[:, 1]), np.ascontiguousarray(data[:, 2]),
@@ -361,22 +366,26 @@ def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0
     boxes, scores, labels = _prepare_boxes(boxes, scores, labels)
     if len(boxes) == 0:
         return _empty_triple()
-    if boxes.dtype.kind == "f" and np.isnan(boxes).any():
+    if boxes.dtype.kind == "f" and np.isnan(boxes[:, :4]).any():
         raise ValueError("boxes contain NaN")
-    if scores.dtype.kind == "f" and not np.all(np.isfinite(scores)):
-        raise ValueError("scores contain NaN or inf")
+    # -inf is a score the reference handles meaningfully (it sorts last and falls below `thresh`)
+    if scores.dtype.kind == "f" and (np.isnan(scores).any() or np.isposinf(scores).any()):
+        raise ValueError("scores contain NaN or +inf")
     if labels.dtype.kind == "f" and not np.all(np.isfinite(labels)):
         raise ValueError("labels contain NaN or inf")
 
     _, codes = np.unique(labels, return_inverse=True)
     codes = np.ascontiguousarray(codes.reshape(-1), dtype=np.int64)
+    if method != 3 and boxes.shape[1] != 4:
+        # the reference appends its index column after the extra ones and then reads the wrong column
+        raise ValueError("soft-NMS needs boxes with 4 columns")
     if method == 3:
         if boxes.dtype == np.float16:
             raise NotImplementedError("float16")  # numba has no float16 support; the reference fails the same way
         from . import _core
 
         work = boxes if boxes.dtype in (np.float32, np.float64) else boxes.astype(np.float64)
-        work = np.ascontiguousarray(work)
+        work = np.ascontiguousarray(work[:, :4])  # extra columns are kept in the output only
         keep = (_core.eb_nms_f32 if work.dtype == np.float32 else _core.eb_nms_f64)(
             work, np.ascontiguousarray(scores, dtype=np.float64), codes, float(iou_thr)
         )

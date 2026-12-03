@@ -270,3 +270,35 @@ TEST_CASE("seed_neighbors with the grid equals brute force; classes stay apart",
                 REQUIRE(cls[static_cast<std::size_t>(a.indices[static_cast<std::size_t>(k)])] == cls[row]);
     }
 }
+
+TEST_CASE("fusion with the envelope index equals brute force when one box spans the whole extent", "[fusion]") {
+    std::mt19937_64 rng(21);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    const std::size_t n = 1500;
+    std::vector<double> boxes(4 * n), scores(n), weights(n, 1.0);
+    std::vector<std::int64_t> cls(n, 0), order(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double x = u(rng) * 0.9, y = u(rng) * 0.9;
+        boxes[4 * i] = x, boxes[4 * i + 1] = y, boxes[4 * i + 2] = x + 0.01 + u(rng) * 0.03,
+        boxes[4 * i + 3] = y + 0.01 + u(rng) * 0.03;
+        scores[i] = (static_cast<double>(i) + 1.0) / (static_cast<double>(n) + 1.0);
+    }
+    // outliers: one box far wider than the rest, one far away
+    boxes[0] = -5e7, boxes[1] = 0.0, boxes[2] = 5e7, boxes[3] = 1.0;
+    boxes[4] = 3e6, boxes[5] = 3e6, boxes[6] = 3e6 + 0.02, boxes[7] = 3e6 + 0.02;
+    for (std::size_t i = 0; i < n; ++i) order[i] = static_cast<std::int64_t>(n - 1 - i);  // descending score
+    for (double thr : {0.0, 0.3, 0.6}) {
+        const auto a = sv_wbf(boxes.data(), scores.data(), nullptr, n, Metric::IoU, thr, PairSearch::Grid);
+        const auto b = sv_wbf(boxes.data(), scores.data(), nullptr, n, Metric::IoU, thr, PairSearch::BruteForce);
+        REQUIRE(a.boxes == b.boxes);
+        REQUIRE(a.indices == b.indices);
+        for (EbMode mode : {EbMode::Wbf, EbMode::Nmw}) {
+            const auto c = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n, thr,
+                                   mode, false, false, PairSearch::Grid);
+            const auto d = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n, thr,
+                                   mode, false, false, PairSearch::BruteForce);
+            REQUIRE(c.boxes == d.boxes);
+            REQUIRE(c.indices == d.indices);
+        }
+    }
+}

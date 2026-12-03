@@ -154,10 +154,9 @@ void select_scan(std::vector<S>& sc, std::vector<std::int64_t>& item_at,
 template <typename S>
 bool select_heap(std::vector<S>& sc, std::vector<std::int64_t>& item_at,
                  std::vector<std::int64_t>& pos, const Adjacency& adj, const double* weights,
-                 std::vector<std::int64_t>& layout) {
+                 std::vector<std::int64_t>& layout, std::vector<std::int64_t>& where) {
     const std::size_t m = item_at.size();
     std::vector<std::int64_t> heap(item_at.begin(), item_at.end());
-    std::vector<std::int64_t> where(sc.size(), -1);
     for (std::size_t k = 0; k < m; ++k) {
         const S v = sc[static_cast<std::size_t>(item_at[k])];
         if (std::isnan(v)) return false;
@@ -314,6 +313,7 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
     const Adjacency adj = make_adjacency(pairs, n);
     const Buckets bk = make_buckets(class_ids, n);
     std::vector<std::int64_t> pos(n, 0);
+    std::vector<std::int64_t> where(n, -1);  // heap slots, shared by all buckets (each sets its own items)
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
         const std::size_t m = bk.start[b + 1] - bk.start[b];
         std::vector<std::int64_t> item_at(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
@@ -323,7 +323,7 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
         const std::size_t layout_mark = out.layout.size();
         bool done = false;
         if (heap) {
-            done = select_heap<S>(out.scores, item_at, pos, adj, weights, out.layout);
+            done = select_heap<S>(out.scores, item_at, pos, adj, weights, out.layout, where);
             if (!done) {
                 // Restart this bucket from the original scores with the reference loop.
                 out.layout.resize(layout_mark);

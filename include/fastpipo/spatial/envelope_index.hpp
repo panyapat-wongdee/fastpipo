@@ -31,9 +31,7 @@ public:
 
     EnvelopeIndex(const T* boxes, std::size_t m)
         : level_(m, kNone), range_(4 * m, 0), env_(4 * m, T(0)), stamp_(m, 0) {
-        std::vector<double> ws, hs;
-        double minx = 0, miny = 0, maxx = 0, maxy = 0;
-        bool any = false;
+        std::vector<double> ws, hs, lo_x, lo_y, hi_x, hi_y;
         for (std::size_t i = 0; i < m; ++i) {
             const T* b = boxes + 4 * i;
             const double w = static_cast<double>(b[2]) - static_cast<double>(b[0]);
@@ -41,13 +39,33 @@ public:
             if (!(w > 0.0 && h > 0.0)) continue;
             ws.push_back(w);
             hs.push_back(h);
-            const double x1 = b[0], y1 = b[1], x2 = b[2], y2 = b[3];
-            if (!any) {
-                minx = x1, miny = y1, maxx = x2, maxy = y2;
-                any = true;
-            } else {
-                minx = std::min(minx, x1), miny = std::min(miny, y1);
-                maxx = std::max(maxx, x2), maxy = std::max(maxy, y2);
+            lo_x.push_back(b[0]);
+            lo_y.push_back(b[1]);
+            hi_x.push_back(b[2]);
+            hi_y.push_back(b[3]);
+        }
+        const bool any = !ws.empty();
+        // The extent only places the cells. Boxes outside it clamp to the border cells on insert and
+        // query alike, which keeps overlapping boxes in a shared cell, so a few outliers (one box
+        // spanning the image) must not stretch the grid: with many boxes the extent is the 0.5% to
+        // 99.5% range of the corners instead of the minimum and maximum.
+        double minx = 0, miny = 0, maxx = 0, maxy = 0;
+        if (any) {
+            auto pick = [](std::vector<double>& v, double q) {
+                const std::size_t k = static_cast<std::size_t>(q * static_cast<double>(v.size() - 1));
+                std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(k), v.end());
+                return v[k];
+            };
+            const bool robust = ws.size() >= 200;
+            minx = pick(lo_x, robust ? 0.005 : 0.0);
+            miny = pick(lo_y, robust ? 0.005 : 0.0);
+            maxx = pick(hi_x, robust ? 0.995 : 1.0);
+            maxy = pick(hi_y, robust ? 0.995 : 1.0);
+            if (!(maxx > minx && maxy > miny)) {  // degenerate quantiles: use the full range
+                minx = pick(lo_x, 0.0);
+                miny = pick(lo_y, 0.0);
+                maxx = pick(hi_x, 1.0);
+                maxy = pick(hi_y, 1.0);
             }
         }
         double s = 0.0;

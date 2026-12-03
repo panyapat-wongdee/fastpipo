@@ -208,8 +208,9 @@ boxes, scores, labels = ensemble_boxes.weighted_boxes_fusion(
 `nms` and `nms_method` take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
 bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
-are not reproduced, NaN and inf raise only where they would make the result meaningless, and equal
-scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably. The rotated, quadrangle,
+are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
+scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably, and integer or bool scores
+in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step). The rotated, quadrangle,
 3D and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.5 and
 0.6); `ensemble-boxes` is not a dependency of FastPiPo.
 

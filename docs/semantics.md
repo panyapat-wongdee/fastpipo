@@ -285,7 +285,7 @@ Raise only where a non-finite value reaches the algorithm and makes the output m
 | --- | --- | --- | --- |
 | NaN coordinate | `ValueError` (unless the reference drops the box silently: `prepare_boxes` area filter, experimental `area > 0`) | soft-NMS: `ValueError`; WBF: where supervision raises | `ValueError` |
 | ±inf coordinate | accepted, clamped to [0, 1] | soft-NMS: delegated to supervision; WBF: supervision's `ValueError` | `ValueError` |
-| score NaN or inf | `ValueError` unless `skip_box_thr` removes it (WBF, NMW); the experimental WBF drops NaN by its `>=` filter | soft-NMS: NaN raises, inf delegated | `ValueError` |
+| score NaN or inf | `ValueError` unless `skip_box_thr` removes it (WBF, NMW); the experimental WBF drops NaN by its `>=` filter; `nms` and `soft_nms` raise for NaN and +inf only, `-inf` is accepted (it sorts last and falls below `thresh`, as in the reference) | soft-NMS: NaN raises, inf delegated | `ValueError` |
 | weights NaN or inf | `ValueError` | n/a | `ValueError` |
 | parameters (`iou_thr`, `skip_box_thr`, `thresh`, `sigma`, thresholds) | NaN raises, ±inf accepted (`thresh=-inf` keeps every box, `sigma=inf` means no decay) | NaN `sigma` raises, `sigma=inf` accepted | NaN raises, ±inf accepted |
 | the four forwarders | not checked | n/a | n/a |
@@ -299,4 +299,5 @@ Raise only where a non-finite value reaches the algorithm and makes the output m
 - `fpp.soft_nms` keeps float32 or float64 scores in their own dtype (other dtypes become float64; the drop-in converts integer scores to float64, where the reference would truncate on every step); the supervision result dtype is `result_type(boxes, scores, class ids)` of the original dtypes.
 - The core returns exact int64 class ids; the drop-in rounds the label of fused clusters through float32 as ensemble-boxes does.
 - Inverted boxes in supervision soft-NMS: areas are clamped at 0 (the existing difference of `metric_sv`); supervision WBF rejects them, as the reference does.
+- Boxes with more than 4 columns: `nms` (`method=3`) keeps the extra columns in its output, as the reference does; soft-NMS raises `ValueError` (the reference appends its index after the extra columns and then reads the wrong one, so its result is meaningless); the experimental WBF raises the `ValueError` of the reference's broadcast.
 - `fastpipo.ensemble_boxes` float16 boxes with `method=3` raise `NotImplementedError("float16")`, as the reference does (numba); integer and other float dtypes convert to float64 and the output keeps the input dtype.

@@ -240,23 +240,28 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
         rows.clear();
         members.clear();
 
-        // A fused WBF box from all members, the arithmetic of `get_weighted_box`.
-        auto wbf_row = [&](const std::vector<std::int64_t>& mem, EbRow& row) {
+        // The arithmetic of `get_weighted_box`, which the reference redoes from all members after every
+        // join. It adds members in join order, so keeping the running sums and adding only the new
+        // member performs the same operations in the same order (bit-identical, linear in the members).
+        struct Acc {
             float c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             double conf = 0.0;
             double w = 0.0;
             double best = -std::numeric_limits<double>::infinity();
-            for (std::int64_t b : mem) {
-                const double score = scores[b];
-                const double* bx = boxes + 4 * static_cast<std::size_t>(b);
-                for (int k = 0; k < 4; ++k) c[k] = static_cast<float>(static_cast<double>(c[k]) + score * bx[k]);
-                conf += score;
-                best = max_nan(best, score);
-                w += weights[b];
-            }
-            row.score = static_cast<double>(static_cast<float>(conf_max ? best : conf / static_cast<double>(mem.size())));
-            row.weight = static_cast<double>(static_cast<float>(w));
-            for (int k = 0; k < 4; ++k) row.box[k] = static_cast<double>(divide_f32(c[k], conf, f32_division));
+        };
+        std::vector<Acc> accs;
+        auto acc_add = [&](Acc& a, std::int64_t b) {
+            const double score = scores[b];
+            const double* bx = boxes + 4 * static_cast<std::size_t>(b);
+            for (int k = 0; k < 4; ++k) a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
+            a.conf += score;
+            a.best = max_nan(a.best, score);
+            a.w += weights[b];
+        };
+        auto wbf_row = [&](const Acc& a, std::size_t size, EbRow& row) {
+            row.score = static_cast<double>(static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
+            row.weight = static_cast<double>(static_cast<float>(a.w));
+            for (int k = 0; k < 4; ++k) row.box[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
         };
 
         for (std::size_t v = start; v < end; ++v) {
@@ -299,7 +304,8 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                 if (join >= 0) {
                     const std::size_t c = static_cast<std::size_t>(join);
                     members[c].push_back(bi);
-                    wbf_row(members[c], rows[c]);
+                    acc_add(accs[c], bi);
+                    wbf_row(accs[c], members[c].size(), rows[c]);
                     if (!brute) {
                         if (!all_finite4(rows[c].box)) brute = true;  // NaN/inf IoUs need the plain scan
                         else index.grow(c, rows[c].box);
@@ -311,6 +317,8 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                     row.weight = weights[bi];
                     rows.push_back(row);
                     members.push_back({bi});
+                    accs.emplace_back();
+                    acc_add(accs.back(), bi);
                     if (!brute) index.insert(rows.size() - 1, box);
                 }
             } else {

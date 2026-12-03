@@ -298,3 +298,35 @@ def obb_clustered(n, num_classes=3, image_wh=(4000, 3000), seed=0):
     classes = np.where(rng.random(n) < 0.9, base_cls[obj], rng.integers(0, num_classes, n))
     perm = rng.permutation(n)
     return corners[perm], scores[perm], classes[perm].astype(np.int64)
+
+
+def ensemble_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, out_of_range=False, dtype=np.float64):
+    """Per-model lists for ensemble-boxes style fusion, with coordinates in [0, 1].
+
+    The same ``n_per_model`` objects are seen by ``n_models`` models, each with a jittered copy of every box
+    and its own score noise. Returns ``(boxes_list, scores_list, labels_list)``. With ``out_of_range`` about 5% of
+    the coordinates fall outside [0, 1] and about 2% of the boxes are inverted (the drop-in clamps and swaps them).
+    Scores are distinct inside each label of each model.
+    """
+    rng = np.random.default_rng(seed)
+    centers = rng.random((n_per_model, 2)) * 0.9 + 0.05
+    sizes = rng.random((n_per_model, 2)) * 0.08 + 0.01
+    objects = np.hstack([centers - sizes / 2, centers + sizes / 2])
+    labels = rng.integers(0, num_classes, n_per_model)
+    base = rng.random(n_per_model) * 0.9 + 0.05
+    boxes_list, scores_list, labels_list = [], [], []
+    for _ in range(n_models):
+        boxes = objects + rng.normal(0.0, jitter, objects.shape) * np.tile(sizes, 2)
+        boxes = np.clip(boxes, 0.0, 1.0)
+        scores = np.clip(base + rng.normal(0.0, 0.05, n_per_model), 0.01, 0.999)
+        if out_of_range:
+            shift = rng.random(boxes.shape) < 0.05
+            boxes = np.where(shift, boxes + rng.choice([-0.1, 0.1], boxes.shape), boxes)
+            inverted = rng.random(n_per_model) < 0.02
+            boxes[inverted] = boxes[inverted][:, [2, 3, 0, 1]]
+        # distinct scores: add a tiny rank-dependent term, then keep the dtype's own rounding
+        scores = scores + np.arange(n_per_model) * 1e-7
+        boxes_list.append(boxes.astype(dtype))
+        scores_list.append(scores.astype(dtype))
+        labels_list.append(labels.copy())
+    return boxes_list, scores_list, labels_list

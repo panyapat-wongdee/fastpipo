@@ -4,6 +4,7 @@ torch==2.13.0
 torchvision==0.28.0
 sahi==0.14.1
 numba
+ensemble-boxes==1.0.11
 shapely
 numpy
 powerboxes==0.3.1

@@ -206,3 +206,72 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 - Automatic tile size on a very thin image (for example 1 × 2,097,153) gives SAHI a tile side of 0 and its loop never ends; `tile_grid` raises `ValueError` and asks for an explicit `tile_size`.
 - `tile_size=None` raises with `semantics="supervision"` (automatic resolution is SAHI only). `overlap_px` must be a non-negative integer.
 - `overlap_px` with `semantics="sahi"` and `overlap_ratio` with `semantics="supervision"` raise `ValueError` naming the correct parameter.
+
+## v0.4 reference rules (soft-NMS and weighted box fusion)
+
+FastPiPo v0.4 reproduces supervision 0.32.3 (`semantics="supervision"`) and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`, the module `fastpipo.ensemble_boxes`) on HBB. The facts below come from the installed sources and from `benchmarks/python/v0_4_step0.py` (results in `benchmarks/results/v0.4_step0/`, every probe passes on NumPy 2.5.4 and 1.26.4). Operation sequences are listed in the reference's own order, because the rounding follows it. Implement from this section, not from a guess.
+
+### Where NumPy stays in charge
+
+- **`np.exp` is not libm `exp`** (differs on 4.7% of float64 and 39% of float32 inputs on AVX-512, measured). Every `exp` runs in NumPy, on an array of the reference's dtype. Probe `exp`: for float32 and float64, `np.exp` of a slice (length 1 to 4096, offsets 0 to 63, fresh copy or view) equals the same elements of one `np.exp` of the whole array. A pair weight can therefore be computed in one vectorized call instead of per selection step.
+- **NEP 50 differs between NumPy 1.26 and 2.x** (probe `nep50`). `float32_array /= np.float64(c)` computes `float32(float64(a) / c)` on NumPy 2.x and `float32(a) / float32(c)` on 1.26.4; the two differ on 445,013 of 1,000,000 values. `float32_array += float64_array` computes in float64 and rounds on both. Scalar arithmetic differs too: `np.float32(x) * 3` is float32 on 2.x and float64 on 1.26. The core takes the division rule as a flag measured at import (`division_rule()`), and every score expression that mixes NumPy scalars runs in Python with the same NumPy calls as the reference.
+- **Pairwise sums.** `.sum()` of a 1-D float64 array uses NumPy's pairwise scheme (fewer than 8 elements: left to right; up to 128: eight accumulators `r[0..7]`, combined as `((r0+r1)+(r2+r3))+((r4+r5)+(r6+r7))`, then the tail left to right; above 128: split at `n/2` rounded down to a multiple of 8). `.sum(axis=0)` of a C-contiguous `(k, 4)` array adds row by row. Both were reproduced bit for bit (probes `sum_order`, `ensemble_arithmetic`).
+
+### supervision soft-NMS (`semantics="supervision"`)
+
+- `sigma > 0`, else `ValueError("Value of `sigma` must be greater than 0, {sigma} given.")`.
+- Order: `sort_index = flip(argsort(scores))` (unstable; FastPiPo uses its tie rule).
+- IoU or IoS in float64, rounded to **float32** (`box_iou_batch`). Closed form on the sorted boxes, no re-sort: `S_j = sum over same-category i < j of iou[i, j]**2`, a float32 sum that adds the rows `i = 0, 1, ...` in order (probe `sum_order`: equal to the sequential row sum for 8 to 3,000 boxes), then `decayed = scores * exp(-S / sigma)` where `-S / sigma` stays float32 and `exp` is float32.
+- Score dtype: `result_type(boxes, scores, float64)` without categories, else `result_type(boxes, scores, categories)`. The decayed scores return in input order. Nothing is dropped; `with_soft_nms(score_threshold=t)` drops scores `<= t`.
+
+### supervision WBF (`semantics="supervision"`)
+
+Probe `supervision_fusion`: a loop of plain float64 scalar operations reproduces `_fuse_single_class_boxes` on 4,000 random problems, including score ties and all-zero scores.
+
+- Visit order: `argsort(-score, kind="stable")` (input order on ties, also when every score is 0).
+- Overlap `_box_overlap_float64`: `inter = max(0, min(x2) - max(x1)) * max(0, min(y2) - max(y1))`, IoU `inter / (area_f + area_b - inter)` with `area = (x2 - x1) * (y2 - y1)`, 0 where the denominator is not positive. The best cluster is the first argmax; the box joins it only when `overlap > thr`.
+- New cluster: fused box and origin are the box; `exponent = frexp(score)[1]` (0 for a score of 0).
+- Each member (also the first): `weight = ldexp(score, -exponent)`, `weight_sum += weight`, `size += 1`, `offset = box - origin`, `weighted_offset_sum += weight * offset`, `offset_sum += offset`. From the second member on: `mean_offset = weighted_offset_sum / weight_sum` when `weight_sum > 0`, else `offset_sum / size`; `fused = origin + mean_offset`.
+- Mean score `ldexp(weight_sum / size, exponent)`, times `min(size, num_models) / num_models` when set (NumPy: `minimum` then `/`, then `*`).
+- **Exact path:** when `max(|coordinate|) > float64_max / (2 * n)` or `smallest positive score <= 2 * float64_tiny * max score`, every cluster accumulates `Fraction` totals (weight `Fraction(score)`, or 1 once a cluster's weight sum is 0) and divides before converting to float64. `fastpipo` implements this in Python (`_fusion_exact.py`).
+- Output: classes in `np.unique` order, rows cast to `result_type(dtype, float32)` and stably sorted by descending score.
+
+### ensemble-boxes input handling (WBF, NMW, experimental WBF)
+
+- `weights=None` is all ones. A weight list of the wrong length prints a message and is replaced by ones. `exit()` is called on lists of unequal length and on an unknown `conf_type`; FastPiPo raises `ValueError` with the same text.
+- WBF and NMW (`prefilter_boxes`), per model `t` and box `j`: skip `score < thr`; `label = int(labels[t][j])` (so 1.7 and 1.2 are label 1); coordinates through `float()`; swap x1/x2 and y1/y2 when inverted (`warnings.warn`); clamp each coordinate to [0, 1], in the order x1, x2, y1, y2 (a warning per clamp); skip `(x2 - x1) * (y2 - y1) == 0.0`. Row: `[label, float(score) * weights[t], weights[t], t, x1, y1, x2, y2]` (NMW: `[label, score*w, x1, y1, x2, y2]`). Per label in first-seen order, rows are sorted by `argsort(score)[::-1]`.
+- NMW divides the weights by their maximum first (`np.array(weights) / max(weights)`).
+- The experimental WBF is vectorized and does it in a different order: concatenate, scale scores by weights, drop `score < thr`, then (unless `skip_checks`) sort coordinate pairs, clamp to [0, 1], drop `area <= 0`; then sort by `argsort(score)[::-1]` and split by `np.unique(labels)`, **labels kept as floats**, so non-integer labels stay apart. No warnings.
+
+### ensemble-boxes WBF
+
+- Cluster per label in sorted order. Each box is compared with every fused box (`find_matching_box_fast`, numba, float64): `iou = inter / union` with `inter = max(xB - xA, 0) * max(yB - yA, 0)`, `union = area_fused + new_area - inter`, and 0.0 when `inter == 0` and `union > 0`. The best IoU wins on the first index (`value > best`); a NaN IoU returns that index at once. The box joins only if `best > thr` (strictly).
+- After each join the fused box is rebuilt from **all** members (`get_weighted_box`), in a float32 array: for each member `coords += score * b[4:]` (float64 product, rounded to float32 by the in-place add), `conf += score`, `w += weight`; `box[1] = conf / n` (or the maximum score for `max`), `box[2] = w`, `coords /= conf` with the NEP 50 rule above. The float32 row is stored into the float64 cluster table (probe `ensemble_arithmetic`: 10,000 clusters per `conf_type`, equal).
+- A cluster with `conf == 0` (zero scores kept by `skip_box_thr=0.0`, or `weights=[0, ...]`) divides by zero and returns NaN or inf with a RuntimeWarning. The drop-in returns the same bits and does not raise.
+- Rescale per cluster, float64 scalar expressions in this order: `box_and_model_avg`: `score * n / w`, then `* (sum of the first weight of each unique model, models in sorted order) / weights.sum()`; `absent_model_aware_avg`: `score * n / (w + weights[absent models].sum())`; `max`: `score / weights.max()`; `avg`: `score * min(len(weights), n) / weights.sum()`, or `score * n / weights.sum()` with `allows_overflow=True`.
+- Output: labels concatenated in first-seen order, then `argsort(score)[::-1]`. dtypes: float64 boxes, scores and labels. Empty input: `zeros((0, 4)), zeros(0), zeros(0)`.
+
+### ensemble-boxes NMW
+
+- Cluster per label: each box is compared with the **first box** of every cluster, Python-style IoU (0.0 when `inter == 0`, else `inter / float(area_a + area_b - inter)`); the best IoU (first index on ties) wins if `iou > thr`.
+- Fused box (float32 row of 6): for each member `weight = score * iou(member, first)`, `box[2:] += weight * coords` (float32 accumulation, float64 product), `conf += weight`; `box[0], box[1]` are the first box's label and score; `box[2:] /= conf` (NEP 50 rule). dtype float32 for boxes, scores and labels. No rescale.
+
+### ensemble-boxes experimental WBF
+
+- Per label, a dense IoU matrix of the sorted rows (`inter / (sumArea - inter)`, no zero guard). Seeds in row order: an unused row `j` takes `np.where(iou[j] > thr)[0]` as a set, and the cluster is `list(set_loc - used)`; then `used |= set_loc`. **The member order is CPython set iteration order**, and it decides the rounding of the fused box, so the order comes from the same `set` operations in Python.
+- Fused box: `conf = boxes[:, 1].sum()` and `w = boxes[:, 2].sum()` (pairwise sums of strided columns), `box[4:] = (boxes[:, 1:2] * boxes[:, 4:]).sum(axis=0)` (row-by-row, rounded to float32), `box[1] = conf / n` or the maximum score, `box[4:] /= conf` (NEP 50 rule). The rescale runs on float32 table entries, so `np.float32 * int` follows the installed NumPy (float32 on 2.x, float64 on 1.26): the same expressions run in Python.
+- dtype float32. A label whose boxes are all filtered raises `ValueError` from `np.stack`; `conf_type="max"` raises `IndexError` (it indexes an empty list). An `iou_thr` of 1 or more leaves a seed with no members: `IndexError` (index 0 of an empty array). The drop-in raises the same exceptions.
+
+### ensemble-boxes soft-NMS and NMS (`nms_method`)
+
+- With weights, `scores[i] = (np.array(scores[i]) * weights[i]) / weights.sum()` (float64). Empty models are skipped. Everything is concatenated (dtype promotion over models), then `prepare_boxes`: clamp to [0, 1], sort coordinate pairs, drop `area == 0` (labels and scores filtered with the boxes). Boxes keep their dtype.
+- Per label in `np.unique` order. **Method 3 (NMS)**: `nms_float_fast` (numba): order `scores.argsort()[::-1]`, suppress `ovr > thr`. On float32 input the typing is: float32 coordinates and areas, float32 `xx2 - xx1`, widened to float64 by `np.maximum(0.0, ...)`, `inter = w * h` in float64, `ovr = inter / (float64(area_i + area_j in float32) - inter)` (probe `nms_typing`, 100,000 pairs per dtype, tested at `thr == ovr` and one ulp below). float64 input is float64 throughout. float16 raises `NotImplementedError` (numba).
+- **Methods 1 and 2 (`cpu_soft_nms_float`)** work on `dets = concatenate((boxes, arange(N)[:, None]), axis=1)`, which is **float64 for every float dtype** (float16, float32, float64), so the IoU and the weights are float64 whatever the box dtype (probe `soft_nms_dtypes`: 300 trials for each of the 8 dtype combinations, equal). Integer boxes clamp to 0 or 1 in `prepare_boxes`, so every surviving box is `[0, 0, 1, 1]`, IoU is exactly 1, and the float64 path gives the same numbers. Scores keep their own dtype: `scores[pos:] = weight * scores[pos:]` multiplies in float64 and rounds to it. Outputs: boxes in the input dtype, scores in the score dtype, labels in the label dtype.
+- Loop for `i = 0..N-1`: `pos = i + 1`; for `i != N-1`, `maxpos = argmax(scores[pos:])` (first index), `maxscore = scores[pos + maxpos]`, else `maxscore = scores[-1]`; if `scores[i] < maxscore` swap row, score and area of `i` with `pos + maxpos`. IoU of row `i` against the suffix: `ovr_y = max(0, min(y2) - max(y1))`, `ovr_x = max(0, min(x2) - max(x1))`, `ovr = ovr_y * ovr_x`, `ovr = ovr / ((area_i + area_j) - ovr)`. Weight: linear (`method == 1`) `1.0 - ovr` where `ovr > Nt`, else 1.0; Gaussian (`method == 2`) `exp(-(ovr * ovr) / sigma)` on an array; **any other value (0, 4, ...) is a hard rule inside the soft loop**: weight 0 where `ovr > Nt`, else 1. After the loop keep `score > thresh` in the final layout order. There is no sort, so the output order is the swap layout, not score order.
+- Returns boxes, scores, labels concatenated over labels. Nothing kept gives empty arrays of the concatenation dtypes.
+
+### Documented differences from the references
+
+- `exit()` becomes `ValueError` with the same text; `print()` messages are not reproduced; `warnings.warn` calls are.
+- NaN and inf raise only where they reach the algorithm and make the output meaningless (see `docs/decisions.md`).
+- Tie order where the reference uses an unstable `argsort` (supervision soft-NMS; ensemble-boxes WBF, NMW, NMS, experimental WBF): FastPiPo's tie rule, golden tests use distinct scores per bucket. Where the reference is deterministic (supervision WBF; the ensemble-boxes soft-NMS loop) FastPiPo matches its tie order.

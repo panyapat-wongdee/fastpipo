@@ -1,0 +1,193 @@
+{
+  "machine": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+  "probes": {
+    "ensemble_arithmetic": {
+      "detail": {
+        "division_rule": "f64",
+        "experimental_avg": {
+          "clusters": 5000,
+          "mismatches": 0
+        },
+        "experimental_max": {
+          "clusters": 5000,
+          "mismatches": 0
+        },
+        "nmw": {
+          "clusters": 10000,
+          "mismatches": 0
+        },
+        "pairwise_sum_k_1_to_400_mismatches": 0,
+        "wbf_avg": {
+          "clusters": 10000,
+          "mismatches": 0
+        },
+        "wbf_max": {
+          "clusters": 10000,
+          "mismatches": 0
+        }
+      },
+      "pass": true,
+      "seconds": 9.0
+    },
+    "exp": {
+      "detail": {
+        "float32": {
+          "mismatching_slices": 0,
+          "slices_checked": 262144
+        },
+        "float64": {
+          "mismatching_slices": 0,
+          "slices_checked": 262144
+        }
+      },
+      "pass": true,
+      "seconds": 8.4
+    },
+    "nep50": {
+      "detail": {
+        "differing_values_between_rules": 445013,
+        "inplace_add_f32_plus_f64_array_is_f64": true,
+        "numpy": "2.5.4",
+        "rule": "f64"
+      },
+      "pass": true,
+      "seconds": 0.0
+    },
+    "nms_typing": {
+      "detail": {
+        "float32": {
+          "degenerate_pairs": 15457,
+          "mismatches": 0,
+          "pairs": 100000
+        },
+        "float64": {
+          "degenerate_pairs": 15754,
+          "mismatches": 0,
+          "pairs": 100000
+        }
+      },
+      "pass": true,
+      "seconds": 9.9
+    },
+    "soft_nms_dtypes": {
+      "detail": {
+        "boxes=float32,scores=float32,method=1": {
+          "mismatches": 0,
+          "stored_score_dtype": "float32",
+          "trials": 300
+        },
+        "boxes=float32,scores=float32,method=2": {
+          "mismatches": 0,
+          "stored_score_dtype": "float32",
+          "trials": 300
+        },
+        "boxes=float32,scores=float64,method=1": {
+          "mismatches": 0,
+          "stored_score_dtype": "float64",
+          "trials": 300
+        },
+        "boxes=float32,scores=float64,method=2": {
+          "mismatches": 0,
+          "stored_score_dtype": "float64",
+          "trials": 300
+        },
+        "boxes=float64,scores=float32,method=1": {
+          "mismatches": 0,
+          "stored_score_dtype": "float32",
+          "trials": 300
+        },
+        "boxes=float64,scores=float32,method=2": {
+          "mismatches": 0,
+          "stored_score_dtype": "float32",
+          "trials": 300
+        },
+        "boxes=float64,scores=float64,method=1": {
+          "mismatches": 0,
+          "stored_score_dtype": "float64",
+          "trials": 300
+        },
+        "boxes=float64,scores=float64,method=2": {
+          "mismatches": 0,
+          "stored_score_dtype": "float64",
+          "trials": 300
+        },
+        "float16_boxes_scores_dtype": "float64"
+      },
+      "pass": true,
+      "seconds": 3.3
+    },
+    "sum_order": {
+      "detail": {
+        "100": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "1000": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "16": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "3000": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "31": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "333": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "8": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        },
+        "9": {
+          "iou_dtype": "float32",
+          "sequential_equal": true,
+          "sequential_equal_float64": true,
+          "sum_dtype": "float32"
+        }
+      },
+      "pass": true,
+      "seconds": 2.5
+    },
+    "supervision_fusion": {
+      "detail": {
+        "all_zero_problems": 400,
+        "mismatches": 0,
+        "problems": 4000,
+        "tie_problems": 1000
+      },
+      "pass": true,
+      "seconds": 6.5
+    }
+  },
+  "processor": "x86_64",
+  "versions": {
+    "ensemble-boxes": "1.0.11",
+    "numba": "0.68.1",
+    "numpy": "2.5.4",
+    "pandas": "3.1.2",
+    "python": "3.12.16",
+    "supervision": "0.32.3"
+  }
+}

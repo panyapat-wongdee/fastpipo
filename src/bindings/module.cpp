@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/merge.hpp"
 
@@ -146,10 +147,143 @@ nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, 
     return wrap(std::move(out), {p});
 }
 
+// ---- soft-NMS (v0.4) ----
+
+template <typename Unused>
+using IndexVec = nb::ndarray<const std::int64_t, nb::shape<-1>, nb::c_contig, nb::device::cpu>;
+
+PairSearch pair_search_from(int code) {
+    if (code < 0 || code > 2) throw std::invalid_argument("invalid pair_search code");
+    return static_cast<PairSearch>(code);
+}
+
+template <typename W>
+nb::tuple pairs_to_py(PairList<W>&& p) {
+    const std::size_t k = p.i.size();
+    return nb::make_tuple(wrap(std::move(p.i), {k}), wrap(std::move(p.j), {k}),
+                          wrap(std::move(p.value), {k}));
+}
+
+template <typename T>
+nb::tuple sv_pairs_py(Mat<T> boxes, std::optional<ClassVec> class_ids, int metric, int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (class_ids && class_ids->shape(0) != n)
+        throw std::invalid_argument("boxes and class_ids must have the same length");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    const PairSearch ps = pair_search_from(pair_search);
+    PairList<float> p;
+    {
+        nb::gil_scoped_release release;
+        p = sv_overlap_pairs<T>(boxes.data(), class_ids ? class_ids->data() : nullptr, n,
+                                metric == 0 ? Metric::IoU : Metric::IoS, ps);
+    }
+    return pairs_to_py(std::move(p));
+}
+
+template <typename T>
+nb::tuple eb_pairs_py(Mat<T> boxes, std::optional<ClassVec> class_ids, int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (class_ids && class_ids->shape(0) != n)
+        throw std::invalid_argument("boxes and class_ids must have the same length");
+    const PairSearch ps = pair_search_from(pair_search);
+    PairList<double> p;
+    {
+        nb::gil_scoped_release release;
+        p = eb_overlap_pairs<T>(boxes.data(), class_ids ? class_ids->data() : nullptr, n, ps);
+    }
+    return pairs_to_py(std::move(p));
+}
+
+nb::ndarray<nb::numpy, float> sv_decay_sum_py(IndexVec<void> i, IndexVec<void> j, Vec<float> value,
+                                              IndexVec<void> rank) {
+    const std::size_t n = rank.shape(0);
+    const std::size_t e = i.shape(0);
+    if (j.shape(0) != e || value.shape(0) != e)
+        throw std::invalid_argument("i, j and value must have the same length");
+    PairList<float> p;
+    p.i.assign(i.data(), i.data() + e);
+    p.j.assign(j.data(), j.data() + e);
+    p.value.assign(value.data(), value.data() + e);
+    for (std::size_t k = 0; k < e; ++k)
+        if (p.i[k] < 0 || p.j[k] < 0 || static_cast<std::size_t>(p.i[k]) >= n ||
+            static_cast<std::size_t>(p.j[k]) >= n)
+            throw std::invalid_argument("pair index out of range");
+    for (std::size_t k = 0; k < n; ++k)
+        if (rank.data()[k] < 0 || static_cast<std::size_t>(rank.data()[k]) >= n)
+            throw std::invalid_argument("rank must hold positions in [0, n)");
+    std::vector<float> s;
+    {
+        nb::gil_scoped_release release;
+        s = sv_decay_sum(p, rank.data(), n);
+    }
+    return wrap(std::move(s), {n});
+}
+
+template <typename S>
+nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, IndexVec<void> i,
+                         IndexVec<void> j, Vec<double> weights, int mode) {
+    const std::size_t n = scores.shape(0);
+    const std::size_t e = i.shape(0);
+    if ((class_ids && class_ids->shape(0) != n) || j.shape(0) != e || weights.shape(0) != e)
+        throw std::invalid_argument("inconsistent lengths");
+    if (mode < 0 || mode > 2) throw std::invalid_argument("invalid select mode");
+    PairList<double> p;
+    p.i.assign(i.data(), i.data() + e);
+    p.j.assign(j.data(), j.data() + e);
+    p.value.assign(e, 0.0);
+    for (std::size_t k = 0; k < e; ++k)
+        if (p.i[k] < 0 || p.j[k] < 0 || static_cast<std::size_t>(p.i[k]) >= n ||
+            static_cast<std::size_t>(p.j[k]) >= n || p.i[k] == p.j[k])
+            throw std::invalid_argument("invalid pair index");
+    SelectResult<S> r;
+    {
+        nb::gil_scoped_release release;
+        r = soft_select<S>(scores.data(), class_ids ? class_ids->data() : nullptr, n, p,
+                           weights.data(), static_cast<SelectMode>(mode));
+    }
+    return nb::make_tuple(wrap(std::move(r.scores), {n}), wrap(std::move(r.layout), {n}));
+}
+
+template <typename T>
+nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<T> scores,
+                                               std::optional<ClassVec> class_ids, double iou_thr,
+                                               int pair_search) {
+    const std::size_t n = boxes.shape(0);
+    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
+        throw std::invalid_argument("boxes, scores and class_ids must have the same length");
+    const PairSearch ps = pair_search_from(pair_search);
+    std::vector<std::int64_t> keep;
+    {
+        nb::gil_scoped_release release;
+        keep = eb_nms<T>(boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr, n,
+                         iou_thr, ps);
+    }
+    const std::size_t k = keep.size();
+    return wrap(std::move(keep), {k});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
     m.def("version", [] { return "0.3.0"; });
+    m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("pair_search") = 0);
+    m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("pair_search") = 0);
+    m.def("eb_pairs_f32", &eb_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
+          nb::arg("pair_search") = 0);
+    m.def("eb_pairs_f64", &eb_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
+          nb::arg("pair_search") = 0);
+    m.def("sv_decay_sum", &sv_decay_sum_py, nb::arg("i"), nb::arg("j"), nb::arg("value"),
+          nb::arg("rank"));
+    m.def("soft_select_f32", &soft_select_py<float>, nb::arg("scores"), nb::arg("class_ids").none(),
+          nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
+    m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"), nb::arg("class_ids").none(),
+          nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
+    m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
+    m.def("eb_nms_f64", &eb_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),

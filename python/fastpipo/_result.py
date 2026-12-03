@@ -31,3 +31,14 @@ class MergeResult:
 
 # Name used by the spike releases.
 GreedyNmmResult = MergeResult
+
+
+@dataclass(frozen=True)
+class SoftNmsResult:
+    """Result of `soft_nms`."""
+
+    scores: np.ndarray  # (N,) decayed scores in input order
+    # (K,) int64 input indices. supervision: the boxes with a decayed score above `score_threshold`
+    # (all when None), in input order. ensemble_boxes: the final layout of the reference loop
+    # (buckets by ascending class id), filtered the same way.
+    keep: np.ndarray

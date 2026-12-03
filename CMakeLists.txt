@@ -12,6 +12,7 @@ endif()
 # ---- core library (no Python dependencies) ----
 add_library(fastpipo STATIC
   src/core/merge.cpp
+  src/core/soft_nms.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

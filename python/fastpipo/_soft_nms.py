@@ -1,0 +1,140 @@
+"""soft-NMS for HBB with supervision or ensemble-boxes semantics (docs/semantics.md, "v0.4 reference rules").
+
+The C++ core finds the overlapping pairs and runs the sequential selection. Every `exp` runs here, in
+NumPy, on arrays of the dtype the reference uses, so the bits match the reference on any NumPy build.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+
+import numpy as np
+
+from . import _core
+from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids
+from ._result import SoftNmsResult
+
+_log = logging.getLogger("fastpipo")
+
+_SOFT_SEMANTICS = ("supervision", "ensemble_boxes")
+
+
+def _is_nan(value) -> bool:
+    try:
+        return math.isnan(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _prepare_soft_scores(scores, n):
+    arr = np.asarray(scores)
+    if arr.ndim != 1:
+        raise ValueError(f"scores must have shape (N,), got {arr.shape}")
+    if arr.shape[0] != n:
+        raise ValueError(f"scores has length {arr.shape[0]}, boxes has length {n}")
+    # soft-NMS multiplies scores in their own dtype, so scores are not converted to the box dtype.
+    if arr.dtype not in (np.float32, np.float64):
+        _log.debug("scores: converting dtype %s to float64", arr.dtype)
+        arr = arr.astype(np.float64)
+    return np.ascontiguousarray(arr)
+
+
+def soft_nms(
+    boxes,
+    scores,
+    class_ids=None,
+    *,
+    sigma=0.5,
+    method="gaussian",
+    iou_threshold=0.5,
+    score_threshold=None,
+    metric="iou",
+    class_agnostic=False,
+    semantics="supervision",
+) -> SoftNmsResult:
+    """Soft-NMS on ``(N, 4)`` boxes. Nothing is dropped: scores are decayed.
+
+    ``semantics="supervision"`` reproduces ``sv.box_soft_non_max_suppression`` (Gaussian only, IoU or IoS,
+    single pass). ``semantics="ensemble_boxes"`` reproduces ensemble-boxes' ``soft_nms`` loop (Gaussian or
+    linear, IoU only, re-selects the highest score at every step; ``iou_threshold`` is its ``Nt`` for the
+    linear rule). The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does).
+
+    Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
+    """
+    if _is_oriented(boxes):
+        raise NotImplementedError("oriented boxes (N, 4, 2) are not supported by soft_nms before v0.5")
+    if semantics not in _SOFT_SEMANTICS:
+        raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_SOFT_SEMANTICS)}")
+    if method not in ("gaussian", "linear"):
+        raise ValueError(f"unknown method {method!r}; expected 'gaussian' or 'linear'")
+    if semantics == "supervision" and method != "gaussian":
+        raise ValueError("semantics='supervision' supports method='gaussian' only")
+    metric_code = _METRICS.get(str(metric).lower())
+    if metric_code is None:
+        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+    if semantics == "ensemble_boxes" and metric_code != 0:
+        raise ValueError("semantics='ensemble_boxes' supports metric='iou' only (got 'ios')")
+    if semantics == "supervision":
+        if not sigma > 0:  # NaN fails too, as in supervision
+            raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+    else:
+        if _is_nan(sigma):
+            raise ValueError("sigma must not be NaN")
+        if method == "gaussian" and float(sigma) == 0.0:
+            raise ValueError("sigma must not be 0 with method='gaussian' (the reference returns NaN scores)")
+    if _is_nan(iou_threshold):
+        raise ValueError("iou_threshold must not be NaN")
+    if score_threshold is not None and _is_nan(score_threshold):
+        raise ValueError("score_threshold must not be NaN")
+
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    s = _prepare_soft_scores(scores, n)
+    category_dtype = None if class_ids is None or class_agnostic else np.asarray(class_ids).dtype
+    c = None if class_agnostic else _prepare_class_ids(class_ids, n)
+    _check_finite(b, s)
+
+    if semantics == "supervision":
+        score_dtype = (
+            np.result_type(b.dtype, s.dtype, np.float64)
+            if category_dtype is None
+            else np.result_type(b.dtype, s.dtype, category_dtype)
+        )
+        if n == 0:
+            return SoftNmsResult(scores=np.zeros(0, dtype=score_dtype), keep=np.zeros(0, dtype=np.int64))
+        # The FastPiPo tie rule stands in for supervision's unstable argsort.
+        order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+        rank = np.empty(n, dtype=np.int64)
+        rank[order] = np.arange(n, dtype=np.int64)
+        pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
+        decay_sum = _core.sv_decay_sum(*pairs, rank)
+        decayed = s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
+        if score_threshold is None:
+            keep = np.arange(n, dtype=np.int64)
+        else:
+            keep = np.flatnonzero(decayed > score_threshold).astype(np.int64)
+        return SoftNmsResult(scores=decayed, keep=keep)
+
+    # ensemble-boxes: pair IoUs in C++, pair weights in NumPy, selection loop in C++
+    if n == 0:
+        return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
+    i, j, value = (_core.eb_pairs_f32 if b.dtype == np.float32 else _core.eb_pairs_f64)(b, c)
+    if method == "linear":
+        weight = np.ones(value.shape[0])
+        mask = value > iou_threshold
+        weight[mask] = 1.0 - value[mask]
+    else:
+        ovr = value.copy()
+        np.multiply(ovr, ovr, out=ovr)
+        np.negative(ovr, out=ovr)
+        weight = ovr / sigma
+        np.exp(weight, out=weight)
+    weight = np.ascontiguousarray(weight, dtype=np.float64)
+    select = _core.soft_select_f32 if s.dtype == np.float32 else _core.soft_select_f64
+    out_scores, layout = select(s, c, i, j, weight)
+    if score_threshold is None:
+        keep = layout
+    else:
+        keep = layout[out_scores[layout] > score_threshold]
+    return SoftNmsResult(scores=out_scores, keep=np.ascontiguousarray(keep, dtype=np.int64))

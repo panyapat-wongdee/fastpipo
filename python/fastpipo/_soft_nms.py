@@ -103,13 +103,7 @@ def soft_nms(
         )
         if n == 0:
             return SoftNmsResult(scores=np.zeros(0, dtype=score_dtype), keep=np.zeros(0, dtype=np.int64))
-        # The FastPiPo tie rule stands in for supervision's unstable argsort.
-        order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
-        rank = np.empty(n, dtype=np.int64)
-        rank[order] = np.arange(n, dtype=np.int64)
-        pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
-        decay_sum = _core.sv_decay_sum(*pairs, rank)
-        decayed = s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
+        decayed = sv_decayed(b, s, c, metric_code, sigma, score_dtype)
         if score_threshold is None:
             keep = np.arange(n, dtype=np.int64)
         else:
@@ -121,6 +115,19 @@ def soft_nms(
         return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
     out_scores, keep = eb_soft_arrays(b, s, c, method, iou_threshold, sigma, score_threshold)
     return SoftNmsResult(scores=out_scores, keep=keep)
+
+
+def sv_decayed(b, s, c, metric_code, sigma, score_dtype):
+    """supervision's decayed scores (input order) for prepared arrays: float32/float64 boxes `(n, 4)` and
+    scores, int64 classes or None, `n >= 1`. `sigma` is used as given (its type matters to NumPy)."""
+    n = len(b)
+    # The FastPiPo tie rule stands in for supervision's unstable argsort.
+    order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+    rank = np.empty(n, dtype=np.int64)
+    rank[order] = np.arange(n, dtype=np.int64)
+    pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
+    decay_sum = _core.sv_decay_sum(*pairs, rank)
+    return s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
 
 
 def eb_soft_arrays(b, s, c, rule, iou_threshold, sigma, score_threshold):

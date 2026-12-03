@@ -1,4 +1,5 @@
-"""supervision adapter: ``with_nms`` and ``with_nmm`` for ``sv.Detections`` backed by FastPiPo.
+"""supervision adapter: ``with_nms``, ``with_nmm`` and ``with_soft_nms`` for ``sv.Detections`` backed by
+FastPiPo, plus the array functions ``box_soft_non_max_suppression`` and ``box_weighted_box_fusion``.
 
 Both functions take the same arguments as ``Detections.with_nms`` / ``with_nmm`` and return the
 same result (boxes, confidences, class ids, tracker ids, ``data`` columns and metadata of the
@@ -17,6 +18,8 @@ from __future__ import annotations
 import numpy as np
 
 from . import _api
+from ._fusion import _sv_fusion_rows
+from ._soft_nms import soft_nms as _soft_nms, sv_decayed
 
 _FLOATS = (np.dtype(np.float32), np.dtype(np.float64))
 
@@ -143,3 +146,155 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         conf[merged] = r.scores[merged]
         out.confidence = conf
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# soft-NMS and weighted box fusion
+
+
+def _soft_fast_path(detections, class_agnostic) -> bool:
+    """True when FastPiPo reproduces ``Detections.with_soft_nms`` for these detections."""
+    if detections.mask is not None or _has_obb(detections):
+        return False
+    xyxy, conf = detections.xyxy, detections.confidence
+    if conf is None or xyxy.dtype not in _FLOATS or conf.dtype not in _FLOATS:
+        return False
+    if not class_agnostic:
+        cid = detections.class_id
+        if cid is None or cid.dtype.kind not in "iu":
+            return False
+    return True
+
+
+def _sigma_is_nan(sigma) -> bool:
+    try:
+        return bool(np.isnan(float(sigma)))
+    except (TypeError, ValueError):
+        return False
+
+
+def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, score_threshold=None):
+    """``detections.with_soft_nms(...)`` computed by FastPiPo (supervision semantics).
+
+    Returns a copy with the decayed confidence; with ``score_threshold`` the detections whose decayed
+    confidence is at or below it are dropped. Mask and oriented-box detections, and detections with an
+    infinite box coordinate or confidence, are passed to supervision. NaN in the boxes, the confidence or
+    ``sigma`` raises ``ValueError``.
+    """
+    if len(detections) == 0:
+        return detections
+    if not _soft_fast_path(detections, class_agnostic):
+        return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
+    xyxy, conf = detections.xyxy, detections.confidence
+    if np.isnan(xyxy).any() or np.isnan(conf).any():
+        raise ValueError("Soft-NMS needs boxes and confidences without NaN")
+    if _sigma_is_nan(sigma):
+        raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+    if np.isinf(xyxy).any() or np.isinf(conf).any():
+        return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
+    if score_threshold is not None and _sigma_is_nan(score_threshold):
+        raise ValueError("score_threshold must not be NaN")
+    result = _soft_nms(
+        xyxy, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
+        semantics="supervision",
+    )
+    out = detections[np.arange(len(detections))]
+    out.confidence = result.scores
+    if score_threshold is None:
+        return out
+    return out[result.scores > score_threshold]
+
+
+def _metric_from(overlap_metric):
+    from supervision.detection.utils.iou_and_nms import OverlapMetric
+
+    return OverlapMetric.from_value(overlap_metric)
+
+
+def _category_codes(categories):
+    """int64 codes that order and group like the category values (exact value equality)."""
+    if np.all(np.isfinite(categories)) and np.all(categories == np.round(categories)):
+        if categories.size == 0 or (categories.min() > -(2.0**62) and categories.max() < 2.0**62):
+            return categories.astype(np.int64)
+    return np.unique(categories, return_inverse=True)[1].reshape(-1).astype(np.int64)
+
+
+def box_soft_non_max_suppression(predictions, sigma: float = 0.5, overlap_metric="IOU"):
+    """``sv.box_soft_non_max_suppression`` computed by FastPiPo: decayed scores in input order.
+
+    ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Infinite values
+    and unusual input are passed to supervision; NaN in the boxes or scores raises ``ValueError``.
+    """
+    from supervision.detection.utils.iou_and_nms import box_soft_non_max_suppression as sv_function
+
+    metric = _metric_from(overlap_metric)
+    ok = (
+        isinstance(predictions, np.ndarray)
+        and predictions.ndim == 2
+        and predictions.shape[1] in (5, 6)
+        and predictions.dtype in _FLOATS
+        and len(predictions) > 0
+    )
+    if not ok:
+        return sv_function(predictions, sigma=sigma, overlap_metric=metric)
+    boxes, scores = predictions[:, :4], predictions[:, 4]
+    categories = predictions[:, 5] if predictions.shape[1] > 5 else None
+    if np.isnan(boxes).any() or np.isnan(scores).any():
+        raise ValueError("Soft-NMS needs boxes and scores without NaN")
+    if _sigma_is_nan(sigma):
+        raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+    non_finite = np.isinf(boxes).any() or np.isinf(scores).any()
+    if categories is not None:
+        non_finite = non_finite or not np.all(np.isfinite(categories))
+    if non_finite:
+        return sv_function(predictions, sigma=sigma, overlap_metric=metric)
+    if not sigma > 0:
+        raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+    dtype = predictions.dtype
+    score_dtype = np.result_type(dtype, dtype, dtype if categories is not None else np.float64)
+    return sv_decayed(
+        np.ascontiguousarray(boxes), np.ascontiguousarray(scores),
+        None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
+        score_dtype,
+    )
+
+
+def box_weighted_box_fusion(predictions, iou_threshold: float = 0.5, overlap_metric="IOU", num_models=None):
+    """``sv.box_weighted_box_fusion`` computed by FastPiPo (same validation, same output).
+
+    ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Returns the fused
+    predictions ordered by descending score, with the dtype supervision gives.
+    """
+    from supervision.detection.utils import iou_and_nms as sv
+
+    sv_function = sv.box_weighted_box_fusion
+    sv.OverlapMetric  # noqa: B018  (fails early if the module layout changed)
+    sv._validate_iou_threshold(iou_threshold)
+    sv._validate_num_models(num_models)
+    metric = _metric_from(overlap_metric)
+    sv._validate_fusion_predictions_shape(predictions)
+    output_dtype = np.result_type(predictions.dtype, np.float32)
+    if len(predictions) == 0:
+        return predictions.astype(output_dtype)
+    if predictions.dtype not in _FLOATS:
+        return sv_function(predictions, iou_threshold, metric, num_models)
+    sv._validate_fusion_confidences(predictions[:, 4])
+    sv._validate_fusion_boxes(predictions[:, :4])
+    with_class = predictions.shape[1] > 5
+    classes = predictions[:, 5] if with_class else None
+    if with_class:
+        sv._validate_fusion_class_ids(classes)
+    if with_class:
+        unique, codes = np.unique(classes, return_inverse=True)
+        codes = codes.reshape(-1).astype(np.int64)
+    else:
+        unique, codes = None, None
+    result = _sv_fusion_rows(
+        np.ascontiguousarray(predictions[:, :4], dtype=np.float64),
+        np.ascontiguousarray(predictions[:, 4], dtype=np.float64),
+        codes, _api._METRICS[metric.value.lower()], float(iou_threshold), num_models, output_dtype, validate=False,
+    )
+    columns = [result.boxes, result.scores[:, None]]
+    if with_class:
+        columns.append(unique[result.class_ids].astype(output_dtype)[:, None])
+    return np.hstack(columns)

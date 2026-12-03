@@ -177,7 +177,7 @@ def test_bad_full_shape():
 def test_method_and_semantics_errors():
     args = (f32([[0, 0, 10, 10]]), f32([0.9]), None, [1], [[0, 0]])
     with pytest.raises(ValueError, match="unknown method"):
-        fpp.merge_tiles(*args, method="wbf")
+        fpp.merge_tiles(*args, method="bogus")  # was "wbf" before v0.4 made it a method
     with pytest.raises(ValueError, match="greedy_nmm"):
         fpp.merge_tiles(*args, method="nmm", semantics="supervision")
 
@@ -332,3 +332,28 @@ def test_obb_nmm_raises():
 def test_obb_tiles_empty():
     r = fpp.merge_tiles(np.zeros((0, 4, 2), np.float32), np.zeros(0, np.float32), None, [0, 0], [[0, 0], [5, 5]])
     assert r.boxes.shape == (0, 4, 2) and r.xyxy.shape == (0, 4)
+
+
+def test_merge_tiles_soft_wbf_sahi_raises():
+    boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11]], dtype=np.float32)
+    scores = np.array([0.9, 0.8], dtype=np.float32)
+    for method in ("soft_nms", "wbf"):
+        with pytest.raises(ValueError, match="supervision"):
+            fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method=method, semantics="sahi", full_shape=(100, 100))
+        r = fpp.merge_tiles(boxes, scores, None, [2], [[5, 5]], method=method)  # defaults to supervision
+        assert r is not None
+
+
+def test_merge_tiles_soft_wbf_validation():
+    boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11]], dtype=np.float32)
+    scores = np.array([0.9, 0.8], dtype=np.float32)
+    with pytest.raises(ValueError, match="sigma"):
+        fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method="soft_nms", sigma=0)
+    with pytest.raises(ValueError, match="num_models"):
+        fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method="wbf", num_models=0)
+    with pytest.raises(ValueError, match="full_shape"):
+        fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method="wbf", full_shape=(10, 10))
+    soft = fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method="soft_nms")
+    assert isinstance(soft, fpp.SoftNmsResult) and soft.keep.tolist() == [0, 1]
+    fused = fpp.merge_tiles(boxes, scores, None, [2], [[0, 0]], method="wbf", threshold=0.5)
+    assert isinstance(fused, fpp.FusionResult) and fused.groups.indptr.tolist() == [0, 2]

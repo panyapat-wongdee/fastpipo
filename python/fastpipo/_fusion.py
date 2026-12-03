@@ -128,10 +128,16 @@ def weighted_boxes_fusion(
     b = np.ascontiguousarray(b32, dtype=np.float64)
     s = np.ascontiguousarray(s_raw, dtype=np.float64)
     _check_finite(b, s)
-    if np.any(s < 0):
-        raise ValueError("scores must be non-negative")
-    if not np.all((b[:, 2] >= b[:, 0]) & (b[:, 3] >= b[:, 1])):
-        raise ValueError("boxes must satisfy x1 <= x2 and y1 <= y2")
+    return _sv_fusion_rows(b, s, c, metric_code, thr, num_models, out_dtype)
+
+
+def _sv_fusion_rows(b, s, c, metric_code, thr, num_models, out_dtype, validate=True):
+    """supervision WBF on float64 boxes `(n, 4)` and scores, int64 classes or None, `n >= 1`."""
+    if validate:
+        if np.any(s < 0):
+            raise ValueError("scores must be non-negative")
+        if not np.all((b[:, 2] >= b[:, 0]) & (b[:, 3] >= b[:, 1])):
+            raise ValueError("boxes must satisfy x1 <= x2 and y1 <= y2")
 
     fused, wsum, sizes, exps, cls_ids, indptr, indices = _sv_clusters(b, s, c, metric_code, thr)
     mean_scores = np.ldexp(wsum / sizes, exps)

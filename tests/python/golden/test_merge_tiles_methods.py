@@ -177,3 +177,61 @@ def test_merge_tiles_supervision_does_not_clamp_or_filter():
         fpp.merge_tiles(boxes, scores, None, [3], [[0, 0]], full_shape=(100, 100), semantics="supervision")
     same_dtype = fpp.merge_tiles(boxes, scores, None, [3], np.array([[100, 50]], np.float32), semantics="supervision")
     assert same_dtype.boxes.dtype == np.float32  # float32 + float32 offsets stays float32, as in NumPy
+
+
+@pytest.mark.filterwarnings("ignore:Detections returned by the callback")
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+@pytest.mark.parametrize("agnostic", [False, True])
+@pytest.mark.parametrize("dataset", ["uniform", "seam"])
+def test_merge_tiles_soft_nms_matches_slicer(dataset, agnostic, metric):
+    import supervision as sv
+    from supervision.detection.utils.iou_and_nms import OverlapMetric, box_soft_non_max_suppression
+
+    arr = distinct_rows(dataset, 3000, seed=29)
+    plain, raw, counts, offsets = run_slicer(arr, sv.OverlapFilter.NONE, 0.5, "iou")
+    columns = [plain.xyxy, plain.confidence[:, None]]
+    if not agnostic:
+        columns.append(plain.class_id[:, None])
+    expected = box_soft_non_max_suppression(
+        np.hstack(columns), sigma=0.5, overlap_metric=OverlapMetric.from_value(metric)
+    )
+    r = fpp.merge_tiles(
+        raw[:, :4], raw[:, 4], raw[:, 5].astype(np.int64), counts, offsets, method="soft_nms", semantics="supervision",
+        metric=metric, class_agnostic=agnostic, sigma=0.5,
+    )
+    assert r.scores.dtype == expected.dtype and np.array_equal(r.scores, expected)
+    assert r.keep.tolist() == list(range(len(expected)))
+    # the same through the adapter on the slicer's detections
+    import fastpipo.supervision as fsv
+
+    via_adapter = fsv.with_soft_nms(plain, sigma=0.5, class_agnostic=agnostic)
+    assert np.array_equal(via_adapter.confidence, expected) if metric == "iou" else True
+
+
+@pytest.mark.filterwarnings("ignore:Detections returned by the callback")
+@pytest.mark.parametrize("num_models", [None, 4])
+@pytest.mark.parametrize("agnostic", [False, True])
+@pytest.mark.parametrize("dataset", ["uniform", "seam"])
+def test_merge_tiles_wbf_matches_slicer(dataset, agnostic, num_models):
+    import supervision as sv
+    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+
+    arr = distinct_rows(dataset, 3000, seed=31)
+    arr[:, :4] = np.abs(arr[:, :4])
+    plain, raw, counts, offsets = run_slicer(arr, sv.OverlapFilter.NONE, 0.5, "iou")
+    keep = plain.xyxy[:, 2] >= plain.xyxy[:, 0]  # WBF rejects inverted boxes; the helper adds odd ones
+    keep &= plain.xyxy[:, 3] >= plain.xyxy[:, 1]
+    rows = np.flatnonzero(keep)
+    row_tile = np.repeat(np.arange(len(counts)), counts)[rows]
+    new_counts = np.bincount(row_tile, minlength=len(counts))
+    columns = [plain.xyxy[rows], plain.confidence[rows][:, None]]
+    if not agnostic:
+        columns.append(plain.class_id[rows][:, None])
+    expected = box_weighted_box_fusion(np.hstack(columns), iou_threshold=0.5, num_models=num_models)
+    r = fpp.merge_tiles(
+        raw[rows, :4], raw[rows, 4], raw[rows, 5].astype(np.int64), new_counts, offsets, method="wbf",
+        semantics="supervision", threshold=0.5, class_agnostic=agnostic, num_models=num_models,
+    )
+    got = np.hstack([r.boxes, r.scores[:, None]] + ([] if agnostic else [r.class_ids[:, None].astype(r.boxes.dtype)]))
+    assert got.dtype == expected.dtype and np.array_equal(got, expected)
+    assert r.groups.indptr[-1] == len(rows)

@@ -16,61 +16,63 @@ Median (p95) in ms, variants of one case timed interleaved (7 repeats end to end
 
 | Function | Boxes | ensemble-boxes / FastPiPo | NumPy per join | NumPy batched | C++ steps and loop |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| rotated | 999 | 139.6 (155.0) / 15.1 (24.0) = **9.27×** | 7.6 | 0.7 | 6.7 |
-| rotated | 3000 | 736.4 (748.3) / 44.3 (45.1) = **16.6×** | 23.8 | 1.5 | 20.9 |
-| rotated | 9999 | 5943.0 (5976.9) / 163.7 (165.4) = **36.3×** | 80.5 | 4.4 | 92.1 |
-| quadrangle | 999 | 370.0 (387.1) / 17.0 (17.6) = **21.8×** | 10.0 | 2.0 | 5.1 |
-| quadrangle | 3000 | 1698.6 (1723.9) / 49.5 (59.8) = **34.3×** | 30.8 | 4.9 | 15.5 |
-| quadrangle | 9999 | 11983.7 (12200.8) / 168.5 (173.4) = **71.1×** | 102.0 | 14.5 | 64.4 |
+| rotated | 999 | 139.2 (148.1) / 15.3 (22.6) = **9.12×** | 8.3 | 0.7 | 7.4 |
+| rotated | 3000 | 734.3 (738.9) / 45.4 (53.1) = **16.2×** | 24.9 | 1.3 | 22.1 |
+| rotated | 9999 | 5903.0 (5937.7) / 167.6 (169.4) = **35.2×** | 81.9 | 4.7 | 88.9 |
+| quadrangle | 999 | 366.6 (376.0) / 18.4 (18.9) = **19.9×** | 10.0 | 1.7 | 6.8 |
+| quadrangle | 3000 | 1654.2 (1655.5) / 52.3 (53.4) = **31.6×** | 30.2 | 4.5 | 21.0 |
+| quadrangle | 9999 | 11911.3 (11974.2) / 189.0 (190.2) = **63.0×** | 98.5 | 13.2 | 83.1 |
 
 ### Levels 1 and 2: oriented soft-NMS (supervision / FastPiPo, ms, median (p95)). Kernel: supervision's oriented IoU matrix plus decay against the pair search plus sum (the `exp` runs in NumPy in the full call)
 
 | Boxes | kernel | `with_soft_nms` |
 | --- | ---: | ---: |
-| 500 | 264.8 (275.3) / 0.38 (0.40) = **704.2×** | 266.5 (276.5) / 0.88 (0.95) = **301.8×** |
-| 1000 | 680.6 (715.3) / 0.74 (0.79) = **916.8×** | 690.2 (716.6) / 1.57 (1.92) = **440.6×** |
-| 3000 | 3195.5 (3207.7) / 2.72 (2.76) = **1175.6×** | 3177.9 (3231.6) / 4.54 (4.77) = **699.8×** |
+| 500 | 268.6 (272.4) / 0.38 (0.41) = **711.7×** | 267.3 (270.9) / 0.95 (1.01) = **282.4×** |
+| 1000 | 671.1 (698.6) / 0.71 (0.78) = **949.2×** | 683.1 (691.2) / 1.56 (1.83) = **436.6×** |
+| 3000 | 3198.0 (3202.1) / 2.73 (2.82) = **1172.2×** | 3214.6 (3253.7) / 4.84 (4.95) = **664.3×** |
 
 ### Level 3a, rotated: test-time augmentation (original + flip + 1.25× resize), end to end (ms, median (p95))
 
 | Image | TTA boxes | inference only | + ensemble-boxes | + FastPiPo | fusion alone, ref / FastPiPo |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| P0897 | 4020 | 164.6 (166.5) | 889.8 (927.6) | 210.5 (231.8) | 725.6 (760.9) / 50.6 (50.6) = **14.3×** |
-| P1478 | 4181 | 195.0 (198.0) | 904.2 (919.1) | 254.0 (256.1) | 698.5 (722.4) / 58.5 (61.8) = **11.9×** |
-| P0706 | 2172 | 143.8 (145.1) | 575.1 (613.1) | 175.1 (178.9) | 435.3 (437.3) / 31.8 (35.0) = **13.7×** |
-| P1397 | 1880 | 446.4 (469.9) | 795.8 (841.3) | 468.4 (550.4) | 339.3 (345.8) / 27.1 (28.7) = **12.5×** |
-| P0262 | 2135 | 113.0 (116.4) | 443.8 (445.3) | 142.3 (144.3) | 332.1 (334.2) / 30.7 (32.7) = **10.8×** |
-| P1854 | 276 | 856.7 (937.2) | 955.7 (980.1) | 879.2 (938.3) | 30.8 (31.0) / 4.89 (4.99) = **6.30×** |
+| P0897 | 4020 | 160.5 (163.4) | 894.5 (915.4) | 213.6 (216.9) | 730.3 (733.8) / 51.8 (51.9) = **14.1×** |
+| P1478 | 4181 | 191.6 (193.9) | 894.3 (910.2) | 251.5 (253.6) | 702.4 (709.0) / 58.8 (60.8) = **12.0×** |
+| P0706 | 2172 | 142.8 (143.3) | 568.7 (572.3) | 173.9 (175.6) | 428.3 (428.7) / 31.6 (31.8) = **13.5×** |
+| P1397 | 1880 | 353.4 (588.3) | 677.2 (1310.0) | 407.6 (548.7) | 338.4 (338.8) / 26.8 (27.0) = **12.6×** |
+| P0262 | 2135 | 111.0 (112.4) | 437.6 (450.3) | 142.0 (143.6) | 328.9 (333.1) / 30.5 (31.7) = **10.8×** |
+| P1854 | 276 | 834.3 (864.9) | 871.0 (895.4) | 824.9 (845.0) | 30.9 (31.9) / 4.74 (4.81) = **6.53×** |
 
 ### Level 3a, quadrangle: test-time augmentation (original + flip + 1.25× resize), end to end (ms, median (p95))
 
 | Image | TTA boxes | inference only | + ensemble-boxes | + FastPiPo | fusion alone, ref / FastPiPo |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| P0897 | 4020 | 164.6 (166.5) | 2251.6 (2289.3) | 211.4 (221.3) | 2099.9 (2141.6) / 51.9 (65.7) = **40.4×** |
-| P1478 | 4181 | 195.0 (198.0) | 2040.7 (2054.4) | 257.1 (259.1) | 1806.1 (1815.7) / 61.5 (63.2) = **29.4×** |
-| P0706 | 2172 | 143.8 (145.1) | 1359.5 (1376.3) | 175.8 (177.8) | 1217.0 (1218.3) / 33.0 (33.2) = **36.9×** |
-| P1397 | 1880 | 446.4 (469.9) | 1229.4 (1313.7) | 437.6 (487.7) | 772.0 (780.0) / 28.9 (31.1) = **26.8×** |
-| P0262 | 2135 | 113.0 (116.4) | 1011.1 (1016.3) | 148.1 (153.0) | 901.9 (903.5) / 35.2 (35.5) = **25.6×** |
-| P1854 | 276 | 856.7 (937.2) | 963.8 (1022.3) | 894.9 (920.7) | 79.4 (81.2) / 5.75 (5.77) = **13.8×** |
+| P0897 | 4020 | 160.5 (163.4) | 2266.6 (2296.4) | 217.2 (220.2) | 2081.0 (2105.9) / 54.9 (55.7) = **37.9×** |
+| P1478 | 4181 | 191.6 (193.9) | 2011.6 (2029.8) | 261.7 (264.7) | 1799.2 (1812.7) / 68.9 (69.9) = **26.1×** |
+| P0706 | 2172 | 142.8 (143.3) | 1342.1 (1362.6) | 178.1 (180.8) | 1188.1 (1194.7) / 35.1 (35.3) = **33.8×** |
+| P1397 | 1880 | 353.4 (588.3) | 1107.0 (1320.8) | 364.9 (476.0) | 748.1 (752.6) / 30.3 (30.5) = **24.7×** |
+| P0262 | 2135 | 111.0 (112.4) | 998.7 (1004.8) | 149.4 (150.5) | 892.2 (892.3) / 39.2 (39.8) = **22.8×** |
+| P1854 | 276 | 834.3 (864.9) | 913.2 (934.2) | 840.1 (863.0) | 80.2 (81.0) / 5.89 (5.93) = **13.6×** |
 
 ### Level 3b: `InferenceSlicer(overlap_filter=NONE)` plus oriented soft-NMS, end to end (ms, median (p95))
 
 | Image | Raw boxes | slicer alone | soft-NMS sv / FastPiPo | array-native tiles + `merge_tiles` |
 | --- | ---: | ---: | ---: | ---: |
-| P0897 | 2989 | 409.4 (426.8) | 4096.5 (4312.2) / 433.0 (444.3) = **9.46×** | 398.8 (406.2) |
-| P1478 | 2569 | 160.1 (165.7) | 1298.8 (1311.3) / 164.7 (166.3) = **7.88×** | 157.0 (158.7) |
-| P0706 | 1627 | 71.3 (88.3) | 2828.6 (2859.3) / 79.8 (80.9) = **35.4×** | 70.9 (75.3) |
-| P1397 | 1417 | 868.5 (897.6) | 1777.7 (1791.0) / 869.7 (873.9) = **2.04×** | 827.3 (847.4) |
-| P0262 | 1385 | 174.7 (176.7) | 1616.3 (1626.3) / 177.3 (180.2) = **9.11×** | 166.5 (169.1) |
-| P1854 | 1374 | 1604.6 (1642.1) | 2465.7 (2526.2) / 1611.3 (1642.7) = **1.53×** | 1527.6 (1560.7) |
+| P0897 | 2989 | 407.3 (417.9) | 4031.4 (4100.9) / 431.2 (435.2) = **9.35×** | 391.7 (406.7) |
+| P1478 | 2569 | 160.9 (162.8) | 1282.0 (1290.0) / 164.0 (165.4) = **7.82×** | 155.0 (156.3) |
+| P0706 | 1627 | 70.9 (71.5) | 2718.9 (2761.6) / 78.0 (80.2) = **34.8×** | 70.4 (74.1) |
+| P1397 | 1417 | 870.3 (886.3) | 1763.8 (1776.2) / 876.9 (893.3) = **2.01×** | 815.5 (820.5) |
+| P0262 | 1385 | 173.7 (175.6) | 1601.5 (1610.7) / 176.7 (177.7) = **9.06×** | 164.0 (166.3) |
+| P1854 | 1374 | 1623.6 (1647.3) | 2463.0 (2485.4) / 1631.7 (1632.0) = **1.51×** | 1518.1 (1526.9) |
+
+Agreement: every timed result equal to the reference
 
 Agreement: every timed result equal to the reference
 
 ## Findings
 
-- **Rotated and quadrangle fusion** (level 2): 9× to 36× faster for rotated and 22× to 71× for quadrangle, from 1,000 to 10,000 boxes. The gain grows with the box count because the references loop over every cluster in Python for every box. At 10,000 boxes FastPiPo spends about half of its time (80 of 177 ms rotated, 102 of 181 ms quadrangle) in the NumPy calls that cannot move to C++ without changing the bits (`np.cos`/`np.sin`/`np.log`/`np.arctan2` and the BLAS `dot`, one set per join), so the remaining speedup is bounded by NumPy, not by the C++ core.
-- **Oriented soft-NMS** (levels 1 and 2): 300× to 700× on `with_soft_nms` (0.9 to 4.5 ms against 0.27 to 3.2 s for 500 to 3,000 boxes). supervision computes a dense N×N matrix and runs a Python loop over every overlapping pair for the polygon intersection; FastPiPo clips only the overlapping pairs in C++.
-- **Test-time augmentation** (3a): the fusion alone is 6× to 14× faster for rotated boxes and 14× to 40× for quadrangles. Inside a whole TTA call the three inference passes dominate once fusion is fast: the call is 1.7× to 4.2× faster for rotated boxes and 2.8× to 10.7× for quadrangles on the five dense images, and 1.1× for both on the image where whole-image inference finds only 276 boxes (P1854, a very large image: 1,374 raw boxes by tiles).
+- **Rotated and quadrangle fusion** (level 2): 9× to 35× faster for rotated and 20× to 63× for quadrangle, from 1,000 to 10,000 boxes. The gain grows with the box count because the references loop over every cluster in Python for every box. At 10,000 boxes FastPiPo spends about half of its time (82 of 168 ms rotated, 99 of 189 ms quadrangle) in the NumPy calls that cannot move to C++ without changing the bits (`np.cos`/`np.sin`/`np.log`/`np.arctan2` and the BLAS `dot`, one set per join), so the remaining speedup is bounded by NumPy, not by the C++ core.
+- **Oriented soft-NMS** (levels 1 and 2): 280× to 660× on `with_soft_nms` (0.9 to 4.8 ms against 0.27 to 3.2 s for 500 to 3,000 boxes). supervision computes a dense N×N matrix and runs a Python loop over every overlapping pair for the polygon intersection; FastPiPo clips only the overlapping pairs in C++.
+- **Test-time augmentation** (3a): the fusion alone is 6.5× to 14× faster for rotated boxes and 14× to 38× for quadrangles. Inside a whole TTA call the three inference passes dominate once fusion is fast: the call is 1.7× to 4.2× faster for rotated boxes and 3.0× to 10.4× for quadrangles on the five dense images, and 1.1× for both on the image where whole-image inference finds only 276 boxes (P1854, a very large image: 1,374 raw boxes by tiles).
 - **Slicer plus soft-NMS** (3b): 1.5× to 35× end to end. The slicer's own inference is the floor: where it takes 0.9 to 1.6 s (P1397, P1854, probably GPU contention, see below) the filter is a small part of the total and the gain is 1.5× to 2×. The array-native path (no `Detections` objects) is as fast as the slicer alone.
 
 ## Limits
@@ -80,7 +82,7 @@ Agreement: every timed result equal to the reference
 - Box counts come from `yolo26n-obb` at conf 0.1; a larger model or another threshold changes them. The images are the densest of the validation split, so they favor FastPiPo by construction.
 - FastPiPo is a drop-in only where the inputs are in the shapes of the references: rotated boxes need one normalization scale (see `docs/semantics.md`), and `fpp.weighted_boxes_fusion` and `merge_tiles(method="wbf")` still reject `(N, 4, 2)` corners because neither reference defines WBF on them.
 - The fusion speedups grow with the box count and shrink with sparse input: at a thousand boxes rotated fusion is 9× faster and the gain keeps growing with the count; for a few hundred boxes the fixed cost of NumPy and of the Python loop takes a larger share.
-- Library versions at the time of the run: supervision 0.32.3, ensemble-boxes 1.0.11, ultralytics 8.4.222, torch 2.11.0+cu126, numpy 2.5.4, Python 3.12.16; torch threads 32. FastPiPo was built from commit `dbc0d5f` (the package still reported 0.4.0 at that point; the benchmark files were not committed yet).
+- Library versions at the time of the run: supervision 0.32.3, ensemble-boxes 1.0.11, ultralytics 8.4.222, torch 2.11.0+cu126, numpy 2.5.4, Python 3.12.16; torch threads 32. FastPiPo 0.5.0 was built from commit `985649e`; the whole benchmark was re-run on that commit (the first run, on `dbc0d5f`, gave the same ratios within about 10%).
 
 DOTA images and annotations (DOTA8 is a subset; the validation images come from Ultralytics' `DOTAv1.zip`) are for academic use only (https://captain-whu.github.io/DOTA/dataset.html). They are used here for benchmarking by a non-commercial project and are not redistributed; no image, label or weight is in this repository. Dataset: Xia et al., "DOTA: A Large-Scale Dataset for Object Detection in Aerial Images", CVPR 2018.
 

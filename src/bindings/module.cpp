@@ -12,6 +12,7 @@
 
 #include "fastpipo/algorithms/fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
+#include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/merge.hpp"
 
@@ -146,6 +147,19 @@ nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, 
         for (std::size_t k = 0; k < p; ++k) out[k] = g.metric_sv(k, p + k, m);
     }
     return wrap(std::move(out), {p});
+}
+
+// Test-only: the ensemble-boxes polygon IoU of two (4, 2) float64 corner arrays. kind 0: rotated (areas wa * ha,
+// wb * hb), kind 1: quadrangle (corners already ordered, areas from the corners). `a` is the subject.
+double eb_iou_py(int kind, nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> a,
+                 nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> b, double wa, double ha,
+                 double wb, double hb) {
+    if (kind < 0 || kind > 1) throw std::invalid_argument("invalid kind code");
+    const auto* pa = reinterpret_cast<const eb::Pt*>(a.data());
+    const auto* pb = reinterpret_cast<const eb::Pt*>(b.data());
+    std::vector<eb::Pt> out, scratch;
+    if (kind == 0) return eb::rotated_iou(pa, wa, ha, pb, wb, hb, out, scratch);
+    return eb::quad_iou(pa, eb::polygon_area(pa, 4), pb, eb::polygon_area(pb, 4), out, scratch);
 }
 
 // ---- soft-NMS (v0.4) ----
@@ -358,6 +372,8 @@ NB_MODULE(_core, m) {
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
     m.def("eb_nms_f64", &eb_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
+    m.def("_eb_iou", &eb_iou_py, nb::arg("kind"), nb::arg("a"), nb::arg("b"), nb::arg("wa"), nb::arg("ha"),
+          nb::arg("wb"), nb::arg("hb"));
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),

@@ -12,7 +12,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.5.0, early.** The API may change before 1.0.
+Status: **0.6.0, early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -26,6 +26,9 @@ Status: **0.5.0, early.** The API may change before 1.0.
   TTA on dense VisDrone images), see [Performance](#performance).
 - Since 0.5, the same for rotated and quadrangle fusion (9× to 63× faster than ensemble-boxes) and oriented
   soft-NMS (280× to 660× faster than supervision's).
+- Since 0.6, the same for 3D and 1D fusion (`weighted_boxes_fusion_3d` and `_1d`), also as the native call
+  `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes and `(N, 2)` line segments. Speedups are in
+  [Performance](#performance).
 
 ## The problem
 
@@ -213,20 +216,39 @@ boxes, scores, labels = ensemble_boxes.weighted_boxes_fusion(
 
 `weighted_boxes_fusion`, `non_maximum_weighted`, `weighted_boxes_fusion_experimental`, `soft_nms`,
 `nms`, `nms_method` and, since 0.5, `weighted_boxes_fusion_rotated` (boxes `cx, cy, w, h, angle` in
-degrees, normalized by one scale) and `weighted_boxes_fusion_quadrangle` (8 coordinates) take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
+degrees, normalized by one scale) and `weighted_boxes_fusion_quadrangle` (8 coordinates) and, since 0.6,
+`weighted_boxes_fusion_3d` (`x1, y1, z1, x2, y2, z2`) and `weighted_boxes_fusion_1d` (`x1, x2`) take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
 bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
 are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
 scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably, and integer or bool scores
-in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step). The 3D
-and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.6);
-`ensemble-boxes` is not a dependency of FastPiPo. For the rotated and quadrangle functions, as for the others,
+in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step).
+`ensemble-boxes` is not a dependency of FastPiPo. For the rotated, quadrangle, 3D and 1D functions, as for the others,
 "bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16 or quantized
 scores) are ordered by FastPiPo's rule, which can change which boxes join a cluster.
 
 For arrays in your own coordinates use `fpp.soft_nms`, `fpp.weighted_boxes_fusion` and
 `fpp.non_maximum_weighted` (`semantics="supervision"` or `"ensemble_boxes"`); they do not clamp to
 [0, 1].
+
+### 3D and 1D fusion (native)
+
+`fpp.weighted_boxes_fusion` also takes `(N, 2, 3)` boxes (a min corner and a max corner, each `x, y, z`; the
+ensemble-boxes rows `x1, y1, z1, x2, y2, z2` become `rows.reshape(-1, 2, 3)`) and `(N, 2)` line segments. They use the
+ensemble-boxes rule of `weighted_boxes_fusion_3d` and `_1d` (`semantics=None` resolves to it) and the input as given,
+without clamping to [0, 1]:
+
+```python
+result = fpp.weighted_boxes_fusion(
+    boxes,                       # (N, 2, 3) float, or (N, 2) for line segments
+    scores, class_ids, iou_threshold=0.3, model_ids=model_ids, model_weights=[1.0, 1.0, 1.0],
+)
+result.boxes, result.scores, result.class_ids   # (K, 2, 3), (K,), (K,) int64; result.groups lists the members
+```
+
+`(N, 6)` arrays are rejected, because they are the shape of SAHI predictions. The other functions (`nms`, `greedy_nmm`,
+`soft_nms`, ...) raise `NotImplementedError` on these shapes: no reference defines them there. 3D `conf_type` is `avg` or
+`max`; 1D has all four of ensemble-boxes.
 
 ## Semantics
 
@@ -332,6 +354,19 @@ supervision 0.32.3 (`benchmarks/results/v0.5/README.md`; synthetic boxes for the
 About half of FastPiPo's fusion time is NumPy (`np.cos`, `np.arctan2` and a BLAS call per join), kept in
 NumPy so that the results match the reference bit for bit.
 
+3D and 1D fusion (v0.6), against ensemble-boxes 1.0.11 (`benchmarks/results/v0.6/README.md`; synthetic boxes for the
+first two rows, 3 models; the last rows use public models):
+
+| Measurement | Result |
+| --- | --- |
+| `weighted_boxes_fusion_3d` / `_1d` (drop-in) vs `ensemble_boxes`, 1,000 to 10,000 boxes | 19× to 191× / 30× to 171×; the native `fpp.weighted_boxes_fusion` 24× to 205× / 39× to 191× |
+| 1D end to end: ActionFormer on THUMOS14, 12,000 candidates per video, fused instead of its NMS | 8.0× to 9.3× faster than the ensemble-boxes route (fusion alone 40× to 47×; the model takes 48 to 62 ms) |
+| 3D end to end: MONAI lung nodule detection on LUNA16, flip TTA, bundle setting (112 to 292 boxes) | no measurable gain (fusion 5 to 21 ms of 8 to 34 s of inference) |
+| Same with a dense setting (1,200 boxes per scan) | the reference's fusion is 370 to 433 ms, 1.5% to 6.1% of the end-to-end time, and FastPiPo's 5 ms; a gain of at most a few percent |
+
+Where model scores tie (the 3D detector's fp16 scores do), ensemble-boxes and FastPiPo can fuse differently because
+their tie orders differ (`docs/semantics.md`); the benchmark checks those cases on a copy with the ties broken.
+
 Limits, stated plainly:
 
 - The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with
@@ -358,7 +393,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 ## Roadmap
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
-boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion, 0.7 fused CPU preprocessing (optional),
+boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 fused CPU preprocessing (optional),
 0.8 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 

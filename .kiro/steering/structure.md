@@ -1,11 +1,11 @@
 # Project structure
 
-v0.1 to v0.5 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.6 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.5.0)
+├── pyproject.toml              # scikit-build-core config (version 0.6.0)
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
@@ -18,13 +18,14 @@ fastpipo/
 │   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
-│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state)
+│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF)
 │   └── spatial/                # grid.hpp (multi-level uniform grid), envelope_index.hpp (dynamic grid for moving fused boxes)
 ├── src/
 │   ├── core/merge.cpp          # shared driver: buckets, rank, candidates, phase 2, output order
 │   ├── core/soft_nms.cpp       # pair lists, decay sum, soft-NMS selection loop, ensemble-boxes NMS
 │   ├── core/fusion.cpp         # supervision WBF, ensemble-boxes WBF/NMW clustering, experimental WBF neighbors
 │   ├── core/oriented_fusion.cpp # EbOrientedFusion: reference prefilter, candidate search, member sums, float32 rows
+│   ├── core/fusion_nd.cpp      # eb_fuse_1d, eb_fuse_3d: clustering and fused rows of ensemble-boxes 3D and 1D WBF
 │   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
 │   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_*, sv_pairs_* / eb_pairs_* / soft_select_* / eb_nms_*, sv_wbf, eb_fuse, seed_neighbors, sv_obb_pairs_*, _eb_iou, EbOrientedFusion)
 ├── python/fastpipo/            # Python package (import fastpipo as fpp)
@@ -35,14 +36,15 @@ fastpipo/
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)
 │   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy
 │   ├── _fusion.py              # fpp.weighted_boxes_fusion, non_maximum_weighted, ensemble-boxes rescale and experimental WBF
+│   ├── _fusion_nd.py           # 3D and 1D WBF: visit order, scalar rescale, warnings replay, native entry point
 │   ├── _oriented_fusion.py     # rotated/quadrangle WBF engine: per-box loop, NumPy calls between the C++ steps, batched precompute
 │   ├── _fusion_exact.py        # supervision's Fraction branch of WBF (pure Python)
-│   ├── ensemble_boxes.py       # drop-in for ensemble-boxes 1.0.11 (6 HBB functions, rotated and quadrangle WBF, 2 forwarders)
+│   ├── ensemble_boxes.py       # drop-in for ensemble-boxes 1.0.11 (6 HBB functions, rotated, quadrangle, 3D and 1D WBF)
 │   ├── _tiling.py              # Tiles, tile_grid (sahi / supervision layouts), crop_tiles
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
-│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion)
+│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd)
 │   └── python/
 │       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py   # no reference library
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
@@ -53,9 +55,9 @@ fastpipo/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
 │   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
-│   │                           # v0_4_step0.py and v0_5_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/ (JSON + README.md each)
-│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, obb_clustered
+│   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/ (JSON + README.md each)
+│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives
     ├── semantics.md            # exact SAHI / supervision / ensemble-boxes rules and golden test criteria

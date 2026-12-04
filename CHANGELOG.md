@@ -4,6 +4,34 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.6.0 (unreleased, held together with 0.3.0 to 0.5.0)
+
+3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is
+unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and
+`merge_tiles` raise `NotImplementedError` (not `ValueError`) on `(N, 2)` and `(N, 2, 3)` input.
+
+### Added
+
+- `fastpipo.ensemble_boxes.weighted_boxes_fusion_3d` (boxes `x1, y1, z1, x2, y2, z2`) and `weighted_boxes_fusion_1d`
+  (line segments `x1, x2`), with the signatures, warnings and results of ensemble-boxes 1.0.11, bit for bit whenever
+  the weighted scores are distinct (same exceptions as v0.4 and v0.5: `exit()` becomes `ValueError`, NaN raises, equal
+  scores follow FastPiPo's tie rule). The forwarders to the installed package are gone: the drop-in module now computes
+  every function of ensemble-boxes 1.0.11 except the CuPy one.
+- `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes (a min corner and a max corner) and `(N, 2)` line segments with the
+  ensemble-boxes rule. Input is used as given (no clamp, swap or zero-size skip); the result has float64 boxes of the
+  same shape, float64 scores and exact int64 class ids.
+- C++: `eb_fuse_1d` and `eb_fuse_3d` (`algorithms/fusion_nd.hpp`): the numba IoU of the 3D reference with its float32
+  cluster volume and NaN rule, the 1D `argmax` rule, float32 labels of joined clusters, interval and x-y envelope
+  indexes. One C++ call per function.
+- Benchmarks against ensemble-boxes (`benchmarks/results/v0.6/`: synthetic lists, MONAI `lung_nodule_ct_detection` on
+  LUNA16 fold 0, ActionFormer on THUMOS14) and the reference probe (`benchmarks/results/v0.6_step0/`, also run in CI).
+
+### Changed
+
+- `fpp.weighted_boxes_fusion(semantics=...)` defaults to `None`: `"supervision"` for `(N, 4)` (as before),
+  `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
+- The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.
+
 ## 0.5.0 (unreleased, held together with 0.3.0 and 0.4.0)
 
 Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).

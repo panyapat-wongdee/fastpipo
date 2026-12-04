@@ -27,7 +27,7 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensem
 ## Python API rules
 
 - Take and return NumPy arrays. Release the GIL during computation (the stepwise oriented fusion state, driven one box per call, is the logged exception). Support `out=` for preallocated buffers where applicable.
-- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners. OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`.
+- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners, `(N, 2)` is a 1D line segment and `(N, 2, 3)` a 3D box (min corner, max corner), the last two for `weighted_boxes_fusion` only (every other function raises `NotImplementedError`; `(N, 6)` raises `ValueError` with a hint to reshape). OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`.
 - Parameter names must not assume xyxy.
 - dtype and layout policy:
   - boxes: float32/float64 C-contiguous is zero-copy. Other dtypes are converted to float32; non-contiguous input is copied. Each copy emits a debug-level `logging` message, not an error.

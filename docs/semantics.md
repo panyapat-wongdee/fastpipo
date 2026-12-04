@@ -1,6 +1,6 @@
 # Merge semantics
 
-FastPiPo reproduces three reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision 0.32.3 and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
+FastPiPo reproduces three reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision 0.32.3 and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
 
 ### Definition of SAHI-style greedy NMM `[verified from sahi 0.14.1: postprocess/combine.py, _numpy_backend.py, _numba_backend.py, utils.py]`
 
@@ -372,3 +372,17 @@ FastPiPo v0.6 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_3d` and `w
 ### Zero total score
 
 A cluster with `conf == 0` makes `box[2:] /= conf` produce NaN or inf with a `RuntimeWarning` "invalid value encountered in divide" (array division, once per join); a zero `weights.sum()` makes each rescale warn "invalid value encountered in scalar divide" (once per cluster). FastPiPo replays the same operations in NumPy so text and count agree.
+
+### How FastPiPo applies the v0.6 rules
+
+- `fastpipo.ensemble_boxes.weighted_boxes_fusion_1d` and `weighted_boxes_fusion_3d` follow the reference's input handling (per-box swap, clamp to [0, 1], zero-size skip, `warnings.warn` text and order, weights in their own dtype) in `python/fastpipo/ensemble_boxes.py`, then call `_fusion_nd.fuse_rows`. C++ (`eb_fuse_1d`, `eb_fuse_3d`) runs the cluster search, the member sums and the float32 rounding of joined rows; Python runs the visit order, the confidence rescale with the reference's own NumPy expressions, the replay of the divide warnings, and the final sort.
+- `fpp.weighted_boxes_fusion` accepts `(N, 2)` line segments (rule of `weighted_boxes_fusion_1d`) and `(N, 2, 3)` boxes, a min corner and a max corner each `x, y, z` (rule of `weighted_boxes_fusion_3d`; `boxes.reshape(-1, 2, 3)` of the reference's `x1, y1, z1, x2, y2, z2` rows). `semantics=None` (the default) resolves to `"supervision"` for `(N, 4)` and `"ensemble_boxes"` for these shapes; `"supervision"` with them raises `ValueError`. `(N, 6)` keeps raising `ValueError`, with a hint to reshape.
+- The native call uses its input as given: no clamp to [0, 1], no swap, no zero-size skip (float64 computation; NaN or inf raises `ValueError`). `conf_type` is `avg` or `max` for 3D and all four types for 1D; `metric` must be `"iou"`; `num_models` and `clustering="seed"` raise `ValueError`. The result has float64 boxes `(K, 2, 3)` or `(K, 2)`, float64 scores and exact int64 class ids.
+- `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and `merge_tiles` raise `NotImplementedError` on these shapes: neither reference defines another function for them. (Before v0.6 they raised `ValueError` from the shape check.)
+
+### Documented differences from the references (v0.6)
+
+- **Tie order** where the references use an unstable `argsort`: the same rule as v0.4 and v0.5 (visit order by weighted score, then the coordinates in row order, then input index; final order by score, then the fused coordinates, then position). With tied zero scores the join order decides the clusters, so the golden tests of zero-score input use cases whose clusters do not depend on it.
+- **`print()`** messages are not reproduced; the 3D unknown `conf_type` falls back to `'avg'` silently in the drop-in (the native call raises), the 1D one raises `ValueError` with the reference's text (`exit()`).
+- **Zero total score**: the divide warnings come from the same NumPy operations as in the reference (array division per join, scalar division per cluster), so text and count agree; they are issued in the reference's order for a label (its joins, then its rescale).
+- **NaN and inf** in boxes or scores raise `ValueError` where they reach the algorithm (as in v0.4); infinite coordinates that the reference clamps to [0, 1] are accepted by the drop-in.

@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.5)
+# FastPiPo architecture (v0.6)
 
 FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
@@ -6,7 +6,7 @@ validation, dtype handling and adapters for SAHI and supervision.
 ```text
  adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
                                  python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), array functions
-                                 python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated and quadrangle WBF (drop-in)
+                                 python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated, quadrangle, 3D and 1D WBF (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
                                  python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
@@ -78,6 +78,18 @@ Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.
 The fusion state is driven one row at a time (`step`, `join_rotated` or `join_quad`, `set_geometry`) because the reference's `np.cos`, `np.sin`, `np.log`, `np.arctan2` and a BLAS `dot` sit between the steps and differ from libm and from fused multiply-adds in the last bits. Measured (`benchmarks/results/v0.5/`): about half of the FastPiPo time at 10,000 boxes is these NumPy calls.
 
 Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): batched `np.matmul` equals the reference's `dot`; `np.sum` of 8 values adds `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; Python's `%` is floored with a `+0.0` zero remainder; supervision's oriented IoU matrix takes the earlier-ranked box as subject.
+
+## 3D and 1D fusion (v0.6)
+
+| Piece | Where |
+| --- | --- |
+| `eb_fuse_1d`: float64 cluster table, IoU `inter / ((la + lb) - inter)`, first-maximum `argmax` (a NaN wins), label mismatch IoU -1; interval index over `[x1, 0, x2, 1]` envelopes | `include/fastpipo/algorithms/fusion_nd.hpp`, `src/core/fusion_nd.cpp` |
+| `eb_fuse_3d`: numba IoU (float32 volume of a joined cluster, NaN cluster gives 0), strict `>` match, x-y envelope index | same files |
+| Visit order, scalar rescale in the row's dtype, replay of the zero-confidence divide warnings, final sort, native entry point | `python/fastpipo/_fusion_nd.py` |
+| Vectorized prefilters (swap, clamp, zero-size skip, warnings in the reference's order) and the two drop-in functions | `python/fastpipo/ensemble_boxes.py` (`_prefilter_axes`) |
+| Dispatch on `(N, 2)` and `(N, 2, 3)`, `semantics=None` | `python/fastpipo/_fusion.py` (`weighted_boxes_fusion`) |
+
+One C++ call per function clusters every label (the v0.4 design: neither reference uses a transcendental function or BLAS, so nothing has to stay in NumPy between the steps). The v0.4 `eb_fuse` is not touched. The exact rules and the probes behind them are in `docs/semantics.md` ("v0.6 reference rules") and `benchmarks/results/v0.6_step0/`.
 
 ## Algorithm structure
 

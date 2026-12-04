@@ -58,10 +58,13 @@ struct EbFusion {
 // `f32_scalar_division`: `float32_array /= float64_scalar` divides in float32 (NumPy < 2).
 // `search`: Auto uses the envelope index for buckets of at least 64 boxes when thr >= 0 and every
 // fused coordinate is finite; BruteForce never does; all give identical results.
+// `float32_labels` (Wbf only): `class_ids` are the labels themselves, and a joined cluster stores its label in
+// float32 as the reference does, so a label that float32 cannot hold gets the IoU -1 against a new box (it still
+// takes part in the argmax). The drop-in sets it; the native API groups by the exact label.
 EbFusion eb_fuse(const double* boxes, const double* scores, const double* weights,
                  const std::int64_t* class_ids, const std::int64_t* order, std::size_t n, double thr,
                  EbMode mode, bool conf_max, bool f32_scalar_division,
-                 PairSearch search = PairSearch::Auto);
+                 PairSearch search = PairSearch::Auto, bool float32_labels = false);
 
 struct Csr {
     std::vector<std::int64_t> indptr;   // n + 1

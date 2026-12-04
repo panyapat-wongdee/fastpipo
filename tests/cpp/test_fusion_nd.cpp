@@ -83,9 +83,8 @@ TEST_CASE("eb_fuse_1d records the joins of a zero total score", "[fusion_nd]") {
     const std::vector<std::int64_t> order = {0, 1};
     const auto r = eb_fuse_1d(boxes.data(), scores.data(), weights.data(), classes.data(), order.data(), 2, 0.55,
                               false, false);
-    REQUIRE(r.zero_conf_cluster == std::vector<std::int64_t>{0});
-    REQUIRE(r.zero_conf_terms.size() == 3);
-    REQUIRE(r.zero_conf_terms[2] == 0.0);
+    REQUIRE(r.replay_cluster == std::vector<std::int64_t>{0});
+    REQUIRE(r.replay_size == std::vector<std::int64_t>{2});
     REQUIRE(std::isnan(r.boxes[0]));
 }
 
@@ -192,7 +191,8 @@ TEST_CASE("eb_fuse_3d: a NaN cluster has IoU 0 and joins at a negative threshold
     const auto r = eb_fuse_3d(boxes.data(), scores.data(), classes.data(), order.data(), 3, -0.5, false, false);
     REQUIRE(r.scores.size() == 1);
     REQUIRE(r.indices == std::vector<std::int64_t>{0, 1, 2});
-    REQUIRE(r.zero_conf_cluster.size() == 2);  // the second and the third join each divide by 0
+    REQUIRE(r.replay_cluster.size() == 2);  // the second and the third join each divide by 0
+    REQUIRE(r.replay_size == std::vector<std::int64_t>{2, 3});
     REQUIRE(std::isnan(r.boxes[0]));
 }
 
@@ -226,4 +226,19 @@ TEST_CASE("eb_fuse_3d: the x-y index equals the plain scan", "[fusion_nd]") {
         REQUIRE(grid.boxes == brute.boxes);
         REQUIRE(grid.scores == brute.scores);
     }
+}
+
+TEST_CASE("eb_fuse_1d flags a join whose float32 sum overflows", "[fusion_nd]") {
+    const std::vector<double> boxes = {0.10, 0.50, 0.11, 0.51};
+    const std::vector<double> scores = {3e38, 2e38};  // score * coordinate stays finite, the sum of the products too
+    const std::vector<double> weights = {1.0, 1.0};
+    const std::vector<std::int64_t> classes = {0, 0}, order = {0, 1};
+    const auto ok = eb_fuse_1d(boxes.data(), scores.data(), weights.data(), classes.data(), order.data(), 2, 0.55,
+                               false, false);
+    REQUIRE(ok.replay_cluster.empty());
+    const std::vector<double> big = {3e38, 3e38};
+    const std::vector<double> wide = {1.0, 5.0, 1.0, 5.0};  // 3e38 * 5 + 3e38 * 5 overflows float32
+    const auto r = eb_fuse_1d(wide.data(), big.data(), weights.data(), classes.data(), order.data(), 2, 0.55, false,
+                              false);
+    REQUIRE(r.replay_cluster == std::vector<std::int64_t>{0});
 }

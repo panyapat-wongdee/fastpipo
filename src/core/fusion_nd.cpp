@@ -79,7 +79,8 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
     out.indptr.push_back(0);
     std::size_t start = 0;
     std::vector<Row1> rows;
-    std::vector<std::vector<std::int64_t>> members;
+    // members of a cluster as a linked list through `next` (no allocation per cluster)
+    std::vector<std::int64_t> head, tail, count, next(n, -1);
     std::vector<Acc<1>> accs;
     while (start < n) {
         std::size_t end = start + 1;
@@ -107,7 +108,9 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
         bool brute = !use_index;
 
         rows.clear();
-        members.clear();
+        head.clear();
+        tail.clear();
+        count.clear();
         accs.clear();
 
         auto acc_add = [&](Acc<1>& a, std::int64_t b) {
@@ -165,13 +168,19 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
             }
             if (join >= 0) {
                 const std::size_t c = static_cast<std::size_t>(join);
-                members[c].push_back(bi);
+                next[static_cast<std::size_t>(tail[c])] = bi;
+                tail[c] = bi;
+                ++count[c];
                 acc_add(accs[c], bi);
-                joined_row(accs[c], members[c].size(), rows[c]);
-                if (accs[c].conf == 0.0) {
-                    for (int k = 0; k < 2; ++k) out.zero_conf_terms.push_back(static_cast<double>(accs[c].c[k]));
-                    out.zero_conf_terms.push_back(accs[c].conf);
-                    out.zero_conf_cluster.push_back(static_cast<std::int64_t>(out.class_ids.size() + c));
+                joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
+                {
+                    bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) || !std::isfinite(rows[c].score) ||
+                               !std::isfinite(rows[c].weight);
+                    for (int k = 0; k < 2; ++k) odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) || !std::isfinite(rows[c].x[k]);
+                    if (odd) {
+                        out.replay_cluster.push_back(static_cast<std::int64_t>(out.class_ids.size() + c));
+                        out.replay_size.push_back(count[c]);
+                    }
                 }
                 if (!brute) {
                     if (!(std::isfinite(rows[c].x[0]) && std::isfinite(rows[c].x[1]) && rows[c].x[0] <= rows[c].x[1]))
@@ -188,7 +197,9 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
                 row.score = scores[bi];
                 row.weight = weights[bi];
                 rows.push_back(row);
-                members.push_back({bi});
+                head.push_back(bi);
+                tail.push_back(bi);
+                count.push_back(1);
                 accs.emplace_back();
                 acc_add(accs.back(), bi);
                 if (!brute) {
@@ -204,7 +215,7 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
             out.weights.push_back(rows[c].weight);
             out.joined.push_back(rows[c].joined ? 1 : 0);
             out.class_ids.push_back(cls);
-            out.indices.insert(out.indices.end(), members[c].begin(), members[c].end());
+            for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)]) out.indices.push_back(i);
             out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
         }
         start = end;
@@ -271,7 +282,7 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
     out.indptr.push_back(0);
     std::size_t start = 0;
     std::vector<Row3> rows;
-    std::vector<std::vector<std::int64_t>> members;
+    std::vector<std::int64_t> head, tail, count, next(n, -1);
     std::vector<Acc<3>> accs;
     while (start < n) {
         std::size_t end = start + 1;
@@ -295,7 +306,9 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
         bool brute = !use_index;
 
         rows.clear();
-        members.clear();
+        head.clear();
+        tail.clear();
+        count.clear();
         accs.clear();
 
         auto acc_add = [&](Acc<3>& a, std::int64_t b) {
@@ -340,13 +353,18 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
             }
             if (join >= 0) {
                 const std::size_t c = static_cast<std::size_t>(join);
-                members[c].push_back(bi);
+                next[static_cast<std::size_t>(tail[c])] = bi;
+                tail[c] = bi;
+                ++count[c];
                 acc_add(accs[c], bi);
-                joined_row(accs[c], members[c].size(), rows[c]);
-                if (accs[c].conf == 0.0) {
-                    for (int k = 0; k < 6; ++k) out.zero_conf_terms.push_back(static_cast<double>(accs[c].c[k]));
-                    out.zero_conf_terms.push_back(accs[c].conf);
-                    out.zero_conf_cluster.push_back(static_cast<std::int64_t>(out.class_ids.size() + c));
+                joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
+                {
+                    bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) || !std::isfinite(rows[c].score);
+                    for (int k = 0; k < 6; ++k) odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) || !std::isfinite(rows[c].x[k]);
+                    if (odd) {
+                        out.replay_cluster.push_back(static_cast<std::int64_t>(out.class_ids.size() + c));
+                        out.replay_size.push_back(count[c]);
+                    }
                 }
                 if (!brute) {
                     bool finite = true;
@@ -364,7 +382,9 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
                 std::copy(box, box + 6, row.x);
                 row.score = scores[bi];
                 rows.push_back(row);
-                members.push_back({bi});
+                head.push_back(bi);
+                tail.push_back(bi);
+                count.push_back(1);
                 accs.emplace_back();
                 acc_add(accs.back(), bi);
                 if (!brute) {
@@ -381,7 +401,7 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
             out.weights.push_back(0.0);
             out.joined.push_back(rows[c].joined ? 1 : 0);
             out.class_ids.push_back(cls);
-            out.indices.insert(out.indices.end(), members[c].begin(), members[c].end());
+            for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)]) out.indices.push_back(i);
             out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
         }
         start = end;

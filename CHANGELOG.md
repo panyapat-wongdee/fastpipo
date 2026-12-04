@@ -29,6 +29,14 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
 
 ### Changed
 
+- The drop-in `weighted_boxes_fusion_1d`, `_3d` and the HBB `weighted_boxes_fusion` order equal scores with the
+  reference's own `argsort` calls (same array layout), so they now match ensemble-boxes exactly with tied scores
+  (before, the HBB function used FastPiPo's tie rule). The native call keeps the tie rule.
+- The HBB `weighted_boxes_fusion` drop-in reproduces the float32 label of a joined cluster (labels above 2**24 stop
+  matching, as in ensemble-boxes); the native call groups by the exact label.
+- 1D and 3D replay the reference's `get_weighted_box` for joins with a zero or non-finite total, so overflow warnings
+  match too; an overflow of `score * weights[t]` warns in the prefilter's order.
+- `model_ids` above 2**20 without `model_weights` raise `ValueError` (`weighted_boxes_fusion`, `non_maximum_weighted`).
 - `fpp.weighted_boxes_fusion(semantics=...)` defaults to `None`: `"supervision"` for `(N, 4)` (as before),
   `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
 - The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.

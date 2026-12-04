@@ -219,7 +219,7 @@ def weighted_boxes_fusion(
     w_eff = weights.astype(np.float64)[models]
     result = _eb_wbf_rows(
         b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
-        allows_overflow, True,
+        allows_overflow, True, reference_order=True, float32_labels=True,
     )
     return result.boxes, result.scores, _round_joined_labels(result.class_ids, result.groups)
 
@@ -608,13 +608,14 @@ _CLAMP_WARNINGS["z2"] = (
 )
 
 
-def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text):
+def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text, weights):
     """`prefilter_line_segments` (1 axis, rows `x1, x2`) and the 3D `prefilter_boxes` (3 axes, rows
     `x1, y1, z1, x2, y2, z2`), vectorized per model. Returns float64 rows `(m, 2 * axes)`, raw scores, int64 labels and
-    model indices of the rows that survive, in the reference's iteration order. The warnings come in the reference's
-    order: the swaps of every axis, the clamps x1, x2, y1, y2, z1, z2, then the zero-size skip."""
+    model indices of the rows that survive, and `score * weights[t]` of each, in the reference's iteration order. The
+    warnings come in the reference's order: the swaps of every axis, the clamps x1, x2, y1, y2, z1, z2, the zero-size
+    skip, then an overflow of `score * weights[t]`."""
     names = "xyz"[:axes]
-    parts_b, parts_s, parts_l, parts_t = [], [], [], []
+    parts_b, parts_s, parts_l, parts_t, parts_e = [], [], [], [], []
     for t in range(len(boxes_list)):
         _length_check(boxes_list, scores_list, labels_list, t)
         count = len(boxes_list[t])
@@ -653,7 +654,13 @@ def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text):
             size = size * (coords[name + "2"] - coords[name + "1"])
         zero = size == 0.0
 
-        flagged = zero.copy()
+        raw_all = scores[rows].astype(np.float64)
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            product = _row_scores(raw_all, np.full(len(raw_all), t), weights)
+        overflow = ~np.isfinite(product) & np.isfinite(raw_all) & ~zero  # warns in the reference's loop
+
+        flagged = zero | overflow
         for flag in swap:
             flagged |= flag
         for key in coords:
@@ -670,13 +677,15 @@ def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text):
                     warnings.warn(_CLAMP_WARNINGS[key][1])
             if zero[k]:
                 warnings.warn(zero_text.format(boxes_list[t][int(rows[k])]))
+            elif overflow[k]:
+                float(raw_all[k]) * weights[t]  # the reference's own scalar product: NumPy warns about the overflow
         ok = ~zero
         if not ok.any():
             continue
         box = np.stack(
             [coords[name + "1"][ok] for name in names] + [coords[name + "2"][ok] for name in names], axis=1
         )
-        raw = scores[rows[ok]].astype(np.float64)
+        raw = raw_all[ok]
         if np.isnan(box).any():
             raise ValueError("boxes contain NaN")
         if not np.all(np.isfinite(raw)):
@@ -685,9 +694,13 @@ def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text):
         parts_s.append(raw)
         parts_l.append(larr[ok])
         parts_t.append(np.full(int(ok.sum()), t, dtype=np.int64))
+        parts_e.append(product[ok])
     if not parts_b:
         return None
-    return (np.concatenate(parts_b), np.concatenate(parts_s), np.concatenate(parts_l), np.concatenate(parts_t))
+    return (
+        np.concatenate(parts_b), np.concatenate(parts_s), np.concatenate(parts_l), np.concatenate(parts_t),
+        np.concatenate(parts_e),
+    )
 
 
 def _joined_labels(class_ids, joined):
@@ -713,14 +726,16 @@ def weighted_boxes_fusion_1d(
     _eb_check_conf_type(conf_type)
     _not_nan("iou_thr", iou_thr)
     _not_nan("skip_box_thr", skip_box_thr)
-    rows = _prefilter_axes(boxes_list, scores_list, labels_list, skip_box_thr, 1, "Zero length line segment skipped: {}.")
+    rows = _prefilter_axes(
+        boxes_list, scores_list, labels_list, skip_box_thr, 1, "Zero length line segment skipped: {}.", weights
+    )
     if rows is None:
         return np.zeros((0, 2)), np.zeros((0,)), np.zeros((0,))
-    b, s, labels, models = rows
+    b, s, labels, models, s_eff = rows
     w_eff = weights.astype(np.float64)[models]
     fused, scores, class_ids, joined, _ = fuse_rows(
-        1, b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
-        allows_overflow,
+        1, b, s_eff, w_eff, labels, models, weights, float(iou_thr), conf_type,
+        allows_overflow, reference_order=True,
     )
     return fused, scores, _joined_labels(class_ids, joined)
 
@@ -746,14 +761,16 @@ def weighted_boxes_fusion_3d(
         conf_type = "avg"
     _not_nan("iou_thr", iou_thr)
     _not_nan("skip_box_thr", skip_box_thr)
-    rows = _prefilter_axes(boxes_list, scores_list, labels_list, skip_box_thr, 3, "Zero volume box skipped: {}.")
+    rows = _prefilter_axes(
+        boxes_list, scores_list, labels_list, skip_box_thr, 3, "Zero volume box skipped: {}.", weights
+    )
     if rows is None:
         return np.zeros((0, 6)), np.zeros((0,)), np.zeros((0,))
-    b, s, labels, models = rows
+    b, s, labels, models, s_eff = rows
     w_eff = weights.astype(np.float64)[models]
     fused, scores, class_ids, joined, _ = fuse_rows(
-        3, b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
-        allows_overflow,
+        3, b, s_eff, w_eff, labels, models, weights, float(iou_thr), conf_type,
+        allows_overflow, reference_order=True,
     )
     out_labels = _joined_labels(class_ids, joined)
     if joined.all():  # every cluster is a float32 row: the reference's arrays stay float32

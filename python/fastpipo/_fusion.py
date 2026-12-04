@@ -229,6 +229,20 @@ def _eb_threshold(iou_threshold):
     return thr
 
 
+_MAX_IMPLICIT_MODELS = 2**20
+
+
+def _default_model_weights(ids, n):
+    """All-ones weights for the models `0 .. max(ids)` when `model_weights` is not given."""
+    models = int(ids.max()) + 1 if n else 1
+    if models > _MAX_IMPLICIT_MODELS:
+        raise ValueError(
+            f"model_ids go up to {models - 1}: pass model_weights (one weight per model) instead of letting "
+            f"{models} default weights be allocated"
+        )
+    return np.ones(models)
+
+
 def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
     """Validated float64 rows: boxes, raw scores, classes, model ids, model weights."""
     if _is_oriented(boxes):
@@ -253,7 +267,7 @@ def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
         if n and ids.min() < 0:
             raise ValueError("model_ids must be non-negative")
     if model_weights is None:
-        weights = np.ones(int(ids.max()) + 1 if n else 1)
+        weights = _default_model_weights(ids, n)
     else:
         weights = np.asarray(model_weights, dtype=np.float64)
         if weights.ndim != 1 or weights.size == 0:
@@ -282,6 +296,29 @@ def _tie_order(b, score, *leading):
     then the FastPiPo tie rule."""
     idx = np.arange(len(score))
     return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score, ~np.isnan(score)) + tuple(reversed(leading)))
+
+
+def _reference_visit_order(labels, s_eff, columns):
+    """The visit order of ensemble-boxes: labels in first-seen order, and per label the rows sorted by
+    `current_boxes[:, 1].argsort()[::-1]` on the reference's own table layout (`columns` float64 columns, the score in
+    column 1). The call is the reference's, so equal scores come out in the order the installed NumPy gives them."""
+    codes, _ = _first_seen_codes(labels)
+    grouped = np.argsort(codes, kind="stable")  # rows of a label in input order, labels in first-seen order
+    bounds = np.concatenate([[0], np.cumsum(np.bincount(codes))])
+    parts = []
+    for k in range(len(bounds) - 1):
+        rows = grouped[bounds[k] : bounds[k + 1]]
+        table = np.empty((len(rows), columns))
+        table[:, 1] = s_eff[rows]
+        parts.append(rows[table[:, 1].argsort()[::-1]])
+    return np.concatenate(parts)
+
+
+def _reference_final_order(scores, columns, float32_table):
+    """`overall_boxes[overall_boxes[:, 1].argsort()[::-1]]` on the reference's concatenated table."""
+    table = np.empty((len(scores), columns), dtype=np.float32 if float32_table else np.float64)
+    table[:, 1] = scores
+    return table[:, 1].argsort()[::-1]
 
 
 def _empty_fusion(dtype, with_class=True):
@@ -349,22 +386,31 @@ def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf
     return _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class)
 
 
-def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class):
-    """Sequential ensemble-boxes WBF on prepared float64 rows (`s_eff` is `score * weight`)."""
+def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class,
+                 reference_order=False, float32_labels=False):
+    """Sequential ensemble-boxes WBF on prepared float64 rows (`s_eff` is `score * weight`).
+
+    The drop-in sets `reference_order` (equal scores are ordered by the reference's own `argsort` calls) and
+    `float32_labels` (a joined cluster holds its label in float32, so labels above 2**24 stop matching)."""
     if len(b) == 0:
         return _empty_fusion(np.float64, with_class)
     codes, class_of_code = _first_seen_codes(c)
-    order = _tie_order(b, s_eff, codes)
+    if reference_order:
+        order = _reference_visit_order(c, s_eff, 8)
+    else:
+        order = _tie_order(b, s_eff, codes)
     fused, row_scores, row_weights, code_k, indptr, indices = _core.eb_fuse(
-        b, s_eff, w_eff, codes, order.astype(np.int64), thr, 0, conf_type == "max", _F32_DIVISION
+        b, s_eff, w_eff, c if float32_labels else codes, order.astype(np.int64), thr, 0, conf_type == "max",
+        _F32_DIVISION, 0, float32_labels,
     )
     _warn_non_finite(fused)
     row_scores = _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights)
-    final = _tie_order(fused, row_scores)
+    final = _reference_final_order(row_scores, 8, False) if reference_order else _tie_order(fused, row_scores)
+    class_k = code_k if float32_labels else class_of_code[code_k]
     return FusionResult(
         boxes=np.ascontiguousarray(fused[final]),
         scores=np.ascontiguousarray(row_scores[final]),
-        class_ids=np.ascontiguousarray(class_of_code[code_k][final]) if with_class else None,
+        class_ids=np.ascontiguousarray(class_k[final]) if with_class else None,
         groups=_permute_groups(indptr, indices, final),
     )
 

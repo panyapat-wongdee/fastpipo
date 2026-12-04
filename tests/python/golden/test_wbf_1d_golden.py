@@ -21,10 +21,10 @@ eb = import_reference()
 CONF_TYPES = ["avg", "max", "box_and_model_avg", "absent_model_aware_avg"]
 
 
-def _both(*args, canonical_rows=False, **kwargs):
+def _both(*args, **kwargs):
     ref = run_recorded(eb.weighted_boxes_fusion_1d, *args, **kwargs)
     got = run_recorded(fpp_eb.weighted_boxes_fusion_1d, *args, **kwargs)
-    assert_same_run(ref, got, canonical_rows=canonical_rows)
+    assert_same_run(ref, got, ties=False)
     return ref[0]
 
 
@@ -70,10 +70,8 @@ def _zero_case(name):
 @pytest.mark.parametrize("thr", [0.55, -0.5])
 @pytest.mark.parametrize("case", ["mixed", "pair", "three"])
 def test_1d_zero_score_matches(thr, case):
-    if case == "three" and thr > 0:
-        pytest.skip("the join order of tied zero scores decides the clusters; FastPiPo's tie rule differs")
     boxes, scores, labels = _zero_case(case)
-    _both(boxes, scores, labels, iou_thr=thr, canonical_rows=True)
+    _both(boxes, scores, labels, iou_thr=thr)
 
 
 @pytest.mark.parametrize("kind", ["float32", "int64", "float16", "zero_sum"])
@@ -86,7 +84,7 @@ def test_1d_weight_dtypes_match(kind, conf_type):
         "float16": np.array([0.3, 0.7], np.float16),
         "zero_sum": np.array([0.5, -0.5]),
     }[kind]
-    _both(b, s, l, weights=weights, conf_type=conf_type, canonical_rows=kind == "zero_sum")
+    _both(b, s, l, weights=weights, conf_type=conf_type)
 
 
 @pytest.mark.parametrize("form", ["list", "array"])
@@ -201,3 +199,38 @@ def test_native_groups_by_exact_label_above_2_24(dim):
         [flat], [scores.tolist()], [[big] * 4], iou_thr=0.5
     )
     assert len(ref[1]) == 2 and len(dropin[1]) == 2  # the quirk stays in the drop-in
+
+
+@pytest.mark.parametrize("decimals", [1, 2])
+@pytest.mark.parametrize("conf_type", CONF_TYPES)
+@pytest.mark.parametrize("size", [(300, 3), (2000, 2)])
+def test_1d_tied_scores_match(decimals, conf_type, size):
+    # many equal scores: the drop-in orders them with the reference's own argsort calls, so it matches exactly
+    b, s, l = synthetic.ensemble_1d_lists(size[0], size[1], seed=3)
+    s = [np.round(x, decimals) for x in s]
+    _both(b, s, l, iou_thr=0.4, conf_type=conf_type)
+
+
+_A = [0.1, 0.5]
+_B = [0.11, 0.51]
+_C = [0.6, 0.9]
+
+
+def test_1d_float32_sum_overflow_warnings_match():
+    # 3e38 * 0.5 + 3e38 * 0.51 does not fit float32: "overflow encountered in add", then inf and NaN rows
+    _both([[_A, _C], [_B]], [[3e38, 0.5], [3e38]], [[0, 0], [0]], iou_thr=0.5)
+
+
+def test_1d_float64_total_overflow_warnings_match():
+    _both([[_A], [_B]], [[1.5e308], [1.5e308]], [[0], [0]], iou_thr=0.5)
+
+
+@pytest.mark.parametrize("weights", [[2.0, 2.0], np.array([2.0, 2.0], np.float32), np.array([2.0, 2.0], np.float16),
+                                     np.array([2, 2])])
+def test_1d_score_times_weight_overflow_warnings_match(weights):
+    # the product score * weight overflows (float16 weights: 6e4 * 2 > 65504; float64: 1e308 * 2). The reference
+    # warns while it prefilters, after the swap, clamp and zero-size warnings of the same box.
+    score = 6e4 if np.asarray(weights).dtype == np.float16 else (3e38 if np.asarray(weights).dtype == np.float32 else 1e308)
+    swapped = [0.3, 0.1] if 1 == 1 else [0.3, 0.1, 0.1, 0.1, 0.5, 0.5]
+    boxes = [[_A, swapped, _C], [_B]]  # the overflow of the first box comes before the swap warning of the second
+    _both(boxes, [[score, 0.9, 0.5], [0.7]], [[0, 0, 0], [0]], weights=weights, iou_thr=0.5)

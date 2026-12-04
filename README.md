@@ -221,11 +221,13 @@ degrees, normalized by one scale) and `weighted_boxes_fusion_quadrangle` (8 coor
 bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
 are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
-scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably, and integer or bool scores
+scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably (except in `weighted_boxes_fusion` and
+`weighted_boxes_fusion_1d` / `_3d`, which call NumPy's `argsort` on the reference's own layout, so they match it
+exactly with tied scores on the same NumPy and machine), and integer or bool scores
 in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step).
-`ensemble-boxes` is not a dependency of FastPiPo. For the rotated, quadrangle, 3D and 1D functions, as for the others,
-"bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16 or quantized
-scores) are ordered by FastPiPo's rule, which can change which boxes join a cluster.
+`ensemble-boxes` is not a dependency of FastPiPo. For the rotated, quadrangle, NMW, experimental WBF, NMS and
+soft-NMS functions "bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16
+or quantized scores) are ordered by FastPiPo's rule, which can change which boxes join a cluster.
 
 For arrays in your own coordinates use `fpp.soft_nms`, `fpp.weighted_boxes_fusion` and
 `fpp.non_maximum_weighted` (`semantics="supervision"` or `"ensemble_boxes"`); they do not clamp to

@@ -209,13 +209,14 @@ struct EbRow {
     double box[4];
     double score;
     double weight;
+    bool label_ok = true;  // false: the stored float32 label differs from the float64 label of a new box
 };
 
 }  // namespace
 
 EbFusion eb_fuse(const double* boxes, const double* scores, const double* weights,
                  const std::int64_t* class_ids, const std::int64_t* order, std::size_t n, double thr,
-                 EbMode mode, bool conf_max, bool f32_division, PairSearch search) {
+                 EbMode mode, bool conf_max, bool f32_division, PairSearch search, bool float32_labels) {
     EbFusion out;
     out.indptr.push_back(0);
     std::size_t start = 0;
@@ -227,6 +228,8 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
         const std::int64_t cls = class_ids[order[start]];
         while (end < n && class_ids[order[end]] == cls) ++end;
         const std::size_t m = end - start;
+        const bool label_ok_after_join =
+            !float32_labels || static_cast<double>(static_cast<float>(static_cast<double>(cls))) == static_cast<double>(cls);
 
         bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
                                         (search == PairSearch::Auto && m >= kIndexMinBucket));
@@ -279,7 +282,7 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                         std::int64_t best = 0;
                         bool nan_hit = false;
                         for (std::size_t c = 0; c < rows.size(); ++c) {
-                            const double val = eb_wbf_iou(rows[c].box, box, new_area);
+                            const double val = rows[c].label_ok ? eb_wbf_iou(rows[c].box, box, new_area) : -1.0;
                             if (std::isnan(val)) {
                                 best = static_cast<std::int64_t>(c);
                                 nan_hit = true;
@@ -295,7 +298,7 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                         double best_v = -std::numeric_limits<double>::infinity();
                         std::int64_t best = -1;
                         index.for_each_candidate(box, [&](std::size_t c) {
-                            const double val = eb_wbf_iou(rows[c].box, box, new_area);
+                            const double val = rows[c].label_ok ? eb_wbf_iou(rows[c].box, box, new_area) : -1.0;
                             if (val > best_v || (val == best_v && static_cast<std::int64_t>(c) < best)) {
                                 best_v = val;
                                 best = static_cast<std::int64_t>(c);
@@ -309,6 +312,7 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                     members[c].push_back(bi);
                     acc_add(accs[c], bi);
                     wbf_row(accs[c], members[c].size(), rows[c]);
+                    rows[c].label_ok = label_ok_after_join;
                     if (!brute) {
                         if (!all_finite4(rows[c].box)) brute = true;  // NaN/inf IoUs need the plain scan
                         else index.grow(c, rows[c].box);

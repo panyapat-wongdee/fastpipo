@@ -21,10 +21,12 @@ struct EbFusionNd {
     std::vector<double> scores;    // K: the row's score before the rescale, in its storage dtype
     std::vector<double> weights;   // K: the weight sum of a joined cluster, the row weight otherwise (1D); 0 for 3D
     std::vector<std::uint8_t> joined;  // K: 1 if the row is a float32 `get_weighted_box` row
-    // One entry per join whose total score is 0 (the reference then divides float32 sums by 0):
-    // the 2 * D float32 sums, then the total, and the cluster the join belongs to.
-    std::vector<double> zero_conf_terms;           // J * (2 * D + 1)
-    std::vector<std::int64_t> zero_conf_cluster;   // J
+    // One entry per join the reference does not compute with plain finite arithmetic: a total score of 0 or a
+    // non-finite sum, score, weight or coordinate (a division by 0, an overflow of a float32 sum). Python replays
+    // the reference's `get_weighted_box` on the first `replay_size` members of `replay_cluster` so that the
+    // `RuntimeWarning`s have the reference's text and count.
+    std::vector<std::int64_t> replay_cluster;      // J, cluster index in the result
+    std::vector<std::int64_t> replay_size;         // J, members of the cluster at that join
     std::vector<std::int64_t> class_ids;           // K
     std::vector<std::int64_t> indptr;              // K + 1
     std::vector<std::int64_t> indices;             // members (input indices) in join order

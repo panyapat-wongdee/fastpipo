@@ -15,7 +15,15 @@ import numpy as np
 
 from . import _core
 from ._api import _check_finite, _prepare_class_ids
-from ._fusion import _F32_DIVISION, _eb_rescale, _first_seen_codes, _permute_groups
+from ._fusion import (
+    _F32_DIVISION,
+    _default_model_weights,
+    _eb_rescale,
+    _first_seen_codes,
+    _permute_groups,
+    _reference_final_order,
+    _reference_visit_order,
+)
 from ._result import FusionResult, Groups
 
 _CONF_TYPES_1D = ("avg", "max", "box_and_model_avg", "absent_model_aware_avg")
@@ -69,10 +77,37 @@ def _rescale_3d_cluster(k, joined, allows_overflow, row_scores, indptr, weights)
     return float(np.float32(result)) if joined[k] else float(np.float64(result))
 
 
-def _replay_zero_conf(terms, width):
-    """`box[2:] /= conf` of `get_weighted_box` with a total score of 0: same NumPy call, same warning."""
-    sums = np.array(terms[:width], dtype=np.float32)
-    sums /= np.float64(terms[width])
+def _replay_weighted_box(dim, members, coords, s_eff, w_eff, labels, conf_type):
+    """The reference's `get_weighted_box` on `members` (a join the core flagged as not plain finite arithmetic),
+    for the `RuntimeWarning`s it raises; the result is discarded. The operations and their order are the reference's
+    (ensemble-boxes 1.0.11, MIT License, Copyright (c) 2020 ZFTurbo: `ensemble_boxes_wbf_3d.get_weighted_box` and
+    `ensemble_boxes_wbf_1d.get_weighted_box`), so NumPy raises the same warnings."""
+    if dim == 1:
+        rows = np.column_stack([labels[members], s_eff[members], w_eff[members], np.zeros(len(members)), coords[members]])
+        box = np.zeros(6, dtype=np.float32)
+        first = 4
+    else:
+        rows = np.column_stack([labels[members], s_eff[members], coords[members]])
+        box = np.zeros(8, dtype=np.float32)
+        first = 2
+    conf = 0
+    conf_list = []
+    w = 0
+    for b in rows:
+        box[first:] += b[1] * b[first:]
+        conf += b[1]
+        conf_list.append(b[1])
+        if dim == 1:
+            w += b[2]
+    box[0] = rows[0][0]
+    if conf_type == "max":
+        box[1] = np.array(conf_list).max()
+    else:
+        box[1] = conf / len(rows)
+    if dim == 1:
+        box[2] = w
+        box[3] = -1
+    box[first:] /= conf
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -81,7 +116,7 @@ def _replay_zero_conf(terms, width):
 
 def fuse_rows(
     dim, coords, s_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, pair_search=0,
-    float32_labels=True,
+    float32_labels=True, reference_order=False,
 ):
     """Fuse prepared float64 rows, `coords` of shape `(n, 2 * dim)` and `n >= 1`.
 
@@ -90,13 +125,17 @@ def fuse_rows(
     `fused` is `(K, 2 * dim)` float64 holding the storage values of the reference's rows (float32-rounded for a
     joined cluster), `joined` flags the float32 rows, and the clusters are in output order (after the rescale and
     the final sort). The reference's divide warnings are replayed. `float32_labels` (the drop-in) reproduces the
-    reference's float32 label of a joined cluster; the native call groups by the exact label.
+    reference's float32 label of a joined cluster; the native call groups by the exact label. `reference_order` (the
+    drop-in) sorts with the reference's own `argsort` calls, so equal scores are ordered as ensemble-boxes orders
+    them; without it FastPiPo's tie rule applies.
     """
-    width = 2 * dim
     codes, _ = _first_seen_codes(labels)
-    order = _tie_order_nd(coords, s_eff, codes)
+    if reference_order:
+        order = _reference_visit_order(labels, s_eff, 6 if dim == 1 else 8)
+    else:
+        order = _tie_order_nd(coords, s_eff, codes)
     # the core gets the labels themselves: a joined cluster stores its label in float32 (large labels stop matching)
-    fused, row_scores, row_weights, joined, zero_terms, zero_cluster, label_k, indptr, indices = _core.eb_fuse_nd(
+    fused, row_scores, row_weights, joined, replay_sizes, replay_cluster, label_k, indptr, indices = _core.eb_fuse_nd(
         dim, np.ascontiguousarray(coords), s_eff, w_eff, labels, order.astype(np.int64), thr,
         conf_type == "max", _F32_DIVISION, pair_search, float32_labels,
     )
@@ -109,7 +148,7 @@ def fuse_rows(
             final_scores = _eb_rescale(
                 conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights
             )
-        scalar = len(zero_cluster) > 0 or not np.all(np.isfinite(final_scores))
+        scalar = len(replay_cluster) > 0 or not np.all(np.isfinite(final_scores))
     else:
         final_scores = np.zeros(len(row_scores))
         scalar = True  # the 3D rescale is one scalar expression per cluster, in the row's own dtype
@@ -119,8 +158,10 @@ def fuse_rows(
         join_at = 0
         for segment in range(len(bounds) - 1):
             lo, hi = int(bounds[segment]), int(bounds[segment + 1])
-            while join_at < len(zero_cluster) and zero_cluster[join_at] < hi:
-                _replay_zero_conf(zero_terms[join_at], width)
+            while join_at < len(replay_cluster) and replay_cluster[join_at] < hi:
+                k = int(replay_cluster[join_at])
+                members = indices[indptr[k] : indptr[k] + int(replay_sizes[join_at])]
+                _replay_weighted_box(dim, members, coords, s_eff, w_eff, labels, conf_type)
                 join_at += 1
             for k in range(lo, hi):
                 if dim == 1:
@@ -130,7 +171,10 @@ def fuse_rows(
                 else:
                     final_scores[k] = _rescale_3d_cluster(k, joined, allows_overflow, row_scores, indptr, weights)
 
-    final = _tie_order_nd(fused, final_scores)
+    if reference_order:
+        final = _reference_final_order(final_scores, 6 if dim == 1 else 8, dim == 3 and bool(joined.all()))
+    else:
+        final = _tie_order_nd(fused, final_scores)
     groups = _permute_groups(indptr, indices, final)
     return (
         np.ascontiguousarray(fused[final]),
@@ -156,7 +200,7 @@ def _prepare_models(n, model_ids, model_weights):
         if n and ids.min() < 0:
             raise ValueError("model_ids must be non-negative")
     if model_weights is None:
-        weights = np.ones(int(ids.max()) + 1 if n else 1)
+        weights = _default_model_weights(ids, n)
     else:
         weights = np.asarray(model_weights, dtype=np.float64)
         if weights.ndim != 1 or weights.size == 0:

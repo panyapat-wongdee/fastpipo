@@ -134,3 +134,17 @@ def test_wbf_default_semantics_unchanged_for_hbb():
     assert np.array_equal(default.boxes, explicit.boxes)
     assert np.array_equal(default.scores, explicit.scores)
     assert default.boxes.dtype == explicit.boxes.dtype
+
+
+@pytest.mark.parametrize("shape", [(3, 4), (3, 2), (3, 2, 3)])
+def test_huge_model_id_without_weights_is_rejected(shape):
+    # ones(max id + 1) would allocate gigabytes for model_ids=[0, 10**9, 1]
+    boxes = np.random.default_rng(0).random(shape)
+    if shape[-1] == 4:
+        boxes[:, 2:] += 1.0
+    scores, ids = np.array([0.9, 0.8, 0.7]), np.array([0, 10**9, 1])
+    with pytest.raises(ValueError, match="model_weights"):
+        fpp.weighted_boxes_fusion(boxes, scores, model_ids=ids, semantics="ensemble_boxes")
+    if shape[-1] == 4:
+        with pytest.raises(ValueError, match="model_weights"):
+            fpp.non_maximum_weighted(boxes, scores, model_ids=ids)

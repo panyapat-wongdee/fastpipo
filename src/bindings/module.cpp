@@ -326,7 +326,7 @@ nb::tuple sv_wbf_py(Mat<double> boxes, Vec<double> scores, std::optional<ClassVe
 
 nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights, ClassVec class_ids,
                      IndexVec<void> order, double thr, int mode, bool conf_max, bool f32_division,
-                     int pair_search) {
+                     int pair_search, bool float32_labels) {
     const std::size_t n = boxes.shape(0);
     if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n || order.shape(0) != n)
         throw std::invalid_argument("boxes, scores, weights, class_ids and order must have the same length");
@@ -343,7 +343,7 @@ nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights,
     {
         nb::gil_scoped_release release;
         r = eb_fuse(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n, thr,
-                    static_cast<EbMode>(mode), conf_max, f32_division, ps);
+                    static_cast<EbMode>(mode), conf_max, f32_division, ps, float32_labels);
     }
     const std::size_t k = r.scores.size();
     const std::size_t m = r.indices.size();
@@ -382,12 +382,12 @@ nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> we
     }
     const std::size_t k = r.scores.size();
     const std::size_t m = r.indices.size();
-    const std::size_t j = r.zero_conf_cluster.size();
+    const std::size_t j = r.replay_cluster.size();
     const std::size_t width = 2 * static_cast<std::size_t>(dim);
     return nb::make_tuple(wrap(std::move(r.boxes), {k, width}), wrap(std::move(r.scores), {k}),
                           wrap(std::move(r.weights), {k}), wrap(std::move(r.joined), {k}),
-                          wrap(std::move(r.zero_conf_terms), {j, width + 1}),
-                          wrap(std::move(r.zero_conf_cluster), {j}), wrap(std::move(r.class_ids), {k}),
+                          wrap(std::move(r.replay_size), {j}),
+                          wrap(std::move(r.replay_cluster), {j}), wrap(std::move(r.class_ids), {k}),
                           wrap(std::move(r.indptr), {k + 1}), wrap(std::move(r.indices), {m}));
 }
 
@@ -487,7 +487,8 @@ NB_MODULE(_core, m) {
           nb::arg("pair_search") = 0);
     m.def("eb_fuse", &eb_fuse_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("weights"),
           nb::arg("class_ids"), nb::arg("order"), nb::arg("thr"), nb::arg("mode"),
-          nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0);
+          nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0,
+          nb::arg("float32_labels") = false);
     m.def("eb_fuse_nd", &eb_fuse_nd_py, nb::arg("dim"), nb::arg("boxes"), nb::arg("scores"),
           nb::arg("weights"), nb::arg("class_ids"), nb::arg("order"), nb::arg("thr"),
           nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0,

@@ -8,11 +8,10 @@ from pathlib import Path
 
 
 def cell(v):
-    """`median (p95)`; with fewer than 10 samples the p95 is the maximum, and the cell says so (`max`)."""
-    tail = v["p95_ms"]
-    label = "" if v.get("n", 10) >= 10 else f" max of {v['n']}"
+    """`median (p95)`; with fewer than 10 samples the cell adds `, n=<samples>` (the p95 is then close to the maximum)."""
     digits = 2 if v["median_ms"] < 10 else 1
-    return f"{v['median_ms']:.{digits}f} ({tail:.{digits}f}{label})"
+    note = "" if v.get("n", 10) >= 10 else f", n={v['n']}"
+    return f"{v['median_ms']:.{digits}f} ({v['p95_ms']:.{digits}f}{note})"
 
 
 def ratio(a, b):
@@ -62,7 +61,7 @@ def main(path):
             if not rows:
                 continue
             what = {"3d": "3D, MONAI lung nodule detection on LUNA16, flip TTA", "1d": "1D, ActionFormer on THUMOS14"}[kind]
-            title = f"Level 3 ({what}{', ' + config if config else ''}): end to end (ms, median (p95; the maximum where fewer than 10 samples))"
+            title = f"Level 3 ({what}{', ' + config if config else ''}): end to end (ms, median (p95); n is given where there are fewer than 10 samples)"
             head = ["Case", "Boxes fused", "inference only", "+ ensemble-boxes", "+ FastPiPo drop-in", "+ native",
                     "fusion alone, ref / drop-in"]
             body = [[r["case"], str(r["boxes"]), cell(r["variants"]["infer"]), cell(r["variants"]["e2e_ref"]),

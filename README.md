@@ -361,13 +361,14 @@ first two rows, 3 models; the last rows use public models):
 
 | Measurement | Result |
 | --- | --- |
-| `weighted_boxes_fusion_3d` / `_1d` (drop-in) vs `ensemble_boxes`, 1,000 to 10,000 boxes | 19× to 191× / 30× to 171×; the native `fpp.weighted_boxes_fusion` 24× to 205× / 39× to 191× |
-| 1D end to end: ActionFormer on THUMOS14, 12,000 candidates per video, fused instead of its NMS | 8.0× to 9.3× faster than the ensemble-boxes route (fusion alone 40× to 47×; the model takes 48 to 62 ms) |
+| `weighted_boxes_fusion_3d` / `_1d` (drop-in) vs `ensemble_boxes`, 1,000 to 10,000 boxes | 20× to 246× / 31× to 193×; the native `fpp.weighted_boxes_fusion` 25× to 212× / 41× to 185× |
+| 1D end to end: ActionFormer on THUMOS14, 12,000 candidates per video, fused instead of its NMS | 7.9× to 9.4× faster than the ensemble-boxes route (fusion alone 44× to 52×; the model takes 48 to 63 ms) |
 | 3D end to end: MONAI lung nodule detection on LUNA16, flip TTA, bundle setting (112 to 292 boxes) | no measurable gain (fusion 5 to 21 ms of 8 to 34 s of inference) |
-| Same with a dense setting (1,200 boxes per scan) | the reference's fusion is 370 to 433 ms, 1.5% to 6.1% of the end-to-end time, and FastPiPo's 5 ms; a gain of at most a few percent |
+| Same with a dense setting (1,200 boxes per scan) | the reference's fusion is 358 to 442 ms, 1.0% to 5.4% of the end-to-end time, and FastPiPo's 4.5 to 5 ms; a gain of at most a few percent |
 
-Where model scores tie (the 3D detector's fp16 scores do), ensemble-boxes and FastPiPo can fuse differently because
-their tie orders differ (`docs/semantics.md`); the benchmark checks those cases on a copy with the ties broken.
+Model scores tie (the 3D detector's fp16 scores do). The drop-in orders equal scores with the reference's own `argsort`
+calls and matches it exactly anyway; the native call uses FastPiPo's tie rule and can fuse tied boxes differently, so
+the benchmark checks it on a copy with the ties broken where needed (`docs/semantics.md`).
 
 Limits, stated plainly:
 

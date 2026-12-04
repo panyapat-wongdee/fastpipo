@@ -169,10 +169,11 @@ plain arithmetic in C++.
     the summation order is the same.
   - float32 rounding of the fused box, `wrap_angle` with Python's floored `%`, and le90 renormalization.
 - **Candidate search:**
-  - The index returns a superset of the clusters that can reach `iou > best_iou`.
-  - When `iou_thr < 0`, a pair with IoU 0 can qualify, so the exact reference prefilter (circle or AABB) decides
-    membership. In that case the core uses the reference's prefilter on all clusters. For the rotated circle test, this
-    means the radius from NumPy `np.hypot`, as the reference computes it, on every cluster.
+  - The index returns a superset of the clusters that pass the reference prefilter (strict circle test for rotated,
+    strict AABB test for quadrangle).
+  - The exact reference prefilter then decides membership, with the radius from NumPy `np.hypot` as the reference
+    computes it. This also covers `iou_thr < 0`: there, a pair with IoU 0 can win, but only if it passes the reference
+    prefilter, which is geometric. So no brute-force branch is needed.
   - The `EnvelopeIndex` from v0.4 or a variant is the builder's call.
 - **Ties:** the unstable sorts (prefilter and output) use FastPiPo's tie rule, as in v0.4. Golden tests use distinct
   scores per label or `assert_same_modulo_ties`.

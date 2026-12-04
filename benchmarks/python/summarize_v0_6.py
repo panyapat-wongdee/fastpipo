@@ -1,0 +1,73 @@
+"""Markdown tables for benchmarks/results/v0.6/v0_6.json (levels 1-3, FastPiPo vs ensemble-boxes)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+
+def cell(v):
+    return f"{v['median_ms']:.2f} ({v['p95_ms']:.2f})" if v["median_ms"] < 10 else f"{v['median_ms']:.1f} ({v['p95_ms']:.1f})"
+
+
+def ratio(a, b):
+    r = a["median_ms"] / b["median_ms"]
+    return f"{r:.1f}×" if r >= 10 else f"{r:.2f}×"
+
+
+def pair_cells(v, ref, got):
+    if ref not in v or got not in v:
+        return "skipped"
+    return f"{cell(v[ref])} / {cell(v[got])} = **{ratio(v[ref], v[got])}**"
+
+
+def table(title, head, rows):
+    out = [f"### {title}", "", "| " + " | ".join(head) + " |", "| --- " + "| ---: " * (len(head) - 1) + "|"]
+    out += ["| " + " | ".join(r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def synthetic_tables(syn):
+    for kind, label in (("wbf_3d", "3D (`weighted_boxes_fusion_3d`)"), ("wbf_1d", "1D (`weighted_boxes_fusion_1d`)")):
+        rows = [r for r in syn if r["function"] == kind]
+        if not rows:
+            continue
+        print(table(
+            f"Levels 1 and 2, {label}: ensemble-boxes / FastPiPo, ms, median (p95). Kernel: clustering of one label "
+            "(the reference's loop against the C++ call). Full call: the drop-in; native: `fpp.weighted_boxes_fusion`",
+            ["Boxes", "kernel", "drop-in", "native vs reference"],
+            [[str(r["boxes"]), pair_cells(r["variants"], "kernel_ref", "kernel_fpp"),
+              pair_cells(r["variants"], "post_ref", "post_fpp"), pair_cells(r["variants"], "post_ref", "post_native")]
+             if r["variants"] else [str(r["boxes"]), "skipped", "skipped", "skipped"] for r in rows]))
+        print()
+    skipped = [(r["function"], r["boxes"], why) for r in syn for why in r["skipped"].values()]
+    if skipped:
+        print("Skipped: " + "; ".join(f"{f} {n} boxes: {why}" for f, n, why in skipped))
+        print()
+
+
+def main(path):
+    data = json.loads(Path(path).read_text())
+    syn = [r for r in data["results"] if r["level"] == "kernel+postprocess"]
+    e2e = [r for r in data["results"] if r["level"] == "end-to-end"]
+    synthetic_tables(syn)
+    for kind in ("3d", "1d"):
+        rows = [r for r in e2e if r.get("kind") == kind]
+        if not rows:
+            continue
+        print(table(
+            f"Level 3 ({kind}): end to end (ms, median (p95))",
+            ["Case", "Boxes fused", "inference only", "+ ensemble-boxes", "+ FastPiPo drop-in", "+ native",
+             "fusion alone, ref / FastPiPo"],
+            [[r["case"], str(r["boxes"]), cell(r["variants"]["infer"]), cell(r["variants"]["e2e_ref"]),
+              cell(r["variants"]["e2e_dropin"]), cell(r["variants"]["e2e_native"]),
+              pair_cells(r["variants"], "post_ref", "post_dropin")] for r in rows]))
+        print()
+    bad = [(r.get("function", r.get("case")), r.get("boxes"), k) for r in data["results"]
+           for k, a in r["agreement"].items() if not a["equal"]]
+    print("Agreement: every timed result equal to the reference" if not bad else f"NOT EQUAL: {bad}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "benchmarks/results/v0.6/v0_6.json")

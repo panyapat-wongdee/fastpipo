@@ -53,17 +53,23 @@ def main(path):
     e2e = [r for r in data["results"] if r["level"] == "end-to-end"]
     synthetic_tables(syn)
     for kind in ("3d", "1d"):
-        rows = [r for r in e2e if r.get("kind") == kind]
-        if not rows:
-            continue
-        print(table(
-            f"Level 3 ({kind}): end to end (ms, median (p95))",
-            ["Case", "Boxes fused", "inference only", "+ ensemble-boxes", "+ FastPiPo drop-in", "+ native",
-             "fusion alone, ref / FastPiPo"],
-            [[r["case"], str(r["boxes"]), cell(r["variants"]["infer"]), cell(r["variants"]["e2e_ref"]),
-              cell(r["variants"]["e2e_dropin"]), cell(r["variants"]["e2e_native"]),
-              pair_cells(r["variants"], "post_ref", "post_dropin")] for r in rows]))
-        print()
+        for config in sorted({r.get("config") for r in e2e if r.get("kind") == kind}, key=str):
+            rows = [r for r in e2e if r.get("kind") == kind and r.get("config") == config and r["variants"]]
+            if not rows:
+                continue
+            what = {"3d": "3D, MONAI lung nodule detection on LUNA16, flip TTA", "1d": "1D, ActionFormer on THUMOS14"}[kind]
+            title = f"Level 3 ({what}{', ' + config if config else ''}): end to end (ms, median (p95))"
+            head = ["Case", "Boxes fused", "inference only", "+ ensemble-boxes", "+ FastPiPo drop-in", "+ native",
+                    "fusion alone, ref / drop-in"]
+            body = [[r["case"], str(r["boxes"]), cell(r["variants"]["infer"]), cell(r["variants"]["e2e_ref"]),
+                     cell(r["variants"]["e2e_dropin"]), cell(r["variants"]["e2e_native"]),
+                     pair_cells(r["variants"], "post_ref", "post_dropin")] for r in rows]
+            if kind == "1d":
+                head.append("ActionFormer soft-NMS alone (different algorithm)")
+                for line, r in zip(body, rows):
+                    line.append(cell(r["variants"]["post_actionformer_soft_nms"]))
+            print(table(title, head, body))
+            print()
     bad = [(r.get("function", r.get("case")), r.get("boxes"), k) for r in data["results"]
            for k, a in r["agreement"].items() if not a["equal"]]
     print("Agreement: every timed result equal to the reference" if not bad else f"NOT EQUAL: {bad}")

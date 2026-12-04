@@ -8,3 +8,14 @@ ensemble-boxes==1.0.11
 shapely
 numpy
 powerboxes==0.3.1
+# v0.6 level 3 (bench_v0_6.py): MONAI lung nodule detection (3D) and ActionFormer from its clone (1D).
+# The model bundle, the LUNA16 and THUMOS14 data and the ActionFormer clone live outside the repository;
+# see benchmarks/results/v0.6/README.md.
+monai==1.6.2
+itk==5.4.8
+nibabel
+huggingface_hub
+h5py
+pyyaml
+pandas
+joblib

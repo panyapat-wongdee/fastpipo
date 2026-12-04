@@ -347,3 +347,28 @@ FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` a
 - Oriented soft-NMS returns float64 scores whatever the input dtypes (supervision's matrix is float64).
 - The oriented fusion holds the GIL for the whole call (the reference does too); see `docs/decisions.md`.
 
+
+## v0.6 reference rules (3D and 1D weighted box fusion)
+
+FastPiPo v0.6 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (module `fastpipo.ensemble_boxes`). The facts come from the installed sources and from `benchmarks/python/v0_6_step0.py` (results in `benchmarks/results/v0.6_step0/`; every probe passes on NumPy 2.5.4 and 1.26.4, x86-64).
+
+### 3D (`ensemble_boxes_wbf_3d.py`)
+
+- **IoU is numba and its types matter.** `bb_intersection_over_union_3d(A, B)` with `A` the cluster row (float32 when the cluster was joined, float64 for a singleton) and `B` the new box (float64): `xA..zB` and `interVol` are float64; `boxAVol` has the dtype of `A` (a float32 volume for a joined cluster); `boxBVol` is float64; `iou = interVol / float(boxAVol + boxBVol - interVol)` in float64. Returns 0.0 when `interVol == 0`. Using a float64 volume for a joined cluster changes the result on about 23% of random pairs.
+- **NaN rule.** numba's `max(a, b)` is `b if b > a else a` and `min(a, b)` is `b if b < a else a`; `max(0, NaN)` is 0. So a NaN or inf in the cluster row gives `interVol == 0`, hence IoU 0.0 (that cluster joins when `iou_thr < 0`); a NaN in the new box gives NaN, which never beats `best`.
+- Search: clusters in order, `iou > best` with `best` starting at `iou_thr` (strict); a cluster whose stored label differs from the new box's label is skipped (a joined cluster stores its label in float32, so labels above 2**24 can mismatch).
+- Fused row (`get_weighted_box`): float32 row of 8; per member `box[2:] += score * b[2:]` (float64 product, rounded to float32), `conf += score` (float64), `box[1] = conf / n` or the maximum score (`max`), `box[2:] /= conf` (the NEP 50 rule of v0.4).
+- Rescale per cluster, scalar NumPy expression on the stored row score (`np.float32` for a joined row, `np.float64` for a singleton), result stored back in the row's dtype: `v * min(weights.sum(), n) / weights.sum()`, or `v * n / weights.sum()` with `allows_overflow=True`. `conf_type="max"` uses the same rescale. `float(score) * weights[t]` takes the weights' own dtype (float32 weights give float32 row scores).
+- Output dtype: float32 for boxes, scores and labels only when **every** cluster of every label was joined; float64 as soon as one singleton exists anywhere (NumPy concatenation). Empty input gives `zeros((0, 6)), zeros(0), zeros(0)`.
+- Input handling (`prefilter_boxes`): skip `score < thr`; `label = int(label)`; `float()` coordinates; swap x, y, z when inverted (warnings in that order), then clamp x1, x2, y1, y2, z1, z2 to [0, 1] (a warning each); skip a zero-volume box with `"Zero volume box skipped: {}."` where `{}` formats the original `box_part` (a Python list and a NumPy row print differently). An unknown `conf_type` prints a message and falls back to `'avg'`.
+
+### 1D (`ensemble_boxes_wbf_1d.py`)
+
+- Float64 cluster table; a joined row is the float32 `get_weighted_box` row stored into it. IoU `inter / ((la + lb) - inter)` in float64 (`bb_iou_array`); a zero sum gives NaN. A label mismatch sets the IoU to -1 (it still takes part in `argmax`). `argmax` returns the first maximum, and the first NaN wins; no match when `best_iou <= iou_thr`.
+- Fused row: as 3D with two coordinates, plus the weight sum `w` (`box[2]`); rescale is the HBB rule of v0.4 (`avg`, `max`, `box_and_model_avg`, `absent_model_aware_avg`).
+- Input handling: as 3D with one pair `x1, x2`; the zero skip is `"Zero length line segment skipped: {}."`. An unknown `conf_type` calls `exit()`.
+- Output dtype is float64 always.
+
+### Zero total score
+
+A cluster with `conf == 0` makes `box[2:] /= conf` produce NaN or inf with a `RuntimeWarning` "invalid value encountered in divide" (array division, once per join); a zero `weights.sum()` makes each rescale warn "invalid value encountered in scalar divide" (once per cluster). FastPiPo replays the same operations in NumPy so text and count agree.

@@ -1,0 +1,313 @@
+{
+  "machine": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+  "probes": {
+    "division_warnings": {
+      "detail": {
+        "full_1d_zero_weights": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in scalar divide"
+          }
+        ],
+        "full_3d_zero_weights": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in scalar divide"
+          }
+        ],
+        "get_weighted_box_1d_zero_conf": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in divide"
+          }
+        ],
+        "get_weighted_box_3d_zero_conf": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in divide"
+          }
+        ],
+        "rescale_float32_scalar_zero_over_zero": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in scalar divide"
+          }
+        ],
+        "rescale_scalar_value_over_zero": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in scalar divide"
+          }
+        ],
+        "rescale_scalar_zero_over_zero": [
+          {
+            "category": "RuntimeWarning",
+            "message": "invalid value encountered in scalar divide"
+          }
+        ]
+      },
+      "pass": true,
+      "seconds": 0.0
+    },
+    "dtype_3d": {
+      "detail": {
+        "all_joined": {
+          "boxes": "float32",
+          "labels": "float32",
+          "scores": "float32"
+        },
+        "empty": [
+          "float64",
+          "float64",
+          "float64"
+        ],
+        "one_singleton": {
+          "boxes": "float64",
+          "labels": "float64",
+          "scores": "float64"
+        },
+        "two_labels_mixed": {
+          "boxes": "float64",
+          "labels": "float64",
+          "scores": "float64"
+        }
+      },
+      "pass": true,
+      "seconds": 0.0
+    },
+    "iou_1d": {
+      "detail": {
+        "label_mismatch_takes_part_in_argmax_with_minus_one": true,
+        "mismatch": 0,
+        "nan_cases": 0,
+        "pairs": 50000,
+        "rule": "iou = inter / ((la + lb) - inter) in float64; a zero sum gives NaN, and the first NaN wins argmax"
+      },
+      "pass": true,
+      "seconds": 0.7
+    },
+    "numba_nan": {
+      "detail": {
+        "iou": {
+          "A[0]": 0.0,
+          "A[0]=-inf": 0.0,
+          "A[0]=-inf_f32": 0.0,
+          "A[0]=inf": 0.0,
+          "A[0]=inf_f32": 0.0,
+          "A[0]_f32": 0.0,
+          "A[1]": 0.0,
+          "A[1]=-inf": 0.0,
+          "A[1]=-inf_f32": 0.0,
+          "A[1]=inf": 0.0,
+          "A[1]=inf_f32": 0.0,
+          "A[1]_f32": 0.0,
+          "A[2]": 0.0,
+          "A[2]=-inf": 0.0,
+          "A[2]=-inf_f32": 0.0,
+          "A[2]=inf": 0.0,
+          "A[2]=inf_f32": 0.0,
+          "A[2]_f32": 0.0,
+          "A[3]": 0.0,
+          "A[3]=-inf": 0.0,
+          "A[3]=-inf_f32": 0.0,
+          "A[3]=inf": 0.0,
+          "A[3]=inf_f32": 0.0,
+          "A[3]_f32": 0.0,
+          "A[4]": 0.0,
+          "A[4]=-inf": 0.0,
+          "A[4]=-inf_f32": 0.0,
+          "A[4]=inf": 0.0,
+          "A[4]=inf_f32": 0.0,
+          "A[4]_f32": 0.0,
+          "A[5]": 0.0,
+          "A[5]=-inf": 0.0,
+          "A[5]=-inf_f32": 0.0,
+          "A[5]=inf": 0.0,
+          "A[5]=inf_f32": 0.0,
+          "A[5]_f32": 0.0,
+          "B[0]": NaN,
+          "B[0]_f32": NaN,
+          "B[1]": NaN,
+          "B[1]_f32": NaN,
+          "B[2]": NaN,
+          "B[2]_f32": NaN,
+          "B[3]": NaN,
+          "B[3]_f32": NaN,
+          "B[4]": NaN,
+          "B[4]_f32": NaN,
+          "B[5]": NaN,
+          "B[5]_f32": NaN
+        },
+        "max_min": {
+          "float32_first a=1.0 b=2.0": {
+            "max": 2.0,
+            "min": 1.0
+          },
+          "float32_first a=1.0 b=nan": {
+            "max": 1.0,
+            "min": 1.0
+          },
+          "float32_first a=2.0 b=1.0": {
+            "max": 2.0,
+            "min": 1.0
+          },
+          "float32_first a=nan b=1.0": {
+            "max": NaN,
+            "min": NaN
+          },
+          "float32_first a=nan b=nan": {
+            "max": NaN,
+            "min": NaN
+          },
+          "float64 a=1.0 b=2.0": {
+            "max": 2.0,
+            "min": 1.0
+          },
+          "float64 a=1.0 b=nan": {
+            "max": 1.0,
+            "min": 1.0
+          },
+          "float64 a=2.0 b=1.0": {
+            "max": 2.0,
+            "min": 1.0
+          },
+          "float64 a=nan b=1.0": {
+            "max": NaN,
+            "min": NaN
+          },
+          "float64 a=nan b=nan": {
+            "max": NaN,
+            "min": NaN
+          },
+          "max(0, -1.0)": 0.0,
+          "max(0, 0.0)": 0.0,
+          "max(0, 2.0)": 2.0,
+          "max(0, nan)": 0.0
+        },
+        "nan_in_a_always_zero": true,
+        "nan_in_b_always_nan": true,
+        "oracle_mismatch": 0,
+        "rule": "max(a, b) = b if b > a else a; min(a, b) = b if b < a else a; a NaN in A (the cluster row) gives interVol 0 and IoU 0.0; a NaN in B (the new box) gives NaN"
+      },
+      "pass": true,
+      "seconds": 0.2
+    },
+    "numba_types": {
+      "detail": {
+        "inferred_types": {
+          "array(float32, 1d, C), array(float64, 1d, C)": {
+            "A": "array(float32, 1d, C)",
+            "B": "array(float64, 1d, C)",
+            "boxAVol": "float32",
+            "boxBVol": "float64",
+            "interVol": "float64",
+            "iou": "float64",
+            "xA": "float64",
+            "xB": "float64",
+            "yA": "float64",
+            "yB": "float64",
+            "zA": "float64",
+            "zB": "float64"
+          },
+          "array(float64, 1d, C), array(float64, 1d, C)": {
+            "A": "array(float64, 1d, C)",
+            "B": "array(float64, 1d, C)",
+            "boxAVol": "float64",
+            "boxBVol": "float64",
+            "interVol": "float64",
+            "iou": "float64",
+            "xA": "float64",
+            "xB": "float64",
+            "yA": "float64",
+            "yB": "float64",
+            "zA": "float64",
+            "zB": "float64"
+          }
+        },
+        "oracle_mismatch_float32_a": 0,
+        "oracle_mismatch_float64_a": 0,
+        "pairs": 200000,
+        "pairs_where_float32_volume_changes_the_iou": 46427
+      },
+      "pass": true,
+      "seconds": 1.4
+    },
+    "rescale_3d": {
+      "detail": {
+        "weights=float16 allows_overflow=False": {
+          "expression_result_types": [
+            "float32"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=float16 allows_overflow=True": {
+          "expression_result_types": [
+            "float32"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=float32 allows_overflow=False": {
+          "expression_result_types": [
+            "float32"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=float32 allows_overflow=True": {
+          "expression_result_types": [
+            "float32"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=float64 allows_overflow=False": {
+          "expression_result_types": [
+            "float64"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=float64 allows_overflow=True": {
+          "expression_result_types": [
+            "float64"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=int64 allows_overflow=False": {
+          "expression_result_types": [
+            "float64"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        },
+        "weights=int64 allows_overflow=True": {
+          "expression_result_types": [
+            "float64"
+          ],
+          "joined_mismatch": 0,
+          "singleton_mismatch": 0,
+          "trials": 300
+        }
+      },
+      "pass": true,
+      "seconds": 0.3
+    }
+  },
+  "processor": "x86_64",
+  "versions": {
+    "ensemble-boxes": "1.0.11",
+    "numba": "0.68.1",
+    "numpy": "2.5.4",
+    "python": "3.12.16"
+  }
+}

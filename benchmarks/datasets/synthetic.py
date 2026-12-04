@@ -330,3 +330,92 @@ def ensemble_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, 
         scores_list.append(scores.astype(dtype))
         labels_list.append(labels.copy())
     return boxes_list, scores_list, labels_list
+
+
+def _rotated_corners_flat(cx, cy, w, h, angle_deg):
+    """Corners of rotated rectangles as (n, 4, 2), CCW on screen starting at (-w/2, -h/2)."""
+    t = np.deg2rad(angle_deg)
+    c, s = np.cos(t), np.sin(t)
+    lx = np.stack([-w / 2, w / 2, w / 2, -w / 2], 1)
+    ly = np.stack([-h / 2, -h / 2, h / 2, h / 2], 1)
+    x = cx[:, None] + lx * c[:, None] - ly * s[:, None]
+    y = cy[:, None] + lx * s[:, None] + ly * c[:, None]
+    return np.stack([x, y], 2)
+
+
+def _oriented_objects(rng, n):
+    centers = rng.random((n, 2)) * 0.9 + 0.05
+    long_edge = rng.random(n) * 0.07 + 0.02
+    short_edge = long_edge * rng.uniform(0.3, 1.0, n)
+    angle = rng.uniform(-180.0, 180.0, n)
+    return centers, long_edge, short_edge, angle
+
+
+def ensemble_rotated_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, out_of_range=False,
+                           dtype=np.float64):
+    """Per-model lists for ``weighted_boxes_fusion_rotated``: boxes ``(cx, cy, w, h, angle_deg)`` in [0, 1].
+
+    The same objects are seen by every model with jittered centers, sizes and angles. Angles span
+    [-180, 180) and about 20% of the boxes have ``w < h`` (the same rectangle, ``w``/``h`` swapped and the angle
+    rotated by 90 degrees), so the prefilter's le90 normalization is exercised. With ``out_of_range`` about 5% of
+    the centers fall outside [0, 1] and about 1% of the widths exceed sqrt(2). Scores are distinct across all rows,
+    also after a cast to float32. Returns ``(boxes_list, scores_list, labels_list)``.
+    """
+    rng = np.random.default_rng(seed)
+    centers, long_edge, short_edge, angle = _oriented_objects(rng, n_per_model)
+    labels = rng.integers(0, num_classes, n_per_model)
+    base = rng.random(n_per_model) * 0.9 + 0.05
+    boxes_list, scores_list, labels_list = [], [], []
+    for model in range(n_models):
+        cxy = centers + rng.normal(0.0, jitter, centers.shape) * long_edge[:, None]
+        w = long_edge * (1 + rng.normal(0.0, 0.05, n_per_model))
+        h = short_edge * (1 + rng.normal(0.0, 0.05, n_per_model))
+        a = angle + rng.normal(0.0, 3.0, n_per_model)
+        swap = rng.random(n_per_model) < 0.2
+        w, h = np.where(swap, h, w), np.where(swap, w, h)
+        a = np.where(swap, a + 90.0, a)
+        cxy = np.clip(cxy, 0.0, 1.0)
+        if out_of_range:
+            shift = rng.random(cxy.shape) < 0.05
+            cxy = np.where(shift, cxy + rng.choice([-0.1, 0.1], cxy.shape), cxy)
+            w = np.where(rng.random(n_per_model) < 0.01, 1.6, w)
+        boxes = np.column_stack([cxy, w, h, a])
+        scores = np.clip(base + rng.normal(0.0, 0.05, n_per_model), 0.01, 0.9)
+        scores = scores + (model * n_per_model + np.arange(n_per_model)) * 1e-6
+        boxes_list.append(boxes.astype(dtype))
+        scores_list.append(scores.astype(dtype))
+        labels_list.append(labels.copy())
+    return boxes_list, scores_list, labels_list
+
+
+def ensemble_quad_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, out_of_range=False,
+                        dtype=np.float64):
+    """Per-model lists for ``weighted_boxes_fusion_quadrangle``: ``(n, 8)`` rows ``x1, y1, ..., x4, y4`` in [0, 1].
+
+    Quadrangles are rotated rectangles with every vertex jittered (mildly skewed). Each box starts at a random
+    corner and about half of them wind the other way, so the canonical ordering is exercised. With
+    ``out_of_range`` about 5% of the coordinates fall outside [0, 1]. Scores are distinct across all rows.
+    """
+    rng = np.random.default_rng(seed)
+    centers, long_edge, short_edge, angle = _oriented_objects(rng, n_per_model)
+    labels = rng.integers(0, num_classes, n_per_model)
+    base = rng.random(n_per_model) * 0.9 + 0.05
+    boxes_list, scores_list, labels_list = [], [], []
+    for model in range(n_models):
+        corners = _rotated_corners_flat(centers[:, 0], centers[:, 1], long_edge, short_edge, angle)
+        corners = corners + rng.normal(0.0, jitter, corners.shape) * long_edge[:, None, None]
+        start = rng.integers(0, 4, n_per_model)
+        reverse = rng.random(n_per_model) < 0.5
+        idx = (start[:, None] + np.arange(4)[None, :]) % 4
+        idx = np.where(reverse[:, None], idx[:, ::-1], idx)
+        corners = np.take_along_axis(corners, idx[:, :, None], axis=1)
+        corners = np.clip(corners, 0.0, 1.0)
+        if out_of_range:
+            shift = rng.random(corners.shape) < 0.05
+            corners = np.where(shift, corners + rng.choice([-0.1, 0.1], corners.shape), corners)
+        scores = np.clip(base + rng.normal(0.0, 0.05, n_per_model), 0.01, 0.9)
+        scores = scores + (model * n_per_model + np.arange(n_per_model)) * 1e-6
+        boxes_list.append(corners.reshape(n_per_model, 8).astype(dtype))
+        scores_list.append(scores.astype(dtype))
+        labels_list.append(labels.copy())
+    return boxes_list, scores_list, labels_list

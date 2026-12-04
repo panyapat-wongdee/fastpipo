@@ -1,0 +1,146 @@
+{
+  "machine": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+  "probes": {
+    "axis0": {
+      "detail": {
+        "batched_axis1_mismatch": 0,
+        "rows": 200000,
+        "sequential_mismatch": 0
+      },
+      "pass": true,
+      "seconds": 0.4
+    },
+    "floor_mod": {
+      "detail": {
+        "python_vs_c_style_mismatch": 0,
+        "python_vs_numpy_mismatch": 0,
+        "values": 1000000,
+        "zero_sign_mismatch": 0
+      },
+      "pass": true,
+      "seconds": 0.7
+    },
+    "sum8": {
+      "detail": {
+        "mismatches": {
+          "flat_vs_4x2": 0,
+          "pairwise_unrolled": 0,
+          "rows_then_sum": 0,
+          "sequential": 92860
+        },
+        "rows": 200000,
+        "rule": "pairwise_unrolled"
+      },
+      "pass": true,
+      "seconds": 0.4
+    },
+    "sv_operands": {
+      "detail": {
+        "matrix_is_symmetric_mismatch": 0,
+        "pair_orders_differ": 350,
+        "pairs": 638,
+        "upper_vs_subject_i_clip_j_mismatch": 0,
+        "upper_vs_subject_j_clip_i_mismatch": 350
+      },
+      "pass": true,
+      "seconds": 1.0
+    },
+    "timing": {
+      "detail": {
+        "cases": [
+          {
+            "boxes": 1000,
+            "estimate_seconds_lower_bound": 0.024238441701978444,
+            "iou_search_calls": 999,
+            "joins": 667,
+            "kind": "rotated",
+            "numpy_per_input_seconds": 1.1187927797436714e-05,
+            "numpy_per_join_seconds": 1.5068236738443374e-05,
+            "reference_seconds": 0.14020367339253426,
+            "speedup_upper_bound": 5.784351779557274
+          },
+          {
+            "boxes": 3000,
+            "estimate_seconds_lower_bound": 0.0760720965117216,
+            "iou_search_calls": 3000,
+            "joins": 2017,
+            "kind": "rotated",
+            "numpy_per_input_seconds": 1.1794971302151679e-05,
+            "numpy_per_join_seconds": 1.571005582809448e-05,
+            "reference_seconds": 0.7447020635008812,
+            "speedup_upper_bound": 9.789424738493087
+          },
+          {
+            "boxes": 10000,
+            "estimate_seconds_lower_bound": 0.2459775763750076,
+            "iou_search_calls": 9999,
+            "joins": 6800,
+            "kind": "rotated",
+            "numpy_per_input_seconds": 1.1277684941887856e-05,
+            "numpy_per_join_seconds": 1.5176577493548394e-05,
+            "reference_seconds": 6.065651386976242,
+            "speedup_upper_bound": 24.659367233250528
+          },
+          {
+            "boxes": 1000,
+            "estimate_seconds_lower_bound": 0.025460478030145173,
+            "iou_search_calls": 999,
+            "joins": 668,
+            "kind": "quadrangle",
+            "numpy_per_input_seconds": 1.3465514406561852e-05,
+            "numpy_per_join_seconds": 1.3465514406561852e-05,
+            "reference_seconds": 0.38002530857920647,
+            "speedup_upper_bound": 14.926086938715644
+          },
+          {
+            "boxes": 3000,
+            "estimate_seconds_lower_bound": 0.07583012611232698,
+            "iou_search_calls": 3000,
+            "joins": 2017,
+            "kind": "quadrangle",
+            "numpy_per_input_seconds": 1.3320734724402428e-05,
+            "numpy_per_join_seconds": 1.3320734724402428e-05,
+            "reference_seconds": 1.7251654304564,
+            "speedup_upper_bound": 22.75039643084487
+          },
+          {
+            "boxes": 10000,
+            "estimate_seconds_lower_bound": 0.2626292855963111,
+            "iou_search_calls": 9999,
+            "joins": 6799,
+            "kind": "quadrangle",
+            "numpy_per_input_seconds": 1.3847805559635163e-05,
+            "numpy_per_join_seconds": 1.3847805559635163e-05,
+            "reference_seconds": 12.315144874155521,
+            "speedup_upper_bound": 46.8917426561682
+          }
+        ],
+        "note": "estimate = per-input NumPy + per-join NumPy + 3 us Python per box; C++ steps counted as free, so speedup_upper_bound is an upper bound on the real speedup"
+      },
+      "pass": true,
+      "seconds": 86.5
+    },
+    "vectorize": {
+      "detail": {
+        "cos_sin_array_vs_scalar_mismatch": 0,
+        "hypot_mismatch": 0,
+        "order_quadrangle_batched_mismatch": 0,
+        "order_quadrangle_flat_vs_array_mismatch": 0,
+        "rotated_corners_explicit_mismatch": 49968,
+        "rotated_corners_matmul_mismatch": 0,
+        "rows": 100000
+      },
+      "pass": true,
+      "seconds": 3.0
+    }
+  },
+  "processor": "x86_64",
+  "versions": {
+    "ensemble-boxes": "1.0.11",
+    "numba": "0.68.1",
+    "numpy": "2.5.4",
+    "pandas": "3.1.2",
+    "python": "3.12.16",
+    "supervision": "0.32.3"
+  }
+}

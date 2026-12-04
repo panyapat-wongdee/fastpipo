@@ -69,13 +69,6 @@ def test_eb_unknown_conf_type_raises(name):
     )
 
 
-@pytest.mark.parametrize("name", ["weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d"])
-def test_eb_forwarder_without_reference_v06(monkeypatch, name):
-    monkeypatch.setitem(sys.modules, "ensemble_boxes", None)
-    with pytest.raises(ImportError, match=r"v0\.6"):
-        getattr(fpp_eb, name)([], [], [])
-
-
 def test_eb_warnings_are_reproduced():
     boxes = [np.array([[0.5, 0.5, 0.1, 0.1], [-0.2, 0.1, 0.5, 1.5], [0.3, 0.3, 0.3, 0.6]])]
     with pytest.warns(UserWarning) as record:

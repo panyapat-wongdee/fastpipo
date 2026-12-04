@@ -14,6 +14,7 @@ add_library(fastpipo STATIC
   src/core/merge.cpp
   src/core/soft_nms.cpp
   src/core/fusion.cpp
+  src/core/fusion_nd.cpp
   src/core/oriented_fusion.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)

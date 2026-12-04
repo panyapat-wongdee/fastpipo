@@ -23,6 +23,8 @@ IMPLEMENTED = [
     "nms",
     "soft_nms",
     "weighted_boxes_fusion_experimental",
+    "weighted_boxes_fusion_1d",
+    "weighted_boxes_fusion_3d",
 ]
 
 
@@ -54,8 +56,7 @@ def test_eb_signatures_match(name):
     assert inspect.signature(getattr(fpp_eb, name)) == inspect.signature(getattr(eb, name))
 
 
-@pytest.mark.parametrize("name", ["weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d",
-                                  "weighted_boxes_fusion_rotated", "weighted_boxes_fusion_quadrangle"])
+@pytest.mark.parametrize("name", ["weighted_boxes_fusion_rotated", "weighted_boxes_fusion_quadrangle"])
 def test_eb_forwarder_signatures_match(name):
     assert inspect.signature(getattr(fpp_eb, name)) == inspect.signature(getattr(eb, name))
 
@@ -251,19 +252,6 @@ def test_eb_inf_accepted_matches():
     _both("non_maximum_weighted", b, s, l, iou_thr=-np.inf)
     _both("nms", b, s, l, iou_thr=np.inf)
     _both("nms", b, s, l, iou_thr=-np.inf)
-
-
-def test_eb_forwarders_call_reference(monkeypatch):
-    calls = []
-
-    def fake(*args, **kwargs):
-        calls.append((args, kwargs))
-        return "result"
-
-    for name in ["weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d"]:
-        monkeypatch.setattr(eb, name, fake)
-        assert getattr(fpp_eb, name)([1], [2], [3], weights=[1], iou_thr=0.3) == "result"
-        assert calls[-1] == (([1], [2], [3]), {"weights": [1], "iou_thr": 0.3})
 
 
 # --- final review fixes ---------------------------------------------------------------------------------------------

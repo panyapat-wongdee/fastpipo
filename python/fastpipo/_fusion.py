@@ -8,7 +8,7 @@ import warnings
 import numpy as np
 
 from . import _core
-from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids
+from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids, _reject_nd
 from ._fusion_exact import fuse_class_exact, needs_exact
 from ._result import FusionResult, Groups
 
@@ -62,6 +62,16 @@ def _sv_clusters(b, s, c, metric_code, thr):
     return boxes, wsum, sizes, exps, cls_ids, indptr, indices
 
 
+def _nd_dim(boxes):
+    """1 for ``(N, 2)`` line segments, 3 for ``(N, 2, 3)`` boxes, None for every other shape."""
+    arr = np.asarray(boxes)
+    if arr.ndim == 2 and arr.shape[1] == 2:
+        return 1
+    if arr.ndim == 3 and arr.shape[1:] == (2, 3):
+        return 3
+    return None
+
+
 def weighted_boxes_fusion(
     boxes,
     scores,
@@ -69,7 +79,7 @@ def weighted_boxes_fusion(
     *,
     iou_threshold=0.5,
     metric="iou",
-    semantics="supervision",
+    semantics=None,
     num_models=None,
     conf_type="avg",
     model_ids=None,
@@ -77,7 +87,11 @@ def weighted_boxes_fusion(
     allows_overflow=False,
     clustering="sequential",
 ) -> FusionResult:
-    """Weighted box fusion of ``(N, 4)`` boxes.
+    """Weighted box fusion of ``(N, 4)`` boxes (also ``(N, 2)`` line segments and ``(N, 2, 3)`` boxes).
+
+    ``semantics=None`` resolves to ``"supervision"`` for ``(N, 4)`` and to ``"ensemble_boxes"`` for ``(N, 2)``
+    (the rule of ``weighted_boxes_fusion_1d``) and ``(N, 2, 3)`` (``weighted_boxes_fusion_3d``: a min corner and
+    a max corner, each ``x, y, z``). Those shapes are used as given: no clamp to [0, 1], no swap, no zero-size skip.
 
     ``semantics="supervision"`` reproduces ``sv.box_weighted_box_fusion``: boxes are visited by descending
     score and matched against the moving fused box of each cluster; the fused score is the mean score
@@ -90,8 +104,30 @@ def weighted_boxes_fusion(
             "oriented WBF on corners (use fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated or "
             "weighted_boxes_fusion_quadrangle)"
         )
+    nd = _nd_dim(boxes)
+    shape6 = np.asarray(boxes).shape
+    if len(shape6) == 2 and shape6[1] == 6:
+        raise ValueError(
+            f"boxes must have shape (N, 4) or (N, 4, 2), got {shape6}; "
+            "reshape 3D boxes (x1, y1, z1, x2, y2, z2) to (N, 2, 3)"
+        )
+    if semantics is None:
+        semantics = "supervision" if nd is None else "ensemble_boxes"
     if semantics not in _FUSION_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_FUSION_SEMANTICS)}")
+    if nd is not None:
+        if semantics != "ensemble_boxes":
+            raise ValueError(
+                "semantics='supervision' supports (N, 4) boxes only; (N, 2) and (N, 2, 3) boxes use "
+                "the ensemble_boxes rule"
+            )
+        from ._fusion_nd import weighted_boxes_fusion_nd
+
+        return weighted_boxes_fusion_nd(
+            boxes, scores, class_ids, iou_threshold=iou_threshold, metric=metric, num_models=num_models,
+            conf_type=conf_type, model_ids=model_ids, model_weights=model_weights,
+            allows_overflow=allows_overflow, clustering=clustering,
+        )
     if semantics == "ensemble_boxes":
         return _eb_fusion(
             boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
@@ -342,6 +378,7 @@ def non_maximum_weighted(
     cluster is fused with weights ``score * IoU(box, first box)``. The result has float32 boxes and
     scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
     """
+    _reject_nd(boxes, "non_maximum_weighted")
     thr = _eb_threshold(iou_threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
     weights = np.array(weights) / max(weights)

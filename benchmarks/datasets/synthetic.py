@@ -332,6 +332,51 @@ def ensemble_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, 
     return boxes_list, scores_list, labels_list
 
 
+def _ensemble_nd_lists(dim, n_per_model, n_models, num_classes, seed, jitter, out_of_range, dtype):
+    rng = np.random.default_rng(seed)
+    centers = rng.random((n_per_model, dim)) * 0.9 + 0.05
+    sizes = rng.random((n_per_model, dim)) * 0.08 + 0.02
+    objects = np.hstack([centers - sizes / 2, centers + sizes / 2])
+    labels = rng.integers(0, num_classes, n_per_model)
+    base = rng.random(n_per_model) * 0.9 + 0.05
+    swap = np.r_[dim : 2 * dim, 0:dim]
+    boxes_list, scores_list, labels_list = [], [], []
+    for model in range(n_models):
+        boxes = objects + rng.normal(0.0, jitter, objects.shape) * np.tile(sizes, 2)
+        boxes = np.clip(boxes, 0.0, 1.0)
+        scores = np.clip(base + rng.normal(0.0, 0.05, n_per_model), 0.01, 0.9)
+        if out_of_range:
+            shift = rng.random(boxes.shape) < 0.05
+            boxes = np.where(shift, boxes + rng.choice([-0.1, 0.1], boxes.shape), boxes)
+            inverted = rng.random(n_per_model) < 0.02
+            boxes[inverted] = boxes[inverted][:, swap]
+        scores = scores + (model * n_per_model + np.arange(n_per_model)) * 1e-6
+        boxes_list.append(boxes.astype(dtype))
+        scores_list.append(scores.astype(dtype))
+        labels_list.append(labels.copy())
+    return boxes_list, scores_list, labels_list
+
+
+def ensemble_1d_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, out_of_range=False,
+                      dtype=np.float64):
+    """Per-model lists for ``weighted_boxes_fusion_1d``: line segments ``(x1, x2)`` in [0, 1].
+
+    Same guarantees as ``ensemble_lists``: coordinates in [0, 1], scores distinct across all rows (also after a
+    float32 cast); ``out_of_range`` shifts about 5% of the coordinates outside [0, 1] and inverts about 2% of the
+    segments. Returns ``(boxes_list, scores_list, labels_list)``.
+    """
+    return _ensemble_nd_lists(1, n_per_model, n_models, num_classes, seed, jitter, out_of_range, dtype)
+
+
+def ensemble_3d_lists(n_per_model, n_models=3, num_classes=3, seed=0, jitter=0.02, out_of_range=False,
+                      dtype=np.float64):
+    """Per-model lists for ``weighted_boxes_fusion_3d``: boxes ``(x1, y1, z1, x2, y2, z2)`` in [0, 1].
+
+    Same guarantees as ``ensemble_lists`` (see there); an inverted box has its min and max corners swapped.
+    """
+    return _ensemble_nd_lists(3, n_per_model, n_models, num_classes, seed, jitter, out_of_range, dtype)
+
+
 def _rotated_corners_flat(cx, cy, w, h, angle_deg):
     """Corners of rotated rectangles as (n, 4, 2), CCW on screen starting at (-w/2, -h/2)."""
     t = np.deg2rad(angle_deg)

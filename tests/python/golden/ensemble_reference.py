@@ -26,7 +26,8 @@ def canonical(result):
     boxes, scores, labels = (np.asarray(x) for x in result)
     if len(scores) == 0:
         return boxes, scores, labels
-    order = np.lexsort((labels, boxes[:, 3], boxes[:, 2], boxes[:, 1], boxes[:, 0], -scores))
+    flat = boxes.reshape(len(boxes), -1)
+    order = np.lexsort((labels,) + tuple(flat[:, k] for k in reversed(range(flat.shape[1]))) + (-scores,))
     return boxes[order], scores[order], labels[order]
 
 
@@ -38,3 +39,28 @@ def assert_same_modulo_ties(ref, got):
         assert_same(ref, got)
     else:
         assert_same(canonical(ref), canonical(got))
+
+
+def run_recorded(function, *args, **kwargs):
+    """Call `function` and return `(result, warnings)`, each warning as `(category name, message)`, in order."""
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = function(*args, **kwargs)
+    return result, [(w.category.__name__, str(w.message)) for w in caught]
+
+
+def assert_same_run(ref, got, *, ties=True, canonical_rows=False):
+    """`ref` and `got` are `run_recorded` results: same arrays (bit for bit, dtypes included) and same warnings.
+
+    `canonical_rows` compares rows in a canonical order, for results with tied or NaN scores (the references sort
+    those unstably)."""
+    (ref_result, ref_warnings), (got_result, got_warnings) = ref, got
+    assert got_warnings == ref_warnings
+    if canonical_rows:
+        assert_same(canonical(ref_result), canonical(got_result))
+    elif ties:
+        assert_same_modulo_ties(ref_result, got_result)
+    else:
+        assert_same(ref_result, got_result)

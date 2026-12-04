@@ -8,8 +8,7 @@ same dtypes), apart from the differences listed in `docs/semantics.md` ("Documen
 becomes `ValueError`, `print()` messages are not reproduced (`warnings.warn` calls are), NaN and inf raise
 `ValueError` where they would make the result meaningless, and tie order follows FastPiPo's rule where the
 reference sorts unstably. `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (v0.5) run on
-FastPiPo too. `weighted_boxes_fusion_3d` and `_1d` forward to the installed ensemble-boxes until FastPiPo
-implements them (v0.6).
+FastPiPo too, and so do `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (v0.6).
 
 The input handling follows ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion), MIT
 License, Copyright (c) 2020 ZFTurbo (Roman Solovyev): the order of the swap, clamp and zero-area checks and
@@ -18,13 +17,13 @@ the per-function prefilter. The notice applies to those parts.
 
 from __future__ import annotations
 
-import inspect
 import math
 import warnings
 
 import numpy as np
 
 from . import _oriented_fusion
+from ._fusion_nd import fuse_rows
 from ._fusion import _F32_DIVISION, _eb_check_conf_type, _eb_nmw_rows, _eb_seed, _eb_wbf_rows
 from ._soft_nms import eb_soft_arrays
 
@@ -599,35 +598,164 @@ def weighted_boxes_fusion_quadrangle(
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# functions that still forward to the installed ensemble-boxes
+# 1D line segments and 3D boxes
+
+_CLAMP_WARNINGS["z1"] = (
+    "Z1 < 0 in box. Set it to 0.", "Z1 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."
+)
+_CLAMP_WARNINGS["z2"] = (
+    "Z2 < 0 in box. Set it to 0.", "Z2 > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."
+)
 
 
-def _forwarder(name, version):
-    def forward(*args, **kwargs):
-        try:
-            import ensemble_boxes as reference
-        except ImportError as exc:
-            raise ImportError(
-                f"fastpipo.ensemble_boxes.{name} forwards to ensemble-boxes until FastPiPo {version}; "
-                "install ensemble-boxes==1.0.11"
-            ) from exc
-        return getattr(reference, name)(*args, **kwargs)
+def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text):
+    """`prefilter_line_segments` (1 axis, rows `x1, x2`) and the 3D `prefilter_boxes` (3 axes, rows
+    `x1, y1, z1, x2, y2, z2`), vectorized per model. Returns float64 rows `(m, 2 * axes)`, raw scores, int64 labels and
+    model indices of the rows that survive, in the reference's iteration order. The warnings come in the reference's
+    order: the swaps of every axis, the clamps x1, x2, y1, y2, z1, z2, then the zero-size skip."""
+    names = "xyz"[:axes]
+    parts_b, parts_s, parts_l, parts_t = [], [], [], []
+    for t in range(len(boxes_list)):
+        _length_check(boxes_list, scores_list, labels_list, t)
+        count = len(boxes_list[t])
+        if count == 0:
+            continue
+        scores = np.asarray(scores_list[t])
+        rows = np.flatnonzero(~_below(scores, thr))
+        if rows.size == 0:
+            continue
+        barr = np.asarray(boxes_list[t], dtype=np.float64)
+        if barr.ndim != 2 or barr.shape[1] < 2 * axes:
+            raise ValueError(f"boxes of model {t} must have shape (N, {2 * axes})")
+        lo = [barr[rows, a].copy() for a in range(axes)]
+        hi = [barr[rows, axes + a].copy() for a in range(axes)]
+        larr = np.asarray(labels_list[t])[rows]
+        if larr.dtype.kind == "f":
+            if not np.all(np.isfinite(larr)):
+                raise ValueError("labels contain NaN or inf")
+            larr = np.trunc(larr)
+        larr = larr.astype(np.int64)
 
-    forward.__name__ = forward.__qualname__ = name
-    forward.__doc__ = f"Forwards to ensemble_boxes.{name} until FastPiPo {version}."
-    parameters = [
-        inspect.Parameter("boxes_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
-        inspect.Parameter("scores_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
-        inspect.Parameter("labels_list", inspect.Parameter.POSITIONAL_OR_KEYWORD),
-        inspect.Parameter("weights", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None),
-        inspect.Parameter("iou_thr", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=0.55),
-        inspect.Parameter("skip_box_thr", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=0.0),
-        inspect.Parameter("conf_type", inspect.Parameter.POSITIONAL_OR_KEYWORD, default="avg"),
-        inspect.Parameter("allows_overflow", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=False),
-    ]
-    forward.__signature__ = inspect.Signature(parameters)
-    return forward
+        swap = []
+        for a in range(axes):
+            flag = hi[a] < lo[a]
+            lo[a], hi[a] = np.where(flag, hi[a], lo[a]), np.where(flag, lo[a], hi[a])
+            swap.append(flag)
+        coords, low, high = {}, {}, {}
+        for a, name in enumerate(names):
+            for suffix, source in (("1", lo[a]), ("2", hi[a])):
+                key = name + suffix
+                low[key] = source < 0
+                high[key] = source > 1
+                coords[key] = np.where(high[key], 1.0, np.where(low[key], 0.0, source))
+        size = coords[names[0] + "2"] - coords[names[0] + "1"]
+        for name in names[1:]:
+            size = size * (coords[name + "2"] - coords[name + "1"])
+        zero = size == 0.0
+
+        flagged = zero.copy()
+        for flag in swap:
+            flagged |= flag
+        for key in coords:
+            flagged |= low[key] | high[key]
+        clamp_keys = [name + suffix for name in names for suffix in ("1", "2")]
+        for k in np.flatnonzero(flagged):
+            for a, name in enumerate(names):
+                if swap[a][k]:
+                    warnings.warn(f"{name.upper()}2 < {name.upper()}1 value in box. Swap them.")
+            for key in clamp_keys:
+                if low[key][k]:
+                    warnings.warn(_CLAMP_WARNINGS[key][0])
+                if high[key][k]:
+                    warnings.warn(_CLAMP_WARNINGS[key][1])
+            if zero[k]:
+                warnings.warn(zero_text.format(boxes_list[t][int(rows[k])]))
+        ok = ~zero
+        if not ok.any():
+            continue
+        box = np.stack(
+            [coords[name + "1"][ok] for name in names] + [coords[name + "2"][ok] for name in names], axis=1
+        )
+        raw = scores[rows[ok]].astype(np.float64)
+        if np.isnan(box).any():
+            raise ValueError("boxes contain NaN")
+        if not np.all(np.isfinite(raw)):
+            raise ValueError("scores contain NaN or inf")
+        parts_b.append(box)
+        parts_s.append(raw)
+        parts_l.append(larr[ok])
+        parts_t.append(np.full(int(ok.sum()), t, dtype=np.int64))
+    if not parts_b:
+        return None
+    return (np.concatenate(parts_b), np.concatenate(parts_s), np.concatenate(parts_l), np.concatenate(parts_t))
 
 
-weighted_boxes_fusion_3d = _forwarder("weighted_boxes_fusion_3d", "v0.6")
-weighted_boxes_fusion_1d = _forwarder("weighted_boxes_fusion_1d", "v0.6")
+def _joined_labels(class_ids, joined):
+    """A joined cluster stores its label through a float32 array in the reference."""
+    labels = class_ids.astype(np.float64)
+    labels[joined] = labels[joined].astype(np.float32)
+    return labels
+
+
+def weighted_boxes_fusion_1d(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+):
+    """Weighted fusion of line segments ``(x1, x2)``, ensemble-boxes 1.0.11 semantics. Returns ``(boxes, scores, labels)``."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _eb_check_conf_type(conf_type)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    rows = _prefilter_axes(boxes_list, scores_list, labels_list, skip_box_thr, 1, "Zero length line segment skipped: {}.")
+    if rows is None:
+        return np.zeros((0, 2)), np.zeros((0,)), np.zeros((0,))
+    b, s, labels, models = rows
+    w_eff = weights.astype(np.float64)[models]
+    fused, scores, class_ids, joined, _ = fuse_rows(
+        1, b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
+        allows_overflow,
+    )
+    return fused, scores, _joined_labels(class_ids, joined)
+
+
+def weighted_boxes_fusion_3d(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+):
+    """Weighted fusion of 3D boxes ``(x1, y1, z1, x2, y2, z2)``, ensemble-boxes 1.0.11 semantics.
+
+    Returns ``(boxes, scores, labels)``: float32 when every cluster was joined, float64 otherwise, as the reference
+    does. An unknown ``conf_type`` falls back to ``'avg'`` (the reference prints a message; FastPiPo does not).
+    """
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    if conf_type not in ("avg", "max"):
+        conf_type = "avg"
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    rows = _prefilter_axes(boxes_list, scores_list, labels_list, skip_box_thr, 3, "Zero volume box skipped: {}.")
+    if rows is None:
+        return np.zeros((0, 6)), np.zeros((0,)), np.zeros((0,))
+    b, s, labels, models = rows
+    w_eff = weights.astype(np.float64)[models]
+    fused, scores, class_ids, joined, _ = fuse_rows(
+        3, b, _row_scores(s, models, weights), w_eff, labels, models, weights, float(iou_thr), conf_type,
+        allows_overflow,
+    )
+    out_labels = _joined_labels(class_ids, joined)
+    if joined.all():  # every cluster is a float32 row: the reference's arrays stay float32
+        return fused.astype(np.float32), scores.astype(np.float32), out_labels.astype(np.float32)
+    return fused, scores, out_labels

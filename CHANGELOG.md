@@ -4,6 +4,33 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.5.0 (unreleased, held together with 0.3.0 and 0.4.0)
+
+Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).
+Existing behavior is unchanged, except that `fpp.soft_nms` and `merge_tiles(method="soft_nms")` accept `(N, 4, 2)`
+corners where they raised `NotImplementedError`.
+
+### Added
+
+- `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` (boxes `cx, cy, w, h, angle` in degrees) and
+  `weighted_boxes_fusion_quadrangle` (8 coordinates), with the signatures, warnings and results of ensemble-boxes
+  1.0.11, bit for bit. Python drives the per-box loop; C++ does the candidate search, the polygon clipping (the
+  ensemble-boxes rule, which is not the supervision rule of `ObbGeometry`), the member sums and the float32 rounding;
+  the NumPy calls that use transcendental functions or BLAS stay in NumPy between the C++ steps.
+- Oriented soft-NMS with supervision semantics: `fpp.soft_nms` and `merge_tiles(method="soft_nms")` on `(N, 4, 2)`
+  corners, `fastpipo.supervision.with_soft_nms` on oriented `Detections`, and the array function
+  `fastpipo.supervision.oriented_box_soft_non_max_suppression`. Scores are float64, as supervision's are.
+- C++: `eb::` polygon rule (`geometry/eb_polygon.hpp`), `EbOrientedFusion` (`algorithms/oriented_fusion.hpp`),
+  `sv_obb_overlap_pairs` and a float64 `sv_decay_sum`.
+- Benchmarks against ensemble-boxes and supervision (`benchmarks/results/v0.5/`) and the reference probe
+  (`benchmarks/results/v0.5_step0/`, also run in CI).
+
+### Changed
+
+- `fastpipo.ensemble_boxes` forwards only `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` now (until 0.6).
+- The `NotImplementedError` for `(N, 4, 2)` input to `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and
+  `merge_tiles(method="wbf")` no longer names a version: neither reference defines WBF on corners.
+
 ## 0.4.0 (unreleased, held together with 0.3.0)
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and

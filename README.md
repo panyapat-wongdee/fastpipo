@@ -12,7 +12,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.4.0, early.** The API may change before 1.0.
+Status: **0.5.0, early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -24,6 +24,8 @@ Status: **0.4.0, early.** The API may change before 1.0.
   supervision's soft-NMS and WBF, with bit-identical results; a one-line import change
   (`from fastpipo import ensemble_boxes`). The end-to-end gain is smaller (1.2× to 1.45× for a three-pass
   TTA on dense VisDrone images), see [Performance](#performance).
+- Since 0.5, the same for rotated and quadrangle fusion (9× to 71× faster than ensemble-boxes) and oriented
+  soft-NMS (300× to 700× faster than supervision's).
 
 ## The problem
 
@@ -102,7 +104,7 @@ float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 
 
 #### Oriented boxes
 
-`(N, 4, 2)` corner arrays are supported by `nms`, `greedy_nmm` and `merge_tiles` with supervision
+`(N, 4, 2)` corner arrays are supported by `nms`, `greedy_nmm`, `soft_nms` and `merge_tiles` with supervision
 semantics, which is the default for that shape. The results match supervision 0.32.3's oriented-box
 filters bit for bit (corners, envelopes, scores, classes) whenever the scores within a class are
 distinct. With tied scores supervision orders them with an unstable sort, so its output can differ.
@@ -116,6 +118,11 @@ r.boxes   # (K, 4, 2) merged corners
 r.xyxy    # (K, 4) envelopes of the merged corners
 fpp.nms(corners, scores, threshold=0.5)          # indices of kept boxes
 ```
+
+`fpp.soft_nms(corners, scores, class_ids, sigma=0.5)` reproduces supervision's oriented soft-NMS and returns
+float64 scores; `semantics="ensemble_boxes"` raises `ValueError` there (ensemble-boxes has no oriented
+soft-NMS), and `fpp.weighted_boxes_fusion` on corners raises `NotImplementedError` (neither reference defines it;
+use the rotated and quadrangle functions of `fastpipo.ensemble_boxes`, section 4).
 
 `semantics="sahi"` with oriented boxes raises `ValueError`: SAHI has no oriented-box geometry (it
 merges the axis-aligned envelopes, which the SAHI classes already reproduce). `fpp.nmm` raises too,
@@ -188,9 +195,9 @@ detections = fsv.with_nmm(slicer(image), threshold=0.5, overlap_metric="IOS")
 FastPiPo orders equal scores deterministically (SAHI's tie rule); supervision uses an unstable
 sort, so the two agree whenever scores are distinct.
 
-The same module has `with_soft_nms` (Gaussian soft-NMS of `Detections`, with an optional
-`score_threshold`) and array versions of supervision's `box_soft_non_max_suppression` and
-`box_weighted_box_fusion`; `fpp.merge_tiles(..., method="soft_nms")` and `method="wbf"` do the
+The same module has `with_soft_nms` (Gaussian soft-NMS of `Detections`, also for oriented boxes, with an
+optional `score_threshold`) and array versions of supervision's `box_soft_non_max_suppression`,
+`oriented_box_soft_non_max_suppression` and `box_weighted_box_fusion`; `fpp.merge_tiles(..., method="soft_nms")` and `method="wbf"` do the
 same on per-tile arrays.
 
 ### 4. ensemble-boxes drop-in
@@ -205,14 +212,15 @@ boxes, scores, labels = ensemble_boxes.weighted_boxes_fusion(
 ```
 
 `weighted_boxes_fusion`, `non_maximum_weighted`, `weighted_boxes_fusion_experimental`, `soft_nms`,
-`nms` and `nms_method` take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
+`nms`, `nms_method` and, since 0.5, `weighted_boxes_fusion_rotated` (boxes `cx, cy, w, h, angle` in
+degrees, normalized by one scale) and `weighted_boxes_fusion_quadrangle` (8 coordinates) take the same arguments as ensemble-boxes 1.0.11 and return the same arrays
 bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
 are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
 scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably, and integer or bool scores
-in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step). The rotated, quadrangle,
-3D and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.5 and
-0.6); `ensemble-boxes` is not a dependency of FastPiPo.
+in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step). The 3D
+and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.6);
+`ensemble-boxes` is not a dependency of FastPiPo.
 
 For arrays in your own coordinates use `fpp.soft_nms`, `fpp.weighted_boxes_fusion` and
 `fpp.non_maximum_weighted` (`semantics="supervision"` or `"ensemble_boxes"`); they do not clamp to
@@ -348,7 +356,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 ## Roadmap
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
-boxes (done), 0.5 rotated and quadrangle fusion, 0.6 3D and 1D fusion, 0.7 fused CPU preprocessing (optional),
+boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion, 0.7 fused CPU preprocessing (optional),
 0.8 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 

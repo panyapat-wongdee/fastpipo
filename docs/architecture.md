@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.4)
+# FastPiPo architecture (v0.5)
 
 FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
@@ -6,7 +6,7 @@ validation, dtype handling and adapters for SAHI and supervision.
 ```text
  adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
                                  python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), array functions
-                                 python/fastpipo/ensemble_boxes.py  the six HBB functions of ensemble-boxes (drop-in)
+                                 python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated and quadrangle WBF (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
                                  python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released
@@ -64,6 +64,20 @@ These do not use `merge()`. Each has a C++ part for pair search and sequential l
 `EnvelopeIndex` is a dynamic multi-level grid over cluster envelopes. The envelope of a cluster is the union of every box it has held and its fused box, so it only grows, and a re-insertion happens only when its cell range or level changes. A query returns every cluster whose envelope shares positive area with the box, a superset of the clusters a fused box can match with an overlap above a non-negative threshold. Identical boxes never move the fused box, so 5,000 duplicates stay one cluster in one cell.
 
 Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.exp` of a slice equals the same elements of a whole-array call, NumPy sums reduce in a fixed order that the C++ loops follow, and the float32-by-float64 division follows the installed NumPy version (a flag set at import).
+
+## Oriented soft-NMS and fusion (v0.5)
+
+| Piece | Where |
+| --- | --- |
+| Oriented soft-NMS: pair list with `ObbGeometry::metric_sv` in float64 (`sv_obb_overlap_pairs`, the earlier-ranked box is the clipping subject), decay sum in float64 (`sv_decay_sum<double>`); `exp` in NumPy | `src/core/soft_nms.cpp`, `_soft_nms.py` (`sv_decayed_obb`) |
+| ensemble-boxes polygon rule: determinant-form Sutherland-Hodgman, shoelace area, rotated and quadrangle IoU (not `ObbGeometry`: another arithmetic) | `include/fastpipo/geometry/eb_polygon.hpp` |
+| Stepwise fusion state: reference prefilter, candidate search (`EnvelopeIndex` over circle or box envelopes), IoU, member sums, float32 rounding of fused rows, cyclic shift of quadrangles | `include/fastpipo/algorithms/oriented_fusion.hpp`, `src/core/oriented_fusion.cpp` |
+| The per-box loop and every NumPy call between the C++ steps (alignment, `rotated_box_corners`, `order_quadrangle`, `np.hypot`), batched per-input precompute with a first-use equality check | `python/fastpipo/_oriented_fusion.py` |
+| Prefilters (clamp, normalize, zero-area skip, warnings), weights, public functions | `python/fastpipo/ensemble_boxes.py` |
+
+The fusion state is driven one row at a time (`step`, `join_rotated` or `join_quad`, `set_geometry`) because the reference's `np.cos`, `np.sin`, `np.log`, `np.arctan2` and a BLAS `dot` sit between the steps and differ from libm and from fused multiply-adds in the last bits. Measured (`benchmarks/results/v0.5/`): about half of the FastPiPo time at 10,000 boxes is these NumPy calls.
+
+Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): batched `np.matmul` equals the reference's `dot`; `np.sum` of 8 values adds `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; Python's `%` is floored with a `+0.0` zero remainder; supervision's oriented IoU matrix takes the earlier-ranked box as subject.
 
 ## Algorithm structure
 

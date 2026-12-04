@@ -1,6 +1,6 @@
 # Merge semantics
 
-FastPiPo reproduces three reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision 0.32.3 and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
+FastPiPo reproduces three reference libraries exactly: SAHI 0.14.1 (`semantics="sahi"`, default) and supervision 0.32.3 (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision 0.32.3 and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`.
 
 ### Definition of SAHI-style greedy NMM `[verified from sahi 0.14.1: postprocess/combine.py, _numpy_backend.py, _numba_backend.py, utils.py]`
 
@@ -328,3 +328,19 @@ FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` a
 - `oriented_box_iou_batch(boxes, boxes)` with the same object computes the upper triangle (`row <= col`) and mirrors it, so the matrix is exactly symmetric. For `i < j` the value is v0.3's metric with `i` as the **subject** and `j` as the **clip** (probe `sv_operands`: 0 of 638 pairs differ; the swapped order differs on 350, so the order matters).
 - In score-sorted order that is the rule v0.3 already uses for NMS, so the pair search of v0.3 gives the matrix. The IoU is float64 and is **not** rounded to float32, so `S_j = sum over same-category i < j of iou[i, j] ** 2` is summed in float64 (`ious ** 2` then `.sum(axis=0)` along the sorted rows, as in `_soft_nms_decay_from_iou_matrix`), and the decayed scores are `scores * np.exp(-S / sigma)` in float64.
 - `Detections.with_soft_nms` on oriented boxes calls `oriented_box_soft_non_max_suppression` after `_build_nms_predictions`, so both entry points follow the same rule.
+
+### How FastPiPo applies the v0.5 rules
+
+- `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` follow the reference's input handling (per-box clamp, le90 normalization, zero-area skip, canonical vertex order, `warnings.warn` text and order) in `python/fastpipo/ensemble_boxes.py`, then call `_oriented_fusion.fuse`. Per label the rows are sorted by descending weighted score and visited in that order. For each row the C++ state (`EbOrientedFusion`) applies the reference prefilter (circle for rotated, axis-aligned boxes for quadrangle), clips with the polygon rule above and returns the first cluster with the largest `iou > thr`; Python then computes, in NumPy, the member's alignment (rotated) and the corners of the fused row, and hands the geometry back. The sums of a join are incremental, which equals the reference's recomputation because both add the members in the same order; the first member is aligned to itself without a call (its alignment cost is exactly 0, and the swap cost is at least 90 degrees in radians).
+- Per-input precompute (corners, radii, canonical vertex order) is batched when the batched NumPy call equals the per-box call on a fixed sample at first use; otherwise the per-box calls run (same bits by construction, slower).
+- `fpp.soft_nms` on `(N, 4, 2)` uses the supervision rule only; `semantics="ensemble_boxes"` raises `ValueError`. `merge_tiles(method="soft_nms")` shifts the corners like `move_oriented_boxes` and calls it. `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and `merge_tiles(method="wbf")` on corners raise `NotImplementedError`: neither reference defines WBF on pixel corners (ensemble-boxes needs normalized coordinates and clamps them to [0, 1]).
+- `fastpipo.supervision.with_soft_nms` takes the fast path for oriented `Detections` with float32 or float64 corners (any xyxy dtype among those) and integer class ids below 2**53 in absolute value (supervision groups them as float64); masks, flat or integer or float16 corners, float class ids and infinite values go to supervision.
+
+### Documented differences from the references (v0.5)
+
+- **Tie order** where the reference uses an unstable `argsort`: the rows of a label (and the final output) are ordered by descending score, then by the envelope of their corners (min x, min y, max x, max y; for rotated boxes the envelope of the reference's corners), then by input index. A different order of tied scores can change which boxes join which cluster and the rounding of a fused box, so the golden tests use distinct weighted scores. The supervision oriented soft-NMS ties follow the same rule.
+- **`exit()`** (unknown `conf_type`, unequal list lengths) raises `ValueError` with the same text; `print()` messages are not reproduced; `warnings.warn` calls are (same text and order).
+- **NaN and inf**: a NaN in the boxes (rotated: also an infinite angle) raises `ValueError`, because the reference would then return meaningless boxes; infinite coordinates that the reference clamps to [0, 1] are accepted. A NaN score raises. A cluster whose total score is 0 (zero scores kept by `skip_box_thr=0.0`, or a zero weight) gives NaN or inf coordinates and a `RuntimeWarning`, as in v0.4.
+- Rotated boxes and quadrangles with fewer columns than needed raise `ValueError` (the reference raises `IndexError`).
+- Oriented soft-NMS returns float64 scores whatever the input dtypes (supervision's matrix is float64).
+

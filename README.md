@@ -307,6 +307,21 @@ These are single-machine numbers with one small model and 765×1360 images; the 
 depends on the box count and on how slow inference is. The speedup is in the post-processing step; it
 does not make the model faster.
 
+Rotated and quadrangle fusion and oriented soft-NMS (v0.5), against ensemble-boxes 1.0.11 and
+supervision 0.32.3 (`benchmarks/results/v0.5/README.md`; synthetic boxes for the first three rows,
+3 models; the last three rows use `yolo26n-obb` on the 6 densest DOTA-v1.0 val images):
+
+| Measurement | Result |
+| --- | --- |
+| `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` / `_quadrangle` vs `ensemble_boxes`, 1,000 to 10,000 boxes | 9× to 36× / 22× to 71× |
+| `fastpipo.supervision.with_soft_nms` on oriented boxes vs `Detections.with_soft_nms`, 500 to 3,000 boxes | 300× to 700× (supervision builds an N×N matrix and loops over pairs in Python) |
+| TTA end to end (original, flip, 1.25× resize), five dense images with 1,880 to 4,181 boxes | rotated 1.7× to 4.2×, quadrangle 2.8× to 10.7× (the fusion alone is 6× to 40× faster; inference is the floor) |
+| Same, one large image where whole-image inference finds 276 boxes | 1.1× |
+| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 1,374 to 2,989 raw boxes | 1.5× to 35× (1.5× to 2× where the slicer's own inference takes 0.9 to 1.6 s) |
+
+About half of FastPiPo's fusion time is NumPy (`np.cos`, `np.arctan2` and a BLAS call per join), kept in
+NumPy so that the results match the reference bit for bit.
+
 Limits, stated plainly:
 
 - The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with

@@ -220,3 +220,31 @@ def test_merge_tiles_wbf_and_fpp_wbf_on_corners_raise():
         fpp.merge_tiles(corners, np.ones(3), None, [3], [[0, 0]], method="wbf")
     with pytest.raises(NotImplementedError, match="neither reference defines oriented WBF"):
         fpp.non_maximum_weighted(corners, np.ones(3))
+
+
+# ---- private supervision helpers -----------------------------------------------------------------
+
+
+def test_sv_private_returns_none_when_a_helper_is_missing():
+    import types
+
+    module = types.SimpleNamespace(_a=1, _b=2)
+    assert fsv._sv_private(module, "_a", "_b") == [1, 2]
+    assert fsv._sv_private(module, "_a", "_renamed") is None
+
+
+def test_array_functions_delegate_when_supervision_renamed_its_private_helpers(monkeypatch):
+    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+
+    det = make_obb_detections(120, np.float32, extras=False)
+    preds = np.hstack([det.xyxy, det.confidence[:, None], det.class_id[:, None].astype(np.float32)])
+    corners = det.data["xyxyxyxy"]
+    expected = oriented_box_soft_non_max_suppression(preds, corners)
+    wbf_expected = box_weighted_box_fusion(np.abs(preds))
+    calls = []
+    real = fsv.sv_decayed_obb
+    monkeypatch.setattr(fsv, "sv_decayed_obb", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(fsv, "_sv_private", lambda *names: None)
+    assert np.array_equal(fsv.oriented_box_soft_non_max_suppression(preds, corners), expected)
+    assert np.array_equal(fsv.box_weighted_box_fusion(np.abs(preds)), wbf_expected)
+    assert calls == [], "the engine ran although the helpers were reported missing"

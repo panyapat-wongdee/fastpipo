@@ -220,7 +220,9 @@ are not reproduced, NaN and inf raise only where they would make the result mean
 scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably, and integer or bool scores
 in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step). The 3D
 and 1D variants forward to the installed `ensemble_boxes` until FastPiPo implements them (0.6);
-`ensemble-boxes` is not a dependency of FastPiPo.
+`ensemble-boxes` is not a dependency of FastPiPo. For the rotated and quadrangle functions, as for the others,
+"bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16 or quantized
+scores) are ordered by FastPiPo's rule, which can change which boxes join a cluster.
 
 For arrays in your own coordinates use `fpp.soft_nms`, `fpp.weighted_boxes_fusion` and
 `fpp.non_maximum_weighted` (`semantics="supervision"` or `"ensemble_boxes"`); they do not clamp to

@@ -456,8 +456,9 @@ def _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, width):
 
 
 def _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, thr, weights):
-    """`prefilter_boxes` of `weighted_boxes_fusion_rotated`. Rows `(m, 9)` in the reference's iteration order, or None."""
-    parts = []
+    """`prefilter_boxes` of `weighted_boxes_fusion_rotated`. Rows `(m, 9)` in the reference's iteration order and
+    their exact int64 labels, or None."""
+    parts, label_parts = [], []
     for t in range(len(boxes_list)):
         got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 5)
         if got is None:
@@ -505,12 +506,14 @@ def _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, thr, weigh
         part[:, 3] = t
         part[:, 4], part[:, 5], part[:, 6], part[:, 7], part[:, 8] = cx[ok], cy[ok], w[ok], h[ok], angle[ok]
         parts.append(part)
-    return np.concatenate(parts) if parts else None
+        label_parts.append(label[ok])
+    return (np.concatenate(parts), np.concatenate(label_parts)) if parts else None
 
 
 def _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, thr, weights):
-    """`prefilter_boxes` of `weighted_boxes_fusion_quadrangle`. Rows `(m, 12)` in the reference's iteration order."""
-    parts = []
+    """`prefilter_boxes` of `weighted_boxes_fusion_quadrangle`. Rows `(m, 12)` in the reference's iteration order and
+    their exact int64 labels, or None."""
+    parts, label_parts = [], []
     for t in range(len(boxes_list)):
         got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 8)
         if got is None:
@@ -543,7 +546,8 @@ def _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, thr, we
         part[:, 3] = t
         part[:, 4:] = ordered[ok].reshape(-1, 8)
         parts.append(part)
-    return np.concatenate(parts) if parts else None
+        label_parts.append(label[ok])
+    return (np.concatenate(parts), np.concatenate(label_parts)) if parts else None
 
 
 def weighted_boxes_fusion_rotated(
@@ -563,10 +567,11 @@ def weighted_boxes_fusion_rotated(
     _eb_check_conf_type(conf_type)
     _not_nan("iou_thr", iou_thr)
     _not_nan("skip_box_thr", skip_box_thr)
-    rows = _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, skip_box_thr, weights)
-    if rows is None:
+    prefiltered = _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, skip_box_thr, weights)
+    if prefiltered is None:
         return np.zeros((0, 5)), np.zeros((0,)), np.zeros((0,))
-    return _oriented_fusion.fuse("rotated", rows, weights, float(iou_thr), conf_type, allows_overflow)
+    rows, row_labels = prefiltered
+    return _oriented_fusion.fuse("rotated", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow)
 
 
 def weighted_boxes_fusion_quadrangle(
@@ -586,10 +591,11 @@ def weighted_boxes_fusion_quadrangle(
     _eb_check_conf_type(conf_type)
     _not_nan("iou_thr", iou_thr)
     _not_nan("skip_box_thr", skip_box_thr)
-    rows = _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, skip_box_thr, weights)
-    if rows is None:
+    prefiltered = _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, skip_box_thr, weights)
+    if prefiltered is None:
         return np.zeros((0, 8)), np.zeros((0,)), np.zeros((0,))
-    return _oriented_fusion.fuse("quadrangle", rows, weights, float(iou_thr), conf_type, allows_overflow)
+    rows, row_labels = prefiltered
+    return _oriented_fusion.fuse("quadrangle", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

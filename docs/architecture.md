@@ -9,7 +9,7 @@ validation, dtype handling and adapters for SAHI and supervision.
                                  python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated and quadrangle WBF (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
                                  python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
- bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released
+ bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
  C++ core (no Python types)      src/core/merge.cpp              the shared driver
                                  include/fastpipo/algorithms/    phase 1 per method
                                  include/fastpipo/geometry/      HBB metrics

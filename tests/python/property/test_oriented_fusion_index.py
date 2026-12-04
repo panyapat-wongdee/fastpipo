@@ -39,8 +39,8 @@ def _problem(draw):
 def test_index_equals_scan(problem):
     kind, boxes, scores, labels, thr, conf_type = problem
     weights = np.ones(len(boxes))
-    rows = _prefiltered(kind, boxes, scores, labels, weights)
-    index = _oriented_fusion.fuse(kind, rows, weights, thr, conf_type, False, pair_search=1)
-    scan = _oriented_fusion.fuse(kind, rows, weights, thr, conf_type, False, pair_search=2)
+    rows, row_labels = _prefiltered(kind, boxes, scores, labels, weights)
+    index = _oriented_fusion.fuse(kind, rows, row_labels, weights, thr, conf_type, False, pair_search=1)
+    scan = _oriented_fusion.fuse(kind, rows, row_labels, weights, thr, conf_type, False, pair_search=2)
     for a, b in zip(index, scan):
         assert a.dtype == b.dtype and np.array_equal(a, b, equal_nan=True)

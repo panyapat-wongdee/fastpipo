@@ -50,6 +50,10 @@ public:
     // `np.hypot(w, h) / 2.0` of the fused row.
     void set_geometry(std::size_t k, const double* corners, double radius);
 
+    // The totals a join divides by, for the warnings the reference's divisions raise: rotated [sum_cx, sum_cy, sum_w,
+    // sum_h, sum_angle, conf] (6 values), quadrangle [acc32 x 8, conf] (9 values).
+    std::vector<double> terms(std::size_t k) const;
+
     std::size_t clusters() const { return count_.size(); }
     EbOrientedResult result() const;
 

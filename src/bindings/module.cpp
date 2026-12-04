@@ -418,6 +418,14 @@ NB_MODULE(_core, m) {
              nb::arg("bangle"))
         .def("join_quad", &join_quad_py, nb::arg("k"), nb::arg("j"))
         .def(
+            "terms",
+            [](const EbOrientedFusion& self, std::size_t k) {
+                std::vector<double> t = self.terms(k);
+                const std::size_t n = t.size();
+                return wrap(std::move(t), {n});
+            },
+            nb::arg("k"))
+        .def(
             "set_geometry",
             [](EbOrientedFusion& self, std::size_t k, DQuad corners, double radius) {
                 self.set_geometry(k, corners.data(), radius);

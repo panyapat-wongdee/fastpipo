@@ -26,7 +26,7 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensem
 
 ## Python API rules
 
-- Take and return NumPy arrays. Release the GIL during computation. Support `out=` for preallocated buffers where applicable.
+- Take and return NumPy arrays. Release the GIL during computation (the stepwise oriented fusion state, driven one box per call, is the logged exception). Support `out=` for preallocated buffers where applicable.
 - One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners. OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`.
 - Parameter names must not assume xyxy.
 - dtype and layout policy:

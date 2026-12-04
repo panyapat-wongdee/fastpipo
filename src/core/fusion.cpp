@@ -194,8 +194,11 @@ double eb_nmw_iou(const double* a, const double* b) {
 
 // `coords /= conf` on a float32 array with a float64 scalar, for both NumPy rules.
 inline float divide_f32(float value, double conf, bool f32_division) {
-    return f32_division ? value / static_cast<float>(conf)
-                        : static_cast<float>(static_cast<double>(value) / conf);
+    // NumPy 1.x casts the scalar to float32 by value unless it exceeds the float32 range (inf and NaN fit)
+    const bool fits = std::isnan(conf) || std::isinf(conf) ||
+                      std::fabs(conf) <= static_cast<double>(std::numeric_limits<float>::max());
+    return f32_division && fits ? value / static_cast<float>(conf)
+                                : static_cast<float>(static_cast<double>(value) / conf);
 }
 
 inline bool all_finite4(const double* b) {

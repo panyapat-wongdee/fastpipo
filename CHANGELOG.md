@@ -14,7 +14,8 @@ corners where they raised `NotImplementedError`.
 
 - `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` (boxes `cx, cy, w, h, angle` in degrees) and
   `weighted_boxes_fusion_quadrangle` (8 coordinates), with the signatures, warnings and results of ensemble-boxes
-  1.0.11, bit for bit. Python drives the per-box loop; C++ does the candidate search, the polygon clipping (the
+  1.0.11, bit for bit whenever the weighted scores are distinct (equal scores are ordered by FastPiPo's rule, where the
+  reference sorts unstably; `exit()` becomes `ValueError`, and NaN in the boxes raises). Python drives the per-box loop; C++ does the candidate search, the polygon clipping (the
   ensemble-boxes rule, which is not the supervision rule of `ObbGeometry`), the member sums and the float32 rounding;
   the NumPy calls that use transcendental functions or BLAS stay in NumPy between the C++ steps.
 - Oriented soft-NMS with supervision semantics: `fpp.soft_nms` and `merge_tiles(method="soft_nms")` on `(N, 4, 2)`
@@ -24,6 +25,14 @@ corners where they raised `NotImplementedError`.
   `sv_obb_overlap_pairs` and a float64 `sv_decay_sum`.
 - Benchmarks against ensemble-boxes and supervision (`benchmarks/results/v0.5/`) and the reference probe
   (`benchmarks/results/v0.5_step0/`, also run in CI).
+
+### Fixed (found by the final review, before release)
+
+- Labels above 2**24 and above 2**53, the order of NaN fused scores, the `RuntimeWarning`s of zero-total-score
+  clusters and NumPy 1.x float32 division beyond the float32 range now follow ensemble-boxes (the last two also for the
+  HBB fusion of 0.4.0 and the NaN order for its final sort).
+- Many labels no longer cost one pass over all rows each (100,000 boxes in 50,000 labels: 20 s to 1 s).
+- The supervision array functions hand the call to supervision when one of its private helpers is missing.
 
 ### Changed
 

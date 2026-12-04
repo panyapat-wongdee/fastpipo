@@ -49,6 +49,14 @@ void aabb_of(const double* corners, double* out) {
 }
 
 inline float f32(double x) { return static_cast<float>(x); }
+
+// `float32_array /= np.float64(conf)`. NumPy 2 divides in float64. NumPy 1.x casts the scalar to float32 by value and
+// divides in float32, unless its magnitude exceeds the float32 range (inf and NaN count as fitting): then the loop is
+// float64.
+inline float divide_f32(float value, double conf, bool f32_division) {
+    const bool fits = std::isnan(conf) || std::isinf(conf) || std::fabs(conf) <= static_cast<double>(std::numeric_limits<float>::max());
+    return f32_division && fits ? value / f32(conf) : f32(static_cast<double>(value) / conf);
+}
 inline double rounded(double x) { return static_cast<double>(static_cast<float>(x)); }
 
 // NumPy's pairwise sum of 8 float64 values (probe `sum8`).
@@ -188,6 +196,9 @@ std::int64_t EbOrientedFusion::step(std::size_t j, double thr) {
     std::int64_t best_k = -1;
     auto consider = [&](std::size_t k) {
         if (!prefilter(k, j)) return;
+        // `box[0] != new_box[0]`: a joined cluster stores its label as float32, so a label that float32 cannot hold
+        // never equals the label of a later box and that cluster stops matching
+        if (crow_[width_ * k] != rows_[width_ * j]) return;
         const double v = iou(k, j);
         if (v > best) {
             best = v;
@@ -289,10 +300,20 @@ void EbOrientedFusion::join_quad(std::size_t k, std::size_t j, double* fused) {
     out[2] = rounded(wsum_[k]);
     out[3] = -1.0;
     for (int c = 0; c < 8; ++c) {
-        const float v = f32_division_ ? acc[c] / f32(conf) : f32(static_cast<double>(acc[c]) / conf);
-        out[4 + c] = static_cast<double>(v);
+        out[4 + c] = static_cast<double>(divide_f32(acc[c], conf, f32_division_));
     }
     std::copy(out, out + 12, fused);
+}
+
+std::vector<double> EbOrientedFusion::terms(std::size_t k) const {
+    if (k >= count_.size()) throw std::out_of_range("cluster index out of range");
+    std::vector<double> t;
+    if (shape_ == EbShape::Rotated)
+        t.assign(&acc_[5 * k], &acc_[5 * k] + 5);
+    else
+        for (int c = 0; c < 8; ++c) t.push_back(static_cast<double>(acc32_[8 * k + static_cast<std::size_t>(c)]));
+    t.push_back(conf_[k]);
+    return t;
 }
 
 void EbOrientedFusion::set_geometry(std::size_t k, const double* corners, double radius) {

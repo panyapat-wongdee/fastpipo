@@ -147,3 +147,29 @@ TEST_CASE("join_quad undoes a cyclic shift of the member's vertices", "[oriented
         }
     }
 }
+
+TEST_CASE("a label that float32 cannot hold stops a joined cluster from matching, as in the reference", "[oriented_fusion]") {
+    const double label = 16777217.0;  // 2**24 + 1
+    std::vector<double> rows;
+    std::vector<double> corners;
+    std::vector<double> radius;
+    for (int i = 0; i < 3; ++i) {
+        const double row[9] = {label, 0.9 - 0.1 * i, 1, double(i), 0.5, 0.5, 0.2, 0.1, 0.0};
+        rows.insert(rows.end(), row, row + 9);
+        const double c[8] = {0.4, 0.45, 0.6, 0.45, 0.6, 0.55, 0.4, 0.55};
+        corners.insert(corners.end(), c, c + 8);
+        radius.push_back(std::hypot(0.2, 0.1) / 2.0);
+    }
+    EbOrientedFusion state(EbShape::Rotated, rows.data(), 3, corners.data(), radius.data(), false, false,
+                           PairSearch::BruteForce);
+    REQUIRE(state.step(0, 0.5) == ~std::int64_t(0));
+    REQUIRE(state.step(1, 0.5) == 0);
+    double fused[9];
+    state.join_rotated(0, 1, 0.2, 0.1, 0.0, fused);
+    REQUIRE(fused[0] == 16777216.0);  // the label went through float32
+    state.set_geometry(0, corners.data(), radius[0]);
+    REQUIRE(state.step(2, 0.5) == ~std::int64_t(1));  // a new cluster: the labels no longer compare equal
+    const auto terms = state.terms(0);
+    REQUIRE(terms.size() == 6);
+    REQUIRE(terms.back() == 0.0 + 0.9 + 0.8);
+}

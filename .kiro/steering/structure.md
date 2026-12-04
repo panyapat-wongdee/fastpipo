@@ -5,7 +5,7 @@ v0.1 to v0.5 are implemented. Follow this layout when creating files, and update
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.2.0)
+├── pyproject.toml              # scikit-build-core config (version 0.5.0)
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md

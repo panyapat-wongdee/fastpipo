@@ -14,11 +14,12 @@ MIT License, Copyright (c) 2020 ZFTurbo (Roman Solovyev). The notice applies to 
 from __future__ import annotations
 
 import functools
+from math import isfinite
 
 import numpy as np
 
 from . import _core
-from ._fusion import _F32_DIVISION, _eb_rescale, _first_seen_codes, _tie_order, _warn_non_finite
+from ._fusion import _F32_DIVISION, _eb_rescale, _first_seen_codes, _tie_order
 
 MAX_EDGE = np.sqrt(2)  # the longest edge of a rotated box in a normalized image
 
@@ -171,6 +172,24 @@ def order_quadrangle_rows(points):
 # the engine
 
 
+def _rotated_division_warnings(terms):
+    """The RuntimeWarnings of `get_weighted_box` for a cluster whose fused row is not finite (a zero total score): the
+    reference's scalar divisions on the sums, in its order, so that NumPy raises the same warnings."""
+    sum_cx, sum_cy, sum_w, sum_h, sum_angle, conf = (np.float64(t) for t in terms)
+    fused_w, fused_h, fused_angle = sum_w / conf, sum_h / conf, sum_angle / conf
+    if fused_w < fused_h:
+        fused_w, fused_h, fused_angle = fused_h, fused_w, fused_angle + 90
+    sum_cx / conf  # noqa: B018
+    sum_cy / conf  # noqa: B018
+    wrap_angle(fused_angle)
+
+
+def _quadrangle_division_warnings(terms):
+    """The same for `box[4:] /= conf` of the quadrangle fusion (a float32 array divided by a float64 scalar)."""
+    box = np.array(terms[:8], dtype=np.float32)
+    box /= np.float64(terms[8])
+
+
 def _loop_rotated(state, rows, thr):
     """One label: the reference's clustering loop with the NumPy calls between the C++ steps."""
     values = rows.tolist()
@@ -185,6 +204,8 @@ def _loop_rotated(state, rows, thr):
         bw, bh, bangle = align_to_reference(member[6], member[7], member[8], ref[6], ref[7], ref[8])
         fused = state.join_rotated(k, j, bw, bh, bangle)
         cx, cy, w, h, angle = fused[4:9].tolist()
+        if not (isfinite(cx) and isfinite(cy) and isfinite(w) and isfinite(h) and isfinite(angle)):
+            _rotated_division_warnings(state.terms(k))
         state.set_geometry(k, rotated_box_corners(cx, cy, w, h, angle), float(np.hypot(w, h) / 2.0))
 
 
@@ -194,39 +215,49 @@ def _loop_quadrangle(state, rows, thr):
         if k < 0:
             continue
         fused = state.join_quad(k, j)
+        if not np.isfinite(fused[4:12]).all():
+            _quadrangle_division_warnings(state.terms(k))
         state.set_geometry(k, order_quadrangle(fused[4:12]), 0.0)
 
 
-def fuse(shape, rows, weights, thr, conf_type, allows_overflow, pair_search=0):
+def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_search=0):
     """Cluster, rescale and sort prefiltered rows.
 
     `shape` is "rotated" (rows `(m, 9)`: label, score * weight, weight, model, cx, cy, w, h, angle) or "quadrangle"
     (rows `(m, 12)`: label, score * weight, weight, model, x1, y1, ..., x4, y4), in the reference's prefilter order.
+    `labels` holds the exact int64 labels (the float64 column of `rows` cannot tell labels above 2**53 apart).
     Returns the reference's `(boxes, scores, labels)`: boxes `(K, 5)` or `(K, 8)`, all float64. `pair_search` is
     0 (auto), 1 (envelope index) or 2 (scan every cluster); the three give identical results.
     """
     rotated = shape == "rotated"
     width = 9 if rotated else 12
-    labels = rows[:, 0].astype(np.int64)
     codes, _ = _first_seen_codes(labels)
+    n_labels = int(codes.max()) + 1
+    if rotated:
+        corners = rotated_corners_rows(rows)
+        radius = np.hypot(rows[:, 6], rows[:, 7]) / 2.0
+    else:
+        corners = order_quadrangle_rows(rows[:, 4:12].reshape(-1, 4, 2))
+        radius = None
+    envelope = np.stack(
+        [corners[..., 0].min(1), corners[..., 1].min(1), corners[..., 0].max(1), corners[..., 1].max(1)], 1
+    )
+    # labels in first-seen order, each by descending weighted score with the FastPiPo tie rule
+    order = _tie_order(envelope, rows[:, 1], codes)
+    rows, corners = np.ascontiguousarray(rows[order]), np.ascontiguousarray(corners[order])
+    if radius is not None:
+        radius = np.ascontiguousarray(radius[order])
+    starts = np.searchsorted(codes[order], np.arange(n_labels + 1))
     parts = []
-    for code in range(int(codes.max()) + 1):
-        local = rows[codes == code]
-        if rotated:
-            corners = rotated_corners_rows(local)
-            radius = np.ascontiguousarray(np.hypot(local[:, 6], local[:, 7]) / 2.0)
-        else:
-            corners = order_quadrangle_rows(local[:, 4:12].reshape(-1, 4, 2))
-            radius = None
-        envelope = np.stack([corners[..., 0].min(1), corners[..., 1].min(1), corners[..., 0].max(1), corners[..., 1].max(1)], 1)
-        order = _tie_order(envelope, local[:, 1])
-        local, corners = np.ascontiguousarray(local[order]), np.ascontiguousarray(corners[order])
-        if radius is not None:
-            radius = np.ascontiguousarray(radius[order])
-        state = _core.EbOrientedFusion(0 if rotated else 1, local, corners, radius, conf_type == "max", _F32_DIVISION, pair_search)
+    for code in range(n_labels):
+        lo, hi = int(starts[code]), int(starts[code + 1])
+        local = rows[lo:hi]
+        state = _core.EbOrientedFusion(
+            0 if rotated else 1, local, corners[lo:hi], None if radius is None else radius[lo:hi],
+            conf_type == "max", _F32_DIVISION, pair_search,
+        )
         (_loop_rotated if rotated else _loop_quadrangle)(state, local, thr)
         out_rows, indptr, indices = state.result(width)
-        _warn_non_finite(out_rows[:, 4:])
         ids = local[:, 3].astype(np.int64)
         out_rows[:, 1] = _eb_rescale(
             conf_type, allows_overflow, out_rows[:, 1].copy(), out_rows[:, 2].copy(), indptr, indices, ids, local[:, 2],

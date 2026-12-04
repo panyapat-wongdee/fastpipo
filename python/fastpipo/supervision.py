@@ -214,6 +214,13 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
     return out[result.scores > score_threshold]
 
 
+def _sv_private(module, *names):
+    """supervision's private helpers by name, or None when this supervision lacks one of them (a release that
+    renamed them): the caller then hands the whole call to supervision's public function."""
+    found = [getattr(module, name, None) for name in names]
+    return None if any(f is None for f in found) else found
+
+
 def _metric_from(overlap_metric):
     from supervision.detection.utils.iou_and_nms import OverlapMetric
 
@@ -280,8 +287,12 @@ def oriented_box_soft_non_max_suppression(predictions, oriented_boxes, sigma: fl
 
     sv_function = sv.oriented_box_soft_non_max_suppression
     metric = _metric_from(overlap_metric)
-    sv._validate_sigma(sigma)
-    sv._validate_oriented_nms_inputs(predictions, oriented_boxes)
+    helpers = _sv_private(sv, "_validate_sigma", "_validate_oriented_nms_inputs")
+    if helpers is None:
+        return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
+    validate_sigma, validate_inputs = helpers
+    validate_sigma(sigma)
+    validate_inputs(predictions, oriented_boxes)
     ok = (
         isinstance(predictions, np.ndarray)
         and isinstance(oriented_boxes, np.ndarray)
@@ -316,22 +327,28 @@ def box_weighted_box_fusion(predictions, iou_threshold: float = 0.5, overlap_met
     from supervision.detection.utils import iou_and_nms as sv
 
     sv_function = sv.box_weighted_box_fusion
-    sv.OverlapMetric  # noqa: B018  (fails early if the module layout changed)
-    sv._validate_iou_threshold(iou_threshold)
-    sv._validate_num_models(num_models)
+    helpers = _sv_private(
+        sv, "_validate_iou_threshold", "_validate_num_models", "_validate_fusion_predictions_shape",
+        "_validate_fusion_confidences", "_validate_fusion_boxes", "_validate_fusion_class_ids",
+    )
+    if helpers is None:
+        return sv_function(predictions, iou_threshold, _metric_from(overlap_metric), num_models)
+    validate_threshold, validate_models, validate_shape, validate_confidences, validate_boxes, validate_classes = helpers
+    validate_threshold(iou_threshold)
+    validate_models(num_models)
     metric = _metric_from(overlap_metric)
-    sv._validate_fusion_predictions_shape(predictions)
+    validate_shape(predictions)
     output_dtype = np.result_type(predictions.dtype, np.float32)
     if len(predictions) == 0:
         return predictions.astype(output_dtype)
     if predictions.dtype not in _FLOATS:
         return sv_function(predictions, iou_threshold, metric, num_models)
-    sv._validate_fusion_confidences(predictions[:, 4])
-    sv._validate_fusion_boxes(predictions[:, :4])
+    validate_confidences(predictions[:, 4])
+    validate_boxes(predictions[:, :4])
     with_class = predictions.shape[1] > 5
     classes = predictions[:, 5] if with_class else None
     if with_class:
-        sv._validate_fusion_class_ids(classes)
+        validate_classes(classes)
     if with_class:
         unique, codes = np.unique(classes, return_inverse=True)
         codes = codes.reshape(-1).astype(np.int64)

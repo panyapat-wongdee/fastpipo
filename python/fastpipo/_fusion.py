@@ -242,9 +242,10 @@ def _first_seen_codes(c):
 
 
 def _tie_order(b, score, *leading):
-    """Indices sorted by `leading` keys, then descending score, then the FastPiPo tie rule."""
+    """Indices sorted by `leading` keys, then descending score (a NaN score first, as `argsort()[::-1]` puts it),
+    then the FastPiPo tie rule."""
     idx = np.arange(len(score))
-    return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score) + tuple(reversed(leading)))
+    return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score, ~np.isnan(score)) + tuple(reversed(leading)))
 
 
 def _empty_fusion(dtype, with_class=True):

@@ -51,3 +51,20 @@ def test_fusion_with_one_huge_box_is_not_quadratic():
     for semantics in ("ensemble_boxes", "supervision"):
         _, seconds = _timed(lambda: fpp.weighted_boxes_fusion(boxes, scores, None, semantics=semantics))
         assert seconds < 0.4, f"{semantics}: {seconds:.2f} s"
+
+
+def test_oriented_fusion_cost_does_not_grow_with_the_number_of_labels():
+    """Rows were once split by label with one mask per label over all rows (20 s for 100,000 boxes in 50,000
+    labels, 1 s after grouping once)."""
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
+    from datasets import synthetic
+
+    for make, fuse in ((synthetic.ensemble_rotated_lists, fpp_eb.weighted_boxes_fusion_rotated),
+                       (synthetic.ensemble_quad_lists, fpp_eb.weighted_boxes_fusion_quadrangle)):
+        boxes, scores, _ = make(20000, 3, seed=1)
+        labels = [np.random.default_rng(i).integers(0, 30000, len(b)) for i, b in enumerate(boxes)]
+        _, seconds = _timed(lambda: fuse(boxes, scores, labels))
+        assert seconds < 6.0, f"{make.__name__}: {seconds:.2f} s"

@@ -209,13 +209,35 @@ nb::tuple eb_pairs_py(Mat<T> boxes, std::optional<ClassVec> class_ids, int pair_
     return pairs_to_py(std::move(p));
 }
 
-nb::ndarray<nb::numpy, float> sv_decay_sum_py(IndexVec<void> i, IndexVec<void> j, Vec<float> value,
-                                              IndexVec<void> rank) {
+template <typename T>
+nb::tuple sv_obb_pairs_py(ObbMat<T> corners, std::optional<ClassVec> class_ids, int metric,
+                          IndexVec<void> rank, int pair_search) {
+    const std::size_t n = corners.shape(0);
+    if (class_ids && class_ids->shape(0) != n)
+        throw std::invalid_argument("corners and class_ids must have the same length");
+    if (rank.shape(0) != n) throw std::invalid_argument("rank must have one entry per box");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    for (std::size_t k = 0; k < n; ++k)
+        if (rank.data()[k] < 0 || static_cast<std::size_t>(rank.data()[k]) >= n)
+            throw std::invalid_argument("rank must hold positions in [0, n)");
+    const PairSearch ps = pair_search_from(pair_search);
+    PairList<double> p;
+    {
+        nb::gil_scoped_release release;
+        p = sv_obb_overlap_pairs<T>(corners.data(), class_ids ? class_ids->data() : nullptr, n,
+                                    metric == 0 ? Metric::IoU : Metric::IoS, rank.data(), ps);
+    }
+    return pairs_to_py(std::move(p));
+}
+
+template <typename W>
+nb::ndarray<nb::numpy, W> sv_decay_sum_py(IndexVec<void> i, IndexVec<void> j, Vec<W> value,
+                                          IndexVec<void> rank) {
     const std::size_t n = rank.shape(0);
     const std::size_t e = i.shape(0);
     if (j.shape(0) != e || value.shape(0) != e)
         throw std::invalid_argument("i, j and value must have the same length");
-    PairList<float> p;
+    PairList<W> p;
     p.i.assign(i.data(), i.data() + e);
     p.j.assign(j.data(), j.data() + e);
     p.value.assign(value.data(), value.data() + e);
@@ -226,10 +248,10 @@ nb::ndarray<nb::numpy, float> sv_decay_sum_py(IndexVec<void> i, IndexVec<void> j
     for (std::size_t k = 0; k < n; ++k)
         if (rank.data()[k] < 0 || static_cast<std::size_t>(rank.data()[k]) >= n)
             throw std::invalid_argument("rank must hold positions in [0, n)");
-    std::vector<float> s;
+    std::vector<W> s;
     {
         nb::gil_scoped_release release;
-        s = sv_decay_sum(p, rank.data(), n);
+        s = sv_decay_sum<W>(p, rank.data(), n);
     }
     return wrap(std::move(s), {n});
 }
@@ -362,8 +384,14 @@ NB_MODULE(_core, m) {
           nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0);
-    m.def("sv_decay_sum", &sv_decay_sum_py, nb::arg("i"), nb::arg("j"), nb::arg("value"),
+    m.def("sv_decay_sum", &sv_decay_sum_py<float>, nb::arg("i"), nb::arg("j"), nb::arg("value"),
           nb::arg("rank"));
+    m.def("sv_decay_sum_f64", &sv_decay_sum_py<double>, nb::arg("i"), nb::arg("j"), nb::arg("value"),
+          nb::arg("rank"));
+    m.def("sv_obb_pairs_f32", &sv_obb_pairs_py<float>, nb::arg("corners"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("rank"), nb::arg("pair_search") = 0);
+    m.def("sv_obb_pairs_f64", &sv_obb_pairs_py<double>, nb::arg("corners"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("rank"), nb::arg("pair_search") = 0);
     m.def("soft_select_f32", &soft_select_py<float>, nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"), nb::arg("class_ids").none(),

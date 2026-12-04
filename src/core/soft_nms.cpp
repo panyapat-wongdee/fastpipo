@@ -6,6 +6,7 @@
 
 #include "buckets.hpp"
 #include "fastpipo/geometry/hbb.hpp"
+#include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/spatial/grid.hpp"
 
 namespace fastpipo {
@@ -279,9 +280,9 @@ PairList<double> eb_overlap_pairs(const T* boxes, const std::int64_t* class_ids,
     return out;
 }
 
-std::vector<float> sv_decay_sum(const PairList<float>& pairs, const std::int64_t* rank,
-                                std::size_t n) {
-    std::vector<float> s(n, 0.0f);
+template <typename W>
+std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, std::size_t n) {
+    std::vector<W> s(n, W(0));
     const std::size_t e = pairs.i.size();
     // Counting sort of the pairs by the rank of their earlier box.
     std::vector<std::size_t> start(n + 1, 0);
@@ -297,11 +298,39 @@ std::vector<float> sv_decay_sum(const PairList<float>& pairs, const std::int64_t
     std::vector<std::size_t> fill(start.begin(), start.end() - 1);
     for (std::size_t k = 0; k < e; ++k) order[fill[static_cast<std::size_t>(rank[pred[k]])]++] = k;
     for (std::size_t k : order) {
-        const float v = pairs.value[k];
-        const float sq = v * v;
+        const W v = pairs.value[k];
+        const W sq = v * v;
         s[static_cast<std::size_t>(target[k])] += sq;
     }
     return s;
+}
+
+template <typename T>
+PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* class_ids, std::size_t n,
+                                      Metric metric, const std::int64_t* rank, PairSearch search) {
+    PairList<double> out;
+    const Buckets bk = make_buckets(class_ids, n);
+    for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
+        const std::size_t m = bk.start[b + 1] - bk.start[b];
+        if (m < 2) continue;
+        const std::int64_t* ids = bk.idx.data() + bk.start[b];
+        std::vector<T> local(8 * m);
+        for (std::size_t k = 0; k < m; ++k)
+            std::copy(corners + 8 * static_cast<std::size_t>(ids[k]),
+                      corners + 8 * static_cast<std::size_t>(ids[k]) + 8, local.begin() + 8 * k);
+        ObbGeometry<T> g(local.data(), m);
+        const std::vector<T> env(g.grid_boxes(), g.grid_boxes() + 4 * m);
+        for_each_local_pair(env, m, search, [&](std::size_t p, std::size_t q) {
+            const bool p_first = rank[ids[p]] < rank[ids[q]];
+            const double v = p_first ? g.metric_sv(p, q, metric) : g.metric_sv(q, p, metric);
+            if (v > 0.0) {
+                out.i.push_back(ids[p]);
+                out.j.push_back(ids[q]);
+                out.value.push_back(v);
+            }
+        });
+    }
+    return out;
 }
 
 template <typename S>
@@ -411,6 +440,14 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
 FASTPIPO_SOFT_NMS_INSTANTIATE(float)
 FASTPIPO_SOFT_NMS_INSTANTIATE(double)
 #undef FASTPIPO_SOFT_NMS_INSTANTIATE
+
+template std::vector<float> sv_decay_sum<float>(const PairList<float>&, const std::int64_t*, std::size_t);
+template std::vector<double> sv_decay_sum<double>(const PairList<double>&, const std::int64_t*,
+                                                  std::size_t);
+template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*, std::size_t,
+                                                      Metric, const std::int64_t*, PairSearch);
+template PairList<double> sv_obb_overlap_pairs<double>(const double*, const std::int64_t*, std::size_t,
+                                                       Metric, const std::int64_t*, PairSearch);
 
 template SelectResult<float> soft_select<float>(const float*, const std::int64_t*, std::size_t,
                                                 const PairList<double>&, const double*, SelectMode);

@@ -75,8 +75,8 @@ def test_soft_nms_validation():
         fpp.soft_nms(np.array([[0, 0, np.nan, 4]]), np.array([0.9]))
     with pytest.raises(ValueError, match="NaN or inf"):
         fpp.soft_nms(boxes, np.array([0.9, np.inf]))
-    with pytest.raises(NotImplementedError, match="v0.5"):
-        fpp.soft_nms(np.zeros((2, 4, 2)), scores)
+    with pytest.raises(ValueError, match="ensemble-boxes has no oriented soft-NMS"):
+        fpp.soft_nms(np.zeros((2, 4, 2)), scores, semantics="ensemble_boxes")
     for semantics in SEMANTICS:
         empty = fpp.soft_nms(np.zeros((0, 4)), np.zeros(0), semantics=semantics)
         assert empty.scores.shape == (0,) and empty.keep.shape == (0,)

@@ -1,4 +1,4 @@
-"""soft-NMS for HBB with supervision or ensemble-boxes semantics (docs/semantics.md, "v0.4 reference rules").
+"""soft-NMS for HBB (supervision or ensemble-boxes semantics) and oriented boxes (supervision semantics) (docs/semantics.md, "v0.4 reference rules").
 
 The C++ core finds the overlapping pairs and runs the sequential selection. Every `exp` runs here, in
 NumPy, on arrays of the dtype the reference uses, so the bits match the reference on any NumPy build.
@@ -11,7 +11,7 @@ import math
 
 import numpy as np
 
-from . import _core
+from . import _core, _obb
 from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids
 from ._result import SoftNmsResult
 
@@ -53,19 +53,21 @@ def soft_nms(
     class_agnostic=False,
     semantics="supervision",
 ) -> SoftNmsResult:
-    """Soft-NMS on ``(N, 4)`` boxes. Nothing is dropped: scores are decayed.
+    """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
     ``semantics="supervision"`` reproduces ``sv.box_soft_non_max_suppression`` (Gaussian only, IoU or IoS,
     single pass). ``semantics="ensemble_boxes"`` reproduces ensemble-boxes' ``soft_nms`` loop (Gaussian or
     linear, IoU only, re-selects the highest score at every step; ``iou_threshold`` is its ``Nt`` for the
-    linear rule). The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does).
+    linear rule). The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does). Oriented corners
+    support ``semantics="supervision"`` only and reproduce ``sv.oriented_box_soft_non_max_suppression``: the
+    overlap is the float64 oriented IoU or IoS of v0.3 and the decayed scores are float64.
 
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
-    if _is_oriented(boxes):
-        raise NotImplementedError("oriented boxes (N, 4, 2) are not supported by soft_nms before v0.5")
     if semantics not in _SOFT_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_SOFT_SEMANTICS)}")
+    if semantics == "ensemble_boxes" and _is_oriented(boxes):
+        raise ValueError("oriented boxes (N, 4, 2) need semantics='supervision': ensemble-boxes has no oriented soft-NMS")
     if method not in ("gaussian", "linear"):
         raise ValueError(f"unknown method {method!r}; expected 'gaussian' or 'linear'")
     if semantics == "supervision" and method != "gaussian":
@@ -95,6 +97,13 @@ def soft_nms(
     c = None if class_agnostic else _prepare_class_ids(class_ids, n)
     _check_finite(b, s)
 
+    if semantics == "supervision" and b.ndim == 3:
+        # supervision's oriented IoU matrix is float64, so the decayed scores are float64 whatever the inputs are
+        if n == 0:
+            return SoftNmsResult(scores=np.zeros(0, dtype=np.float64), keep=np.zeros(0, dtype=np.int64))
+        decayed = sv_decayed_obb(b, s, c, metric_code, sigma)
+        keep = np.arange(n, dtype=np.int64) if score_threshold is None else np.flatnonzero(decayed > score_threshold)
+        return SoftNmsResult(scores=decayed, keep=np.ascontiguousarray(keep, dtype=np.int64))
     if semantics == "supervision":
         score_dtype = (
             np.result_type(b.dtype, s.dtype, np.float64)
@@ -128,6 +137,20 @@ def sv_decayed(b, s, c, metric_code, sigma, score_dtype):
     pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
     decay_sum = _core.sv_decay_sum(*pairs, rank)
     return s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
+
+
+def sv_decayed_obb(b, s, c, metric_code, sigma):
+    """supervision's oriented soft-NMS scores (input order, float64) for prepared arrays: float32/float64 corners
+    `(n, 4, 2)`, scores, int64 classes or None, `n >= 1`."""
+    n = len(b)
+    env = _obb.corner_envelope(b)
+    # The FastPiPo tie rule (envelope x1, y1, x2, y2, then input index) stands in for supervision's unstable argsort.
+    order = np.lexsort((env[:, 3], env[:, 2], env[:, 1], env[:, 0], -s))
+    rank = np.empty(n, dtype=np.int64)
+    rank[order] = np.arange(n, dtype=np.int64)
+    pairs = (_core.sv_obb_pairs_f32 if b.dtype == np.float32 else _core.sv_obb_pairs_f64)(b, c, metric_code, rank)
+    decay_sum = _core.sv_decay_sum_f64(*pairs[:3], rank)
+    return s.astype(np.float64, copy=False) * np.exp(-decay_sum / sigma)
 
 
 def eb_soft_arrays(b, s, c, rule, iou_threshold, sigma, score_threshold):

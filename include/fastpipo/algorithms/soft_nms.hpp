@@ -45,8 +45,20 @@ PairList<double> eb_overlap_pairs(const T* boxes, const std::int64_t* class_ids,
 // supervision decay exponent S_j = sum over same-bucket i ranked before j of value^2, in float32,
 // adding the terms in ascending rank of i. `rank[x]` is the position of input x in the score-sorted
 // order.
-std::vector<float> sv_decay_sum(const PairList<float>& pairs, const std::int64_t* rank,
-                                std::size_t n);
+// The same sum in float64 for oriented boxes (supervision's OBB IoU matrix is float64, so `value * value` and the
+// sum stay float64).
+template <typename W>
+std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, std::size_t n);
+
+// supervision oriented soft-NMS: overlap of `(n, 4, 2)` corners with `ObbGeometry::metric_sv`, in float64 (the OBB
+// path does not round to float32). `rank[x]` is the position of box x in the score-sorted order: of each pair, the
+// box ranked first is the subject and the other the clip, as `oriented_box_iou_batch(a, a)` computes the upper
+// triangle of the sorted matrix (docs/semantics.md, "v0.5 reference rules"). The list holds only pairs with an
+// overlap above 0.
+template <typename T>
+PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* class_ids, std::size_t n,
+                                      Metric metric, const std::int64_t* rank,
+                                      PairSearch search = PairSearch::Auto);
 
 // The selection loop of ensemble-boxes `cpu_soft_nms_float` for all buckets. `weights[k]` multiplies
 // the scores of both boxes of pair k when the other one is selected (float64, as in the reference).
@@ -76,6 +88,17 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
 FASTPIPO_SOFT_NMS_EXTERN(float)
 FASTPIPO_SOFT_NMS_EXTERN(double)
 #undef FASTPIPO_SOFT_NMS_EXTERN
+
+extern template std::vector<float> sv_decay_sum<float>(const PairList<float>&, const std::int64_t*,
+                                                       std::size_t);
+extern template std::vector<double> sv_decay_sum<double>(const PairList<double>&, const std::int64_t*,
+                                                         std::size_t);
+extern template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*,
+                                                             std::size_t, Metric, const std::int64_t*,
+                                                             PairSearch);
+extern template PairList<double> sv_obb_overlap_pairs<double>(const double*, const std::int64_t*,
+                                                              std::size_t, Metric, const std::int64_t*,
+                                                              PairSearch);
 
 extern template SelectResult<float> soft_select<float>(const float*, const std::int64_t*,
                                                        std::size_t, const PairList<double>&,

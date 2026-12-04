@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fastpipo/algorithms/soft_nms.hpp"
+#include "fastpipo/geometry/obb.hpp"
 
 using namespace fastpipo;
 
@@ -152,4 +153,67 @@ TEST_CASE("eb_nms with a grid agrees with brute force", "[soft_nms]") {
     const auto a = eb_nms<double>(boxes.data(), scores.data(), cls.data(), n, 0.3);
     const auto b = eb_nms<double>(boxes.data(), scores.data(), cls.data(), n, 0.3, PairSearch::BruteForce);
     REQUIRE(a == b);
+}
+
+namespace {
+// Rotated rectangles as (x0, y0, ..., x3, y3) corners, clustered so that many pairs overlap.
+std::vector<double> rotated_rects(std::size_t n, unsigned seed) {
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<double> pos(0.0, 60.0), size(4.0, 20.0), ang(0.0, 3.14159265358979);
+    std::vector<double> out(8 * n);
+    for (std::size_t k = 0; k < n; ++k) {
+        const double cx = pos(rng), cy = pos(rng), w = size(rng), h = size(rng), a = ang(rng);
+        const double c = std::cos(a), s = std::sin(a);
+        const double lx[4] = {-w / 2, w / 2, w / 2, -w / 2}, ly[4] = {-h / 2, -h / 2, h / 2, h / 2};
+        for (int v = 0; v < 4; ++v) {
+            out[8 * k + 2 * v] = cx + lx[v] * c - ly[v] * s;
+            out[8 * k + 2 * v + 1] = cy + lx[v] * s + ly[v] * c;
+        }
+    }
+    return out;
+}
+}  // namespace
+
+TEST_CASE("sv_obb_overlap_pairs takes the higher ranked box as the clipping subject, grid or brute force",
+          "[soft_nms]") {
+    const std::size_t n = 90;
+    const auto corners = rotated_rects(n, 3);
+    std::vector<std::int64_t> rank(n);
+    for (std::size_t k = 0; k < n; ++k) rank[k] = static_cast<std::int64_t>((k * 37) % n);  // a permutation
+    const auto brute = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(),
+                                                    PairSearch::BruteForce);
+    const auto grid = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(),
+                                                   PairSearch::Grid);
+    REQUIRE(!brute.i.empty());
+    REQUIRE(brute.i == grid.i);
+    REQUIRE(brute.j == grid.j);
+    REQUIRE(brute.value == grid.value);
+    ObbGeometry<double> g(corners.data(), n);
+    for (std::size_t e = 0; e < brute.i.size(); ++e) {
+        const auto a = static_cast<std::size_t>(brute.i[e]), b = static_cast<std::size_t>(brute.j[e]);
+        const double expected = rank[a] < rank[b] ? g.metric_sv(a, b, Metric::IoU) : g.metric_sv(b, a, Metric::IoU);
+        REQUIRE(brute.value[e] == expected);
+    }
+}
+
+TEST_CASE("sv_decay_sum in float64 equals the brute-force sum over the ranked rows", "[soft_nms]") {
+    const std::size_t n = 70;
+    const auto corners = rotated_rects(n, 5);
+    std::vector<std::int64_t> rank(n);
+    for (std::size_t k = 0; k < n; ++k) rank[k] = static_cast<std::int64_t>((k * 29) % n);
+    const auto pairs =
+        sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(), PairSearch::BruteForce);
+    const auto got = sv_decay_sum<double>(pairs, rank.data(), n);
+    // reference: dense matrix over the sorted order, rows added in rank order
+    std::vector<std::size_t> at(n);
+    for (std::size_t k = 0; k < n; ++k) at[static_cast<std::size_t>(rank[k])] = k;
+    ObbGeometry<double> g(corners.data(), n);
+    for (std::size_t j = 0; j < n; ++j) {
+        double s = 0.0;
+        for (std::size_t r = 0; r < static_cast<std::size_t>(rank[j]); ++r) {
+            const double v = g.metric_sv(at[r], j, Metric::IoU);
+            s += v * v;
+        }
+        REQUIRE(got[j] == s);
+    }
 }

@@ -90,7 +90,7 @@ def merge_tiles(
     ``"ios"`` for merging and ``"iou"`` for NMS.
 
     ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision
-    semantics only, the default for that shape; ``method`` ``"greedy_nmm"`` or ``"nms"``; the corners are
+    semantics only, the default for that shape; ``method`` ``"greedy_nmm"``, ``"nms"`` or ``"soft_nms"``; the corners are
     shifted like ``move_oriented_boxes`` and the result has ``boxes`` ``(K, 4, 2)`` and ``xyxy``). The rows of all tiles are concatenated in
     tile order. ``tile_counts`` ``(T,)`` gives the rows per tile and ``tile_offsets`` ``(T, 2)``
     the ``(x, y)`` starting pixel of each tile. Include a full-image prediction as one more
@@ -124,7 +124,8 @@ def merge_tiles(
     ``recheck_match`` applies to ``method="nmm"`` only (see :func:`fastpipo.nmm`).
 
     ``method="soft_nms"`` and ``method="wbf"`` (supervision semantics only, the default for them) shift the
-    rows as ``InferenceSlicer`` does and then apply ``sv.box_soft_non_max_suppression`` (``sigma``) or
+    rows as ``InferenceSlicer`` does and then apply ``sv.box_soft_non_max_suppression`` (``sigma``; for oriented
+    corners ``sv.oriented_box_soft_non_max_suppression``, whose scores are float64) or
     ``sv.box_weighted_box_fusion`` (``threshold`` is its ``iou_threshold``, plus ``num_models``). They
     return a :class:`fastpipo.SoftNmsResult` (decayed ``scores`` in input order, ``keep`` all rows) or a
     :class:`fastpipo.FusionResult`; ``metric`` defaults to ``"iou"`` for them. ``wbf`` rejects boxes with
@@ -147,8 +148,11 @@ def merge_tiles(
         tile_offsets = tiles.offsets
     oriented = _is_oriented(boxes)
     if method in ("soft_nms", "wbf"):
-        if oriented:
-            raise NotImplementedError(f"oriented boxes (N, 4, 2) are not supported by method={method!r} before v0.5")
+        if oriented and method == "wbf":
+            raise NotImplementedError(
+                "oriented boxes (N, 4, 2) are not supported by method='wbf': neither reference defines oriented WBF "
+                "on corners"
+            )
         if semantics is None and not semantics_from_tiles:
             semantics = "supervision"
         if semantics != "supervision":
@@ -287,7 +291,10 @@ def _merge_soft_wbf(
             return SoftNmsResult(scores=np.zeros(0, dtype=np.float64), keep=np.zeros(0, dtype=np.int64))
         return _empty_fusion(np.result_type(dtype, s_raw.dtype, np.float32), use_classes)
     row_off = np.repeat(raw.astype(dtype), counts, axis=0)
-    w = b.astype(dtype) + np.concatenate([row_off, row_off], axis=1)
+    if b.ndim == 3:  # move_oriented_boxes: corners + [dx, dy] under NumPy promotion
+        w = np.ascontiguousarray(b.astype(dtype) + row_off[:, np.newaxis, :])
+    else:
+        w = b.astype(dtype) + np.concatenate([row_off, row_off], axis=1)
     if method == "soft_nms":
         return _soft_nms(
             w, s_raw, class_ids if use_classes else None, sigma=sigma, metric=metric, class_agnostic=class_agnostic,

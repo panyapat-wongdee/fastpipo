@@ -1,5 +1,6 @@
 """supervision adapter: ``with_nms``, ``with_nmm`` and ``with_soft_nms`` for ``sv.Detections`` backed by
-FastPiPo, plus the array functions ``box_soft_non_max_suppression`` and ``box_weighted_box_fusion``.
+FastPiPo, plus the array functions ``box_soft_non_max_suppression``, ``oriented_box_soft_non_max_suppression``
+and ``box_weighted_box_fusion``.
 
 Both functions take the same arguments as ``Detections.with_nms`` / ``with_nmm`` and return the
 same result (boxes, confidences, class ids, tracker ids, ``data`` columns and metadata of the
@@ -19,7 +20,7 @@ import numpy as np
 
 from . import _api
 from ._fusion import _sv_fusion_rows
-from ._soft_nms import soft_nms as _soft_nms, sv_decayed
+from ._soft_nms import soft_nms as _soft_nms, sv_decayed, sv_decayed_obb
 
 _FLOATS = (np.dtype(np.float32), np.dtype(np.float64))
 
@@ -154,14 +155,20 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
 
 def _soft_fast_path(detections, class_agnostic) -> bool:
     """True when FastPiPo reproduces ``Detections.with_soft_nms`` for these detections."""
-    if detections.mask is not None or _has_obb(detections):
+    if detections.mask is not None:
         return False
     xyxy, conf = detections.xyxy, detections.confidence
     if conf is None or xyxy.dtype not in _FLOATS or conf.dtype not in _FLOATS:
         return False
+    oriented = _has_obb(detections)
+    if oriented and _corners(detections) is None:
+        return False  # integer, float16 or flat corners: supervision's own arithmetic
     if not class_agnostic:
         cid = detections.class_id
         if cid is None or cid.dtype.kind not in "iu":
+            return False
+        # supervision groups oriented boxes by the float64 class column: ids above 2**53 would collide there
+        if oriented and cid.size and (cid.max() > 2**53 or cid.min() < -(2**53)):
             return False
     return True
 
@@ -185,17 +192,19 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
         return detections
     if not _soft_fast_path(detections, class_agnostic):
         return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
-    xyxy, conf = detections.xyxy, detections.confidence
-    if np.isnan(xyxy).any() or np.isnan(conf).any():
+    # Oriented boxes are decided by their corners; the envelope in `xyxy` is not read.
+    boxes = _corners(detections) if _has_obb(detections) else detections.xyxy
+    conf = detections.confidence
+    if np.isnan(boxes).any() or np.isnan(conf).any():
         raise ValueError("Soft-NMS needs boxes and confidences without NaN")
     if _sigma_is_nan(sigma):
         raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
-    if np.isinf(xyxy).any() or np.isinf(conf).any():
+    if np.isinf(boxes).any() or np.isinf(conf).any():
         return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
     if score_threshold is not None and _sigma_is_nan(score_threshold):
         raise ValueError("score_threshold must not be NaN")
     result = _soft_nms(
-        xyxy, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
+        boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
         semantics="supervision",
     )
     out = detections[np.arange(len(detections))]
@@ -256,6 +265,45 @@ def box_soft_non_max_suppression(predictions, sigma: float = 0.5, overlap_metric
         np.ascontiguousarray(boxes), np.ascontiguousarray(scores),
         None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
         score_dtype,
+    )
+
+
+def oriented_box_soft_non_max_suppression(predictions, oriented_boxes, sigma: float = 0.5, overlap_metric="IOU"):
+    """``sv.oriented_box_soft_non_max_suppression`` computed by FastPiPo: float64 decayed scores in input order.
+
+    ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])`` and ``oriented_boxes`` is
+    ``(N, 4, 2)`` corners (float32 or float64). The envelope columns of ``predictions`` are not read. Input
+    supervision handles differently (empty, flat ``(N, 8)`` or integer corners, infinite values) is passed to
+    supervision; NaN in the scores or corners raises ``ValueError``. Validation errors are supervision's.
+    """
+    from supervision.detection.utils import iou_and_nms as sv
+
+    sv_function = sv.oriented_box_soft_non_max_suppression
+    metric = _metric_from(overlap_metric)
+    sv._validate_sigma(sigma)
+    sv._validate_oriented_nms_inputs(predictions, oriented_boxes)
+    ok = (
+        isinstance(predictions, np.ndarray)
+        and isinstance(oriented_boxes, np.ndarray)
+        and predictions.dtype in _FLOATS
+        and oriented_boxes.dtype in _FLOATS
+        and oriented_boxes.ndim == 3
+        and len(predictions) > 0
+    )
+    if not ok:
+        return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
+    scores = predictions[:, 4]
+    categories = predictions[:, 5] if predictions.shape[1] > 5 else None
+    if np.isnan(scores).any() or np.isnan(oriented_boxes).any():
+        raise ValueError("Soft-NMS needs oriented boxes and scores without NaN")
+    non_finite = np.isinf(scores).any() or np.isinf(oriented_boxes).any()
+    if categories is not None:
+        non_finite = non_finite or not np.all(np.isfinite(categories))
+    if non_finite:
+        return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
+    return sv_decayed_obb(
+        np.ascontiguousarray(oriented_boxes), np.ascontiguousarray(scores),
+        None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
     )
 
 

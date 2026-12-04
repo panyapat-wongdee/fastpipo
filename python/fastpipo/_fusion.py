@@ -85,7 +85,11 @@ def weighted_boxes_fusion(
     ``x1 <= x2``, ``y1 <= y2`` and finite non-negative scores. Results are sorted by descending score.
     """
     if _is_oriented(boxes):
-        raise NotImplementedError("oriented boxes (N, 4, 2) are not supported by weighted_boxes_fusion before v0.5")
+        raise NotImplementedError(
+            "oriented boxes (N, 4, 2) are not supported by weighted_boxes_fusion: neither reference defines "
+            "oriented WBF on corners (use fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated or "
+            "weighted_boxes_fusion_quadrangle)"
+        )
     if semantics not in _FUSION_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_FUSION_SEMANTICS)}")
     if semantics == "ensemble_boxes":
@@ -192,7 +196,10 @@ def _eb_threshold(iou_threshold):
 def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
     """Validated float64 rows: boxes, raw scores, classes, model ids, model weights."""
     if _is_oriented(boxes):
-        raise NotImplementedError("oriented boxes (N, 4, 2) are not supported before v0.5")
+        raise NotImplementedError(
+            "oriented boxes (N, 4, 2) are not supported by non_maximum_weighted or semantics='ensemble_boxes': "
+            "neither reference defines oriented WBF on corners"
+        )
     b = _prepare_boxes(boxes)
     n = b.shape[0]
     s_raw = np.asarray(scores)

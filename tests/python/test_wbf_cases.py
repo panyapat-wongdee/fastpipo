@@ -61,7 +61,7 @@ def test_wbf_validation():
         fpp.weighted_boxes_fusion(good, scores, num_models=True)
     with pytest.raises(ValueError, match="metric"):
         fpp.weighted_boxes_fusion(good, scores, metric="giou")
-    with pytest.raises(NotImplementedError, match="v0.5"):
+    with pytest.raises(NotImplementedError, match="neither reference defines oriented WBF"):
         fpp.weighted_boxes_fusion(np.zeros((2, 4, 2)), scores)
     with pytest.raises(ValueError, match="conf_type"):
         fpp.weighted_boxes_fusion(good, scores, conf_type="max")

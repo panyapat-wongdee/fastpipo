@@ -260,8 +260,7 @@ def test_eb_forwarders_call_reference(monkeypatch):
         calls.append((args, kwargs))
         return "result"
 
-    for name in ["weighted_boxes_fusion_rotated", "weighted_boxes_fusion_quadrangle",
-                 "weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d"]:
+    for name in ["weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d"]:
         monkeypatch.setattr(eb, name, fake)
         assert getattr(fpp_eb, name)([1], [2], [3], weights=[1], iou_thr=0.3) == "result"
         assert calls[-1] == (([1], [2], [3]), {"weights": [1], "iou_thr": 0.3})

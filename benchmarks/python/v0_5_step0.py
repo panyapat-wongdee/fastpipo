@@ -212,14 +212,16 @@ def probe_floor_mod() -> dict:
     values = np.concatenate(
         [
             rng.uniform(-400.0, 400.0, 500_000),
-            rng.choice([0.0, -0.0, 90.0, -90.0, 180.0, -180.0, 270.0, 1e-300, -1e-300, 1e15, -1e15], 100_000),
+            rng.choice([0.0, -0.0, 90.0, -90.0, 180.0, -180.0, 270.0, -270.0, -450.0, 1e-300, -1e-300, 1e15, -1e15], 100_000),
             rng.normal(0.0, 1.0, 400_000) * np.exp(rng.uniform(-30, 30, 400_000)),
         ]
     )
 
     def c_style(a, b=180.0):
         m = math.fmod(a, b)
-        if m != 0.0 and (m < 0.0) != (b < 0.0):
+        if m == 0.0:
+            return math.copysign(0.0, b)  # Python returns the sign of the divisor for a zero remainder
+        if (m < 0.0) != (b < 0.0):
             m += b
         return m
 
@@ -227,13 +229,21 @@ def probe_floor_mod() -> dict:
     py = np.array([x % 180.0 for x in shifted.tolist()])
     npf = np.array([np.float64(x) % 180.0 for x in shifted])
     c = np.array([c_style(x) for x in shifted.tolist()])
+    arr = np.remainder(shifted, 180.0)  # the array loop used by the vectorized prefilter
     detail = {
         "values": int(len(values)),
         "python_vs_numpy_mismatch": int((py != npf).sum()),
+        "python_vs_array_remainder_mismatch": int((py != arr).sum()),
         "python_vs_c_style_mismatch": int((py != c).sum()),
-        "zero_sign_mismatch": int((np.signbit(py) != np.signbit(c)).sum()),
+        "zero_sign_mismatch": int((np.signbit(py) != np.signbit(c)).sum() + (np.signbit(py) != np.signbit(arr)).sum()),
     }
-    return {"pass": detail["python_vs_numpy_mismatch"] == 0 and detail["python_vs_c_style_mismatch"] == 0, "detail": detail}
+    ok = (
+        detail["python_vs_numpy_mismatch"] == 0
+        and detail["python_vs_array_remainder_mismatch"] == 0
+        and detail["python_vs_c_style_mismatch"] == 0
+        and detail["zero_sign_mismatch"] == 0
+    )
+    return {"pass": ok, "detail": detail}
 
 
 def probe_sv_operands() -> dict:

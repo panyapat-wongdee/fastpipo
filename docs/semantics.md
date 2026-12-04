@@ -321,7 +321,7 @@ FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` a
 - `order_quadrangle` batched over `(n, 4, 2)` (centroid `np.add.reduce(axis=1) * 0.25`, one `np.arctan2`, `argsort(axis=1)`, then the lexicographic minimum of `(y, x)` with the first index on ties) equals the per-box function on 100,000 random and degenerate quads (equal y, repeated points, collinear), and a flat length-8 list gives the same result as the `(4, 2)` array.
 - `np.add.reduce(pts, axis=0)` on a `(4, 2)` array adds the rows left to right (`((p0 + p1) + p2) + p3`), and the batched `axis=1` form equals it.
 - `.sum()` of 8 float64 values (the cyclic-shift cost `((np.roll(p, -k, axis=0) - r) ** 2).sum()` of the quadrangle fusion) adds them as `((a0 + a1) + (a2 + a3)) + ((a4 + a5) + (a6 + a7))`. A left-to-right sum differs on 46% of the rows, so C++ must use the pairwise order. The first minimum over `k = 0..3` wins (`min` with a key).
-- **`wrap_angle(a) = ((a + 90) % 180) - 90` uses Python's floored `%`.** Python `float %`, `np.float64 %` and a C `fmod` with the sign fix (`m = fmod(a, b); if m != 0 and (m < 0) != (b < 0): m += b`) agree on 1,000,000 values (±0, ±90, ±180, huge and tiny). A bare C `fmod` does not.
+- **`wrap_angle(a) = ((a + 90) % 180) - 90` uses Python's floored `%`.** Python `float %`, `np.float64 %` and a C `fmod` with the sign fix (`m = fmod(a, b); if m != 0 and (m < 0) != (b < 0): m += b`) agree on 1,000,000 values (±0, ±90, ±180, huge and tiny). A bare C `fmod` does not: a zero remainder must return `+0.0` (the sign of the divisor), where `fmod` keeps the dividend's sign (`-0.0` for `-180`).
 
 ### supervision oriented soft-NMS
 

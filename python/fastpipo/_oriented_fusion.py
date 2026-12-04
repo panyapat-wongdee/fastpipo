@@ -1,0 +1,239 @@
+"""Engine of `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (ensemble-boxes 1.0.11).
+
+Approach A of `.kiro/specs/v0.5-oriented-fusion/design.md`: Python drives the per-box loop of each label. The C++
+state (`_core.EbOrientedFusion`) does the candidate search with the reference prefilter, the polygon clipping, the
+member sums and the float32 rounding of the fused rows. Every call that uses a transcendental function or `np.dot`
+(`np.radians`, `np.cos`, `np.sin`, `np.log`, `np.arctan2`, `np.hypot`) stays here, in NumPy, with the reference's own
+call shapes where the batched form is not provably identical (docs/semantics.md, "v0.5 reference rules").
+
+The helper functions that mirror the reference (`rotated_box_corners`, `order_quadrangle`, `polygon_area`,
+`align_to_reference`, `wrap_angle`) follow ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion),
+MIT License, Copyright (c) 2020 ZFTurbo (Roman Solovyev). The notice applies to those functions.
+"""
+
+from __future__ import annotations
+
+import functools
+
+import numpy as np
+
+from . import _core
+from ._fusion import _F32_DIVISION, _eb_rescale, _first_seen_codes, _tie_order, _warn_non_finite
+
+MAX_EDGE = np.sqrt(2)  # the longest edge of a rotated box in a normalized image
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the reference's scalar helpers
+
+
+def wrap_angle(angle):
+    """Wrap an angle in degrees into [-90, 90) with Python's floored `%`."""
+    return ((angle + 90) % 180) - 90
+
+
+def rotated_box_corners(cx, cy, w, h, angle_deg):
+    """The reference's corner computation (`local.dot(rot.T)` goes through BLAS)."""
+    theta = np.radians(angle_deg)
+    cos_t = np.cos(theta)
+    sin_t = np.sin(theta)
+    dx, dy = w / 2.0, h / 2.0
+    local = np.array([(-dx, -dy), (dx, -dy), (dx, dy), (-dx, dy)])
+    rot = np.array([[cos_t, -sin_t], [sin_t, cos_t]])
+    return local.dot(rot.T) + np.array([cx, cy])
+
+
+def order_quadrangle(pts):
+    """Canonical counter-clockwise order of 4 vertices, starting from the top-left-most one."""
+    pts = np.asarray(pts, dtype=float).reshape(4, 2)
+    offsets = (pts - np.add.reduce(pts, axis=0) * 0.25).T
+    angles = np.arctan2(offsets[1], offsets[0])
+    pts = pts[angles.argsort()]
+    ys = pts.T[1]
+    start = 0 if ys[0] < ys[1] and ys[0] < ys[2] and ys[0] < ys[3] else np.lexsort(pts.T)[0]
+    if start:
+        pts = pts.take(((0, 1, 2, 3), (1, 2, 3, 0), (2, 3, 0, 1), (3, 0, 1, 2))[start], axis=0)
+    return pts
+
+
+def polygon_area(pts):
+    """Shoelace area, `abs(sum) / 2.0` (0.0 below 3 points)."""
+    if len(pts) < 3:
+        return 0.0
+    area = 0.0
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        area += x1 * y2 - x2 * y1
+    return abs(area) / 2.0
+
+
+def align_to_reference(w, h, angle, ref_w, ref_h, ref_angle):
+    """Pick the parametrization of a rotated box closest to the reference box (see the reference's docstring)."""
+    d_same = wrap_angle(angle - ref_angle)
+    d_swap = wrap_angle(angle + 90 - ref_angle)
+    cost_same = abs(np.log(w / ref_w)) + abs(np.log(h / ref_h)) + abs(np.radians(d_same))
+    cost_swap = abs(np.log(h / ref_w)) + abs(np.log(w / ref_h)) + abs(np.radians(d_swap))
+    if cost_swap < cost_same:
+        return h, w, ref_angle + d_swap
+    return w, h, ref_angle + d_same
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# batched forms of the per-box NumPy calls (checked against the scalar forms at first use)
+
+
+def rotated_corners_batched(cx, cy, w, h, angle_deg):
+    """`rotated_box_corners` for arrays, `(n, 4, 2)`. A batched `np.matmul` equals the reference's `dot`; the explicit
+    `lx * cos - ly * sin` form does not (BLAS fuses the multiply-add)."""
+    theta = np.radians(angle_deg)
+    cos_t = np.cos(theta)
+    sin_t = np.sin(theta)
+    dx = w / 2.0
+    dy = h / 2.0
+    local = np.stack(
+        [np.stack([-dx, -dy], 1), np.stack([dx, -dy], 1), np.stack([dx, dy], 1), np.stack([-dx, dy], 1)], 1
+    )
+    rot = np.stack([np.stack([cos_t, -sin_t], 1), np.stack([sin_t, cos_t], 1)], 1)
+    return np.matmul(local, np.transpose(rot, (0, 2, 1))) + np.stack([cx, cy], 1)[:, None, :]
+
+
+def order_quadrangle_batched(pts):
+    """`order_quadrangle` for `(n, 4, 2)` float64 points: one `arctan2`, `argsort(axis=1)`, then the lexicographic
+    minimum of (y, x) with the first index on ties (what `np.lexsort(pts.T)[0]` returns)."""
+    n = pts.shape[0]
+    offsets = pts - np.add.reduce(pts, axis=1)[:, None, :] * 0.25
+    angles = np.arctan2(offsets[:, :, 1], offsets[:, :, 0])
+    order = np.argsort(angles, axis=1)
+    pts = np.take_along_axis(pts, order[:, :, None], axis=1)
+    ys, xs = pts[:, :, 1], pts[:, :, 0]
+    start = np.zeros(n, dtype=np.int64)
+    best_y, best_x = ys[:, 0].copy(), xs[:, 0].copy()
+    for k in range(1, 4):
+        better = (ys[:, k] < best_y) | ((ys[:, k] == best_y) & (xs[:, k] < best_x))
+        start = np.where(better, k, start)
+        best_y = np.where(better, ys[:, k], best_y)
+        best_x = np.where(better, xs[:, k], best_x)
+    idx = (start[:, None] + np.arange(4)[None, :]) % 4
+    return np.take_along_axis(pts, idx[:, :, None], axis=1)
+
+
+def polygon_area_batched(pts):
+    """`polygon_area` of `(n, 4, 2)` points, adding the four terms in the reference's order."""
+    area = np.zeros(pts.shape[0])
+    for i in range(4):
+        j = (i + 1) % 4
+        area = area + (pts[:, i, 0] * pts[:, j, 1] - pts[:, j, 0] * pts[:, i, 1])
+    return np.abs(area) / 2.0
+
+
+@functools.lru_cache(maxsize=None)
+def _batched_forms_match():
+    """(rotated corners, order_quadrangle) batched forms equal the reference's per-box calls on this build of NumPy.
+    A mismatch (another BLAS, another SIMD path) switches to the per-box calls, which are exact by construction."""
+    rng = np.random.default_rng(20261202)
+    n = 1024
+    cx, cy = rng.random(n), rng.random(n)
+    w, h = rng.random(n) * 1.5, rng.random(n) * 1.5
+    angle = rng.uniform(-180.0, 180.0, n)
+    special = rng.random(n) < 0.1
+    angle[special] = rng.choice([0.0, 45.0, -45.0, 90.0, -90.0, 180.0], special.sum())
+    scalar = np.stack([rotated_box_corners(cx[i], cy[i], w[i], h[i], angle[i]) for i in range(n)])
+    rotated_ok = np.array_equal(scalar, rotated_corners_batched(cx, cy, w, h, angle))
+    pts = rng.random((n, 4, 2))
+    pts[: n // 8, 1, 1] = pts[: n // 8, 0, 1]
+    pts[n // 8 : n // 4, 2] = pts[n // 8 : n // 4, 0]
+    pts[n // 4 : n // 3, :, 1] = 0.5
+    scalar = np.stack([order_quadrangle(pts[i]) for i in range(n)])
+    quad_ok = np.array_equal(scalar, order_quadrangle_batched(pts))
+    return bool(rotated_ok), bool(quad_ok)
+
+
+def rotated_corners_rows(rows):
+    """Corners `(n, 4, 2)` of rows with columns cx, cy, w, h, angle at 4..8."""
+    if _batched_forms_match()[0]:
+        return np.ascontiguousarray(rotated_corners_batched(rows[:, 4], rows[:, 5], rows[:, 6], rows[:, 7], rows[:, 8]))
+    return np.ascontiguousarray(np.stack([rotated_box_corners(*r[4:9]) for r in rows]).reshape(-1, 4, 2))
+
+
+def order_quadrangle_rows(points):
+    """`order_quadrangle` of every row of `points` `(n, 4, 2)`."""
+    points = np.ascontiguousarray(points, dtype=np.float64)
+    if len(points) and _batched_forms_match()[1]:
+        return np.ascontiguousarray(order_quadrangle_batched(points))
+    if len(points) == 0:
+        return points.reshape(0, 4, 2)
+    return np.ascontiguousarray(np.stack([order_quadrangle(p) for p in points]))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# the engine
+
+
+def _loop_rotated(state, rows, thr):
+    """One label: the reference's clustering loop with the NumPy calls between the C++ steps."""
+    values = rows.tolist()
+    first = []
+    for j in range(len(values)):
+        k = state.step(j, thr)
+        if k < 0:
+            first.append(j)
+            continue
+        member = values[j]
+        ref = values[first[k]]
+        bw, bh, bangle = align_to_reference(member[6], member[7], member[8], ref[6], ref[7], ref[8])
+        fused = state.join_rotated(k, j, bw, bh, bangle)
+        cx, cy, w, h, angle = fused[4:9].tolist()
+        state.set_geometry(k, rotated_box_corners(cx, cy, w, h, angle), float(np.hypot(w, h) / 2.0))
+
+
+def _loop_quadrangle(state, rows, thr):
+    for j in range(len(rows)):
+        k = state.step(j, thr)
+        if k < 0:
+            continue
+        fused = state.join_quad(k, j)
+        state.set_geometry(k, order_quadrangle(fused[4:12]), 0.0)
+
+
+def fuse(shape, rows, weights, thr, conf_type, allows_overflow, pair_search=0):
+    """Cluster, rescale and sort prefiltered rows.
+
+    `shape` is "rotated" (rows `(m, 9)`: label, score * weight, weight, model, cx, cy, w, h, angle) or "quadrangle"
+    (rows `(m, 12)`: label, score * weight, weight, model, x1, y1, ..., x4, y4), in the reference's prefilter order.
+    Returns the reference's `(boxes, scores, labels)`: boxes `(K, 5)` or `(K, 8)`, all float64. `pair_search` is
+    0 (auto), 1 (envelope index) or 2 (scan every cluster); the three give identical results.
+    """
+    rotated = shape == "rotated"
+    width = 9 if rotated else 12
+    labels = rows[:, 0].astype(np.int64)
+    codes, _ = _first_seen_codes(labels)
+    parts = []
+    for code in range(int(codes.max()) + 1):
+        local = rows[codes == code]
+        if rotated:
+            corners = rotated_corners_rows(local)
+            radius = np.ascontiguousarray(np.hypot(local[:, 6], local[:, 7]) / 2.0)
+        else:
+            corners = order_quadrangle_rows(local[:, 4:12].reshape(-1, 4, 2))
+            radius = None
+        envelope = np.stack([corners[..., 0].min(1), corners[..., 1].min(1), corners[..., 0].max(1), corners[..., 1].max(1)], 1)
+        order = _tie_order(envelope, local[:, 1])
+        local, corners = np.ascontiguousarray(local[order]), np.ascontiguousarray(corners[order])
+        if radius is not None:
+            radius = np.ascontiguousarray(radius[order])
+        state = _core.EbOrientedFusion(0 if rotated else 1, local, corners, radius, conf_type == "max", _F32_DIVISION, pair_search)
+        (_loop_rotated if rotated else _loop_quadrangle)(state, local, thr)
+        out_rows, indptr, indices = state.result(width)
+        _warn_non_finite(out_rows[:, 4:])
+        ids = local[:, 3].astype(np.int64)
+        out_rows[:, 1] = _eb_rescale(
+            conf_type, allows_overflow, out_rows[:, 1].copy(), out_rows[:, 2].copy(), indptr, indices, ids, local[:, 2],
+            weights,
+        )
+        parts.append(out_rows)
+    overall = np.concatenate(parts, axis=0)
+    final = _tie_order(overall[:, 4:], overall[:, 1])
+    overall = overall[final]
+    return np.ascontiguousarray(overall[:, 4:]), np.ascontiguousarray(overall[:, 1]), np.ascontiguousarray(overall[:, 0])

@@ -3,12 +3,13 @@
     from fastpipo import ensemble_boxes as eb       # instead of: import ensemble_boxes as eb
     boxes, scores, labels = eb.weighted_boxes_fusion(boxes_list, scores_list, labels_list)
 
-The six HBB functions run on FastPiPo and return what ensemble-boxes returns (same values bit for bit,
+The six HBB functions and the rotated and quadrangle WBF run on FastPiPo and return what ensemble-boxes returns (same values bit for bit,
 same dtypes), apart from the differences listed in `docs/semantics.md` ("Documented differences"): `exit()`
 becomes `ValueError`, `print()` messages are not reproduced (`warnings.warn` calls are), NaN and inf raise
 `ValueError` where they would make the result meaningless, and tie order follows FastPiPo's rule where the
-reference sorts unstably. `weighted_boxes_fusion_rotated`, `_quadrangle`, `_3d` and `_1d` forward to the
-installed ensemble-boxes until FastPiPo implements them (v0.5 and v0.6).
+reference sorts unstably. `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (v0.5) run on
+FastPiPo too. `weighted_boxes_fusion_3d` and `_1d` forward to the installed ensemble-boxes until FastPiPo
+implements them (v0.6).
 
 The input handling follows ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion), MIT
 License, Copyright (c) 2020 ZFTurbo (Roman Solovyev): the order of the swap, clamp and zero-area checks and
@@ -23,6 +24,7 @@ import warnings
 
 import numpy as np
 
+from . import _oriented_fusion
 from ._fusion import _F32_DIVISION, _eb_check_conf_type, _eb_nmw_rows, _eb_seed, _eb_wbf_rows
 from ._soft_nms import eb_soft_arrays
 
@@ -413,6 +415,184 @@ def soft_nms(boxes, scores, labels, method=2, iou_thr=0.5, sigma=0.5, thresh=0.0
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# rotated and quadrangle WBF (v0.5)
+
+_ROTATED_WARNINGS = {
+    "cx": ("CX < 0 in box. Set it to 0.", "CX > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+    "cy": ("CY < 0 in box. Set it to 0.", "CY > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range."),
+    "w": (
+        "W < 0 in box. Set it to 0.",
+        "W > sqrt(2) in box. Set it to sqrt(2). Check that you normalize boxes in [0, 1] range.",
+    ),
+    "h": (
+        "H < 0 in box. Set it to 0.",
+        "H > sqrt(2) in box. Set it to sqrt(2). Check that you normalize boxes in [0, 1] range.",
+    ),
+}
+_QUAD_WARNINGS = (
+    "Coordinate < 0 in box. Set it to 0.",
+    "Coordinate > 1 in box. Set it to 1. Check that you normalize boxes in [0, 1] range.",
+)
+
+
+def _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, width):
+    """The rows of model `t` that pass the score filter: raw boxes `(r, width)`, raw scores, labels and row ids."""
+    _length_check(boxes_list, scores_list, labels_list, t)
+    if len(boxes_list[t]) == 0:
+        return None
+    scores = np.asarray(scores_list[t])
+    rows = np.flatnonzero(~_below(scores, thr))
+    if rows.size == 0:
+        return None
+    barr = np.asarray(boxes_list[t], dtype=np.float64)
+    if barr.ndim != 2 or barr.shape[1] < width:
+        raise ValueError(f"boxes of model {t} must have shape (N, {width})")
+    larr = np.asarray(labels_list[t])[rows]
+    if larr.dtype.kind == "f":
+        if not np.all(np.isfinite(larr)):
+            raise ValueError("labels contain NaN or inf")
+        larr = np.trunc(larr)
+    return barr[rows, :width].copy(), scores, larr.astype(np.int64), rows
+
+
+def _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, thr, weights):
+    """`prefilter_boxes` of `weighted_boxes_fusion_rotated`. Rows `(m, 9)` in the reference's iteration order, or None."""
+    parts = []
+    for t in range(len(boxes_list)):
+        got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 5)
+        if got is None:
+            continue
+        box, scores, label, rows = got
+        if np.isnan(box).any() or not np.all(np.isfinite(box[:, 4])):
+            raise ValueError("boxes contain NaN, or an infinite angle")
+        raw = scores[rows].astype(np.float64)
+        if not np.all(np.isfinite(raw)):
+            raise ValueError("scores contain NaN or inf")
+        cx, cy, w, h, angle = (box[:, k].copy() for k in range(5))
+        flags = {}
+        for name, value, high in (("cx", cx, 1.0), ("cy", cy, 1.0), ("w", w, _oriented_fusion.MAX_EDGE),
+                                  ("h", h, _oriented_fusion.MAX_EDGE)):
+            flags[name] = (value < 0, value > high)
+        for name, value, high in (("cx", cx, 1.0), ("cy", cy, 1.0), ("w", w, _oriented_fusion.MAX_EDGE),
+                                  ("h", h, _oriented_fusion.MAX_EDGE)):
+            low_mask, high_mask = flags[name]
+            value[:] = np.where(high_mask, high, np.where(low_mask, 0.0, value))
+        zero = w * h == 0.0
+        flagged = zero.copy()
+        for low_mask, high_mask in flags.values():
+            flagged |= low_mask | high_mask
+        for k in np.flatnonzero(flagged):
+            for name in ("cx", "cy", "w", "h"):
+                low_mask, high_mask = flags[name]
+                if low_mask[k]:
+                    warnings.warn(_ROTATED_WARNINGS[name][0])
+                if high_mask[k]:
+                    warnings.warn(_ROTATED_WARNINGS[name][1])
+            if zero[k]:
+                warnings.warn("Zero area box skipped: {}.".format(boxes_list[t][int(rows[k])]))
+        ok = ~zero
+        if not ok.any():
+            continue
+        swap = ok & (w < h)
+        w, h = np.where(swap, h, w), np.where(swap, w, h)
+        angle = np.where(swap, angle + 90, angle)
+        angle = _oriented_fusion.wrap_angle(angle)
+        weight = weights[t]
+        part = np.empty((int(ok.sum()), 9))
+        part[:, 0] = label[ok]
+        part[:, 1] = _row_scores(raw[ok], np.full(int(ok.sum()), t), weights)
+        part[:, 2] = float(weight)
+        part[:, 3] = t
+        part[:, 4], part[:, 5], part[:, 6], part[:, 7], part[:, 8] = cx[ok], cy[ok], w[ok], h[ok], angle[ok]
+        parts.append(part)
+    return np.concatenate(parts) if parts else None
+
+
+def _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, thr, weights):
+    """`prefilter_boxes` of `weighted_boxes_fusion_quadrangle`. Rows `(m, 12)` in the reference's iteration order."""
+    parts = []
+    for t in range(len(boxes_list)):
+        got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 8)
+        if got is None:
+            continue
+        box, scores, label, rows = got
+        if np.isnan(box).any():
+            raise ValueError("boxes contain NaN")
+        raw = scores[rows].astype(np.float64)
+        if not np.all(np.isfinite(raw)):
+            raise ValueError("scores contain NaN or inf")
+        low, high = box < 0, box > 1
+        coords = np.where(high, 1.0, np.where(low, 0.0, box))
+        ordered = _oriented_fusion.order_quadrangle_rows(coords.reshape(-1, 4, 2))
+        zero = _oriented_fusion.polygon_area_batched(ordered) == 0.0
+        for k in np.flatnonzero(zero | low.any(axis=1) | high.any(axis=1)):
+            for c in range(8):
+                if low[k, c]:
+                    warnings.warn(_QUAD_WARNINGS[0])
+                if high[k, c]:
+                    warnings.warn(_QUAD_WARNINGS[1])
+            if zero[k]:
+                warnings.warn("Zero area box skipped: {}.".format(boxes_list[t][int(rows[k])]))
+        ok = ~zero
+        if not ok.any():
+            continue
+        part = np.empty((int(ok.sum()), 12))
+        part[:, 0] = label[ok]
+        part[:, 1] = _row_scores(raw[ok], np.full(int(ok.sum()), t), weights)
+        part[:, 2] = float(weights[t])
+        part[:, 3] = t
+        part[:, 4:] = ordered[ok].reshape(-1, 8)
+        parts.append(part)
+    return np.concatenate(parts) if parts else None
+
+
+def weighted_boxes_fusion_rotated(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+):
+    """Weighted boxes fusion of rotated boxes ``(cx, cy, w, h, angle_deg)`` in [0, 1], ensemble-boxes 1.0.11
+    semantics. Returns ``(boxes (K, 5), scores, labels)``."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _eb_check_conf_type(conf_type)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    rows = _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, skip_box_thr, weights)
+    if rows is None:
+        return np.zeros((0, 5)), np.zeros((0,)), np.zeros((0,))
+    return _oriented_fusion.fuse("rotated", rows, weights, float(iou_thr), conf_type, allows_overflow)
+
+
+def weighted_boxes_fusion_quadrangle(
+    boxes_list,
+    scores_list,
+    labels_list,
+    weights=None,
+    iou_thr=0.55,
+    skip_box_thr=0.0,
+    conf_type="avg",
+    allows_overflow=False,
+):
+    """Weighted boxes fusion of quadrangles ``(x1, y1, ..., x4, y4)`` in [0, 1], ensemble-boxes 1.0.11 semantics.
+    Returns ``(boxes (K, 8), scores, labels)``."""
+    weights = _weights_array(weights, len(boxes_list))
+    weights = _checked_weights(weights)
+    _eb_check_conf_type(conf_type)
+    _not_nan("iou_thr", iou_thr)
+    _not_nan("skip_box_thr", skip_box_thr)
+    rows = _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, skip_box_thr, weights)
+    if rows is None:
+        return np.zeros((0, 8)), np.zeros((0,)), np.zeros((0,))
+    return _oriented_fusion.fuse("quadrangle", rows, weights, float(iou_thr), conf_type, allows_overflow)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # functions that still forward to the installed ensemble-boxes
 
 
@@ -443,7 +623,5 @@ def _forwarder(name, version):
     return forward
 
 
-weighted_boxes_fusion_rotated = _forwarder("weighted_boxes_fusion_rotated", "v0.5")
-weighted_boxes_fusion_quadrangle = _forwarder("weighted_boxes_fusion_quadrangle", "v0.5")
 weighted_boxes_fusion_3d = _forwarder("weighted_boxes_fusion_3d", "v0.6")
 weighted_boxes_fusion_1d = _forwarder("weighted_boxes_fusion_1d", "v0.6")

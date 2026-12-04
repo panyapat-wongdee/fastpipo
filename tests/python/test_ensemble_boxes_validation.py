@@ -69,13 +69,6 @@ def test_eb_unknown_conf_type_raises(name):
     )
 
 
-@pytest.mark.parametrize("name", ["weighted_boxes_fusion_rotated", "weighted_boxes_fusion_quadrangle"])
-def test_eb_forwarder_without_reference(monkeypatch, name):
-    monkeypatch.setitem(sys.modules, "ensemble_boxes", None)
-    with pytest.raises(ImportError, match=r"v0\.5"):
-        getattr(fpp_eb, name)([], [], [])
-
-
 @pytest.mark.parametrize("name", ["weighted_boxes_fusion_3d", "weighted_boxes_fusion_1d"])
 def test_eb_forwarder_without_reference_v06(monkeypatch, name):
     monkeypatch.setitem(sys.modules, "ensemble_boxes", None)

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "fastpipo/algorithms/fusion.hpp"
+#include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
@@ -365,9 +366,68 @@ nb::tuple seed_neighbors_py(Mat<double> boxes, std::optional<ClassVec> class_ids
     return nb::make_tuple(wrap(std::move(r.indptr), {n + 1}), wrap(std::move(r.indices), {m}));
 }
 
+// ---- oriented fusion (v0.5): the stepwise state of weighted_boxes_fusion_rotated / _quadrangle ----
+
+using DMat = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
+using DCorners = nb::ndarray<const double, nb::shape<-1, 4, 2>, nb::c_contig, nb::device::cpu>;
+using DQuad = nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu>;
+
+void make_oriented(EbOrientedFusion* self, int shape, DMat rows, DCorners corners,
+                   std::optional<Vec<double>> radius, bool conf_max, bool f32_division, int pair_search) {
+    if (shape < 0 || shape > 1) throw std::invalid_argument("invalid shape code");
+    const std::size_t width = shape == 0 ? 9 : 12;
+    const std::size_t n = rows.shape(0);
+    if (rows.shape(1) != width) throw std::invalid_argument("rows must have 9 (rotated) or 12 (quadrangle) columns");
+    if (corners.shape(0) != n) throw std::invalid_argument("rows and corners must have the same length");
+    if (shape == 0 && (!radius || radius->shape(0) != n))
+        throw std::invalid_argument("rotated fusion needs one radius per row");
+    new (self) EbOrientedFusion(static_cast<EbShape>(shape), rows.data(), n, corners.data(),
+                                radius ? radius->data() : nullptr, conf_max, f32_division,
+                                pair_search_from(pair_search));
+}
+
+nb::ndarray<nb::numpy, double> join_rotated_py(EbOrientedFusion& self, std::size_t k, std::size_t j, double bw,
+                                               double bh, double bangle) {
+    std::vector<double> out(9);
+    self.join_rotated(k, j, bw, bh, bangle, out.data());
+    return wrap(std::move(out), {9});
+}
+
+nb::ndarray<nb::numpy, double> join_quad_py(EbOrientedFusion& self, std::size_t k, std::size_t j) {
+    std::vector<double> out(12);
+    self.join_quad(k, j, out.data());
+    return wrap(std::move(out), {12});
+}
+
+nb::tuple oriented_result_py(const EbOrientedFusion& self, std::size_t width) {
+    EbOrientedResult r = self.result();
+    const std::size_t k = self.clusters();
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.rows), {k, width}), wrap(std::move(r.indptr), {k + 1}),
+                          wrap(std::move(r.indices), {m}));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
+    nb::class_<EbOrientedFusion>(m, "EbOrientedFusion")
+        .def("__init__", &make_oriented, nb::arg("shape"), nb::arg("rows"), nb::arg("corners"),
+             nb::arg("radius").none(), nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0)
+        .def("step", &EbOrientedFusion::step, nb::arg("j"), nb::arg("thr"))
+        .def("join_rotated", &join_rotated_py, nb::arg("k"), nb::arg("j"), nb::arg("bw"), nb::arg("bh"),
+             nb::arg("bangle"))
+        .def("join_quad", &join_quad_py, nb::arg("k"), nb::arg("j"))
+        .def(
+            "set_geometry",
+            [](EbOrientedFusion& self, std::size_t k, DQuad corners, double radius) {
+                self.set_geometry(k, corners.data(), radius);
+            },
+            nb::arg("k"), nb::arg("corners"), nb::arg("radius"))
+        .def("result",
+             [](const EbOrientedFusion& self, int width) { return oriented_result_py(self, width); },
+             nb::arg("width"))
+        .def_prop_ro("index_active", &EbOrientedFusion::index_active);
+
     m.def("version", [] { return "0.4.0"; });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);

@@ -96,3 +96,41 @@ def test_wbf_eb_groups_partition(seed, n, mode):
         )
     assert sorted(result.groups.indices.tolist()) == list(range(n))
     assert result.groups.indptr[-1] == n
+
+
+# --- 1D and 3D shapes (v0.6) -------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("shape", [(3, 2), (3, 2, 3)])
+@pytest.mark.parametrize(
+    "name", ["nms", "nms_result", "greedy_nmm", "nmm", "soft_nms", "non_maximum_weighted", "merge_tiles"]
+)
+def test_nd_shapes_rejected(name, shape):
+    boxes = np.full(shape, 0.5)
+    scores = np.array([0.9, 0.8, 0.7])
+    with pytest.raises(NotImplementedError, match="weighted_boxes_fusion"):
+        if name == "merge_tiles":
+            fpp.merge_tiles(boxes, scores, None, np.array([3]), np.array([[0, 0]]))
+        else:
+            getattr(fpp, name)(boxes, scores)
+
+
+def test_wbf_n6_hint():
+    with pytest.raises(ValueError, match=r"reshape 3D boxes"):
+        fpp.weighted_boxes_fusion(np.zeros((3, 6)), np.array([0.9, 0.8, 0.7]))
+
+
+def test_wbf_default_semantics_unchanged_for_hbb():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
+    from datasets import synthetic
+
+    b, s, l = synthetic.ensemble_lists(200, 3, seed=2)
+    boxes, scores, labels = np.concatenate(b), np.concatenate(s), np.concatenate(l)
+    default = fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=0.5)
+    explicit = fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=0.5, semantics="supervision")
+    assert np.array_equal(default.boxes, explicit.boxes)
+    assert np.array_equal(default.scores, explicit.scores)
+    assert default.boxes.dtype == explicit.boxes.dtype

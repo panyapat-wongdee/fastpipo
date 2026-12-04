@@ -14,6 +14,7 @@ from ._api import (
     _prepare_boxes,
     _prepare_class_ids,
     _prepare_scores,
+    _reject_nd,
     _resolve_semantics,
     _run_core,
     _run_core_obb,
@@ -131,6 +132,7 @@ def merge_tiles(
     :class:`fastpipo.FusionResult`; ``metric`` defaults to ``"iou"`` for them. ``wbf`` rejects boxes with
     ``x2 < x1`` or ``y2 < y1`` and negative scores, as supervision does.
     """
+    _reject_nd(boxes, "merge_tiles")
     semantics_from_tiles = False
     sahi_layout = isinstance(tile_offsets, Tiles) and tile_offsets.semantics == "sahi"
     if isinstance(tile_offsets, Tiles):

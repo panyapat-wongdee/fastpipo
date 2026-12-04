@@ -12,7 +12,7 @@ import math
 import numpy as np
 
 from . import _core, _obb
-from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids
+from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids, _reject_nd
 from ._result import SoftNmsResult
 
 _log = logging.getLogger("fastpipo")
@@ -64,6 +64,7 @@ def soft_nms(
 
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
+    _reject_nd(boxes, "soft_nms")
     if semantics not in _SOFT_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_SOFT_SEMANTICS)}")
     if semantics == "ensemble_boxes" and _is_oriented(boxes):

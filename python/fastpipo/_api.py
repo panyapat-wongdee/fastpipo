@@ -126,6 +126,15 @@ def _is_oriented(boxes):
     return arr.ndim == 3 and arr.shape[1:] == (4, 2)
 
 
+def _reject_nd(boxes, name):
+    """1D `(N, 2)` and 3D `(N, 2, 3)` boxes have a fusion rule (ensemble-boxes) and nothing else: no reference."""
+    arr = np.asarray(boxes)
+    if (arr.ndim == 2 and arr.shape[1] == 2) or (arr.ndim == 3 and arr.shape[1:] == (2, 3)):
+        raise NotImplementedError(
+            f"{name} does not support 1D (N, 2) or 3D (N, 2, 3) boxes; only weighted_boxes_fusion does"
+        )
+
+
 def _resolve_semantics(semantics, oriented):
     """``None`` means the default of the box layout: sahi for (N, 4), supervision for (N, 4, 2)."""
     if semantics is None:
@@ -257,6 +266,7 @@ def _merge_impl(
     phase2=None,
     xyxy=None,
 ) -> MergeResult:
+    _reject_nd(boxes, method)
     oriented = _is_oriented(boxes)
     semantics = _resolve_semantics(semantics, oriented)
     metric_code, threshold, pair_code = _check_options(

@@ -69,6 +69,10 @@ TEST_CASE("eb_fuse_1d: a joined cluster no longer matches a label that float32 c
     const auto loose = eb_fuse_1d(boxes.data(), scores.data(), weights.data(), classes.data(), order.data(), 3, -2.0,
                                   false, false);
     REQUIRE(loose.scores.size() == 1);  // the mismatch is IoU -1, above a threshold of -2
+    // without the float32 label (the native API) the exact integer label groups everything
+    const auto exact = eb_fuse_1d(boxes.data(), scores.data(), weights.data(), classes.data(), order.data(), 3, 0.55,
+                                  false, false, PairSearch::Auto, false);
+    REQUIRE(exact.scores.size() == 1);
 }
 
 TEST_CASE("eb_fuse_1d records the joins of a zero total score", "[fusion_nd]") {

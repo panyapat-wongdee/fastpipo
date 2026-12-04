@@ -79,14 +79,18 @@ def _replay_zero_conf(terms, width):
 # core
 
 
-def fuse_rows(dim, coords, s_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, pair_search=0):
+def fuse_rows(
+    dim, coords, s_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, pair_search=0,
+    float32_labels=True,
+):
     """Fuse prepared float64 rows, `coords` of shape `(n, 2 * dim)` and `n >= 1`.
 
     `s_eff` is the reference's `score * weight`, `w_eff` the weight of each row, `labels` the int64 label, `ids` the
     model index of each row and `weights` the model weights. Returns `(fused, scores, labels_out, joined, groups)`:
     `fused` is `(K, 2 * dim)` float64 holding the storage values of the reference's rows (float32-rounded for a
     joined cluster), `joined` flags the float32 rows, and the clusters are in output order (after the rescale and
-    the final sort). The reference's divide warnings are replayed.
+    the final sort). The reference's divide warnings are replayed. `float32_labels` (the drop-in) reproduces the
+    reference's float32 label of a joined cluster; the native call groups by the exact label.
     """
     width = 2 * dim
     codes, _ = _first_seen_codes(labels)
@@ -94,7 +98,7 @@ def fuse_rows(dim, coords, s_eff, w_eff, labels, ids, weights, thr, conf_type, a
     # the core gets the labels themselves: a joined cluster stores its label in float32 (large labels stop matching)
     fused, row_scores, row_weights, joined, zero_terms, zero_cluster, label_k, indptr, indices = _core.eb_fuse_nd(
         dim, np.ascontiguousarray(coords), s_eff, w_eff, labels, order.astype(np.int64), thr,
-        conf_type == "max", _F32_DIVISION, pair_search,
+        conf_type == "max", _F32_DIVISION, pair_search, float32_labels,
     )
     joined = joined.astype(bool)
 
@@ -209,7 +213,7 @@ def weighted_boxes_fusion_nd(
     labels = np.zeros(n, dtype=np.int64) if c is None else c
     w_eff = weights[ids]
     fused, out_scores, out_labels, _, groups = fuse_rows(
-        dim, coords, s * w_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow
+        dim, coords, s * w_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, float32_labels=False
     )
     return FusionResult(
         boxes=fused.reshape((len(fused),) + shape[1:]),

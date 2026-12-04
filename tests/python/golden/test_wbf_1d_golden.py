@@ -179,3 +179,25 @@ def test_1d_pair_search_identical(pair_search):
     base, other = run(2), run(pair_search)
     for x, y in zip(base, other):
         assert np.array_equal(x, y, equal_nan=True)
+
+
+@pytest.mark.parametrize("dim", [1, 3])
+def test_native_groups_by_exact_label_above_2_24(dim):
+    # the drop-in reproduces the reference's float32 label of a joined cluster (a fifth identical box cannot join
+    # it); the native call groups by the exact integer label, as the v0.4 native fusion does
+    big = 2**24 + 1
+    shape = (4, 2) if dim == 1 else (4, 2, 3)
+    box = np.array([0.1, 0.5]) if dim == 1 else np.array([[0.1, 0.1, 0.1], [0.5, 0.5, 0.5]])
+    boxes = np.broadcast_to(box, shape).copy()
+    scores = np.array([0.9, 0.8, 0.7, 0.6])
+    result = fpp.weighted_boxes_fusion(boxes, scores, np.full(4, big), iou_threshold=0.5)
+    assert len(result.scores) == 1
+    assert result.class_ids.tolist() == [big]
+    flat = [b.tolist() for b in boxes.reshape(4, -1)]
+    ref = (eb.weighted_boxes_fusion_1d if dim == 1 else eb.weighted_boxes_fusion_3d)(
+        [flat], [scores.tolist()], [[big] * 4], iou_thr=0.5
+    )
+    dropin = (fpp_eb.weighted_boxes_fusion_1d if dim == 1 else fpp_eb.weighted_boxes_fusion_3d)(
+        [flat], [scores.tolist()], [[big] * 4], iou_thr=0.5
+    )
+    assert len(ref[1]) == 2 and len(dropin[1]) == 2  # the quirk stays in the drop-in

@@ -81,7 +81,7 @@ Every timed result equals the reference bit for bit (rows compared as a set wher
 
 ## Limits
 
-- Single machine, shared GPU, one model per dimension, three scans per 3D setting and three repeats: numbers are indicative, not final.
+- Single machine, shared GPU, one model per dimension, three scans per 3D setting and three repeats: numbers are indicative, not final. With three repeats the p95 of level 3a is close to the maximum.
 - The 3D detector's own box limit (`detections_per_img` 300) and its NMS keep the fusion input small; with the bundle's setting 3D fusion is under 0.1% of the end-to-end time. A different 3D detector with many raw candidates would change that.
 - Level 3b times the model on precomputed features (inference of 48 to 62 ms for a video of up to several minutes), not feature extraction.
 - The speedups are against the numba-compiled 3D reference and the vectorized 1D reference of ensemble-boxes 1.0.11 as installed from PyPI; there is no faster open-source baseline for these two functions that we know of.
@@ -92,7 +92,7 @@ Nothing below is in the repository; it lives under `~/datasets/` and is download
 
 - **MONAI `lung_nodule_ct_detection` bundle 0.6.9** (Hugging Face mirror of the MONAI model zoo, `model.pt` md5 `b2e732a7c2786e2f8398fa45293b1e73`): Apache License 2.0, Copyright MONAI Consortium. Trained on LUNA16 fold 0 (the validation scans were not training data).
 - **LUNA16** (`subset0.zip` md5 `1065b0f42b8c25cf29260fd924a3c3a2`, 6.5 GB, from Zenodo record 3723295, and the MONAI data-split files, md5 `4e0727af677b399b41d539700ae62916`): CC BY 4.0, derived from LIDC-IDRI (CC BY 3.0, The Cancer Imaging Archive). Credit: Setio et al., "Validation, comparison, and combination of algorithms for automatic detection of pulmonary nodules in computed tomography images: the LUNA16 challenge", Medical Image Analysis 2017; Armato et al., Medical Physics 38 (2011); Clark et al., Journal of Digital Imaging 26 (2013). We use 67 fold-0 validation scans.
-- **ActionFormer** (`happyharrycn/actionformer_release` at commit `61ea7eb9308a568b0cf45e3804830836e30061de`): MIT License, Copyright (c) 2021 University of Wisconsin-Madison. Cloned outside the repository and imported from there; none of its code is copied into FastPiPo. Its C++ NMS extension was built with the installed PyTorch.
+- **ActionFormer** (`happyharrycn/actionformer_release` at commit `61ea7eb9308a568b0cf45e3804830836e30061de`): MIT License, Copyright (c) 2021 University of Wisconsin-Madison. Cloned outside the repository and imported from there; none of its code is copied into FastPiPo. Its C++ NMS extension was built with the installed PyTorch. It ran under NumPy 2.5.4 and PyTorch 2.11 although its `INSTALL.md` asks for NumPy 1.23 or older; only `libs/utils/metrics.py`, which is not used here, needs the old NumPy.
 - **THUMOS14 I3D features and annotations** (`thumos.tar.gz`, md5 `375f76ffbf7447af1035e694971ec9b2`, from the ActionFormer authors) and the authors' THUMOS14 checkpoint (`epoch_034.pth.tar`): the THUMOS14 page gives no license and asks to cite Jiang et al., "THUMOS Challenge: Action Recognition with a Large Number of Classes" (2014). We use the 212 test videos' features for inference only; nothing is redistributed.
 
 ## Reproduce

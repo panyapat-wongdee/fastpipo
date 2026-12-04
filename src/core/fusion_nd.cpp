@@ -74,7 +74,7 @@ inline double iou_1d(const double* a, const double* b) {
 
 EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* weights,
                       const std::int64_t* class_ids, const std::int64_t* order, std::size_t n, double thr,
-                      bool conf_max, bool f32_division, PairSearch search) {
+                      bool conf_max, bool f32_division, PairSearch search, bool float32_labels) {
     EbFusionNd out;
     out.indptr.push_back(0);
     std::size_t start = 0;
@@ -86,7 +86,7 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
         const std::int64_t cls = class_ids[order[start]];
         while (end < n && class_ids[order[end]] == cls) ++end;
         const std::size_t m = end - start;
-        const bool label_ok_after_join = label_survives_float32(cls);
+        const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 
         // The index works on [x1, 0, x2, 1] boxes: a segment pair has IoU > 0 iff the intervals overlap.
         bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
@@ -266,7 +266,7 @@ inline void xy_envelope(const double* b, double* e) {
 
 EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int64_t* class_ids,
                       const std::int64_t* order, std::size_t n, double thr, bool conf_max, bool f32_division,
-                      PairSearch search) {
+                      PairSearch search, bool float32_labels) {
     EbFusionNd out;
     out.indptr.push_back(0);
     std::size_t start = 0;
@@ -278,7 +278,7 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
         const std::int64_t cls = class_ids[order[start]];
         while (end < n && class_ids[order[end]] == cls) ++end;
         const std::size_t m = end - start;
-        const bool label_ok_after_join = label_survives_float32(cls);
+        const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 
         bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
                                         (search == PairSearch::Auto && m >= kIndexMinBucket));

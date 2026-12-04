@@ -19,7 +19,8 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
   every function of ensemble-boxes 1.0.11 except the CuPy one.
 - `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes (a min corner and a max corner) and `(N, 2)` line segments with the
   ensemble-boxes rule. Input is used as given (no clamp, swap or zero-size skip); the result has float64 boxes of the
-  same shape, float64 scores and exact int64 class ids.
+  same shape, float64 scores and exact int64 class ids; boxes are grouped by the exact label (the drop-in keeps the
+  reference's float32 label of a joined cluster, which stops labels above 2**24 from matching).
 - C++: `eb_fuse_1d` and `eb_fuse_3d` (`algorithms/fusion_nd.hpp`): the numba IoU of the 3D reference with its float32
   cluster volume and NaN rule, the 1D `argmax` rule, float32 labels of joined clusters, interval and x-y envelope
   indexes. One C++ call per function.

@@ -36,9 +36,14 @@ struct EbFusionNd {
 // `f32_division`: `float32_array /= float64_scalar` divides in float32 (NumPy < 2).
 // `search`: Auto uses the interval index for buckets of at least 64 segments when thr >= 0 and every
 // segment has positive length and every fused row stays finite and ordered; all settings give identical results.
+//
+// `float32_labels`: a joined cluster stores its label in float32 as the references do, so a label that float32
+// cannot hold no longer matches a new box (the reference behavior; the drop-in sets it). Without it every box of
+// a label can join (the native API groups by the exact integer label).
 EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* weights,
                       const std::int64_t* class_ids, const std::int64_t* order, std::size_t n, double thr,
-                      bool conf_max, bool f32_division, PairSearch search = PairSearch::Auto);
+                      bool conf_max, bool f32_division, PairSearch search = PairSearch::Auto,
+                      bool float32_labels = true);
 
 // 3D: `boxes` has n * 6 values (`x1, y1, z1, x2, y2, z2`); there are no weights (the reference's 3D row has no
 // weight column, and the weight sum of the result is 0). The IoU is the numba kernel of the reference: a
@@ -49,6 +54,6 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
 // and every fused row stays finite.
 EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int64_t* class_ids,
                       const std::int64_t* order, std::size_t n, double thr, bool conf_max, bool f32_division,
-                      PairSearch search = PairSearch::Auto);
+                      PairSearch search = PairSearch::Auto, bool float32_labels = true);
 
 }  // namespace fastpipo

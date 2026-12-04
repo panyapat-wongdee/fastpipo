@@ -356,7 +356,8 @@ using DMat2 = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::dev
 
 // 1D and 3D weighted box fusion of ensemble-boxes (v0.6). `boxes` has 2 * dim columns.
 nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> weights, ClassVec class_ids,
-                        IndexVec<void> order, double thr, bool conf_max, bool f32_division, int pair_search) {
+                        IndexVec<void> order, double thr, bool conf_max, bool f32_division, int pair_search,
+                        bool float32_labels) {
     if (dim != 1 && dim != 3) throw std::invalid_argument("dim must be 1 or 3");
     const std::size_t n = boxes.shape(0);
     if (boxes.shape(1) != 2 * static_cast<std::size_t>(dim))
@@ -375,9 +376,9 @@ nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> we
     {
         nb::gil_scoped_release release;
         r = dim == 1 ? eb_fuse_1d(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n,
-                                  thr, conf_max, f32_division, ps)
+                                  thr, conf_max, f32_division, ps, float32_labels)
                      : eb_fuse_3d(boxes.data(), scores.data(), class_ids.data(), order.data(), n, thr, conf_max,
-                                  f32_division, ps);
+                                  f32_division, ps, float32_labels);
     }
     const std::size_t k = r.scores.size();
     const std::size_t m = r.indices.size();
@@ -489,7 +490,8 @@ NB_MODULE(_core, m) {
           nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0);
     m.def("eb_fuse_nd", &eb_fuse_nd_py, nb::arg("dim"), nb::arg("boxes"), nb::arg("scores"),
           nb::arg("weights"), nb::arg("class_ids"), nb::arg("order"), nb::arg("thr"),
-          nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0);
+          nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0,
+          nb::arg("float32_labels") = true);
     m.def("seed_neighbors", &seed_neighbors_py, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),

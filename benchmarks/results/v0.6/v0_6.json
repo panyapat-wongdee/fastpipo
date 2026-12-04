@@ -52,17 +52,17 @@
  "parts": {
   "e2e_1d": {
    "config": {
-    "actionformer": "/home/jupyter-b640610650/datasets/work_v0.6/actionformer_release",
+    "actionformer": "~/datasets/work_v0.6/actionformer_release",
     "af_iou": 0.5,
     "dataset": "synthetic; public models for level 3",
     "e2e_repeats": 7,
     "kinds": [
      "1d"
     ],
-    "luna_dir": "/home/jupyter-b640610650/datasets/luna16/fold0_val",
+    "luna_dir": "~/datasets/luna16/fold0_val",
     "luna_iou": 0.3,
-    "luna_split": "/home/jupyter-b640610650/datasets/luna16/split/LUNA16_datasplit",
-    "monai_bundle": "/home/jupyter-b640610650/datasets/models/monai/lung_nodule_ct_detection",
+    "luna_split": "~/datasets/luna16/split/LUNA16_datasplit",
+    "monai_bundle": "~/datasets/models/monai/lung_nodule_ct_detection",
     "only": "1d",
     "out": "/tmp/v06run/e2e1d.json",
     "repeats": 11,
@@ -73,9 +73,9 @@
     ],
     "skip_e2e": false,
     "skip_synthetic": true,
-    "thumos_ckpt": "/home/jupyter-b640610650/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
+    "thumos_ckpt": "~/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
     "top": 6,
-    "work": "/home/jupyter-b640610650/datasets/work_v0.6"
+    "work": "~/datasets/work_v0.6"
    },
    "environment": {
     "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
@@ -114,17 +114,17 @@
   },
   "e2e_3d": {
    "config": {
-    "actionformer": "/home/jupyter-b640610650/datasets/work_v0.6/actionformer_release",
+    "actionformer": "~/datasets/work_v0.6/actionformer_release",
     "af_iou": 0.5,
     "dataset": "synthetic; public models for level 3",
     "e2e_repeats": 3,
     "kinds": [
      "3d"
     ],
-    "luna_dir": "/home/jupyter-b640610650/datasets/luna16/fold0_val",
+    "luna_dir": "~/datasets/luna16/fold0_val",
     "luna_iou": 0.3,
-    "luna_split": "/home/jupyter-b640610650/datasets/luna16/split/LUNA16_datasplit",
-    "monai_bundle": "/home/jupyter-b640610650/datasets/models/monai/lung_nodule_ct_detection",
+    "luna_split": "~/datasets/luna16/split/LUNA16_datasplit",
+    "monai_bundle": "~/datasets/models/monai/lung_nodule_ct_detection",
     "only": "3d",
     "out": "/tmp/v06run/e2e3d.json",
     "repeats": 11,
@@ -136,9 +136,9 @@
     ],
     "skip_e2e": false,
     "skip_synthetic": true,
-    "thumos_ckpt": "/home/jupyter-b640610650/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
+    "thumos_ckpt": "~/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
     "top": 3,
-    "work": "/home/jupyter-b640610650/datasets/work_v0.6"
+    "work": "~/datasets/work_v0.6"
    },
    "environment": {
     "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
@@ -177,7 +177,7 @@
   },
   "synthetic": {
    "config": {
-    "actionformer": "/home/jupyter-b640610650/datasets/work_v0.6/actionformer_release",
+    "actionformer": "~/datasets/work_v0.6/actionformer_release",
     "af_iou": 0.5,
     "dataset": "synthetic; public models for level 3",
     "e2e_repeats": 7,
@@ -185,10 +185,10 @@
      "3d",
      "1d"
     ],
-    "luna_dir": "/home/jupyter-b640610650/datasets/luna16/fold0_val",
+    "luna_dir": "~/datasets/luna16/fold0_val",
     "luna_iou": 0.3,
-    "luna_split": "/home/jupyter-b640610650/datasets/luna16/split/LUNA16_datasplit",
-    "monai_bundle": "/home/jupyter-b640610650/datasets/models/monai/lung_nodule_ct_detection",
+    "luna_split": "~/datasets/luna16/split/LUNA16_datasplit",
+    "monai_bundle": "~/datasets/models/monai/lung_nodule_ct_detection",
     "only": null,
     "out": "/tmp/v06run/synthetic.json",
     "repeats": 11,
@@ -199,9 +199,9 @@
     ],
     "skip_e2e": true,
     "skip_synthetic": false,
-    "thumos_ckpt": "/home/jupyter-b640610650/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
+    "thumos_ckpt": "~/datasets/thumos14/pretrained/thumos_i3d_reproduce/epoch_034.pth.tar",
     "top": 6,
-    "work": "/home/jupyter-b640610650/datasets/work_v0.6"
+    "work": "~/datasets/work_v0.6"
    },
    "environment": {
     "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",

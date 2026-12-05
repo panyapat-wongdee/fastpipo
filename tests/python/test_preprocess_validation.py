@@ -280,3 +280,15 @@ def test_out_must_not_share_memory_with_an_input():
     other = np.zeros_like(buf)
     pre(buf[0], out=other)  # a separate buffer is fine, and the input is untouched
     assert np.array_equal(buf, before)
+
+
+@pytest.mark.parametrize("dtype,zp,ok", [("int8", 127, True), ("int8", -128, True), ("int8", 128, False),
+                                         ("int8", -129, False), ("uint8", 255, True), ("uint8", 0, True),
+                                         ("uint8", 256, False), ("uint8", -1, False)])
+def test_zero_point_must_fit_the_output_dtype(dtype, zp, ok):
+    kw = dict(normalize="signed", dtype=dtype, quantize=fpp.Quantize(0.1, zp))
+    if ok:
+        build(**kw)
+    else:
+        with pytest.raises(ValueError, match="zero_point"):
+            build(**kw)

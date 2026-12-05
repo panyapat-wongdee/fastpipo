@@ -231,3 +231,18 @@ def test_dict_round_trip(mode):
 def test_unknown_kind_raises():
     with pytest.raises(ValueError):
         resize_from_dict({"kind": "nope"})
+
+
+def test_pad_value_must_fit_float32():
+    for v in (1e300, -1e300, (0, 1e39, 0)):
+        with pytest.raises(ValueError, match="float32"):
+            Letterbox(640, pad_value=v)
+
+
+def test_resized_side_beyond_the_cv2_limit_raises():
+    with pytest.raises(ValueError, match="32767"):
+        ResizeCrop(256, 224).geometry(1, 4000)
+    with pytest.raises(ValueError, match="32767"):
+        ResizeShorter(800).geometry(1, 4000)
+    assert ResizeShorter(800, max_size=1333).geometry(1, 4000).resized_shape == (1, 1333)
+    assert ResizeCrop(256, 224).geometry(1000, 4000).resized_shape == (256, 1024)

@@ -45,6 +45,16 @@ def _is_real(v: Any) -> bool:
     return isinstance(v, numbers.Real) and not isinstance(v, (bool, np.bool_))
 
 
+def _as_float32(name: str, f: float, *, positive: bool) -> None:
+    """The kernel computes in float32: a value must stay finite there, and a divisor must not underflow to 0."""
+    with np.errstate(over="ignore", under="ignore"):
+        f32 = np.float32(f)
+    if not np.isfinite(f32):
+        raise ValueError(f"{name} {f} does not fit float32 (the arithmetic is float32)")
+    if positive and f32 <= 0:
+        raise ValueError(f"{name} {f} underflows to 0 in float32 (the arithmetic is float32)")
+
+
 def _clean(name: str, v: Any, *, positive: bool) -> float | tuple[float, ...]:
     """A finite float (or a tuple of them); `positive` means strictly greater than 0."""
     items = v if isinstance(v, (tuple, list, np.ndarray)) else (v,)
@@ -59,6 +69,7 @@ def _clean(name: str, v: Any, *, positive: bool) -> float | tuple[float, ...]:
             raise ValueError(f"{name} must be finite, got {f}")
         if positive and f <= 0:
             raise ValueError(f"{name} must be greater than 0, got {f}")
+        _as_float32(name, f, positive=positive)
         out.append(f)
     if isinstance(v, (tuple, list, np.ndarray)):
         if len(out) > 4:
@@ -203,8 +214,11 @@ class Quantize:
     def __init__(self, scale: float, zero_point: int):
         if not _is_real(scale) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"scale must be a finite number greater than 0, got {scale!r}")
+        _as_float32("scale", float(scale), positive=True)
         if isinstance(zero_point, (bool, np.bool_)) or not isinstance(zero_point, (int, np.integer)):
             raise ValueError(f"zero_point must be an integer, got {zero_point!r}")
+        if not -(2**31) <= int(zero_point) < 2**31:
+            raise ValueError(f"zero_point must fit a 32-bit integer, got {zero_point!r}")
         self.scale = float(scale)
         self.zero_point = int(zero_point)
 

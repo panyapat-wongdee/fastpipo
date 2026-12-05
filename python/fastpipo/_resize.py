@@ -62,6 +62,9 @@ def _pad_value(v: Any) -> Any:
         f = float(item)
         if not math.isfinite(f):
             raise ValueError(f"pad_value must be finite, got {f}")
+        with np.errstate(over="ignore"):
+            if not np.isfinite(np.float32(f)):
+                raise ValueError(f"pad_value {f} does not fit float32")
         out.append(item if _is_int(item) else f)
     return tuple(out) if isinstance(v, (tuple, list)) else out[0]
 
@@ -77,6 +80,17 @@ def _interpolation(v: Any) -> int:
 def _check_image_size(h: int, w: int) -> None:
     if h < 1 or w < 1:
         raise ValueError(f"image must have at least one pixel per side, got {h}x{w}")
+
+
+_MAX_SIDE = 32767  # cv2.resize limit; also keeps one extreme aspect ratio from allocating gigabytes
+
+
+def _check_resized(shape: tuple[int, int], source: tuple[int, int]) -> None:
+    if max(shape) > _MAX_SIDE:
+        raise ValueError(
+            f"resizing {source[0]}x{source[1]} would give {shape[0]}x{shape[1]}; a side may not exceed {_MAX_SIDE}"
+            " (set max_size, or use Letterbox or Resize for images with an extreme aspect ratio)"
+        )
 
 
 def _py_round(v: float) -> int:
@@ -243,6 +257,7 @@ class ResizeShorter(_Mode):
             scale = self.max_size * 1.0 / max(newh, neww)
             newh, neww = newh * scale, neww * scale
         shape = (max(1, int(newh + 0.5)), max(1, int(neww + 0.5)))
+        _check_resized(shape, (h, w))
         return Geometry(shape, (0, 0), shape, (0, 0, 0, 0), None)
 
     def _params(self) -> dict:
@@ -266,6 +281,7 @@ class ResizeCrop(_Mode):
         short_side, long_side = (w, h) if w <= h else (h, w)
         new_long = max(1, int(self.short * long_side / short_side))
         rh, rw = (new_long, self.short) if w <= h else (self.short, new_long)
+        _check_resized((rh, rw), (h, w))
         ch, cw = self.crop
         if ch > rh or cw > rw:
             raise ValueError(f"crop {self.crop} is larger than the resized image {(rh, rw)}")

@@ -112,6 +112,12 @@ class Preprocessor:
         if quantize is not None and dtype not in ("uint8", "int8"):
             raise ValueError("quantize is only valid with dtype='uint8' or 'int8'")
         self._raw_u8 = dtype == "uint8" and quantize is None
+        if quantize is not None:
+            info = np.iinfo(_OUT_DTYPES[dtype])
+            if not info.min <= quantize.zero_point <= info.max:
+                raise ValueError(
+                    f"zero_point {quantize.zero_point} is outside the {dtype} range {info.min}..{info.max}"
+                )
 
         self._pad_mean, self._pad_px = self._resolve_pad(resize.pad_value)
         if self._consts is not None:

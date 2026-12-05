@@ -162,3 +162,32 @@ def test_dict_round_trip(n):
 def test_quantize_dict_round_trip():
     q = Quantize(0.0078125, 3)
     assert Quantize.from_dict(json.loads(json.dumps(q.to_dict()))) == q
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"std": 1e-50}, {"std": (1, 1e-50, 1)}, {"divisor": 1e50}, {"mean": 1e50}, {"std": 1e39}],
+)
+def test_constants_that_leave_the_float32_range_raise(kwargs):
+    with pytest.raises(ValueError, match="float32"):
+        Normalize(**kwargs)
+
+
+def test_per_image_eps_and_quantize_scale_must_survive_float32():
+    with pytest.raises(ValueError, match="float32"):
+        Normalize.per_image(eps=1e-50)
+    with pytest.raises(ValueError, match="float32"):
+        Quantize(1e-50, 0)
+    with pytest.raises(ValueError, match="float32"):
+        Quantize(1e39, 0)
+
+
+def test_float32_subnormal_std_is_still_positive():
+    n = Normalize(std=1e-40)
+    assert n.constants(1)[2][0] > 0
+
+
+def test_zero_point_must_fit_a_32_bit_integer():
+    for z in (2**40, -(2**40)):
+        with pytest.raises(ValueError, match="zero_point"):
+            Quantize(1.0, z)

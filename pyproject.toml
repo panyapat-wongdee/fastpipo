@@ -35,7 +35,7 @@ Issues = "https://github.com/panyapat-wongdee/fastpipo/issues"
 
 [project.optional-dependencies]
 # Same pins as requirements-test.txt (reference versions of the golden tests).
-test = ["pytest", "hypothesis", "sahi==0.14.1", "supervision==0.32.3", "numba", "shapely"]
+test = ["pytest", "hypothesis", "sahi==0.14.1", "supervision==0.32.3", "numba", "ensemble-boxes==1.0.11", "shapely"]
 
 [tool.scikit-build]
 wheel.packages = ["python/fastpipo"]

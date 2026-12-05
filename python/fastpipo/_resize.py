@@ -95,6 +95,10 @@ class _Mode:
     def geometry(self, h: int, w: int) -> Geometry:  # pragma: no cover - interface
         raise NotImplementedError
 
+    def fixed_output_shape(self) -> tuple[int, int] | None:
+        """Output ``(h, w)`` when it does not depend on the image, else None."""
+        return None
+
     def resize(self, img: np.ndarray, geom: Geometry) -> np.ndarray:
         """Resize `img` to ``geom.resized_shape`` with cv2 (imported here). Returns `img` itself when no resize is needed."""
         target = geom.resized_shape
@@ -156,6 +160,9 @@ class Resize(_Mode):
         _check_image_size(h, w)
         return Geometry(self.size, (0, 0), self.size, (0, 0, 0, 0), self.size)
 
+    def fixed_output_shape(self):
+        return self.size
+
     def _params(self) -> dict:
         return {"size": self.size}
 
@@ -197,7 +204,10 @@ class Letterbox(_Mode):
         else:
             top = left = 0
         pad = (left, top, dw - left, dh - top)
-        return Geometry((rh, rw), (0, 0), (rh, rw), pad, self.size if self.square else None)
+        return Geometry((rh, rw), (0, 0), (rh, rw), pad, self.fixed_output_shape())
+
+    def fixed_output_shape(self):
+        return self.size if self.square else None
 
     def _params(self) -> dict:
         return {"size": self.size, "square": self.square, "stride": self.stride, "center": self.center,
@@ -262,6 +272,9 @@ class ResizeCrop(_Mode):
         top = _py_round((rh - ch) / 2.0)
         left = _py_round((rw - cw) / 2.0)
         return Geometry((rh, rw), (left, top), (ch, cw), (0, 0, 0, 0), (ch, cw))
+
+    def fixed_output_shape(self):
+        return self.crop
 
     def _params(self) -> dict:
         return {"short": self.short, "crop": self.crop}

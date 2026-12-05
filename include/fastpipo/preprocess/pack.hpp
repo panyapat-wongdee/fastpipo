@@ -77,6 +77,10 @@ inline Out convert(float y, const PackParams& p) {
 // Writes the h x w image `src` (any element strides) into the out_h x out_w output `dst` at
 // (off_y, off_x); every other cell holds `pad[k]` (already in output units).
 // dst is (C, out_h, out_w) when p.nchw, else (out_h, out_w, C). float16 output is passed as uint16 bits.
+//
+// uint8 input goes through a 256-entry table per output channel, built with the same float32 expression as
+// the generic path, so the results are bit for bit the same and the per-pixel work is one lookup.
+// Only the cells outside the image are filled with the pad value; image cells are written once.
 template <class In, class Out>
 void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdiff_t s_ch, int h,
           int w, Out* dst, int out_h, int out_w, int off_y, int off_x, const Out* pad,
@@ -85,19 +89,56 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
     const std::ptrdiff_t plane = static_cast<std::ptrdiff_t>(out_h) * out_w;
     const std::ptrdiff_t px_step = p.nchw ? 1 : C;
     const std::ptrdiff_t row_step = static_cast<std::ptrdiff_t>(out_w) * px_step;
+
+    // Pad: rows above and below the image in full, left and right margins of the image rows.
+    auto fill = [&](int k, int y0, int y1, int x0, int x1) {
+        Out* base = (p.nchw ? dst + k * plane : dst + k) + static_cast<std::ptrdiff_t>(y0) * row_step;
+        for (int y = y0; y < y1; ++y, base += row_step)
+            for (int x = x0; x < x1; ++x) base[static_cast<std::ptrdiff_t>(x) * px_step] = pad[k];
+    };
+    const int y_end = off_y + h, x_end = off_x + w;
     for (int k = 0; k < C; ++k) {
-        Out* base = p.nchw ? dst + k * plane : dst + k;
-        const std::ptrdiff_t n = plane;
-        for (std::ptrdiff_t i = 0; i < n; ++i) base[i * px_step] = pad[k];
-        const In* sp = src + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
-        const float d = p.divisor[k], m = p.mean[k], s = p.stdv[k];
-        for (int y = 0; y < h; ++y) {
-            const In* srow = sp + static_cast<std::ptrdiff_t>(y) * s_row;
-            Out* drow = base + (static_cast<std::ptrdiff_t>(y + off_y) * row_step) + off_x * px_step;
+        fill(k, 0, off_y, 0, out_w);
+        fill(k, y_end, out_h, 0, out_w);
+        fill(k, off_y, y_end, 0, off_x);
+        fill(k, off_y, y_end, x_end, out_w);
+    }
+
+    constexpr bool use_table = std::is_same_v<In, std::uint8_t>;
+    Out table[use_table ? 4 : 1][use_table ? 256 : 1];
+    if constexpr (use_table) {
+        for (int k = 0; k < C; ++k) {
+            const float d = p.divisor[k], m = p.mean[k], s = p.stdv[k];
+            for (int v = 0; v < 256; ++v)
+                table[k][v] = detail::convert<Out>((static_cast<float>(v) / d - m) / s, p);
+        }
+    }
+    auto value = [&](In v, int k) -> Out {
+        if constexpr (use_table) {
+            return table[k][v];
+        } else {
+            const float f = (static_cast<float>(v) / p.divisor[k] - p.mean[k]) / p.stdv[k];
+            return detail::convert<Out>(f, p);
+        }
+    };
+
+    // Rows outermost, so one source row stays in cache while every output channel reads it.
+    for (int y = 0; y < h; ++y) {
+        const In* srow = src + static_cast<std::ptrdiff_t>(y) * s_row;
+        const std::ptrdiff_t drow = static_cast<std::ptrdiff_t>(y + off_y) * row_step + off_x * px_step;
+        if (p.nchw) {
+            for (int k = 0; k < C; ++k) {
+                const In* sp = srow + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
+                Out* dp = dst + k * plane + drow;
+                for (int x = 0; x < w; ++x) dp[x] = value(sp[static_cast<std::ptrdiff_t>(x) * s_col], k);
+            }
+        } else {
+            Out* dp = dst + drow;
             for (int x = 0; x < w; ++x) {
-                const float v = static_cast<float>(srow[static_cast<std::ptrdiff_t>(x) * s_col]);
-                const float yv = (v / d - m) / s;
-                drow[static_cast<std::ptrdiff_t>(x) * px_step] = detail::convert<Out>(yv, p);
+                const In* sp = srow + static_cast<std::ptrdiff_t>(x) * s_col;
+                for (int k = 0; k < C; ++k)
+                    dp[static_cast<std::ptrdiff_t>(x) * C + k] =
+                        value(sp[static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch], k);
             }
         }
     }

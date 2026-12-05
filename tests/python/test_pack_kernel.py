@@ -139,3 +139,47 @@ def test_wrong_destination_shape_raises():
     dst = np.zeros((3, 4, 5), np.float32)  # nchw expects (3, H, W) but we ask nhwc
     with pytest.raises(ValueError):
         fn(src, dst, 0, 0, [0, 1, 2], [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, False, 1.0, 0, False)
+
+
+@pytest.mark.parametrize("kind_out", list(OUT_TYPES))
+@pytest.mark.parametrize("nchw", [True, False])
+def test_every_uint8_value_matches_numpy(kind_out, nchw):
+    """All 256 input values per channel, so a lookup-table implementation cannot hide a wrong entry."""
+    vals = np.arange(256, dtype=np.uint8)
+    src = np.stack([vals, vals[::-1], np.roll(vals, 77)], axis=-1).reshape(16, 16, 3)
+    divisor, mean, std = [255.0, 255.0, 1.0], [0.485, 0.456, 100.0], [0.229, 0.224, 31.0]
+    quant = None
+    if kind_out in ("u8", "i8"):
+        quant = (0.0123, 5 if kind_out == "i8" else 90)
+    got = _run("u8", kind_out, src, (16, 16), (0, 0), (2, 0, 1), divisor, mean, std, [0.0] * 3, nchw, quant)
+    d, m, s = (np.asarray(v, np.float32) for v in (divisor, mean, std))
+    y = ((src[:, :, [2, 0, 1]].astype(np.float32) / d) - m) / s
+    if quant is not None:
+        info = np.iinfo(OUT_TYPES[kind_out])
+        y = np.clip(np.rint(y / np.float32(quant[0])) + np.float32(quant[1]), info.min, info.max)
+    with np.errstate(over="ignore"):
+        ref = y.astype(OUT_TYPES[kind_out])
+    ref = np.ascontiguousarray(ref.transpose(2, 0, 1)) if nchw else ref
+    assert np.array_equal(_bits(got), _bits(ref))
+
+
+@pytest.mark.parametrize("kind_in", list(IN_TYPES))
+@pytest.mark.parametrize("nchw", [True, False])
+@pytest.mark.parametrize("placement", ["origin", "far_corner", "exact_fit", "middle", "single_pixel_row"])
+def test_pad_cells_are_exactly_the_cells_outside_the_image(kind_in, nchw, placement):
+    rng = np.random.default_rng(3)
+    h, w, out_hw, off = {
+        "origin": (4, 5, (9, 11), (0, 0)),
+        "far_corner": (4, 5, (9, 11), (5, 6)),
+        "exact_fit": (6, 7, (6, 7), (0, 0)),
+        "middle": (3, 3, (9, 9), (3, 3)),
+        "single_pixel_row": (1, 8, (5, 8), (2, 0)),
+    }[placement]
+    src = _image(kind_in, (h, w, 3), rng)
+    pad = [-7.0, 0.5, 9.0] if kind_in == "f32" else [200.0, 1.0, 9.0]
+    got = _run(kind_in, "f32", src, out_hw, off, (0, 1, 2), [1.0] * 3, [0.0] * 3, [1.0] * 3, pad, nchw)
+    hwc = got.transpose(1, 2, 0) if nchw else got
+    expect = np.empty((*out_hw, 3), np.float32)
+    expect[:] = np.asarray(pad, np.float32)
+    expect[off[0] : off[0] + h, off[1] : off[1] + w] = src.astype(np.float32)
+    assert np.array_equal(hwc, expect)

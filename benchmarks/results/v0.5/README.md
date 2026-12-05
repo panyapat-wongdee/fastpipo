@@ -2,7 +2,7 @@
 
 Question: how much faster is FastPiPo than the two reference libraries it reproduces bit for bit on oriented boxes, ensemble-boxes 1.0.11 (`weighted_boxes_fusion_rotated`, `weighted_boxes_fusion_quadrangle`) and supervision 0.32.3 (`oriented_box_soft_non_max_suppression`)? Three levels, as always: kernel, full postprocess, end to end. `benchmarks/python/bench_v0_5.py` produces `v0_5.json`; `benchmarks/python/summarize_v0_5.py` renders the tables below.
 
-**There is no speed gate for v0.5: correctness is the gate.** Before a result is timed, the script checks that the FastPiPo output equals the reference output (bit for bit, or as a set of rows when the scores tie, because the references order ties with an unstable sort). Every comparison here passed. The step 0 estimate (`benchmarks/results/v0.5_step0/README.md`) was a go/no-go check, not a target.
+**There is no speed gate for v0.5: correctness is the gate.** Before a result is timed, the script checks that the FastPiPo output equals the reference output (bit for bit; the benchmark inputs have distinct scores, and the script would also accept the same rows in another order. Since v0.6 the drop-in matches the reference's own order of tied scores, see `tests/python/golden/test_eb_ties_golden.py`). Every comparison here passed. The step 0 estimate (`benchmarks/results/v0.5_step0/README.md`) was a go/no-go check, not a target.
 
 What was timed:
 

@@ -8,7 +8,8 @@ same dtypes), apart from the differences listed in `docs/semantics.md` ("Documen
 becomes `ValueError`, `print()` messages are not reproduced (`warnings.warn` calls are), NaN and inf raise
 `ValueError` where they would make the result meaningless. Equal scores are ordered by the reference's own
 `argsort` (NumPy's on the reference's array layout; numba's for `nms`, so `nms` needs numba installed for tied scores,
-else FastPiPo's rule applies), which gives the reference's result on the same NumPy build and machine.
+else FastPiPo's rule applies and a `UserWarning` says so), which gives the reference's result on the same NumPy and
+numba versions and the same machine.
 `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (v0.5) run on
 FastPiPo too, and so do `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (v0.6).
 
@@ -347,7 +348,8 @@ _ARGSORT_CACHE: dict = {}
 
 def _numba_argsort(values):
     """`values.argsort()` compiled by numba, the sort `nms_float_fast` of ensemble-boxes runs (its order of tied
-    scores is part of the result). numba is optional and imported here; `None` when it is not available."""
+    scores is part of the result, and it can change with the numba version). numba is optional and imported here;
+    `None` when it is not available. The first call per score dtype compiles (about 1 to 2 s), as in the reference."""
     entry = _ARGSORT_CACHE.get("jit")
     if entry is None:
         try:
@@ -369,12 +371,23 @@ def _numba_argsort(values):
 
 def _nms_visit_order(scores, codes):
     """The visit order of `nms_float_fast`: per label (ascending), `scores.argsort()[::-1]` with numba's argsort.
-    `None` when numba is not available."""
+    `None` when numba cannot sort (not installed). Tied scores then follow FastPiPo's rule, which can differ from
+    the reference, so the call warns when scores tie."""
+    grouped = np.argsort(codes, kind="stable")  # rows of a label in input order, labels ascending
+    bounds = np.concatenate([[0], np.cumsum(np.bincount(codes))])
     parts = []
-    for k in range(int(codes.max()) + 1):
-        idx = np.flatnonzero(codes == k)
+    for k in range(len(bounds) - 1):
+        idx = grouped[bounds[k] : bounds[k + 1]]
         order = _numba_argsort(np.ascontiguousarray(scores[idx]))
         if order is None:
+            if any(len(np.unique(scores[grouped[bounds[j] : bounds[j + 1]]])) < bounds[j + 1] - bounds[j]
+                   for j in range(len(bounds) - 1)):
+                warnings.warn(
+                    "nms: scores tie and numba is not available, so tied boxes follow FastPiPo's order, which can "
+                    "differ from ensemble-boxes (install numba to match it exactly)",
+                    UserWarning,
+                    stacklevel=4,
+                )
             return None
         parts.append(idx[order[::-1]])
     return np.concatenate(parts).astype(np.int64)

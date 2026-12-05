@@ -114,7 +114,8 @@ def test_nms_without_numba_falls_back(monkeypatch):
     got = run_recorded(fpp_eb.nms, *distinct, iou_thr=0.5)
     assert_same_run(ref, got, ties=False)
     tied = _nms_lists(np.float64)
-    boxes, scores, labels = fpp_eb.nms(*tied, iou_thr=0.5)  # no error, a valid NMS result
+    with pytest.warns(UserWarning, match="numba"):
+        boxes, scores, labels = fpp_eb.nms(*tied, iou_thr=0.5)  # no error, a valid NMS result
     assert len(boxes) == len(scores) == len(labels) > 0
 
 
@@ -130,3 +131,27 @@ def test_nms_float16_scores_raise_like_the_reference():
         eb.nms(boxes_list, scores_list, labels_list, iou_thr=0.5)
     with pytest.raises(type(ref.value)):
         fpp_eb.nms(boxes_list, scores_list, labels_list, iou_thr=0.5)
+
+
+def test_nms_without_numba_warns_when_scores_tie(monkeypatch):
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.setattr(fpp_eb, "_ARGSORT_CACHE", {})
+    with pytest.warns(UserWarning, match="numba"):
+        fpp_eb.nms(*_nms_lists(np.float64), iou_thr=0.5)
+
+
+def test_nms_without_numba_does_not_warn_for_distinct_scores(monkeypatch):
+    import warnings
+
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.setattr(fpp_eb, "_ARGSORT_CACHE", {})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fpp_eb.nms(*synthetic.ensemble_lists(300, 2, seed=3), iou_thr=0.5)
+
+
+def test_nms_visit_order_many_labels_match():
+    boxes_list, scores_list, _ = _nms_lists(np.float64)
+    rng = np.random.default_rng(5)
+    labels_list = [rng.integers(0, 400, len(b)) for b in boxes_list]
+    _both("nms", boxes_list, scores_list, labels_list, iou_thr=0.5)

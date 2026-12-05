@@ -2,7 +2,7 @@
 
 Question: how much faster is FastPiPo than the two reference libraries it reproduces bit for bit, ensemble-boxes 1.0.11 and supervision 0.32.3? Three levels, as always: kernel, full postprocess, end to end. `benchmarks/python/bench_v0_4.py` produces `v0_4.json`; `benchmarks/python/summarize_v0_4.py` renders the tables below.
 
-**There is no speed gate for v0.4: correctness is the gate.** Before a result is timed, the script checks that the FastPiPo output equals the reference output (bit for bit, or as a set of rows when the scores tie, because both references order ties with an unstable sort). Every comparison here passed.
+**There is no speed gate for v0.4: correctness is the gate.** Before a result is timed, the script checks that the FastPiPo output equals the reference output (bit for bit; the benchmark inputs have distinct scores, and the script would also accept the same rows in another order. Since v0.6 the drop-in matches the reference's own order of tied scores, see `tests/python/golden/test_eb_ties_golden.py`). Every comparison here passed.
 
 What was timed:
 

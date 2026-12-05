@@ -222,8 +222,8 @@ bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, th
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
 are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
 scores are ordered like ensemble-boxes does: the drop-in calls the reference's own `argsort` (NumPy's on the
-reference's array layout, numba's for `nms`), so it matches exactly with tied scores on the same NumPy and machine
-(`nms` needs numba installed for this; without it equal scores follow FastPiPo's rule), and integer or bool scores
+reference's array layout, numba's for `nms`), so it matches exactly with tied scores on the same NumPy and numba versions and machine
+(`nms` needs numba installed for this; without it equal scores follow FastPiPo's rule and a `UserWarning` says so), and integer or bool scores
 in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step).
 `ensemble-boxes` is not a dependency of FastPiPo. For the rotated, quadrangle, NMW, experimental WBF, NMS and
 soft-NMS functions "bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16

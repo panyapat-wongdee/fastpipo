@@ -17,6 +17,7 @@ the per-function prefilter. The notice applies to those parts.
 
 from __future__ import annotations
 
+import logging
 import math
 import warnings
 
@@ -26,6 +27,8 @@ from . import _oriented_fusion
 from ._fusion_nd import fuse_rows
 from ._fusion import _F32_DIVISION, _eb_check_conf_type, _eb_nmw_rows, _eb_seed, _eb_wbf_rows
 from ._soft_nms import eb_soft_arrays
+
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "weighted_boxes_fusion",
@@ -337,6 +340,44 @@ def _prepare_boxes(boxes, scores, labels):
     return result_boxes, scores, labels
 
 
+_ARGSORT_CACHE: dict = {}
+
+
+def _numba_argsort(values):
+    """`values.argsort()` compiled by numba, the sort `nms_float_fast` of ensemble-boxes runs (its order of tied
+    scores is part of the result). numba is optional and imported here; `None` when it is not available."""
+    entry = _ARGSORT_CACHE.get("jit")
+    if entry is None:
+        try:
+            import numba
+
+            entry = numba.njit(lambda a: a.argsort())
+        except Exception:  # ImportError, or a numba that cannot start
+            _log.debug("numba not available; nms ties follow FastPiPo's rule")
+            entry = False
+        _ARGSORT_CACHE["jit"] = entry
+    if entry is False:
+        return None
+    try:
+        return entry(values)
+    except Exception:  # a dtype numba cannot sort
+        _log.debug("numba cannot sort %s; nms ties follow FastPiPo's rule", values.dtype)
+        return None
+
+
+def _nms_visit_order(scores, codes):
+    """The visit order of `nms_float_fast`: per label (ascending), `scores.argsort()[::-1]` with numba's argsort.
+    `None` when numba is not available."""
+    parts = []
+    for k in range(int(codes.max()) + 1):
+        idx = np.flatnonzero(codes == k)
+        order = _numba_argsort(np.ascontiguousarray(scores[idx]))
+        if order is None:
+            return None
+        parts.append(idx[order[::-1]])
+    return np.concatenate(parts).astype(np.int64)
+
+
 def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0.001, weights=None):
     """NMS (``method=3``), linear (1) or Gaussian (2) soft-NMS, ensemble-boxes 1.0.11 semantics."""
     _not_nan("iou_thr", iou_thr)
@@ -388,7 +429,8 @@ def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0
         work = boxes if boxes.dtype in (np.float32, np.float64) else boxes.astype(np.float64)
         work = np.ascontiguousarray(work[:, :4])  # extra columns are kept in the output only
         keep = (_core.eb_nms_f32 if work.dtype == np.float32 else _core.eb_nms_f64)(
-            work, np.ascontiguousarray(scores, dtype=np.float64), codes, float(iou_thr)
+            work, np.ascontiguousarray(scores, dtype=np.float64), codes, float(iou_thr), 0,
+            _nms_visit_order(scores, codes),
         )
         return boxes[keep], scores[keep], labels[keep]
 

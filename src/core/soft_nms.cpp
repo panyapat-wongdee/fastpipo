@@ -372,7 +372,7 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
 
 template <typename T>
 std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std::int64_t* class_ids,
-                                 std::size_t n, double iou_thr, PairSearch search) {
+                                 std::size_t n, double iou_thr, PairSearch search, const std::int64_t* visit) {
     std::vector<std::int64_t> keep;
     const Buckets bk = make_buckets(class_ids, n);
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
@@ -380,14 +380,18 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
         if (m == 0) continue;
         std::vector<std::int64_t> order(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
                                         bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
-        std::stable_sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
-            if (scores[x] != scores[y]) return scores[x] > scores[y];
-            const T* a = boxes + 4 * static_cast<std::size_t>(x);
-            const T* c = boxes + 4 * static_cast<std::size_t>(y);
-            for (int k = 0; k < 4; ++k)
-                if (a[k] != c[k]) return a[k] < c[k];
-            return false;
-        });
+        if (visit != nullptr) {
+            order.assign(visit + bk.start[b], visit + bk.start[b + 1]);
+        } else {
+            std::stable_sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
+                if (scores[x] != scores[y]) return scores[x] > scores[y];
+                const T* a = boxes + 4 * static_cast<std::size_t>(x);
+                const T* c = boxes + 4 * static_cast<std::size_t>(y);
+                for (int k = 0; k < 4; ++k)
+                    if (a[k] != c[k]) return a[k] < c[k];
+                return false;
+            });
+        }
         // Boxes in rank order, so that local index == rank.
         const std::vector<T> local = gather<T, T>(boxes, order.data(), m);
         bool grid = iou_thr >= 0.0 &&
@@ -436,7 +440,8 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
     template PairList<double> eb_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,   \
                                                   PairSearch);                                  \
     template std::vector<std::int64_t> eb_nms<T>(const T*, const double*, const std::int64_t*,   \
-                                                 std::size_t, double, PairSearch);
+                                                 std::size_t, double, PairSearch,            \
+                                                 const std::int64_t*);
 FASTPIPO_SOFT_NMS_INSTANTIATE(float)
 FASTPIPO_SOFT_NMS_INSTANTIATE(double)
 #undef FASTPIPO_SOFT_NMS_INSTANTIATE

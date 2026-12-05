@@ -286,16 +286,29 @@ nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, Index
 template <typename T>
 nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
                                                std::optional<ClassVec> class_ids, double iou_thr,
-                                               int pair_search) {
+                                               int pair_search, std::optional<ClassVec> order) {
     const std::size_t n = boxes.shape(0);
     if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
         throw std::invalid_argument("boxes, scores and class_ids must have the same length");
+    if (order) {
+        // a permutation of the input indices whose class ids never decrease (buckets in ascending class id)
+        if (order->shape(0) != n) throw std::invalid_argument("order must have one entry per box");
+        std::vector<std::uint8_t> seen(n, 0);
+        for (std::size_t k = 0; k < n; ++k) {
+            const std::int64_t v = order->data()[k];
+            if (v < 0 || static_cast<std::size_t>(v) >= n || seen[static_cast<std::size_t>(v)])
+                throw std::invalid_argument("order must be a permutation of the box indices");
+            seen[static_cast<std::size_t>(v)] = 1;
+            if (class_ids && k > 0 && class_ids->data()[v] < class_ids->data()[order->data()[k - 1]])
+                throw std::invalid_argument("order must list the classes in ascending order");
+        }
+    }
     const PairSearch ps = pair_search_from(pair_search);
     std::vector<std::int64_t> keep;
     {
         nb::gil_scoped_release release;
         keep = eb_nms<T>(boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr, n,
-                         iou_thr, ps);
+                         iou_thr, ps, order ? order->data() : nullptr);
     }
     const std::size_t k = keep.size();
     return wrap(std::move(keep), {k});
@@ -510,9 +523,11 @@ NB_MODULE(_core, m) {
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
-          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
+          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
+          nb::arg("order").none() = nb::none());
     m.def("eb_nms_f64", &eb_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
-          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0);
+          nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
+          nb::arg("order").none() = nb::none());
     m.def("_eb_iou", &eb_iou_py, nb::arg("kind"), nb::arg("a"), nb::arg("b"), nb::arg("wa"), nb::arg("ha"),
           nb::arg("wb"), nb::arg("hb"));
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),

@@ -134,6 +134,15 @@ TEST_CASE("eb_nms keeps a pair whose overlap equals the threshold", "[soft_nms]"
                            std::nextafter(50.0 / 150.0, 0.0)).size() == 1);
 }
 
+TEST_CASE("eb_nms follows an explicit order among tied boxes", "[soft_nms]") {
+    const std::vector<double> boxes = {0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 10, 10};
+    const std::vector<double> scores = {0.5, 0.5, 0.5};
+    const std::vector<std::int64_t> order = {2, 0, 1};
+    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5, PairSearch::Auto, order.data()) ==
+            std::vector<std::int64_t>{2});
+    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5) == std::vector<std::int64_t>{0});
+}
+
 TEST_CASE("eb_nms with a grid agrees with brute force", "[soft_nms]") {
     std::mt19937_64 rng(3);
     std::uniform_real_distribution<double> u(0.0, 1.0);

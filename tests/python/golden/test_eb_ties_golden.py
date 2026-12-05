@@ -88,3 +88,36 @@ def test_rotated_zero_scores_match():
 def test_quadrangle_zero_scores_match():
     lists = _zeroed(synthetic.ensemble_quad_lists(60, 3, seed=3))
     _both("weighted_boxes_fusion_quadrangle", *lists, iou_thr=0.55, skip_box_thr=0.0)
+
+
+def _nms_lists(dtype, decimals=2):
+    boxes_list, scores_list, labels_list = synthetic.ensemble_lists(1000, 2, seed=3, dtype=dtype)
+    return boxes_list, [np.round(s, decimals).astype(s.dtype) for s in scores_list], labels_list
+
+
+@pytest.mark.parametrize("weights", [None, [2, 1]])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_nms_tied_scores_match(dtype, weights):
+    _both("nms", *_nms_lists(dtype), iou_thr=0.5, weights=weights)
+
+
+@pytest.mark.parametrize("iou_thr", [0.3, 0.5])
+def test_nms_method3_tied_scores_match(iou_thr):
+    _both("nms_method", *_nms_lists(np.float64), method=3, iou_thr=iou_thr)
+
+
+def test_nms_without_numba_falls_back(monkeypatch):
+    monkeypatch.setitem(sys.modules, "numba", None)
+    monkeypatch.setattr(fpp_eb, "_ARGSORT_CACHE", {})
+    distinct = synthetic.ensemble_lists(1000, 2, seed=3)
+    ref = run_recorded(eb.nms, *distinct, iou_thr=0.5)
+    got = run_recorded(fpp_eb.nms, *distinct, iou_thr=0.5)
+    assert_same_run(ref, got, ties=False)
+    tied = _nms_lists(np.float64)
+    boxes, scores, labels = fpp_eb.nms(*tied, iou_thr=0.5)  # no error, a valid NMS result
+    assert len(boxes) == len(scores) == len(labels) > 0
+
+
+@pytest.mark.parametrize("method", [1, 2])
+def test_soft_nms_ties_unchanged(method):
+    _both("nms_method", *_nms_lists(np.float64), method=method, iou_thr=0.5)

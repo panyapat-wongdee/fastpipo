@@ -300,7 +300,7 @@ Raise only where a non-finite value reaches the algorithm and makes the output m
 - The core returns exact int64 class ids; the drop-in rounds the label of fused clusters through float32 as ensemble-boxes does.
 - Inverted boxes in supervision soft-NMS: areas are clamped at 0 (the existing difference of `metric_sv`); supervision WBF rejects them, as the reference does.
 - Boxes with more than 4 columns: `nms` (`method=3`) keeps the extra columns in its output, as the reference does; soft-NMS raises `ValueError` (the reference appends its index after the extra columns and then reads the wrong one, so its result is meaningless); the experimental WBF raises the `ValueError` of the reference's broadcast.
-- `fastpipo.ensemble_boxes` float16 boxes with `method=3` raise `NotImplementedError("float16")`, as the reference does (numba); integer and other float dtypes convert to float64 and the output keeps the input dtype.
+- `fastpipo.ensemble_boxes` float16 boxes or scores with `method=3` raise `NotImplementedError("float16")`, as the reference does (numba); integer and other float dtypes convert to float64 and the output keeps the input dtype.
 
 ## v0.5 reference rules (rotated and quadrangle WBF, oriented soft-NMS)
 

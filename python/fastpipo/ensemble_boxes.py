@@ -424,7 +424,7 @@ def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0
         # the reference appends its index column after the extra ones and then reads the wrong column
         raise ValueError("soft-NMS needs boxes with 4 columns")
     if method == 3:
-        if boxes.dtype == np.float16:
+        if boxes.dtype == np.float16 or scores.dtype == np.float16:
             raise NotImplementedError("float16")  # numba has no float16 support; the reference fails the same way
         from . import _core
 

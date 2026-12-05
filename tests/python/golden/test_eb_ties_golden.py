@@ -121,3 +121,12 @@ def test_nms_without_numba_falls_back(monkeypatch):
 @pytest.mark.parametrize("method", [1, 2])
 def test_soft_nms_ties_unchanged(method):
     _both("nms_method", *_nms_lists(np.float64), method=method, iou_thr=0.5)
+
+
+def test_nms_float16_scores_raise_like_the_reference():
+    boxes_list, scores_list, labels_list = synthetic.ensemble_lists(50, 1, seed=3)
+    scores_list = [s.astype(np.float16) for s in scores_list]
+    with pytest.raises(Exception) as ref:
+        eb.nms(boxes_list, scores_list, labels_list, iou_thr=0.5)
+    with pytest.raises(type(ref.value)):
+        fpp_eb.nms(boxes_list, scores_list, labels_list, iou_thr=0.5)

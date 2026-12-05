@@ -19,7 +19,14 @@ from math import isfinite
 import numpy as np
 
 from . import _core
-from ._fusion import _F32_DIVISION, _eb_rescale, _first_seen_codes, _tie_order
+from ._fusion import (
+    _F32_DIVISION,
+    _eb_rescale,
+    _first_seen_codes,
+    _reference_final_order,
+    _reference_visit_order,
+    _tie_order,
+)
 
 MAX_EDGE = np.sqrt(2)  # the longest edge of a rotated box in a normalized image
 
@@ -220,14 +227,16 @@ def _loop_quadrangle(state, rows, thr):
         state.set_geometry(k, order_quadrangle(fused[4:12]), 0.0)
 
 
-def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_search=0):
+def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_search=0, reference_order=False):
     """Cluster, rescale and sort prefiltered rows.
 
     `shape` is "rotated" (rows `(m, 9)`: label, score * weight, weight, model, cx, cy, w, h, angle) or "quadrangle"
     (rows `(m, 12)`: label, score * weight, weight, model, x1, y1, ..., x4, y4), in the reference's prefilter order.
     `labels` holds the exact int64 labels (the float64 column of `rows` cannot tell labels above 2**53 apart).
     Returns the reference's `(boxes, scores, labels)`: boxes `(K, 5)` or `(K, 8)`, all float64. `pair_search` is
-    0 (auto), 1 (envelope index) or 2 (scan every cluster); the three give identical results.
+    0 (auto), 1 (envelope index) or 2 (scan every cluster); the three give identical results. With
+    `reference_order` (the drop-in) equal scores are ordered by the reference's own `argsort` calls on its float64
+    tables, instead of FastPiPo's tie rule.
     """
     rotated = shape == "rotated"
     width = 9 if rotated else 12
@@ -243,7 +252,10 @@ def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_sea
         [corners[..., 0].min(1), corners[..., 1].min(1), corners[..., 0].max(1), corners[..., 1].max(1)], 1
     )
     # labels in first-seen order, each by descending weighted score with the FastPiPo tie rule
-    order = _tie_order(envelope, rows[:, 1], codes)
+    if reference_order:
+        order = _reference_visit_order(labels, rows[:, 1], width)
+    else:
+        order = _tie_order(envelope, rows[:, 1], codes)
     rows, corners = np.ascontiguousarray(rows[order]), np.ascontiguousarray(corners[order])
     if radius is not None:
         radius = np.ascontiguousarray(radius[order])
@@ -265,6 +277,9 @@ def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_sea
         )
         parts.append(out_rows)
     overall = np.concatenate(parts, axis=0)
-    final = _tie_order(overall[:, 4:], overall[:, 1])
+    if reference_order:
+        final = _reference_final_order(overall[:, 1], width, False)
+    else:
+        final = _tie_order(overall[:, 4:], overall[:, 1])
     overall = overall[final]
     return np.ascontiguousarray(overall[:, 4:]), np.ascontiguousarray(overall[:, 1]), np.ascontiguousarray(overall[:, 0])

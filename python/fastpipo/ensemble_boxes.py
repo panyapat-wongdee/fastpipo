@@ -570,7 +570,8 @@ def weighted_boxes_fusion_rotated(
     if prefiltered is None:
         return np.zeros((0, 5)), np.zeros((0,)), np.zeros((0,))
     rows, row_labels = prefiltered
-    return _oriented_fusion.fuse("rotated", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow)
+    return _oriented_fusion.fuse("rotated", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow,
+                                   reference_order=True)
 
 
 def weighted_boxes_fusion_quadrangle(
@@ -594,7 +595,8 @@ def weighted_boxes_fusion_quadrangle(
     if prefiltered is None:
         return np.zeros((0, 8)), np.zeros((0,)), np.zeros((0,))
     rows, row_labels = prefiltered
-    return _oriented_fusion.fuse("quadrangle", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow)
+    return _oriented_fusion.fuse("quadrangle", rows, row_labels, weights, float(iou_thr), conf_type, allows_overflow,
+                                   reference_order=True)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

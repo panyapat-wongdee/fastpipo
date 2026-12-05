@@ -59,3 +59,32 @@ def test_experimental_tied_scores_float_labels_match():
     labels_list = [pool[np.arange(len(b)) % 3] for b in boxes_list]
     _both("weighted_boxes_fusion_experimental", boxes_list, scores_list, labels_list, iou_thr=0.55,
           skip_box_thr=0.05)
+
+
+@pytest.mark.parametrize("conf_type", CONF_TYPES)
+@pytest.mark.parametrize("decimals", [1, 2])
+def test_rotated_tied_scores_match(decimals, conf_type):
+    lists = _rounded(synthetic.ensemble_rotated_lists(300, 3, seed=3), decimals)
+    _both("weighted_boxes_fusion_rotated", *lists, iou_thr=0.55, skip_box_thr=0.05, conf_type=conf_type)
+
+
+@pytest.mark.parametrize("conf_type", CONF_TYPES)
+@pytest.mark.parametrize("decimals", [1, 2])
+def test_quadrangle_tied_scores_match(decimals, conf_type):
+    lists = _rounded(synthetic.ensemble_quad_lists(300, 3, seed=3), decimals)
+    _both("weighted_boxes_fusion_quadrangle", *lists, iou_thr=0.55, skip_box_thr=0.05, conf_type=conf_type)
+
+
+def _zeroed(lists):
+    boxes_list, scores_list, labels_list = lists
+    return ([b[:40] for b in boxes_list], [np.zeros(40) for _ in scores_list], [lab[:40] for lab in labels_list])
+
+
+def test_rotated_zero_scores_match():
+    lists = _zeroed(synthetic.ensemble_rotated_lists(60, 3, seed=3))
+    _both("weighted_boxes_fusion_rotated", *lists, iou_thr=0.55, skip_box_thr=0.0)
+
+
+def test_quadrangle_zero_scores_match():
+    lists = _zeroed(synthetic.ensemble_quad_lists(60, 3, seed=3))
+    _both("weighted_boxes_fusion_quadrangle", *lists, iou_thr=0.55, skip_box_thr=0.0)

@@ -6,8 +6,10 @@
 The six HBB functions and the rotated and quadrangle WBF run on FastPiPo and return what ensemble-boxes returns (same values bit for bit,
 same dtypes), apart from the differences listed in `docs/semantics.md` ("Documented differences"): `exit()`
 becomes `ValueError`, `print()` messages are not reproduced (`warnings.warn` calls are), NaN and inf raise
-`ValueError` where they would make the result meaningless, and tie order follows FastPiPo's rule where the
-reference sorts unstably. `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (v0.5) run on
+`ValueError` where they would make the result meaningless. Equal scores are ordered by the reference's own
+`argsort` (NumPy's on the reference's array layout; numba's for `nms`, so `nms` needs numba installed for tied scores,
+else FastPiPo's rule applies), which gives the reference's result on the same NumPy build and machine.
+`weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (v0.5) run on
 FastPiPo too, and so do `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (v0.6).
 
 The input handling follows ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion), MIT

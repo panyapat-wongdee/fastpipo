@@ -20,12 +20,12 @@ Status: **0.6.0, early.** The API may change before 1.0.
   bit-identical results.
 - Up to 1.66× end to end on dense VisDrone images with `get_sliced_prediction` on a GPU.
 - Drop-in for SAHI (`fastpipo.sahi.register()`) and supervision (`fastpipo.supervision.with_nmm`).
-- Weighted box fusion 5× to 15× and soft-NMS 9× to 19× faster than ensemble-boxes, and 10× to 130× faster than
+- Weighted box fusion 5× to 20× and soft-NMS 8.5× to 19× faster than ensemble-boxes, and 10× to 130× faster than
   supervision's soft-NMS and WBF, with bit-identical results; a one-line import change
   (`from fastpipo import ensemble_boxes`). The end-to-end gain is smaller (1.2× to 1.45× for a three-pass
   TTA on dense VisDrone images), see [Performance](#performance).
-- Since 0.5, the same for rotated and quadrangle fusion (9× to 63× faster than ensemble-boxes) and oriented
-  soft-NMS (280× to 660× faster than supervision's).
+- Since 0.5, the same for rotated and quadrangle fusion (9× to 64× faster than ensemble-boxes) and oriented
+  soft-NMS (310× to 690× faster than supervision's).
 - Since 0.6, the same for 3D and 1D fusion (`weighted_boxes_fusion_3d` and `_1d`), also as the native call
   `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes and `(N, 2)` line segments. Speedups are in
   [Performance](#performance).
@@ -221,9 +221,9 @@ degrees, normalized by one scale) and `weighted_boxes_fusion_quadrangle` (8 coor
 bit for bit (same dtypes, the same prefilter, swap, clamp and zero-area skip, the same warnings).
 Differences, all listed in `docs/semantics.md`: `exit()` calls raise `ValueError`, `print()` messages
 are not reproduced, NaN and inf raise only where they would make the result meaningless, equal
-scores are ordered by FastPiPo's rule where ensemble-boxes sorts unstably (except in `weighted_boxes_fusion` and
-`weighted_boxes_fusion_1d` / `_3d`, which call NumPy's `argsort` on the reference's own layout, so they match it
-exactly with tied scores on the same NumPy and machine), and integer or bool scores
+scores are ordered like ensemble-boxes does: the drop-in calls the reference's own `argsort` (NumPy's on the
+reference's array layout, numba's for `nms`), so it matches exactly with tied scores on the same NumPy and machine
+(`nms` needs numba installed for this; without it equal scores follow FastPiPo's rule), and integer or bool scores
 in `soft_nms` and `nms` are converted to float64 (the reference would truncate them at every step).
 `ensemble-boxes` is not a dependency of FastPiPo. For the rotated, quadrangle, NMW, experimental WBF, NMS and
 soft-NMS functions "bit for bit" holds whenever the weighted scores are distinct: equal scores (common with float16
@@ -335,12 +335,12 @@ Soft-NMS and weighted box fusion (v0.4), against ensemble-boxes 1.0.11 and super
 
 | Measurement | Result |
 | --- | --- |
-| `fastpipo.ensemble_boxes` vs `ensemble_boxes`: WBF / soft-NMS / NMS | 5× to 15× / 9× to 19× / 1.7× to 4× |
-| Same: NMW, experimental WBF (up to 5,000 boxes) | 11× to 600× (the reference is quadratic), 1.6× to 10× |
-| `fastpipo.supervision` vs supervision: soft-NMS / WBF array functions | 10× to 133× / 38× to 92× (supervision's soft-NMS builds an N×N matrix: 2 to 3 minutes at 20,000 boxes) |
-| TTA end to end (original, flip, 1.25× resize), 786 to 1,521 boxes, fusion step 11 to 21 ms vs 1.6 to 2.4 ms | 1.2× to 1.45× |
-| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 630 to 1,683 raw boxes | 1.4× to 5× |
-| Same with WBF vs `box_weighted_box_fusion` | 2.5× to 4.9× |
+| `fastpipo.ensemble_boxes` vs `ensemble_boxes`: WBF / soft-NMS / NMS | 5× to 20× / 8.5× to 19× / 1.6× to 4× |
+| Same: NMW, experimental WBF (up to 5,000 boxes) | 11× to 680× (the reference is quadratic), 1.6× to 10× |
+| `fastpipo.supervision` vs supervision: soft-NMS / WBF array functions | 10× to 131× / 34× to 86× (supervision's soft-NMS builds an N×N matrix: several minutes at 20,000 boxes) |
+| TTA end to end (original, flip, 1.25× resize), 786 to 1,521 boxes, fusion step 13 to 25 ms vs 1.6 to 2.3 ms | 1.2× to 1.45× |
+| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 630 to 1,683 raw boxes | 1.4× to 4.8× |
+| Same with WBF vs `box_weighted_box_fusion` | 2.7× to 5.3× |
 
 These are single-machine numbers with one small model and 765×1360 images; the end-to-end gain
 depends on the box count and on how slow inference is. The speedup is in the post-processing step; it
@@ -352,11 +352,11 @@ supervision 0.32.3 (`benchmarks/results/v0.5/README.md`; synthetic boxes for the
 
 | Measurement | Result |
 | --- | --- |
-| `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` / `_quadrangle` vs `ensemble_boxes`, 1,000 to 10,000 boxes | 9× to 35× / 20× to 63× |
-| `fastpipo.supervision.with_soft_nms` on oriented boxes vs `Detections.with_soft_nms`, 500 to 3,000 boxes | 280× to 660× (supervision builds an N×N matrix and loops over pairs in Python) |
-| TTA end to end (original, flip, 1.25× resize), five dense images with 1,880 to 4,181 boxes | rotated 1.7× to 4.2×, quadrangle 2.8× to 10.7× (the fusion alone is 6× to 40× faster; inference is the floor) |
-| Same, one large image where whole-image inference finds 276 boxes | 1.1× |
-| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 1,374 to 2,989 raw boxes | 1.5× to 35× (1.5× to 2× where the slicer's own inference takes 0.9 to 1.6 s) |
+| `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` / `_quadrangle` vs `ensemble_boxes`, 1,000 to 10,000 boxes | 9× to 36× / 20× to 64× |
+| `fastpipo.supervision.with_soft_nms` on oriented boxes vs `Detections.with_soft_nms`, 500 to 3,000 boxes | 310× to 690× (supervision builds an N×N matrix and loops over pairs in Python) |
+| TTA end to end (original, flip, 1.25× resize), five dense images with 1,880 to 4,181 boxes | rotated 1.9× to 4.2×, quadrangle 3.0× to 10.5× (the fusion alone is 6× to 38× faster; inference is the floor) |
+| Same, one large image where whole-image inference finds 276 boxes | 1.0× (rotated), 1.1× (quadrangle) |
+| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 1,374 to 2,989 raw boxes | 1.5× to 36× (1.5× to 2× where the slicer's own inference takes 0.9 to 1.6 s) |
 
 About half of FastPiPo's fusion time is NumPy (`np.cos`, `np.arctan2` and a BLAS call per join), kept in
 NumPy so that the results match the reference bit for bit.

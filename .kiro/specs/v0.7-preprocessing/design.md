@@ -49,7 +49,8 @@ Nothing silent: no default channel order, no silent grayscale expansion, no sile
 - C++17, nanobind, no NumPy C API, no Python headers in `include/` or `src/core/` (`tech.md`, `structure.md`).
 - cv2 ≥ 4.5 (Apache-2.0), imported lazily. No `fastpipo[...]` extra for it: `opencv-python` and
   `opencv-python-headless` both provide `cv2` and conflict, so the user picks one. The `ImportError` names both.
-  `requirements-test.txt` pins `opencv-python-headless==4.10.0.84`.
+  `requirements-test.txt` pins `opencv-python==5.1.0.95`, the build sahi 0.14.1 already pulls in and CI already
+  installs (corrected while planning: a second, headless pin would conflict with it).
 - NumPy 1.26 and 2.x, Python 3.10+, x86-64 and aarch64 (CI as today).
 
 ## Approaches considered
@@ -97,7 +98,9 @@ boxes = meta.to_original(boxes, image_index=idx)   # idx optional when the batch
 Every constant normalization is `y = (x / divisor - mean) / std`, computed in float32 in that order: the pixel is
 cast to float32, divided by `divisor`, then `mean` is subtracted and the result divided by `std` (developer decision
 after the builder check, 5 Dec 2026: division, not multiplication by `1/255`, so the output equals torchvision
-`ToTensor` + `Normalize`, Ultralytics `/ 255` and mmdet `(x - mean) / std` bit for bit).
+`ToTensor` + `Normalize`, Ultralytics `/ 255` and Detectron2 `(x - pixel_mean) / pixel_std` bit for bit). mmcv's
+`imnormalize` multiplies by `1 / std` computed in float64, so `imagenet_255` can differ from mmdet in the last bit
+(corrected while planning; documented, not tested as equal).
 
 - **Presets** bind `divisor`, `mean`, `std` only, stored per color (R, G, B) and arranged by `output_order`. They do not
   bind channel order, resize, pad or dtype. Names are by value set, not by framework.
@@ -208,8 +211,9 @@ NaN/inf in float images: `ValueError`. Zero-size images: `ValueError`.
   channel order, float32 formula, cast), over every mode, preset, dtype, layout, order pair, gray, RGBA, odd sizes,
   1×1 images, batches of mixed sizes, `out=`.
 - Golden float output against the frameworks, bit-exact: torchvision `ToTensor` + `Normalize` (imagenet, clip,
-  signed) on the same cv2-resized uint8 image, Ultralytics `/ 255` (unit), mmdet-style `(x - mean) / std`
-  (imagenet_255, caffe) computed in float32 NumPy as mmcv does.
+  signed) on the same cv2-resized uint8 image, Ultralytics `/ 255` (unit, from a real `LetterBox` run), and torch
+  float32 `(x - mean) / std` as Detectron2 computes it (imagenet_255, caffe). Skipped when torch, torchvision or
+  ultralytics are absent (they are benchmark requirements, not test requirements).
 - `ResizeShorter` sizes against the Detectron2 rule above on many shapes around `.5` boundaries and `max_size`.
 - Geometry: Ultralytics `LetterBox` (square and `auto`, center and not, scaleup and not): resized size, pads and the
   padded uint8 image equal FastPiPo's with `normalize="none"`, `dtype="uint8"`. torchvision `Resize(short)` +

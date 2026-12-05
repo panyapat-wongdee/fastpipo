@@ -1,0 +1,141 @@
+"""The fused pack kernel (`_core.pack_<in>_<out>`) against a NumPy reference."""
+
+import itertools
+
+import numpy as np
+import pytest
+
+from fastpipo import _core
+
+pytestmark = pytest.mark.filterwarnings("ignore:overflow encountered in cast")
+
+IN_TYPES = {"u8": np.uint8, "u16": np.uint16, "f32": np.float32}
+OUT_TYPES = {"f32": np.float32, "f16": np.float16, "u8": np.uint8, "i8": np.int8}
+
+
+def _run(kind_in, kind_out, src, out_hw, off, src_channel, divisor, mean, std, pad, nchw, quantize=None):
+    fn = getattr(_core, f"pack_{kind_in}_{kind_out}")
+    c = len(src_channel)
+    dtype = OUT_TYPES[kind_out]
+    shape = (c, *out_hw) if nchw else (*out_hw, c)
+    dst = np.zeros(shape, dtype=dtype)
+    view = dst.view(np.uint16) if dtype == np.float16 else dst
+    q_scale, q_zp = quantize if quantize is not None else (1.0, 0)
+    fn(src, view, off[0], off[1], list(src_channel), list(divisor), list(mean), list(std), list(pad),
+       quantize is not None, q_scale, q_zp, nchw)
+    return dst
+
+
+def _image(kind, shape, rng):
+    if kind == "u8":
+        return rng.integers(0, 256, shape, dtype=np.uint8)
+    if kind == "u16":
+        return rng.integers(0, 65536, shape, dtype=np.uint16)
+    return rng.random(shape, dtype=np.float32) * 255
+
+
+def _bits(a):
+    return a.view(np.uint16) if a.dtype == np.float16 else a
+
+
+@pytest.mark.parametrize("kind_in,kind_out", list(itertools.product(IN_TYPES, OUT_TYPES)))
+@pytest.mark.parametrize("nchw", [True, False])
+def test_every_pair_matches_numpy(kind_in, kind_out, nchw):
+    rng = np.random.default_rng(0)
+    src = _image(kind_in, (5, 7, 3), rng)
+    chan = (2, 1, 0)
+    if kind_out in ("u8", "i8"):
+        quant = (0.05, 3 if kind_out == "i8" else 100)
+        divisor, mean, std = [255.0] * 3, [0.4, 0.5, 0.6], [0.2, 0.3, 0.25]
+        pad = [3, 4, 5]
+    else:
+        quant = None
+        divisor, mean, std = [255.0, 255.0, 1.0], [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
+        pad = [-1.5, 0.25, 7.0]
+    # per-channel constants: the reference broadcasts over the last axis
+    got = _run(kind_in, kind_out, src, (9, 11), (2, 3), chan, divisor, mean, std, pad, nchw, quant)
+    ref_src = src[:, :, list(chan)]
+    d = np.asarray(divisor, np.float32)
+    m = np.asarray(mean, np.float32)
+    s = np.asarray(std, np.float32)
+    y = ((ref_src.astype(np.float32) / d) - m) / s
+    if quant is not None:
+        info = np.iinfo(OUT_TYPES[kind_out])
+        y = np.clip(np.rint(y / np.float32(quant[0])) + np.float32(quant[1]), info.min, info.max)
+    y = y.astype(OUT_TYPES[kind_out])
+    ref = np.empty((9, 11, 3), OUT_TYPES[kind_out])
+    ref[:] = np.asarray(pad).astype(OUT_TYPES[kind_out])
+    ref[2:7, 3:10] = y
+    if nchw:
+        ref = np.ascontiguousarray(ref.transpose(2, 0, 1))
+    assert np.array_equal(_bits(got), _bits(ref))
+
+
+@pytest.mark.parametrize(
+    "make_view",
+    [lambda a: a[..., ::-1], lambda a: a[:, ::-1], lambda a: a[::2, ::3], lambda a: a[::-1, ::-1, ::-1]],
+)
+def test_strided_views_equal_contiguous_copy(make_view):
+    rng = np.random.default_rng(1)
+    base = rng.integers(0, 256, (12, 15, 3), dtype=np.uint8)
+    view = make_view(base)
+    args = dict(out_hw=(14, 20), off=(1, 2), src_channel=(0, 1, 2), divisor=[255.0] * 3,
+                mean=[0.0] * 3, std=[1.0] * 3, pad=[0.0] * 3, nchw=True)
+    a = _run("u8", "f32", view, args["out_hw"], args["off"], args["src_channel"], args["divisor"],
+             args["mean"], args["std"], args["pad"], True)
+    b = _run("u8", "f32", np.ascontiguousarray(view), args["out_hw"], args["off"], args["src_channel"],
+             args["divisor"], args["mean"], args["std"], args["pad"], True)
+    assert np.array_equal(a, b)
+
+
+def test_gray_replication_and_single_channel():
+    g = np.arange(12, dtype=np.uint8).reshape(3, 4, 1)
+    out = _run("u8", "f32", g, (3, 4), (0, 0), (0, 0, 0), [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, True)
+    assert out.shape == (3, 3, 4)
+    for k in range(3):
+        assert np.array_equal(out[k], g[:, :, 0].astype(np.float32))
+
+
+def test_float16_overflow_and_subnormals_match_numpy():
+    src = np.arange(256, dtype=np.uint8).reshape(16, 16, 1)
+    # y = x / 1 / 1e-3: up to 255000 (> 65504 -> inf); values around the subnormal range as well
+    for std in (1e-3, 1e5, 4e6, 3e6):
+        got = _run("u8", "f16", src, (16, 16), (0, 0), (0,), [1.0], [0.0], [std], [0.0], False)
+        y = (src.astype(np.float32) / np.float32(1.0) - np.float32(0.0)) / np.float32(std)
+        with np.errstate(over="ignore"):
+            ref = y.astype(np.float16)
+        assert np.array_equal(got.view(np.uint16), ref.view(np.uint16))
+    assert np.isinf(_run("u8", "f16", src, (16, 16), (0, 0), (0,), [1.0], [0.0], [1e-3], [0.0], False)).any()
+
+
+def test_float16_nan_and_inf_inputs():
+    src = np.array([[[np.nan], [np.inf], [-np.inf], [65519.0], [65520.0]]], dtype=np.float32)
+    got = _run("f32", "f16", src, (1, 5), (0, 0), (0,), [1.0], [0.0], [1.0], [0.0], False)
+    with np.errstate(over="ignore"):
+        ref = src.astype(np.float16)
+    assert np.array_equal(np.isnan(got), np.isnan(ref))
+    assert np.array_equal(got[~np.isnan(got)].view(np.uint16), ref[~np.isnan(ref)].view(np.uint16))
+
+
+def test_out_of_bounds_offset_raises():
+    src = np.zeros((4, 4, 3), np.uint8)
+    with pytest.raises(ValueError):
+        _run("u8", "f32", src, (5, 5), (2, 0), (0, 1, 2), [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, True)
+    with pytest.raises(ValueError):
+        _run("u8", "f32", src, (5, 5), (0, -1), (0, 1, 2), [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, True)
+
+
+def test_bad_source_channel_and_list_lengths_raise():
+    src = np.zeros((4, 4, 3), np.uint8)
+    with pytest.raises(ValueError):
+        _run("u8", "f32", src, (4, 4), (0, 0), (0, 1, 3), [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, True)
+    with pytest.raises(ValueError):
+        _run("u8", "f32", src, (4, 4), (0, 0), (0, 1, 2), [1.0] * 2, [0.0] * 3, [1.0] * 3, [0.0] * 3, True)
+
+
+def test_wrong_destination_shape_raises():
+    src = np.zeros((4, 4, 3), np.uint8)
+    fn = _core.pack_u8_f32
+    dst = np.zeros((3, 4, 5), np.float32)  # nchw expects (3, H, W) but we ask nhwc
+    with pytest.raises(ValueError):
+        fn(src, dst, 0, 0, [0, 1, 2], [1.0] * 3, [0.0] * 3, [1.0] * 3, [0.0] * 3, False, 1.0, 0, False)

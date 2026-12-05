@@ -1,12 +1,14 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/vector.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -17,6 +19,7 @@
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/merge.hpp"
+#include "fastpipo/preprocess/pack.hpp"
 
 namespace nb = nanobind;
 using namespace fastpipo;
@@ -460,6 +463,73 @@ nb::tuple oriented_result_py(const EbOrientedFusion& self, std::size_t width) {
                           wrap(std::move(r.indices), {m}));
 }
 
+
+// ---- preprocessing: fused pack kernel ------------------------------------------------------
+
+template <typename Out>
+Out pack_pad_value(double v) {
+    if constexpr (std::is_same_v<Out, float>) return static_cast<float>(v);
+    else if constexpr (std::is_same_v<Out, std::uint16_t>)
+        return preprocess::float_to_half(static_cast<float>(v));
+    else return static_cast<Out>(v);
+}
+
+// dst is float16 bits when Out is uint16_t.
+template <typename In, typename Out>
+void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
+             nb::ndarray<Out, nb::ndim<3>, nb::c_contig, nb::device::cpu> dst, long off_y,
+             long off_x, std::vector<int> src_channel, std::vector<double> divisor,
+             std::vector<double> mean, std::vector<double> stdv, std::vector<double> pad,
+             bool quantize, double q_scale, int q_zero_point, bool nchw) {
+    const std::size_t C = src_channel.size();
+    if (C < 1 || C > 4) throw std::invalid_argument("src_channel must have 1 to 4 entries");
+    if (divisor.size() != C || mean.size() != C || stdv.size() != C || pad.size() != C)
+        throw std::invalid_argument("divisor, mean, std and pad must have one value per output channel");
+    const long src_c = static_cast<long>(src.shape(2));
+    for (int ch : src_channel)
+        if (ch < 0 || ch >= src_c) throw std::invalid_argument("src_channel index out of range");
+    const long h = static_cast<long>(src.shape(0)), w = static_cast<long>(src.shape(1));
+    const long dc = nchw ? static_cast<long>(dst.shape(0)) : static_cast<long>(dst.shape(2));
+    const long dh = nchw ? static_cast<long>(dst.shape(1)) : static_cast<long>(dst.shape(0));
+    const long dw = nchw ? static_cast<long>(dst.shape(2)) : static_cast<long>(dst.shape(1));
+    if (dc != static_cast<long>(C))
+        throw std::invalid_argument("destination channel count does not match src_channel");
+    if (off_y < 0 || off_x < 0 || off_y + h > dh || off_x + w > dw)
+        throw std::invalid_argument("image does not fit in the destination at the given offset");
+
+    preprocess::PackParams p;
+    p.out_channels = static_cast<int>(C);
+    p.quantize = quantize;
+    p.q_scale = static_cast<float>(q_scale);
+    p.q_zero_point = q_zero_point;
+    p.nchw = nchw;
+    Out padv[4];
+    for (std::size_t k = 0; k < C; ++k) {
+        p.src_channel[k] = src_channel[k];
+        p.divisor[k] = static_cast<float>(divisor[k]);
+        p.mean[k] = static_cast<float>(mean[k]);
+        p.stdv[k] = static_cast<float>(stdv[k]);
+        padv[k] = pack_pad_value<Out>(pad[k]);
+    }
+    const In* sp = src.data();
+    const std::ptrdiff_t s0 = src.stride(0), s1 = src.stride(1), s2 = src.stride(2);
+    Out* dp = dst.data();
+    {
+        nb::gil_scoped_release release;
+        preprocess::pack<In, Out>(sp, s0, s1, s2, static_cast<int>(h), static_cast<int>(w), dp,
+                                  static_cast<int>(dh), static_cast<int>(dw),
+                                  static_cast<int>(off_y), static_cast<int>(off_x), padv, p);
+    }
+}
+
+template <typename In, typename Out>
+void def_pack(nb::module_& m, const char* name) {
+    m.def(name, &pack_py<In, Out>, nb::arg("src"), nb::arg("dst"), nb::arg("off_y"),
+          nb::arg("off_x"), nb::arg("src_channel"), nb::arg("divisor"), nb::arg("mean"),
+          nb::arg("std"), nb::arg("pad"), nb::arg("quantize"), nb::arg("q_scale"),
+          nb::arg("q_zero_point"), nb::arg("nchw"));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -550,4 +620,17 @@ NB_MODULE(_core, m) {
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
+
+    def_pack<std::uint8_t, float>(m, "pack_u8_f32");
+    def_pack<std::uint8_t, std::uint16_t>(m, "pack_u8_f16");
+    def_pack<std::uint8_t, std::uint8_t>(m, "pack_u8_u8");
+    def_pack<std::uint8_t, std::int8_t>(m, "pack_u8_i8");
+    def_pack<std::uint16_t, float>(m, "pack_u16_f32");
+    def_pack<std::uint16_t, std::uint16_t>(m, "pack_u16_f16");
+    def_pack<std::uint16_t, std::uint8_t>(m, "pack_u16_u8");
+    def_pack<std::uint16_t, std::int8_t>(m, "pack_u16_i8");
+    def_pack<float, float>(m, "pack_f32_f32");
+    def_pack<float, std::uint16_t>(m, "pack_f32_f16");
+    def_pack<float, std::uint8_t>(m, "pack_f32_u8");
+    def_pack<float, std::int8_t>(m, "pack_f32_i8");
 }

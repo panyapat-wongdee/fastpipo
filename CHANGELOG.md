@@ -27,8 +27,14 @@ mask post-processing, 0.9 upstream work with SAHI and supervision.
   model input and the original image (per box with `image_index`, optional `clip` for HBB), with `to_dict()` / `from_dict()`.
 - C++: `fastpipo/preprocess/pack.hpp`, a header-only kernel for the fused pass (12 bindings `_core.pack_<in>_<out>`, GIL
   released), with Catch2 tests under ASan/UBSan.
-- Benchmarks in `benchmarks/results/v0.7/` (record only, no speed gate): 1.1× to 1.9× faster than the usual NumPy chain,
-  slower than `cv2.dnn.blobFromImages` on a plain resize.
+- The kernel looks uint8 input up in a 256-entry table per channel (same bits as the formula) and writes pad cells once.
+- Benchmarks in `benchmarks/results/v0.7/` (record only, no speed gate): the full call is 2.5× to 6× faster than the usual
+  NumPy chain and 1.2× to 1.9× faster than `cv2.dnn.blobFromImages` on a plain resize (uint8 input).
+
+### Changed
+
+- Validation: constants, `pad_value`, `Quantize.scale` and `eps` must stay finite and non-zero in float32, `zero_point` must fit the
+  output dtype, and `ResizeShorter` / `ResizeCrop` raise when a resized side would exceed 32767.
 
 ### Notes
 

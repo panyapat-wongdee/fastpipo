@@ -31,7 +31,7 @@ Status: **0.7.0 (unreleased), early.** The API may change before 1.0.
   `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes and `(N, 2)` line segments. Speedups are in
   [Performance](#performance).
 - Since 0.7 (unreleased), `fpp.Preprocessor` prepares input for any model family and maps boxes back to the original image
-  ([Preprocessing](#preprocessing)). Speed is a by-product: 1.1× to 1.9× faster than the usual NumPy chain, and slower than
+  ([Preprocessing](#preprocessing)). Speed is a by-product: 2.5× to 6× faster than the usual NumPy chain (uint8 input) and 1.2× to 1.9× faster than
   `cv2.dnn.blobFromImages` on a plain resize ([measured](benchmarks/results/v0.7/README.md)).
 
 ## The problem

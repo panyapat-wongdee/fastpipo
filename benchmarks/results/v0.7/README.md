@@ -1,15 +1,15 @@
 # v0.7 preprocessing benchmarks
 
 Record only: v0.7 has no speed gate and makes no speed claim. The goal of `fpp.Preprocessor` is one complete, easy
-way to prepare input for every model family; speed is a by-product. This page reports what was measured, including the
-cases where FastPiPo is slower.
+way to prepare input for every model family; speed is a by-product. This page reports what was measured.
 
-- Script: `benchmarks/python/bench_preprocess.py --repeat 60` (tables: `benchmarks/python/summarize_v0_7.py`), data in `preprocess.json`.
-- Measured on 5 Dec 2026 on commit `777ebe8` (the code of 0.7.0; the version strings were bumped afterwards, so the JSON still says 0.6.0).
-- Machine: Intel Xeon Gold 5218 @ 2.30 GHz (64 logical CPUs, shared host), Linux 5.4, Python 3.12.16, NumPy 2.5.4, OpenCV 5.1.0,
-  torch 2.11.0, torchvision 0.26.0. Threads: 1 for cv2 and torch (`--threads 1`); the FastPiPo kernel is single-threaded.
+- Script: `benchmarks/python/bench_preprocess.py --repeat 60` (tables: `benchmarks/python/summarize_v0_7.py`), data in `preprocess.json`
+  (commit `e3f8f69`, lookup-table kernel) and `preprocess_scalar_kernel.json` (commit `777ebe8`, the first scalar kernel).
+- Measured on 5 Dec 2026. Machine: Intel Xeon Gold 5218 @ 2.30 GHz (64 logical CPUs, shared host), Linux 5.4, Python 3.12.16,
+  NumPy 2.5.4, OpenCV 5.1.0, torch 2.11.0, torchvision 0.26.0. Threads: 1 for cv2 and torch (`--threads 1`); the FastPiPo kernel
+  is single-threaded and releases the GIL.
 - Input: uint8 BGR, output float32 NCHW RGB. Batches repeat one image; 60 timed calls after 5 warm-ups, variants interleaved.
-  Median (p95) in ms.
+  Median (p95) in ms. The JSON of the later run also says 0.6.0 for the version string only, which was bumped after the first run.
 
 ## Two levels
 
@@ -21,44 +21,63 @@ cases where FastPiPo is slower.
 
 | input | batch | case | kernel: NumPy chain / FastPiPo | full: NumPy chain / FastPiPo | cv2.resize alone |
 | --- | ---: | --- | --- | --- | ---: |
-| 1080×1920 | 1 | Letterbox(640), `unit` | 15.2 (15.7) / 6.19 (6.72) = **2.45×** | 15.5 (16.5) / 8.85 (9.13) = **1.75×** | 1.08 (1.30) |
-| 1080×1920 | 1 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 37.8 (39.3) / 25.4 (26.5) = **1.49×** | 39.4 (42.2) / 32.3 (33.6) = **1.22×** | 3.67 (3.81) |
-| 1080×1920 | 1 | ResizeCrop(256, 224), `imagenet` | 1.67 (1.78) / 1.34 (1.40) = **1.25×** | 2.17 (2.28) / 1.90 (1.99) = **1.14×** | 0.51 (0.54) |
-| 1080×1920 | 8 | Letterbox(640), `unit` | 117.2 (121.2) / 49.3 (51.4) = **2.38×** | 123.5 (125.9) / 65.0 (69.3) = **1.90×** | 5.77 (5.94) |
-| 1080×1920 | 8 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 305.1 (312.7) / 205.8 (213.6) = **1.48×** | 326.4 (344.3) / 254.3 (265.9) = **1.28×** | 24.1 (24.9) |
-| 1080×1920 | 8 | ResizeCrop(256, 224), `imagenet` | 13.4 (13.9) / 10.4 (11.1) = **1.28×** | 16.7 (17.1) / 13.8 (14.6) = **1.21×** | 3.12 (3.48) |
-| 2160×3840 | 1 | Letterbox(640), `unit` | 13.1 (13.7) / 6.22 (6.44) = **2.11×** | 14.2 (14.7) / 7.29 (7.52) = **1.94×** | 1.04 (1.09) |
-| 2160×3840 | 1 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 37.8 (39.1) / 25.6 (27.4) = **1.48×** | 39.0 (42.2) / 32.2 (33.3) = **1.21×** | 3.24 (3.38) |
-| 2160×3840 | 1 | ResizeCrop(256, 224), `imagenet` | 1.70 (1.84) / 1.31 (1.38) = **1.30×** | 2.38 (2.48) / 2.08 (2.16) = **1.14×** | 0.70 (0.74) |
-| 2160×3840 | 8 | Letterbox(640), `unit` | 111.6 (116.1) / 49.0 (52.8) = **2.28×** | 119.3 (123.7) / 64.7 (66.5) = **1.84×** | 6.26 (6.61) |
-| 2160×3840 | 8 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 300.1 (313.2) / 204.3 (209.0) = **1.47×** | 324.0 (334.5) / 252.2 (258.8) = **1.28×** | 24.1 (26.7) |
-| 2160×3840 | 8 | ResizeCrop(256, 224), `imagenet` | 13.2 (14.1) / 10.4 (11.2) = **1.27×** | 17.0 (18.4) / 14.1 (15.0) = **1.20×** | 3.71 (3.87) |
+| 1080×1920 | 1 | Letterbox(640), `unit` | 15.6 (16.4) / 1.22 (1.57) = **12.84×** | 15.0 (16.4) / 3.96 (4.15) = **3.79×** | 1.09 (1.14) |
+| 1080×1920 | 1 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 37.2 (39.0) / 2.58 (2.83) = **14.41×** | 39.2 (42.5) / 9.43 (9.95) = **4.16×** | 3.61 (3.78) |
+| 1080×1920 | 1 | ResizeCrop(256, 224), `imagenet` | 1.69 (1.90) / 0.19 (0.26) = **8.85×** | 2.18 (2.43) / 0.75 (1.01) = **2.91×** | 0.50 (0.65) |
+| 1080×1920 | 8 | Letterbox(640), `unit` | 114.6 (120.2) / 9.63 (10.55) = **11.89×** | 120.8 (123.4) / 24.7 (25.9) = **4.89×** | 5.60 (5.96) |
+| 1080×1920 | 8 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 299.9 (305.3) / 20.3 (20.8) = **14.80×** | 320.6 (330.9) / 65.2 (66.9) = **4.92×** | 19.7 (21.1) |
+| 1080×1920 | 8 | ResizeCrop(256, 224), `imagenet` | 13.3 (14.1) / 1.21 (1.34) = **10.92×** | 16.3 (17.1) / 4.35 (4.62) = **3.75×** | 3.02 (3.12) |
+| 2160×3840 | 1 | Letterbox(640), `unit` | 12.8 (13.4) / 1.19 (1.34) = **10.77×** | 13.8 (14.3) / 2.28 (2.40) = **6.06×** | 1.02 (1.07) |
+| 2160×3840 | 1 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 37.7 (39.8) / 2.58 (2.73) = **14.58×** | 40.3 (42.0) / 6.99 (7.19) = **5.76×** | 3.09 (3.28) |
+| 2160×3840 | 1 | ResizeCrop(256, 224), `imagenet` | 1.65 (1.76) / 0.19 (0.21) = **8.85×** | 2.34 (2.46) / 0.95 (1.03) = **2.46×** | 0.70 (0.74) |
+| 2160×3840 | 8 | Letterbox(640), `unit` | 110.6 (114.8) / 9.64 (10.27) = **11.47×** | 118.2 (120.3) / 25.2 (26.2) = **4.69×** | 6.18 (6.32) |
+| 2160×3840 | 8 | ResizeShorter(800, max_size=1333, stride=32), `imagenet` | 296.5 (311.5) / 20.3 (23.9) = **14.59×** | 321.8 (340.5) / 67.9 (72.0) = **4.74×** | 24.2 (31.6) |
+| 2160×3840 | 8 | ResizeCrop(256, 224), `imagenet` | 13.2 (14.0) / 1.23 (2.10) = **10.69×** | 16.9 (17.9) / 5.09 (5.34) = **3.33×** | 3.72 (4.06) |
 
-Reading the table: the saving is the NumPy chain's extra passes and temporaries, so it is largest where the output is large
-and the resize is cheap (`Letterbox(640)`: 1.75× to 1.94× full) and smallest where the output is small (`ResizeCrop`: 1.14×
-to 1.21× full). The 224×224 case costs about 2 ms either way. The output is bit-identical to the NumPy chain (the test
-suite checks `array_equal`).
+The output is bit-identical to the NumPy chain (the test suite checks `array_equal`, with all 256 input values per channel).
+The kernel is 9× to 15× faster. The full call is 2.5× to 6× faster; what remains is `cv2.resize`, the Python-side validation and
+geometry, and allocating the output. `full_fastpipo_out` (a preallocated `out=` buffer) removes the allocation and page faults of the
+output: at batch 8 it saves 9 ms for `Letterbox(640)` and 23 to 26 ms for `ResizeShorter(800, max_size=1333)`, at batch 1
+0 to 4 ms, and nothing for the 224×224 output (per-variant numbers in `preprocess.json`).
 
-`full_fastpipo_out` (a preallocated `out=` buffer) removes the cost of allocating and page-faulting the output: at batch 8 it saves
-9 to 10 ms for `Letterbox(640)` and 23 to 26 ms for `ResizeShorter(800, max_size=1333)`, at batch 1 0 to 4 ms, and nothing for the
-224×224 output (per-variant numbers in `preprocess.json`).
+## How the kernel got faster
 
-## Where FastPiPo is not faster
+The first kernel (`777ebe8`) computed `(x / divisor - mean) / std` for every value, two float divisions each, and wrote the pad
+value over the whole output before the image. For uint8 input the kernel now builds a 256-entry table per output channel with the
+same float32 expression and looks each pixel up, writes pad cells only outside the image, and walks one source row at a time
+(all output channels read it while it is in cache). Table entries use the same code path, so every output type (float32, float16,
+uint8, int8, quantized) keeps the same bits. uint16 and float32 input still use the per-value formula.
+
+| input | batch | case | kernel before → after | full before → after |
+| --- | ---: | --- | --- | --- |
+| 1080×1920 | 1 | Letterbox(640) | 6.19 → 1.22 ms | 8.85 → 3.96 ms |
+| 1080×1920 | 1 | ResizeShorter(800, max_size=1333) | 25.4 → 2.58 ms | 32.3 → 9.43 ms |
+| 1080×1920 | 1 | ResizeCrop(256, 224) | 1.34 → 0.19 ms | 1.90 → 0.75 ms |
+| 1080×1920 | 8 | Letterbox(640) | 49.3 → 9.63 ms | 65.0 → 24.7 ms |
+| 1080×1920 | 8 | ResizeShorter(800, max_size=1333) | 205.8 → 20.3 ms | 254.3 → 65.2 ms |
+| 1080×1920 | 8 | ResizeCrop(256, 224) | 10.4 → 1.21 ms | 13.8 → 4.35 ms |
+| 2160×3840 | 1 | Letterbox(640) | 6.22 → 1.19 ms | 7.29 → 2.28 ms |
+| 2160×3840 | 1 | ResizeShorter(800, max_size=1333) | 25.6 → 2.58 ms | 32.2 → 6.99 ms |
+| 2160×3840 | 1 | ResizeCrop(256, 224) | 1.31 → 0.19 ms | 2.08 → 0.95 ms |
+| 2160×3840 | 8 | Letterbox(640) | 49.0 → 9.64 ms | 64.7 → 25.2 ms |
+| 2160×3840 | 8 | ResizeShorter(800, max_size=1333) | 204.3 → 20.3 ms | 252.2 → 67.9 ms |
+| 2160×3840 | 8 | ResizeCrop(256, 224) | 10.4 → 1.23 ms | 14.1 → 5.09 ms |
+
+## Other pipelines
 
 | input | batch | `Resize(640, 640)` + `unit`: cv2.dnn.blobFromImages / FastPiPo | ResizeCrop(256, 224): torchvision PIL pipeline / FastPiPo |
 | --- | ---: | --- | --- |
-| 1080×1920 | 1 | 5.11 (7.01) / 13.6 (14.2) = **0.38×** | 11.1 (11.6) / 1.90 (1.99) = **5.83×** |
-| 1080×1920 | 8 | 50.4 (51.3) / 103.0 (104.7) = **0.49×** | 86.9 (89.5) / 13.8 (14.6) = **6.30×** |
-| 2160×3840 | 1 | 3.80 (3.92) / 12.4 (12.9) = **0.31×** | 33.5 (35.6) / 2.08 (2.16) = **16.07×** |
-| 2160×3840 | 8 | 52.8 (54.3) / 104.1 (106.0) = **0.51×** | 268.0 (303.9) / 14.1 (15.0) = **18.94×** |
+| 1080×1920 | 1 | 5.12 (7.22) / 4.17 (4.41) = **1.23×** | 11.0 (12.4) / 0.75 (1.01) = **14.66×** |
+| 1080×1920 | 8 | 50.1 (51.3) / 26.5 (27.6) = **1.89×** | 85.1 (89.3) / 4.35 (4.62) = **19.58×** |
+| 2160×3840 | 1 | 3.70 (3.87) / 2.86 (2.97) = **1.29×** | 33.1 (36.2) / 0.95 (1.03) = **34.73×** |
+| 2160×3840 | 8 | 52.5 (53.4) / 28.8 (29.7) = **1.82×** | 265.4 (314.8) / 5.09 (5.34) = **52.12×** |
 
 
-- **`cv2.dnn.blobFromImages` is faster than FastPiPo at a plain resize with a divisor** (2× to 3× here). It does less
-  (no std, no per-channel pad, no quantize, no metadata, no order check) and multiplies by `1 / 255` where FastPiPo
-  divides, which is what keeps the output bit-identical to torchvision and Ultralytics. FastPiPo's kernel is scalar C++
-  compiled for generic x86-64 (about 10 ns per output value, dominated by two float divisions), not yet vectorized. This is
-  a known follow-up, not a claim.
+- `cv2.dnn.blobFromImages` does less (no std, no per-channel pad, no quantize, no metadata, no order check) and multiplies by
+  `1 / 255`, where FastPiPo divides, which keeps its output bit-identical to torchvision and Ultralytics. With the lookup table
+  FastPiPo is 1.2× to 1.9× faster than it on this plain resize.
 - The torchvision column is a different pipeline: PIL antialiased bilinear resize, `ToTensor`, `Normalize`. Its pixels differ
   from the cv2 resize FastPiPo uses, so the ratio compares two ways to prepare an input, not two implementations of the
   same operation.
-- Not measured: ARM, other batch contents, multi-threaded cv2, GPU preprocessing (DALI, torchvision on CUDA), PIL input.
+- Not measured: ARM, uint16 and float32 input (still the per-value path), other batch contents, multi-threaded cv2, GPU
+  preprocessing (DALI, torchvision on CUDA), PIL input.

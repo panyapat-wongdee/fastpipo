@@ -31,6 +31,22 @@ def _ceil(v: int, stride: int) -> int:
     return -(-v // stride) * stride
 
 
+def _is_raw_u8_range(a: np.ndarray) -> bool:
+    """True when every value is an integer in 0..255, so a cast to uint8 changes nothing."""
+    if a.dtype == np.uint8:
+        return True
+    if a.dtype == np.uint16:
+        return int(a.max()) <= 255
+    return bool(a.min() >= 0 and a.max() <= 255 and np.array_equal(a, np.floor(a)))
+
+
+def _may_overlap(a: np.ndarray, b: np.ndarray) -> bool:
+    try:
+        return bool(np.shares_memory(a, b, max_work=100_000))
+    except np.exceptions.TooHardError:
+        return True  # too hard to decide: refuse rather than risk a corrupted result
+
+
 def _is_pil(x: Any) -> bool:
     return type(x).__module__.startswith("PIL") and hasattr(x, "mode") and hasattr(x, "size")
 
@@ -173,12 +189,8 @@ class Preprocessor:
             raise ValueError(f"{label}: image must have at least one pixel per side, got shape {a.shape}")
         if a.dtype == np.float32 and not np.isfinite(a).all():
             raise ValueError(f"{label}: image contains NaN or inf")
-        if self._raw_u8 and a.dtype != np.uint8:
-            bad = (a.dtype == np.uint16 and int(a.max()) > 255) or (
-                a.dtype == np.float32 and not (a.min() >= 0 and a.max() <= 255 and np.array_equal(a, np.floor(a)))
-            )
-            if bad:
-                raise ValueError(f"{label}: raw uint8 output needs integer pixel values in 0..255")
+        if self._raw_u8 and not _is_raw_u8_range(a):
+            raise ValueError(f"{label}: raw uint8 output needs integer pixel values in 0..255")
         return a
 
     def _inspect(self, images):
@@ -191,7 +203,7 @@ class Preprocessor:
         for a, lab in zip(arrays[1:], labels[1:]):
             if a.dtype != arrays[0].dtype:
                 raise ValueError(f"{lab}: dtype {a.dtype} differs from images[0] ({arrays[0].dtype})")
-        return arrays
+        return arrays, labels
 
     def _batch_size(self, geoms) -> tuple[int, int]:
         fixed = self.resize.fixed_output_shape()
@@ -213,14 +225,14 @@ class Preprocessor:
 
     def output_shape(self, images) -> tuple[int, ...]:
         """The shape of the batch for these images, for allocating ``out=``."""
-        arrays = self._inspect(images)
+        arrays, _ = self._inspect(images)
         geoms = [self.resize.geometry(a.shape[0], a.shape[1]) for a in arrays]
         return self._shape(len(arrays), self._batch_size(geoms))
 
     # ---- call ---------------------------------------------------------------------------
 
     def __call__(self, images, *, out: np.ndarray | None = None) -> tuple[np.ndarray, BatchMeta]:
-        arrays = self._inspect(images)
+        arrays, labels = self._inspect(images)
         geoms = [self.resize.geometry(a.shape[0], a.shape[1]) for a in arrays]
         H, W = self._batch_size(geoms)
         shape = self._shape(len(arrays), (H, W))
@@ -234,15 +246,23 @@ class Preprocessor:
                 raise ValueError(f"out must have shape {shape} and dtype {self.dtype}, got {out.shape} {out.dtype}")
             if not out.flags.c_contiguous or not out.flags.writeable:
                 raise ValueError("out must be a C-contiguous, writable array")
+            for a, lab in zip(arrays, labels):
+                if _may_overlap(a, out):
+                    raise ValueError(f"out must not share memory with {lab}: the output is written before the input is read")
             batch = out
 
         # Phase 1: everything that can fail (cv2, statistics) runs before the first write to the output.
         prepared = []
-        for a, g in zip(arrays, geoms):
+        for a, g, lab in zip(arrays, geoms, labels):
             resized = self.resize.resize(a, g)
             cx, cy = g.crop
             vh, vw = g.valid_shape
             valid = resized[cy : cy + vh, cx : cx + vw]
+            if self._raw_u8 and resized is not a and not _is_raw_u8_range(valid):
+                raise ValueError(
+                    f"{lab}: after resizing, raw uint8 output needs integer values in 0..255 "
+                    "(the interpolation produced others); use uint8 input or quantize"
+                )
             if self._consts is not None:
                 div, mean, std = self._consts
                 pad_out = self._pad_out_const

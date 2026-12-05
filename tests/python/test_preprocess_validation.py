@@ -173,7 +173,7 @@ def test_uint16_above_255_with_raw_uint8_output():
 
 
 def test_float_input_with_raw_uint8_output_must_be_integer_valued_in_range():
-    pre = build(normalize="none", dtype="uint8")
+    pre = build(resize=None, normalize="none", dtype="uint8")
     img = rgb(dtype=np.float32)
     img[0, 0, 0] = 1.5
     with pytest.raises(ValueError, match="integer"):
@@ -229,3 +229,54 @@ def test_error_leaves_out_untouched():
     with pytest.raises(ValueError):
         build()(bad, out=buf)
     assert (buf == 5).all()
+
+
+# ---- final-review findings -------------------------------------------------------------------
+
+
+def _raw_u8(**kw):
+    import cv2
+
+    args = dict(resize=fpp.Resize(33, interpolation=cv2.INTER_CUBIC), normalize="none", dtype="uint8",
+                input_order="gray", output_order="gray")
+    args.update(kw)
+    return fpp.Preprocessor(**args)
+
+
+@pytest.mark.parametrize("dtype", [np.uint16, np.float32])
+def test_raw_uint8_rejects_resize_results_outside_the_pixel_range(dtype):
+    im = np.zeros((16, 16), dtype)
+    im[:, ::2] = 255
+    im[::3] = 0
+    with pytest.raises(ValueError, match="after resizing"):
+        _raw_u8()(im)
+
+
+def test_raw_uint8_rejects_fractional_values_made_by_a_float_resize():
+    im = np.zeros((16, 16), np.float32)
+    im[:, ::2] = 255
+    with pytest.raises(ValueError, match="after resizing"):
+        _raw_u8(resize=fpp.Resize(10))(im)  # linear interpolation of 0 and 255 gives fractions
+
+
+def test_raw_uint8_still_accepts_uint8_input_and_exact_resizes():
+    im = np.random.default_rng(0).integers(0, 256, (16, 16), dtype=np.uint8)
+    x, _ = _raw_u8()(im)  # uint8 resize saturates and rounds inside cv2
+    assert x.dtype == np.uint8
+    flat = np.full((16, 16), 7.0, np.float32)
+    x, _ = _raw_u8(resize=fpp.Resize(10))(flat)
+    assert (x == 7).all()
+
+
+def test_out_must_not_share_memory_with_an_input():
+    buf = np.arange(16, dtype=np.float32).reshape(1, 4, 4, 1)
+    pre = build(resize=None, normalize=fpp.Normalize(1, 1, 2), input_order="gray", output_order="gray",
+                layout="nhwc")
+    with pytest.raises(ValueError, match="share memory"):
+        pre(buf[0], out=buf)
+    with pytest.raises(ValueError, match="share memory"):
+        pre([buf[0, ::-1]], out=buf)
+    before = buf.copy()
+    other = np.zeros_like(buf)
+    pre(buf[0], out=other)  # a separate buffer is fine, and the input is untouched
+    assert np.array_equal(buf, before)

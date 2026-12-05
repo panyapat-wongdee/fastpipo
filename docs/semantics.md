@@ -412,7 +412,9 @@ geometry below is written from its behavior, never copied.
 - `Quantize(scale, zero_point)`: `q = clip(round_half_even(y / scale) + zero_point)` in float32, clipped to the output range.
 - float16 output is the float32 result rounded to nearest even, equal to NumPy's `astype(np.float16)` (overflow gives inf).
 - `dtype="uint8"` without `quantize` returns raw pixels and needs a normalization that is the identity; the input must hold
-  integers in 0..255 (`uint16` or `float32` input with other values raises `ValueError`, nothing is clipped).
+  integers in 0..255 (`uint16` or `float32` input with other values raises `ValueError`, nothing is clipped). The resized image must satisfy the same rule: a
+  `uint16` or `float32` input whose interpolation overshoots 0..255 or makes fractions raises `ValueError` after the resize.
+- `out=` must not share memory with an input (`ValueError`): the kernel fills the output before it reads the source.
 
 ### Geometry
 

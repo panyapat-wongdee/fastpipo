@@ -248,6 +248,11 @@ result = fpp.weighted_boxes_fusion(
 result.boxes, result.scores, result.class_ids   # (K, 2, 3), (K,), (K,) int64; result.groups lists the members
 ```
 
+Equal scores: the native call orders them with FastPiPo's tie rule, so its result does not depend on the input order
+(`fastpipo.ensemble_boxes` follows ensemble-boxes' own NumPy `argsort` instead). With tied scores the two can fuse in
+a different order and give a different number of clusters; both are valid. Use the drop-in when you need
+ensemble-boxes' exact result.
+
 `(N, 6)` arrays are rejected, because they are the shape of SAHI predictions. The other functions (`nms`, `greedy_nmm`,
 `soft_nms`, ...) raise `NotImplementedError` on these shapes: no reference defines them there. 3D `conf_type` is `avg` or
 `max`; 1D has all four of ensemble-boxes.

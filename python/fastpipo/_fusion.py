@@ -97,6 +97,13 @@ def weighted_boxes_fusion(
     score and matched against the moving fused box of each cluster; the fused score is the mean score
     (times ``min(size, num_models) / num_models`` when ``num_models`` is given). Boxes must have
     ``x1 <= x2``, ``y1 <= y2`` and finite non-negative scores. Results are sorted by descending score.
+
+    **Equal scores.** This function orders them with FastPiPo's tie rule (visit order by weighted score, then the
+    coordinates in row order, then the input index; final order by score, then the fused coordinates), so the result
+    does not depend on the order of the input. ``ensemble-boxes`` orders them with NumPy's ``argsort``, which depends
+    on the input order, the NumPy build and the CPU. With tied scores the result can therefore differ from
+    ``fastpipo.ensemble_boxes.weighted_boxes_fusion`` (which follows ``ensemble-boxes`` exactly), for example in the
+    number of clusters. Both are valid fusions. Use the drop-in when you need ``ensemble-boxes``' own result.
     """
     if _is_oriented(boxes):
         raise NotImplementedError(

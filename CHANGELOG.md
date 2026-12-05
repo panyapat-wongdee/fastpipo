@@ -31,7 +31,9 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
 
 - The drop-in `weighted_boxes_fusion_1d`, `_3d` and the HBB `weighted_boxes_fusion` order equal scores with the
   reference's own `argsort` calls (same array layout), so they now match ensemble-boxes exactly with tied scores
-  (before, the HBB function used FastPiPo's tie rule). The native call keeps the tie rule.
+  (before, the HBB function used FastPiPo's tie rule). The native call keeps FastPiPo's tie rule on purpose (its
+  result does not depend on the input order); with tied scores it can differ from the drop-in. This is documented
+  in its docstring, the README and `docs/semantics.md`.
 - The HBB `weighted_boxes_fusion` drop-in reproduces the float32 label of a joined cluster (labels above 2**24 stop
   matching, as in ensemble-boxes); the native call groups by the exact label.
 - 1D and 3D replay the reference's `get_weighted_box` for joins with a zero or non-finite total, so overflow warnings

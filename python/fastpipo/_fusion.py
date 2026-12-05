@@ -438,19 +438,21 @@ def non_maximum_weighted(
     return _eb_nmw_rows(b, s * weights[ids], c, thr, class_ids is not None)
 
 
-def _eb_nmw_rows(b, s_eff, c, thr, with_class):
+def _eb_nmw_rows(b, s_eff, c, thr, with_class, reference_order=False):
+    """NMW on prepared rows. The drop-in sets `reference_order`: equal scores are ordered by the reference's own
+    `argsort` calls on its float64 (visit) and float32 (final) tables of 6 columns."""
     n = len(b)
     if n == 0:
         return _empty_fusion(np.float32, with_class)
     codes, class_of_code = _first_seen_codes(c)
-    order = _tie_order(b, s_eff, codes)
+    order = _reference_visit_order(c, s_eff, 6) if reference_order else _tie_order(b, s_eff, codes)
     fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
         b, s_eff, np.zeros(n), codes, order.astype(np.int64), thr, 1, False, _F32_DIVISION
     )
     _warn_non_finite(fused)
     fused = fused.astype(np.float32)
     row_scores = row_scores.astype(np.float32)
-    final = _tie_order(fused, row_scores)
+    final = _reference_final_order(row_scores, 6, True) if reference_order else _tie_order(fused, row_scores)
     return FusionResult(
         boxes=np.ascontiguousarray(fused[final]),
         scores=np.ascontiguousarray(row_scores[final]),
@@ -481,12 +483,17 @@ def _experimental_weighted_box(boxes, conf_type):
     return box
 
 
-def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class):
+def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class, reference_order=False):
     n = len(b)
     if n == 0:
         return _empty_fusion(np.float32, with_class)
     # global order by descending score (the reference sorts all rows, then splits by label)
-    global_order = _tie_order(b, s_eff)
+    if reference_order:
+        table = np.empty((n, 8), dtype=s_eff.dtype)
+        table[:, 1] = s_eff
+        global_order = table[:, 1].argsort()[::-1]
+    else:
+        global_order = _tie_order(b, s_eff)
     data = np.column_stack([c.astype(np.float64), s_eff, w_eff, ids.astype(np.float64), b])[global_order]
     origin = global_order
     overall = []
@@ -539,7 +546,7 @@ def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, 
         labels_all.extend([int(label)] * len(table))
     overall = np.concatenate(overall, axis=0)
     fused, row_scores = overall[:, 4:], overall[:, 1]
-    final = _tie_order(fused, row_scores)
+    final = _reference_final_order(row_scores, 8, True) if reference_order else _tie_order(fused, row_scores)
     sizes = np.array([len(m) for m in members_all], dtype=np.int64)
     indptr = np.concatenate([[0], np.cumsum(sizes)]).astype(np.int64)
     indices = np.concatenate(members_all).astype(np.int64)

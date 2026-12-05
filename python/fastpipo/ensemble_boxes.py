@@ -235,7 +235,7 @@ def non_maximum_weighted(boxes_list, scores_list, labels_list, weights=None, iou
     if rows is None:
         return _empty_triple()
     b, s, labels, models = rows
-    result = _eb_nmw_rows(b, _row_scores(s, models, weights), labels, float(iou_thr), True)
+    result = _eb_nmw_rows(b, _row_scores(s, models, weights), labels, float(iou_thr), True, reference_order=True)
     return result.boxes, result.scores, result.class_ids.astype(np.float32)
 
 
@@ -307,7 +307,7 @@ def weighted_boxes_fusion_experimental(
     result = _eb_seed(
         np.ascontiguousarray(data[:, 4:]), np.ascontiguousarray(data[:, 1]), np.ascontiguousarray(data[:, 2]),
         codes, data[:, 3].astype(np.int64), weights, float(iou_thr), conf_type, allows_overflow,
-        True,
+        True, reference_order=True,
     )
     return result.boxes, result.scores, unique_labels[result.class_ids].astype(np.float32)
 

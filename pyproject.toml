@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fastpipo"
-version = "0.6.0"
+version = "0.7.0"
 description = "Fast pre/post-processing for deployed vision models: merging of tiled detections."
 readme = "README.md"
 license = { text = "MIT" }
@@ -35,7 +35,7 @@ Issues = "https://github.com/panyapat-wongdee/fastpipo/issues"
 
 [project.optional-dependencies]
 # Same pins as requirements-test.txt (reference versions of the golden tests).
-test = ["pytest", "hypothesis", "sahi==0.14.1", "supervision==0.32.3", "numba", "ensemble-boxes==1.0.11", "shapely"]
+test = ["pytest", "hypothesis", "sahi==0.14.1", "supervision==0.32.3", "numba", "ensemble-boxes==1.0.11", "shapely", "opencv-python==5.1.0.95"]
 
 [tool.scikit-build]
 wheel.packages = ["python/fastpipo"]

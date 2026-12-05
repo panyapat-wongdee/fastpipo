@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.6)
+# FastPiPo architecture (v0.7)
 
 FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
@@ -90,6 +90,19 @@ Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): ba
 | Dispatch on `(N, 2)` and `(N, 2, 3)`, `semantics=None` | `python/fastpipo/_fusion.py` (`weighted_boxes_fusion`) |
 
 One C++ call per function clusters every label (the v0.4 design: neither reference uses a transcendental function or BLAS, so nothing has to stay in NumPy between the steps). The v0.4 `eb_fuse` is not touched. The exact rules and the probes behind them are in `docs/semantics.md` ("v0.6 reference rules") and `benchmarks/results/v0.6_step0/`.
+
+## Preprocessing (v0.7)
+
+| Piece | Where |
+| --- | --- |
+| `pack<In, Out>`: one pass that writes a resized HWC image into its slot of the batch, with channel selection, `(x / divisor - mean) / std` in float32, optional quantize, pad fill, NCHW or NHWC; `float_to_half` | `include/fastpipo/preprocess/pack.hpp` |
+| Twelve bindings `_core.pack_<u8,u16,f32>_<f32,f16,u8,i8>`, GIL released | `src/bindings/module.cpp` |
+| Geometry of each resize mode (sizes, crop, pads) and the lazy `cv2.resize` | `python/fastpipo/_resize.py` |
+| `Normalize`, presets, per-image statistics, `Quantize` | `python/fastpipo/_normalize.py` |
+| `ImageMeta`, `BatchMeta`: box mapping both ways, `to_dict` / `from_dict` | `python/fastpipo/_meta.py` |
+| `Preprocessor`: validation, batch padding, per-image constants, the call into the kernel | `python/fastpipo/_preprocess.py` |
+
+Python computes what is per image and cheap (geometry, constants, pad values, metadata) and calls cv2 for the resize; the C++ kernel does the per-pixel work. cv2 is imported only when a mode actually resizes, so the kernel and `resize=None` work without it. The kernel's float32 operation order is part of the contract (`docs/semantics.md`, "v0.7 preprocessing rules").
 
 ## Algorithm structure
 

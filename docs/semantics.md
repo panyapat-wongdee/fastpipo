@@ -387,3 +387,69 @@ A cluster with `conf == 0` makes `box[2:] /= conf` produce NaN or inf with a `Ru
 - **Zero total score and overflow**: a join whose total score is 0, or whose float32 sums, score or weight are not finite, is replayed through the reference's own `get_weighted_box` operations, so the `RuntimeWarning`s (zero division, "overflow encountered in add", "scalar add", "invalid value") have the reference's text and count; the rescale divisions are the reference's scalar expressions. They come in the reference's order for a label (its joins, then its rescale). An overflow of `score * weights[t]` warns inside the prefilter, after the swap, clamp and zero-size warnings of the same box, as in the reference.
 - **NaN and inf** in boxes or scores raise `ValueError` where they reach the algorithm (as in v0.4); infinite coordinates that the reference clamps to [0, 1] are accepted by the drop-in.
 - **HBB `weighted_boxes_fusion` labels (since v0.6)**: in the drop-in a joined cluster stores its label in float32, so a label that float32 cannot hold (above 2**24) gets the IoU -1 against a new box (it still takes part in the `argmax`), as in `find_matching_box_fast`; the native call groups by the exact label.
+
+## v0.7 preprocessing rules
+
+`fpp.Preprocessor` (v0.7) prepares model input. It has no reference library to match bit for bit; the rules below are the
+ones its golden tests check against Ultralytics `LetterBox`, torchvision `Resize` + `CenterCrop`, torchvision
+`ToTensor` + `Normalize` and Detectron2's `(x - pixel_mean) / pixel_std`. Ultralytics (AGPL-3.0) is run in tests only; the
+geometry below is written from its behavior, never copied.
+
+### Normalization
+
+- Every constant normalization is `y = (x / divisor - mean) / std`, computed in float32 in this order: the pixel is cast to
+  float32, divided by `divisor`, then `mean` is subtracted and the result is divided by `std`. The result equals
+  torchvision `ToTensor` + `Normalize`, Ultralytics `/ 255` and Detectron2 bit for bit (golden tests, `array_equal`).
+  A multiplication by `1 / 255` would differ in the last bit and is not used.
+- mmcv's `imnormalize` multiplies by `1 / std` computed in float64, so `imagenet_255` can differ from mmdet in the last bit.
+  This is documented, not tested as equal.
+- Presets bind `divisor`, `mean` and `std` only, stored per color (R, G, B) and arranged by `output_order`; they never bind
+  the channel order, resize, pad or dtype. They are the same for every input dtype (`"unit"` divides by 255 for `uint16` and
+  `float32` input too). A preset whose colors differ (`imagenet`, `imagenet_255`, `caffe`, `clip`) with `output_order="gray"`
+  raises `ValueError`.
+- `Normalize.per_image`: mean and population standard deviation (ddof 0) in float64 over the valid pixels (resized, cropped,
+  unpadded), cast to float32, then `y = (x - mean) / max(std, eps)`.
+- `Quantize(scale, zero_point)`: `q = clip(round_half_even(y / scale) + zero_point)` in float32, clipped to the output range.
+- float16 output is the float32 result rounded to nearest even, equal to NumPy's `astype(np.float16)` (overflow gives inf).
+- `dtype="uint8"` without `quantize` returns raw pixels and needs a normalization that is the identity; the input must hold
+  integers in 0..255 (`uint16` or `float32` input with other values raises `ValueError`, nothing is clipped).
+
+### Geometry
+
+All sizes are `(h, w)`. `round` is Python's round half to even.
+
+- `Letterbox(size, square, stride, center, scaleup)`: `r = min(H / h, W / w)` (`min(r, 1)` without `scaleup`); resized
+  `(round(h * r), round(w * r))`, each at least 1 and at most the target. `square=True` pads to `size`; `square=False` pads each
+  axis by `(size_axis - resized_axis) % stride` (the Ultralytics `auto` rule). With `center`, `left = dw // 2` and
+  `right = dw - left` (same for top and bottom): an odd pad puts the extra pixel right or bottom. Without `center` all
+  padding is right and bottom. Equal to Ultralytics `LetterBox` in every combination of `square`, `center` and `scaleup` (sizes 640, 650 and 416) on 40 shapes, uint8 bytes included.
+- `ResizeShorter(short, max_size, stride)`: the Detectron2 `ResizeShortestEdge` rule in float64: `s = short / min(h, w)`;
+  if `max(newh, neww) > max_size` both are multiplied by `max_size / max(newh, neww)`; then `int(v + 0.5)` per axis. mmdet's
+  rule can differ by one pixel when `max_size` applies.
+- `ResizeCrop(short, crop)`: shorter side to `short`, longer side `int(short * long / short_side)` (torchvision), then a
+  center crop with `top = round((h - ch) / 2)`. A crop larger than the resized image raises `ValueError` (torchvision pads).
+- `Resize(size)` stretches. `NoResize` keeps the size.
+- A side never rounds to 0: every resized side is at least 1.
+- Resizing is `cv2.resize` (default `INTER_LINEAR`) on the input in its own channel order and dtype. It is not PIL or
+  torchvision antialiased resizing, so pixel values differ from those libraries; sizes and offsets match.
+
+### Pad
+
+- `pad_value` is in pixel units before normalization, one number or one number per output channel. A pad of 114 with
+  `"unit"` becomes `114 / 255`.
+- `pad_value="mean"` gives a normalized value of exactly 0 (with `per_image` as well); with `Quantize` the stored value is
+  `zero_point`; with raw uint8 output it raises `ValueError`.
+
+### Batches
+
+- A list of images is padded right and bottom to the largest height and width, rounded up to the mode's `stride`. Modes
+  with a fixed output size (`Resize`, `Letterbox(square=True)`, `ResizeCrop`) are not rounded. `meta.batch_pad` records that
+  part and `meta.pad` includes it.
+- All images of a call share one channel count and dtype; `ValueError` names the first index that differs.
+
+### Metadata
+
+- `scale = (new_w / orig_w, new_h / orig_h)` after rounding, not the nominal ratio.
+- `to_original`: `x = (x_in - pad_left + crop_x) / sx`, `y = (y_in - pad_top + crop_y) / sy`, on HBB `(N, 4)` and OBB
+  `(N, 4, 2)`, in the dtype of the boxes. `clip=True` clips HBB to the original image; OBB raises `NotImplementedError`.
+- The output is not clamped unless `clip=True`; boxes outside the image stay outside.

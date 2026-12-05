@@ -4,6 +4,37 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.7.0 - unreleased
+
+Preprocessing for every model family. Existing behavior is unchanged. The roadmap is renumbered: 0.8 is classification and
+mask post-processing, 0.9 upstream work with SAHI and supervision.
+
+### Added
+
+- `fpp.Preprocessor`: one configured, reusable object that turns an image or a list of images into a model-ready batch
+  (resize, pad, channel order, normalize, dtype, layout) and returns a `BatchMeta`. `input_order` (`rgb`, `bgr`, `rgba`,
+  `bgra`, `gray`) and `output_order` (`rgb`, `bgr`, `gray`) are required and have no default; gray to 3 channels needs
+  `gray_to_3ch=True`; `out=` fills a preallocated array; `to_dict()` / `from_dict()`.
+- Resize modes `fpp.Resize`, `Letterbox` (square or not, centered or not, custom pad value, one value per channel),
+  `ResizeShorter` (Detectron2 rule, with `max_size`), `ResizeCrop` (torchvision `Resize` + `CenterCrop`) and `NoResize`.
+  Letterbox geometry equals Ultralytics `LetterBox` in tests.
+- `fpp.Normalize`: presets `none`, `unit`, `signed`, `imagenet`, `imagenet_255`, `caffe`, `clip`, custom divisor, mean and
+  std (scalar or per channel), and per-image statistics; `fpp.Quantize` for `int8` and `uint8` output. The formula
+  `(x / divisor - mean) / std` in float32 equals torchvision, Ultralytics and Detectron2 bit for bit.
+- Output dtypes float32, float16, uint8 and int8; layouts `nchw` and `nhwc`; input `uint8`, `uint16` and `float32` arrays
+  with any strides, and PIL images.
+- `fpp.ImageMeta` and `fpp.BatchMeta`: `to_original` and `to_input` map HBB `(N, 4)` and OBB `(N, 4, 2)` boxes between the
+  model input and the original image (per box with `image_index`, optional `clip` for HBB), with `to_dict()` / `from_dict()`.
+- C++: `fastpipo/preprocess/pack.hpp`, a header-only kernel for the fused pass (12 bindings `_core.pack_<in>_<out>`, GIL
+  released), with Catch2 tests under ASan/UBSan.
+- Benchmarks in `benchmarks/results/v0.7/` (record only, no speed gate): 1.1× to 1.9× faster than the usual NumPy chain,
+  slower than `cv2.dnn.blobFromImages` on a plain resize.
+
+### Notes
+
+- cv2 is an optional dependency, imported only when a mode resizes (`pip install opencv-python` or
+  `opencv-python-headless`, not both). The runtime dependency stays `numpy>=1.26`. Tests pin `opencv-python==5.1.0.95`.
+
 ## 0.6.0 - 2026-12-05
 
 3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is

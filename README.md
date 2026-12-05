@@ -6,13 +6,14 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for the pre- and
-post-processing steps around deployed vision models. It covers merging detections from tiled
+post-processing steps around deployed vision models. Since 0.7 it also prepares model input (resize, pad, channel
+order, normalize, dtype, layout) for classifiers, detectors and segmentation models. It covers merging detections from tiled
 inference (NMS, NMM and greedy NMM on horizontal and oriented boxes) and, since 0.4, soft-NMS and
 weighted box fusion for model ensembles and test-time augmentation, with exact compatibility with
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.6.0, early.** The API may change before 1.0.
+Status: **0.7.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -29,6 +30,9 @@ Status: **0.6.0, early.** The API may change before 1.0.
 - Since 0.6, the same for 3D and 1D fusion (`weighted_boxes_fusion_3d` and `_1d`), also as the native call
   `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes and `(N, 2)` line segments. Speedups are in
   [Performance](#performance).
+- Since 0.7 (unreleased), `fpp.Preprocessor` prepares input for any model family and maps boxes back to the original image
+  ([Preprocessing](#preprocessing)). Speed is a by-product: 1.1× to 1.9× faster than the usual NumPy chain, and slower than
+  `cv2.dnn.blobFromImages` on a plain resize ([measured](benchmarks/results/v0.7/README.md)).
 
 ## The problem
 
@@ -257,6 +261,52 @@ ensemble-boxes' exact result.
 `soft_nms`, ...) raise `NotImplementedError` on these shapes: no reference defines them there. 3D `conf_type` is `avg` or
 `max`; 1D has all four of ensemble-boxes.
 
+## Preprocessing
+
+`fpp.Preprocessor` is configured once and called on one image or a list of images. It resizes, pads, reorders channels,
+normalizes, casts and lays out the batch, and returns `meta` to map boxes back to the original image. Resizing uses
+`cv2.resize`: install `opencv-python` or `opencv-python-headless` (one of them, imported only when a mode resizes).
+The channel orders have no default, because guessing them gives silently wrong colors.
+
+```python
+import cv2
+import fastpipo as fpp
+
+img = cv2.imread("street.jpg")                        # BGR uint8
+
+pre = fpp.Preprocessor(
+    resize=fpp.Letterbox(640, pad_value=114),
+    normalize="unit",                                 # divide by 255
+    input_order="bgr",                                # required, no default
+    output_order="rgb",                               # required, no default
+)
+x, meta = pre(img)                                    # float32 (1, 3, 640, 640)
+
+boxes = model(x)                                      # xyxy in model-input pixels, shape (N, 4) or (N, 4, 2)
+boxes = meta.to_original(boxes)                       # back in the original image
+```
+
+| Resize mode | What it does |
+| --- | --- |
+| `fpp.Resize(size)` | stretch to `size` |
+| `fpp.Letterbox(size, square=True, stride=32, pad_value=114, center=True, scaleup=True)` | keep the aspect ratio, pad (`square=False`: pad to a multiple of `stride` only) |
+| `fpp.ResizeShorter(short, max_size=None, stride=1, pad_value=0)` | shorter side to `short`, capped by `max_size` (Detectron2 rule); batches pad to the largest image |
+| `fpp.ResizeCrop(short, crop)` | shorter side to `short`, then center crop (torchvision rule) |
+| `fpp.NoResize(stride=1, pad_value=0)` or `resize=None` | keep the size |
+
+`normalize` is a preset name (`"none"`, `"unit"`, `"signed"`, `"imagenet"`, `"imagenet_255"`, `"caffe"`, `"clip"`),
+`fpp.Normalize(divisor, mean, std)` with a number or one value per output channel (in `output_order`),
+or `fpp.Normalize.per_image()`; `fpp.Quantize(scale, zero_point)` gives `int8` / `uint8` output. The formula is
+`(x / divisor - mean) / std` in float32, so the result equals torchvision's `ToTensor` + `Normalize`, Ultralytics' `/ 255`
+and Detectron2's `(x - mean) / std` bit for bit. `pad_value` is in pixel units before normalization (a number or one per
+channel); `pad_value="mean"` pads with a normalized 0. Inputs are `uint8`, `uint16` or `float32` NumPy arrays (any strides)
+or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float16"`, `"uint8"` or `"int8"`;
+`pre(images, out=buffer)` fills a preallocated array. Gray input to a 3-channel model needs `gray_to_3ch=True`.
+`pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration, and `meta.to_dict()` the per-image metadata.
+
+Not included: classifier and mask post-processing (planned for 0.8), converting color to gray, GPU tensors,
+augmentation. The rules and their tests are in `docs/semantics.md` ("v0.7 preprocessing rules").
+
 ## Semantics
 
 `semantics="sahi"` (default) and `semantics="supervision"` select which library's behavior is
@@ -401,8 +451,8 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 ## Roadmap
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
-boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 fused CPU preprocessing (optional),
-0.8 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
+boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
+0.8 classification and mask post-processing, 0.9 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

@@ -4,7 +4,7 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
-## 0.6.0 (unreleased, held together with 0.3.0 to 0.5.0)
+## 0.6.0 - 2026-12-05
 
 3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is
 unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and
@@ -46,7 +46,7 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
   `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
 - The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.
 
-## 0.5.0 (unreleased, held together with 0.3.0 and 0.4.0)
+## 0.5.0 - 2026-12-05
 
 Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).
 Existing behavior is unchanged, except that `fpp.soft_nms` and `merge_tiles(method="soft_nms")` accept `(N, 4, 2)`
@@ -82,7 +82,7 @@ corners where they raised `NotImplementedError`.
 - The `NotImplementedError` for `(N, 4, 2)` input to `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and
   `merge_tiles(method="wbf")` no longer names a version: neither reference defines WBF on corners.
 
-## 0.4.0 (unreleased, held together with 0.3.0)
+## 0.4.0 - 2026-12-05
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
 ensemble-boxes 1.0.11. Existing behavior is unchanged, except that `merge_tiles(method="wbf")` is now a
@@ -111,7 +111,7 @@ valid method instead of an error.
 - Linear-time cluster updates in the ensemble-boxes WBF, a quantile-based extent in the envelope index (one box
   spanning the image no longer makes fusion quadratic), and a single scratch array in the soft-NMS selection.
 
-## 0.3.0 - 2026-12-02
+## 0.3.0 - 2026-12-05
 
 Oriented boxes. HBB behavior is unchanged.
 

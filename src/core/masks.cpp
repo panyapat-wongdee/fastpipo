@@ -245,4 +245,192 @@ void paste_threshold(const float* padded, std::int32_t size, const std::int64_t*
     }
 }
 
+
+}  // namespace fastpipo::masks
+
+#include <map>
+#include <numeric>
+
+#include "fastpipo/masks/overlap.hpp"
+
+namespace fastpipo::masks {
+
+namespace {
+
+struct CropRef {
+    const std::uint8_t* data;
+    std::int32_t x, y, h, w;
+};
+
+CropRef crop_ref(const CropSet& c, std::size_t i) {
+    return CropRef{c.data + c.indptr[i], c.offsets[2 * i], c.offsets[2 * i + 1], c.shapes[2 * i],
+                   c.shapes[2 * i + 1]};
+}
+
+std::int64_t intersect_count(const CropRef& a, const CropRef& b) {
+    const std::int32_t x0 = std::max(a.x, b.x), x1 = std::min(a.x + a.w, b.x + b.w);
+    const std::int32_t y0 = std::max(a.y, b.y), y1 = std::min(a.y + a.h, b.y + b.h);
+    if (x1 <= x0 || y1 <= y0) return 0;
+    std::int64_t n = 0;
+    for (std::int32_t y = y0; y < y1; ++y) {
+        const std::uint8_t* pa = a.data + static_cast<std::int64_t>(y - a.y) * a.w + (x0 - a.x);
+        const std::uint8_t* pb = b.data + static_cast<std::int64_t>(y - b.y) * b.w + (x0 - b.x);
+        for (std::int32_t k = 0; k < x1 - x0; ++k) n += (pa[k] & pb[k]) != 0;
+    }
+    return n;
+}
+
+}  // namespace
+
+double overlap_value(std::int64_t inter, std::int64_t area_a, std::int64_t area_b, Metric metric,
+                     CountType type) {
+    if (type == CountType::F32) {
+        const float fa = static_cast<float>(area_a), fb = static_cast<float>(area_b);
+        const float fi = static_cast<float>(inter);
+        const float denom = metric == Metric::IoU ? (fa + fb) - fi : std::min(fa, fb);
+        if (denom == 0.0f) return 0.0;
+        return static_cast<double>(fi / denom);
+    }
+    const double da = static_cast<double>(area_a), db = static_cast<double>(area_b);
+    const double di = static_cast<double>(inter);
+    const double denom = metric == Metric::IoU ? (da + db) - di : std::min(da, db);
+    if (denom == 0.0) return 0.0;
+    return di / denom;
+}
+
+double mask_overlap(const CropSet& c, std::size_t a, std::size_t b, Metric metric, CountType type) {
+    const std::int64_t ia = crop_area(c, a), ib = a == b ? ia : crop_area(c, b);
+    return overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), ia, ib, metric, type);
+}
+
+std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const std::int64_t* j,
+                                  std::size_t e, Metric metric) {
+    std::vector<std::int64_t> area(c.n);
+    for (std::size_t k = 0; k < c.n; ++k) area[k] = crop_area(c, k);
+    const CountType t = count_type(c.image_h, c.image_w);
+    std::vector<double> out(e);
+    for (std::size_t k = 0; k < e; ++k) {
+        const auto a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
+        out[k] = overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), area[a], area[b], metric, t);
+    }
+    return out;
+}
+
+namespace {
+
+// The OR of a group: a growing crop.
+struct Candidate {
+    std::int32_t x = 0, y = 0, h = 0, w = 0;
+    std::vector<std::uint8_t> px;
+    std::int64_t area = 0;
+
+    void init(const CropRef& r) {
+        x = r.x;
+        y = r.y;
+        h = r.h;
+        w = r.w;
+        px.assign(r.data, r.data + static_cast<std::size_t>(h) * w);
+        area = 0;
+        for (auto v : px) area += v != 0;
+    }
+
+    CropRef ref() const { return CropRef{px.data(), x, y, h, w}; }
+
+    void merge(const CropRef& r) {
+        if (r.h == 0 || r.w == 0) return;
+        if (h == 0 || w == 0) {
+            init(r);
+            return;
+        }
+        const std::int32_t nx = std::min(x, r.x), ny = std::min(y, r.y);
+        const std::int32_t nx2 = std::max(x + w, r.x + r.w), ny2 = std::max(y + h, r.y + r.h);
+        if (nx != x || ny != y || nx2 != x + w || ny2 != y + h) {
+            const std::int32_t nw = nx2 - nx, nh = ny2 - ny;
+            std::vector<std::uint8_t> grown(static_cast<std::size_t>(nh) * nw, 0);
+            for (std::int32_t r0 = 0; r0 < h; ++r0)
+                std::memcpy(grown.data() + static_cast<std::size_t>(r0 + y - ny) * nw + (x - nx),
+                            px.data() + static_cast<std::size_t>(r0) * w, static_cast<std::size_t>(w));
+            px.swap(grown);
+            x = nx;
+            y = ny;
+            w = nw;
+            h = nh;
+        }
+        for (std::int32_t r0 = 0; r0 < r.h; ++r0) {
+            std::uint8_t* dst = px.data() + static_cast<std::size_t>(r0 + r.y - y) * w + (r.x - x);
+            const std::uint8_t* src = r.data + static_cast<std::size_t>(r0) * r.w;
+            for (std::int32_t k = 0; k < r.w; ++k) {
+                if (src[k] && !dst[k]) ++area;
+                dst[k] |= src[k] != 0;
+            }
+        }
+    }
+};
+
+bool rects_overlap(const Candidate& a, const CropRef& b) {
+    return a.h > 0 && a.w > 0 && b.h > 0 && b.w > 0 && std::max(a.x, b.x) < std::min(a.x + a.w, b.x + b.w) &&
+           std::max(a.y, b.y) < std::min(a.y + a.h, b.y + b.h);
+}
+
+void append_crop(OwnedCrops& out, const CropRef& r) {
+    out.offsets.push_back(r.x);
+    out.offsets.push_back(r.y);
+    out.shapes.push_back(r.h);
+    out.shapes.push_back(r.w);
+    out.data.insert(out.data.end(), r.data, r.data + static_cast<std::size_t>(r.h) * r.w);
+    out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
+}
+
+}  // namespace
+
+MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
+                    Metric metric, double threshold) {
+    MaskGroups g;
+    g.indptr.push_back(0);
+    g.unions.indptr.push_back(0);
+    const CountType t = count_type(c.image_h, c.image_w);
+    std::vector<std::int64_t> area(c.n);
+    for (std::size_t k = 0; k < c.n; ++k) area[k] = crop_area(c, k);
+
+    std::map<std::int64_t, std::vector<std::size_t>> buckets;  // ascending class id
+    for (std::size_t k = 0; k < c.n; ++k) buckets[class_ids ? class_ids[k] : 0].push_back(k);
+    for (auto& [cls, ids] : buckets) {
+        std::sort(ids.begin(), ids.end(), [&](std::size_t a, std::size_t b) { return rank[a] < rank[b]; });
+        std::vector<std::size_t> order = ids;  // remaining, best rank first
+        while (!order.empty()) {
+            const std::size_t leader = order.front();
+            order.erase(order.begin());
+            const std::size_t first = g.indices.size();
+            g.indices.push_back(static_cast<std::int64_t>(leader));
+            Candidate cand;
+            cand.init(crop_ref(c, leader));
+            while (!order.empty()) {
+                std::vector<std::size_t> joined, rest;
+                for (std::size_t m : order) {
+                    const CropRef r = crop_ref(c, m);
+                    bool above = false;
+                    if (rects_overlap(cand, r)) {
+                        const double ov =
+                            overlap_value(intersect_count(cand.ref(), r), area[m], cand.area, metric, t);
+                        above = ov >= threshold && ov > 0.0;
+                    }
+                    (above ? joined : rest).push_back(m);
+                }
+                if (joined.empty()) break;
+                for (std::size_t m : joined) {
+                    cand.merge(crop_ref(c, m));
+                    g.indices.push_back(static_cast<std::int64_t>(m));
+                }
+                order.swap(rest);
+            }
+            g.indptr.push_back(static_cast<std::int64_t>(g.indices.size()));
+            if (g.indices.size() - first == 1)
+                append_crop(g.unions, crop_ref(c, leader));
+            else
+                append_crop(g.unions, cand.ref());
+        }
+    }
+    return g;
+}
+
 }  // namespace fastpipo::masks

@@ -27,6 +27,9 @@ class MergeResult:
     # envelope of its merged corners, a singleton keeps its input `xyxy` (the corner envelope by
     # default). None for axis-aligned results.
     xyxy: np.ndarray | None = None
+    # (K, H, W) bool or `CropMasks`, as the `masks=` input: the kept masks (NMS) or the union of each
+    # group (greedy NMM). None when no masks were given.
+    masks: object | None = None
 
 
 # Name used by the spike releases.
@@ -42,6 +45,8 @@ class SoftNmsResult:
     # (all when None), in input order. ensemble_boxes: the final layout of the reference loop
     # (buckets by ascending class id), filtered the same way.
     keep: np.ndarray
+    # The `keep` rows of the `masks=` input in `keep` order (dense or `CropMasks`); None without masks.
+    masks: object | None = None
 
 
 @dataclass(frozen=True)

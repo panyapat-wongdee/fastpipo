@@ -265,7 +265,18 @@ def _merge_impl(
     recheck_match=True,
     phase2=None,
     xyxy=None,
+    masks=None,
 ) -> MergeResult:
+    if masks is not None:
+        from . import _mask_merge
+
+        if xyxy is not None:
+            raise ValueError("xyxy= is only used with oriented boxes (N, 4, 2)")
+        run = _mask_merge.run_nms if method == "nms" else _mask_merge.run_greedy_nmm
+        return run(
+            boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
+            class_agnostic=class_agnostic, semantics=semantics,
+        )
     _reject_nd(boxes, method)
     oriented = _is_oriented(boxes)
     semantics = _resolve_semantics(semantics, oriented)
@@ -299,6 +310,7 @@ def greedy_nmm(
     class_agnostic=False,
     semantics=None,
     xyxy=None,
+    masks=None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
 
@@ -312,6 +324,10 @@ def greedy_nmm(
     ``oriented_box_non_max_merge`` only. The result then holds ``(K, 4, 2)`` merged corners and
     ``xyxy`` ``(K, 4)``; ``xyxy=`` (optional ``(N, 4)``) gives the boxes whose areas weight the
     merged score, the corner envelopes by default.
+
+    ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels and merges masks
+    by OR, as supervision's ``mask_non_max_merge`` does (``semantics`` resolves to ``"supervision"``;
+    ``result.masks`` holds the merged masks in the input form).
     """
     return _merge_impl(
         "greedy_nmm",
@@ -323,6 +339,7 @@ def greedy_nmm(
         class_agnostic=class_agnostic,
         semantics=semantics,
         xyxy=xyxy,
+        masks=masks,
     )
 
 
@@ -367,6 +384,7 @@ def nms_result(
     metric="iou",
     class_agnostic=False,
     semantics=None,
+    masks=None,
 ) -> MergeResult:
     """Like :func:`nms` but returns the full result (kept rows and suppressor groups)."""
     return _merge_impl(
@@ -378,6 +396,7 @@ def nms_result(
         metric=metric,
         class_agnostic=class_agnostic,
         semantics=semantics,
+        masks=masks,
     )
 
 
@@ -390,12 +409,16 @@ def nms(
     metric="iou",
     class_agnostic=False,
     semantics=None,
+    masks=None,
 ) -> np.ndarray:
     """Non-maximum suppression. Returns the input indices of the kept boxes (int64).
 
     With ``semantics="sahi"`` the order is that of SAHI's ``batched_nms`` (score descending,
     stable), with ``"supervision"`` ascending input order (supervision returns a mask). Boxes of
     different classes never suppress each other unless ``class_agnostic`` is true.
+
+    ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
+    ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
     """
     return nms_result(
         boxes,
@@ -405,4 +428,5 @@ def nms(
         metric=metric,
         class_agnostic=class_agnostic,
         semantics=semantics,
+        masks=masks,
     ).keep

@@ -52,6 +52,7 @@ def soft_nms(
     metric="iou",
     class_agnostic=False,
     semantics="supervision",
+    masks=None,
 ) -> SoftNmsResult:
     """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
@@ -62,8 +63,29 @@ def soft_nms(
     support ``semantics="supervision"`` only and reproduce ``sv.oriented_box_soft_non_max_suppression``: the
     overlap is the float64 oriented IoU or IoS of v0.3 and the decayed scores are float64.
 
+    ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides the overlap on pixels, as supervision's
+    ``mask_soft_non_max_suppression`` does (supervision semantics, Gaussian); ``result.masks`` holds the ``keep``
+    rows of the masks.
+
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
+    if masks is not None:
+        from . import _mask_merge
+
+        _mask_merge.resolve_semantics(semantics)
+        if method != "gaussian":
+            raise ValueError("masks= supports method='gaussian' only (supervision)")
+        metric_code = _METRICS.get(str(metric).lower())
+        if metric_code is None:
+            raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+        if not sigma > 0:
+            raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+        if score_threshold is not None and _is_nan(score_threshold):
+            raise ValueError("score_threshold must not be NaN")
+        return _mask_merge.run_soft_nms(
+            boxes, scores, class_ids, masks, sigma=sigma, score_threshold=score_threshold,
+            metric_code=metric_code, class_agnostic=class_agnostic,
+        )
     _reject_nd(boxes, "soft_nms")
     if semantics not in _SOFT_SEMANTICS:
         raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_SOFT_SEMANTICS)}")

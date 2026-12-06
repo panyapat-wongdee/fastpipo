@@ -21,6 +21,7 @@
 #include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
 #include "fastpipo/masks/decode.hpp"
+#include "fastpipo/masks/overlap.hpp"
 #include "fastpipo/merge.hpp"
 #include "fastpipo/preprocess/pack.hpp"
 
@@ -664,6 +665,65 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
 }
 
+using I32Pairs = nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
+
+// Validates the CSR arrays of a CropMasks (the Python class already did; this guards the raw call).
+masks::CropSet crop_set_from(const Vec<std::uint8_t>& data, const Vec<std::int64_t>& indptr,
+                             const I32Pairs& offsets, const I32Pairs& shapes, std::int64_t h,
+                             std::int64_t w) {
+    const std::size_t n = offsets.shape(0);
+    if (shapes.shape(0) != n || indptr.shape(0) != n + 1 || h < 0 || w < 0)
+        throw std::invalid_argument("inconsistent crop arrays");
+    const std::int64_t* ip = indptr.data();
+    if (ip[0] != 0 || ip[n] != static_cast<std::int64_t>(data.shape(0)))
+        throw std::invalid_argument("inconsistent crop arrays");
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::int64_t ch = shapes.data()[2 * i], cw = shapes.data()[2 * i + 1];
+        const std::int64_t x = offsets.data()[2 * i], y = offsets.data()[2 * i + 1];
+        if (ch < 0 || cw < 0 || x < 0 || y < 0 || x + cw > w || y + ch > h || ip[i + 1] - ip[i] != ch * cw)
+            throw std::invalid_argument("invalid crop");
+    }
+    return masks::CropSet{data.data(), ip, offsets.data(), shapes.data(), n,
+                          static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
+}
+
+nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr,
+                                                     I32Pairs offsets, I32Pairs shapes, std::int64_t h,
+                                                     std::int64_t w, Vec<std::int64_t> i,
+                                                     Vec<std::int64_t> j, int metric) {
+    const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
+    const std::size_t e = i.shape(0);
+    if (j.shape(0) != e || metric < 0 || metric > 1) throw std::invalid_argument("invalid pair arguments");
+    for (std::size_t k = 0; k < e; ++k)
+        if (i.data()[k] < 0 || j.data()[k] < 0 || static_cast<std::size_t>(i.data()[k]) >= c.n ||
+            static_cast<std::size_t>(j.data()[k]) >= c.n)
+            throw std::invalid_argument("pair index out of range");
+    std::vector<double> out;
+    {
+        nb::gil_scoped_release release;
+        out = masks::pair_overlaps(c, i.data(), j.data(), e, metric == 0 ? Metric::IoU : Metric::IoS);
+    }
+    return wrap(std::move(out), {e});
+}
+
+nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
+                      I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
+                      std::optional<ClassVec> class_ids, int metric, double threshold) {
+    const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
+    if (rank.shape(0) != c.n || (class_ids && class_ids->shape(0) != c.n) || metric < 0 || metric > 1)
+        throw std::invalid_argument("invalid mask_nmm arguments");
+    masks::MaskGroups g;
+    {
+        nb::gil_scoped_release release;
+        g = masks::mask_nmm(c, rank.data(), class_ids ? class_ids->data() : nullptr,
+                            metric == 0 ? Metric::IoU : Metric::IoS, threshold);
+    }
+    const std::size_t k = g.indptr.size() - 1, m = g.indices.size(), nd = g.unions.data.size();
+    return nb::make_tuple(wrap(std::move(g.indptr), {k + 1}), wrap(std::move(g.indices), {m}),
+                          wrap(std::move(g.unions.data), {nd}), wrap(std::move(g.unions.indptr), {k + 1}),
+                          wrap(std::move(g.unions.offsets), {k, 2}), wrap(std::move(g.unions.shapes), {k, 2}));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -765,6 +825,12 @@ NB_MODULE(_core, m) {
           nb::arg("bounds").none() = nb::none());
     m.def("paste_threshold", &paste_threshold_py, nb::arg("padded"), nb::arg("boxes"), nb::arg("h"),
           nb::arg("w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
+    m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),
+          nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("i"),
+          nb::arg("j"), nb::arg("metric"));
+    m.def("mask_nmm", &mask_nmm_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
+          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("class_ids").none(),
+          nb::arg("metric"), nb::arg("threshold"));
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

@@ -67,6 +67,35 @@ void crops_to_dense(const CropSet& c, std::uint8_t* out) {
     }
 }
 
+OwnedCrops shift_clip(const CropSet& c, const std::int32_t* dx, const std::int32_t* dy,
+                      std::int32_t out_h, std::int32_t out_w) {
+    OwnedCrops out;
+    out.indptr.assign(1, 0);
+    for (std::size_t i = 0; i < c.n; ++i) {
+        const std::int64_t x = static_cast<std::int64_t>(c.offsets[2 * i]) + dx[i];
+        const std::int64_t y = static_cast<std::int64_t>(c.offsets[2 * i + 1]) + dy[i];
+        const std::int64_t h = c.shapes[2 * i], w = c.shapes[2 * i + 1];
+        const std::int64_t x0 = std::max<std::int64_t>(x, 0), x1 = std::min<std::int64_t>(x + w, out_w);
+        const std::int64_t y0 = std::max<std::int64_t>(y, 0), y1 = std::min<std::int64_t>(y + h, out_h);
+        if (x1 <= x0 || y1 <= y0) {
+            out.offsets.insert(out.offsets.end(), {0, 0});
+            out.shapes.insert(out.shapes.end(), {0, 0});
+        } else {
+            const std::uint8_t* src = c.data + c.indptr[i];
+            out.offsets.push_back(static_cast<std::int32_t>(x0));
+            out.offsets.push_back(static_cast<std::int32_t>(y0));
+            out.shapes.push_back(static_cast<std::int32_t>(y1 - y0));
+            out.shapes.push_back(static_cast<std::int32_t>(x1 - x0));
+            for (std::int64_t r = y0; r < y1; ++r) {
+                const std::uint8_t* row = src + (r - y) * w + (x0 - x);
+                out.data.insert(out.data.end(), row, row + (x1 - x0));
+            }
+        }
+        out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
+    }
+    return out;
+}
+
 std::int64_t crop_area(const CropSet& c, std::size_t i) {
     std::int64_t a = 0;
     for (std::int64_t k = c.indptr[i]; k < c.indptr[i + 1]; ++k) a += c.data[k] != 0;
@@ -381,6 +410,35 @@ void append_crop(OwnedCrops& out, const CropRef& r) {
     out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
 }
 
+// Appends the tight crop of the candidate (an empty crop when it has no pixel).
+void append_tight(OwnedCrops& out, const Candidate& cand) {
+    std::int32_t y0 = cand.h, y1 = -1, x0 = cand.w, x1 = -1;
+    for (std::int32_t r = 0; r < cand.h; ++r) {
+        const std::uint8_t* row = cand.px.data() + static_cast<std::size_t>(r) * cand.w;
+        for (std::int32_t k = 0; k < cand.w; ++k)
+            if (row[k]) {
+                y0 = std::min(y0, r);
+                y1 = std::max(y1, r);
+                x0 = std::min(x0, k);
+                x1 = std::max(x1, k);
+            }
+    }
+    if (y1 < 0) {
+        append_crop(out, CropRef{nullptr, 0, 0, 0, 0});
+        return;
+    }
+    const std::int32_t th = y1 - y0 + 1, tw = x1 - x0 + 1;
+    out.offsets.push_back(cand.x + x0);
+    out.offsets.push_back(cand.y + y0);
+    out.shapes.push_back(th);
+    out.shapes.push_back(tw);
+    for (std::int32_t r = 0; r < th; ++r) {
+        const std::uint8_t* row = cand.px.data() + static_cast<std::size_t>(y0 + r) * cand.w + x0;
+        out.data.insert(out.data.end(), row, row + tw);
+    }
+    out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
+}
+
 }  // namespace
 
 MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
@@ -427,7 +485,7 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
             if (g.indices.size() - first == 1)
                 append_crop(g.unions, crop_ref(c, leader));
             else
-                append_crop(g.unions, cand.ref());
+                append_tight(g.unions, cand);  // supervision's union crop is the tight box of the union
         }
     }
     return g;

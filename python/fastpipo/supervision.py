@@ -4,9 +4,10 @@ and ``box_weighted_box_fusion``.
 
 Both functions take the same arguments as ``Detections.with_nms`` / ``with_nmm`` and return the
 same result (boxes, confidences, class ids, tracker ids, ``data`` columns and metadata of the
-winners). Detections that FastPiPo does not handle (masks, integer boxes or corners, odd
-dtypes, missing confidence or class ids) are passed to supervision's own method, so behavior and
-error messages stay those of supervision. ``supervision`` is imported only when needed.
+winners). Masks (dense ``bool`` arrays and ``CompactMask``) are decided on pixels by FastPiPo. Detections that
+FastPiPo does not handle (uint8 masks, masks with oriented boxes, integer boxes or corners, odd dtypes,
+missing confidence or class ids) are passed to supervision's own method, so behavior and error messages stay
+those of supervision. ``supervision`` is imported only when needed.
 
 Typical use with ``InferenceSlicer``::
 
@@ -49,9 +50,44 @@ def _has_obb(detections) -> bool:
     return ORIENTED_BOX_COORDINATES in detections.data
 
 
+def _crop_masks(detections):
+    """The masks of ``detections`` as `fpp.CropMasks`, or None when FastPiPo does not take them
+    (no masks, uint8 or other non-bool dense masks, a mask count that differs from the boxes)."""
+    from ._masks import CropMasks
+
+    mask = detections.mask
+    if mask is None:
+        return None
+    if isinstance(mask, np.ndarray):
+        if mask.dtype != np.bool_ or mask.ndim != 3 or mask.shape[0] != len(detections):
+            return None
+        return CropMasks.from_dense(mask)
+    from supervision.detection.compact_mask import CompactMask
+
+    if isinstance(mask, CompactMask) and len(mask) == len(detections):
+        return from_compact_mask(mask)
+    return None
+
+
+def _masks_ok(detections) -> bool:
+    """True when the masks (if any) can be decided by FastPiPo: bool dense or CompactMask, no oriented boxes."""
+    if detections.mask is None:
+        return True
+    if _has_obb(detections):
+        return False  # supervision's mask path ignores the corners; keep its exact behavior
+    mask = detections.mask
+    if isinstance(mask, np.ndarray):
+        return mask.dtype == np.bool_ and mask.ndim == 3 and mask.shape[0] == len(detections)
+    try:
+        from supervision.detection.compact_mask import CompactMask
+    except ImportError:  # pragma: no cover
+        return False
+    return isinstance(mask, CompactMask) and len(mask) == len(detections)
+
+
 def _fast_path(detections, class_agnostic) -> bool:
     """True when FastPiPo can reproduce supervision's result for these detections."""
-    if detections.mask is not None:
+    if not _masks_ok(detections):
         return False
     xyxy, conf = detections.xyxy, detections.confidence
     if _has_obb(detections):
@@ -105,6 +141,7 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         metric=_metric_name(overlap_metric),
         class_agnostic=class_agnostic,
         semantics="supervision",
+        masks=_crop_masks(detections),
     )
     return detections[keep]
 
@@ -129,8 +166,11 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         class_agnostic=class_agnostic,
         semantics="supervision",
         xyxy=None if corners is None else detections.xyxy,
+        masks=_crop_masks(detections),
     )
     out = detections[r.keep]  # fancy indexing copies, so the winners' columns are safe to edit
+    if r.masks is not None:
+        out.mask = to_compact_mask(r.masks) if _is_compact(detections.mask) else r.masks.to_dense()
     merged = np.diff(r.groups.indptr) > 0
     if corners is None:
         out.xyxy = r.boxes  # singletons are unchanged; merged groups get promote_types(input, float32)
@@ -153,9 +193,17 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
 # soft-NMS and weighted box fusion
 
 
+def _is_compact(mask) -> bool:
+    if mask is None or isinstance(mask, np.ndarray):
+        return False
+    from supervision.detection.compact_mask import CompactMask
+
+    return isinstance(mask, CompactMask)
+
+
 def _soft_fast_path(detections, class_agnostic) -> bool:
     """True when FastPiPo reproduces ``Detections.with_soft_nms`` for these detections."""
-    if detections.mask is not None:
+    if not _masks_ok(detections):
         return False
     xyxy, conf = detections.xyxy, detections.confidence
     if conf is None or xyxy.dtype not in _FLOATS or conf.dtype not in _FLOATS:
@@ -184,8 +232,9 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
     """``detections.with_soft_nms(...)`` computed by FastPiPo (supervision semantics).
 
     Returns a copy with the decayed confidence; with ``score_threshold`` the detections whose decayed
-    confidence is at or below it are dropped. Mask and oriented-box detections, and detections with an
-    infinite box coordinate or confidence, are passed to supervision. NaN in the boxes, the confidence or
+    confidence is at or below it are dropped. Masks (dense bool or ``CompactMask``) are decided on pixels. Oriented-box
+    detections, masks with oriented boxes, other mask types, and detections with an infinite box coordinate or
+    confidence, are passed to supervision. NaN in the boxes, the confidence or
     ``sigma`` raises ``ValueError``.
     """
     if len(detections) == 0:
@@ -205,7 +254,7 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
         raise ValueError("score_threshold must not be NaN")
     result = _soft_nms(
         boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
-        semantics="supervision",
+        semantics="supervision", masks=_crop_masks(detections),
     )
     out = detections[np.arange(len(detections))]
     out.confidence = result.scores

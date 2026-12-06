@@ -1,0 +1,143 @@
+"""fastpipo.supervision on masked Detections and merge_tiles(masks=) against supervision 0.32.3."""
+
+import numpy as np
+import pytest
+
+import fastpipo as fpp
+from fastpipo import supervision as fsv
+
+sv = pytest.importorskip("supervision")
+from supervision.detection.compact_mask import CompactMask  # noqa: E402
+from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
+
+from test_mask_merge_golden import blobs, inputs  # noqa: E402
+
+
+def make(n, seed, compact, h=64, w=64, with_classes=True):
+    m = blobs(n, h, w, seed)
+    b, s, c = inputs(m, seed, with_classes)
+    mask = CompactMask.from_dense(m, b, (h, w)) if compact else m
+    return sv.Detections(xyxy=b, mask=mask, confidence=s, class_id=c)
+
+
+def assert_same(a, b):
+    assert len(a) == len(b)
+    assert np.array_equal(a.xyxy, b.xyxy) and a.xyxy.dtype == b.xyxy.dtype
+    assert np.array_equal(a.confidence, b.confidence) and a.confidence.dtype == b.confidence.dtype
+    if a.class_id is None:
+        assert b.class_id is None
+    else:
+        assert np.array_equal(a.class_id, b.class_id)
+    assert type(a.mask) is type(b.mask)
+    if isinstance(a.mask, CompactMask):
+        assert np.array_equal(a.mask.offsets, b.mask.offsets)
+        assert np.array_equal(a.mask._crop_shapes, b.mask._crop_shapes)
+        assert a.mask.image_shape == b.mask.image_shape
+        for x, y in zip(a.mask._rles, b.mask._rles):
+            assert np.array_equal(x, y)
+        assert np.array_equal(a.mask.to_dense(), b.mask.to_dense())
+    else:
+        assert np.array_equal(a.mask, b.mask)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+@pytest.mark.parametrize("metric", ["IOU", "IOS"])
+@pytest.mark.parametrize("agnostic", [False, True])
+@pytest.mark.parametrize("n,seed", [(30, 1), (120, 2)])
+def test_with_nms_nmm_soft(compact, metric, agnostic, n, seed):
+    det = make(n, seed, compact)
+    om = OverlapMetric.from_value(metric)
+    assert_same(fsv.with_nms(det, 0.4, agnostic, metric), det.with_nms(0.4, agnostic, om))
+    assert_same(fsv.with_nmm(det, 0.25, agnostic, metric), det.with_nmm(0.25, agnostic, om))
+    a, b = fsv.with_soft_nms(det, 0.5, agnostic, 0.3), det.with_soft_nms(0.5, agnostic, 0.3)
+    assert_same(a, b)
+    assert_same(fsv.with_soft_nms(det, 0.7, agnostic), det.with_soft_nms(0.7, agnostic))
+
+
+def test_nmm_uses_fastpipo(monkeypatch):
+    import fastpipo._api as api
+
+    calls = []
+    orig = api.greedy_nmm
+    monkeypatch.setattr(api, "greedy_nmm", lambda *a, **k: calls.append(1) or orig(*a, **k))
+    fsv.with_nmm(make(20, 3, False), 0.3, False, "IOU")
+    assert calls
+
+
+def test_uint8_masks_are_delegated():
+    det = make(20, 4, False)
+    det.mask = det.mask.astype(np.uint8)
+    om = OverlapMetric.IOU
+    assert_same(fsv.with_nms(det, 0.4, False, "IOU"), det.with_nms(0.4, False, om))
+
+
+def test_five_column_class_agnostic_without_class_ids():
+    det = make(25, 5, False, with_classes=False)
+    assert_same(fsv.with_nmm(det, 0.3, True, "IOS"), det.with_nmm(0.3, True, OverlapMetric.IOS))
+
+
+def _slicer_callback():
+    """A callback with distinct scores across tiles (a per-run counter), deterministic content per call."""
+    state = {"k": 0}
+
+    def callback(tile):
+        k = state["k"]
+        state["k"] += 1
+        h, w = tile.shape[:2]
+        m = blobs(6, h, w, 100 + k, spread=0.2)
+        b, s, c = inputs(m, 200 + k)
+        s = (s * 0.5 + np.float32(k) * 0.001).astype(np.float32)
+        return sv.Detections(xyxy=b, mask=m, confidence=s, class_id=c)
+
+    return callback
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_inference_slicer_with_nmm_and_nms(compact):
+    image = np.zeros((120, 150, 3), np.uint8)
+    for flt, fn in ((sv.OverlapFilter.NON_MAX_MERGE, fsv.with_nmm), (sv.OverlapFilter.NON_MAX_SUPPRESSION, fsv.with_nms)):
+        own = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16), overlap_filter=flt,
+                                 iou_threshold=0.3, overlap_metric="IOS", compact_masks=compact)
+        raw = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
+                                 overlap_filter=sv.OverlapFilter.NONE, compact_masks=compact)
+        want = own(image)
+        got = fn(raw(image), threshold=0.3, class_agnostic=False, overlap_metric="IOS")
+        assert len(got) == len(want) > 0
+        assert np.array_equal(got.xyxy, want.xyxy) and np.array_equal(got.confidence, want.confidence)
+        assert np.array_equal(got.class_id, want.class_id)
+        assert type(got.mask) is type(want.mask)
+        assert np.array_equal(np.asarray(got.mask), np.asarray(want.mask))
+
+
+def test_merge_tiles_masks_equal_slicer():
+    image = np.zeros((120, 150, 3), np.uint8)
+    records = []
+    base = _slicer_callback()
+
+    def recording(tile):
+        d = base(tile)
+        records.append(d)
+        return d
+
+    raw = sv.InferenceSlicer(recording, slice_wh=(64, 64), overlap_wh=(16, 16), overlap_filter=sv.OverlapFilter.NONE)
+    raw(image)
+    offsets = sv.InferenceSlicer._generate_offset((150, 120), (64, 64), (16, 16))
+    assert len(records) == len(offsets)
+    counts = np.array([len(d) for d in records])
+    boxes = np.concatenate([d.xyxy for d in records])
+    scores = np.concatenate([d.confidence for d in records])
+    classes = np.concatenate([d.class_id for d in records])
+    offs = np.array([[o[0], o[1]] for o in offsets])
+    own = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
+                             overlap_filter=sv.OverlapFilter.NON_MAX_MERGE, iou_threshold=0.3, overlap_metric="IOS")
+    want = own(image)
+    r = fpp.merge_tiles(boxes, scores, classes, counts, offs, masks=[d.mask for d in records], image_shape=(120, 150),
+                        method="greedy_nmm", threshold=0.3, metric="ios")
+    assert np.array_equal(r.boxes, want.xyxy) and np.array_equal(r.scores, want.confidence)
+    assert np.array_equal(r.masks, np.asarray(want.mask))
+    n = fpp.merge_tiles(boxes, scores, classes, counts, offs, masks=[fpp.CropMasks.from_dense(d.mask) for d in records],
+                        image_shape=(120, 150), method="nms", threshold=0.3, metric="ios")
+    own_nms = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
+                                 overlap_filter=sv.OverlapFilter.NON_MAX_SUPPRESSION, iou_threshold=0.3, overlap_metric="IOS")
+    want = own_nms(image)
+    assert np.array_equal(n.boxes, want.xyxy) and np.array_equal(n.masks.to_dense(), np.asarray(want.mask))

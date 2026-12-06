@@ -37,4 +37,9 @@ void crops_to_dense(const CropSet& c, std::uint8_t* out);
 // Number of True pixels of crop i.
 std::int64_t crop_area(const CropSet& c, std::size_t i);
 
+// Moves crop i by (dx[i], dy[i]) into an out_h x out_w image and clips it to the image; a crop that
+// ends up fully outside becomes an empty crop {0, 0} at offset {0, 0}. Pixels are unchanged.
+OwnedCrops shift_clip(const CropSet& c, const std::int32_t* dx, const std::int32_t* dy,
+                      std::int32_t out_h, std::int32_t out_w);
+
 }  // namespace fastpipo::masks

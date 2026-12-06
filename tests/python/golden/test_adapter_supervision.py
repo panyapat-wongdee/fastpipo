@@ -82,7 +82,7 @@ def test_empty_returns_the_same_object(fn):
 
 
 @pytest.mark.parametrize("fn", ["with_nms", "with_nmm"])
-def test_masks_are_delegated(fn):
+def test_masks_match_supervision(fn):
     masks = np.zeros((3, 20, 20), dtype=bool)
     masks[0, :10, :10] = masks[1, :10, :9] = True
     masks[2, 12:, 12:] = True

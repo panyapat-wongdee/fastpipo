@@ -84,6 +84,8 @@ def merge_tiles(
     recheck_match=True,
     sigma=0.5,
     num_models=None,
+    masks=None,
+    image_shape=None,
 ):
     """Shift per-tile detections to full-image coordinates and merge them.
 
@@ -131,8 +133,32 @@ def merge_tiles(
     return a :class:`fastpipo.SoftNmsResult` (decayed ``scores`` in input order, ``keep`` all rows) or a
     :class:`fastpipo.FusionResult`; ``metric`` defaults to ``"iou"`` for them. ``wbf`` rejects boxes with
     ``x2 < x1`` or ``y2 < y1`` and negative scores, as supervision does.
+
+    ``masks=`` (methods ``"nms"``, ``"greedy_nmm"`` and ``"soft_nms"``, supervision semantics) is a list with one
+    entry per tile: ``(n_t, h_t, w_t)`` bool or :class:`fastpipo.CropMasks` of that tile, ``n_t = tile_counts[t]``.
+    The masks are moved to the full image ``image_shape=(H, W)`` (taken from a ``Tiles``), clipped at its border as
+    ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds the moved
+    masks of the result rows, dense when every tile entry was dense and a ``CropMasks`` otherwise.
     """
     _reject_nd(boxes, "merge_tiles")
+    tile_sizes = None
+    if masks is not None:
+        if isinstance(tile_offsets, Tiles):
+            if image_shape is not None:
+                raise ValueError("image_shape is taken from the Tiles (tiles.image_shape); do not pass it")
+            image_shape = tile_offsets.image_shape
+            if semantics is None:
+                semantics = tile_offsets.semantics
+            tile_sizes = [
+                (int(y2 - y1), int(x2 - x1)) for x1, y1, x2, y2 in np.asarray(tile_offsets.xyxy)
+            ]
+            tile_offsets = tile_offsets.offsets
+        return _merge_tiles_masks(
+            boxes, scores, class_ids, tile_counts, tile_offsets, tile_sizes, masks, image_shape, full_shape,
+            threshold, method, metric, class_agnostic, semantics, sigma, num_models,
+        )
+    if image_shape is not None:
+        raise ValueError("image_shape is only used with masks=")
     semantics_from_tiles = False
     sahi_layout = isinstance(tile_offsets, Tiles) and tile_offsets.semantics == "sahi"
     if isinstance(tile_offsets, Tiles):
@@ -308,3 +334,95 @@ def _merge_soft_wbf(
         np.ascontiguousarray(w, dtype=np.float64), np.ascontiguousarray(s_raw, dtype=np.float64), c, metric_code,
         thr, num_models, out_dtype,
     )
+
+
+def _tile_crops(masks, counts, tile_sizes):
+    """One `CropMasks` for the rows of all tiles (tile coordinates) and whether every entry was dense."""
+    from ._masks import CropMasks, _as_crops
+
+    if not isinstance(masks, (list, tuple)) or len(masks) != counts.shape[0]:
+        got = len(masks) if isinstance(masks, (list, tuple)) else type(masks).__name__
+        raise ValueError(f"masks must be a list with one entry per tile ({counts.shape[0]}), got {got}")
+    parts, all_dense = [], True
+    for t, m in enumerate(masks):
+        crops, dense = _as_crops(m, int(counts[t]), name=f"masks[{t}]")
+        if tile_sizes is not None and tuple(crops.image_shape) != tile_sizes[t]:
+            raise ValueError(
+                f"masks[{t}] has size {tuple(crops.image_shape)}, but tile {t} is {tile_sizes[t]} (height, width)"
+            )
+        parts.append(crops)
+        all_dense = all_dense and dense
+    if not parts:
+        return None, True
+    lens = np.concatenate([np.diff(p.indptr) for p in parts])
+    indptr = np.zeros(lens.shape[0] + 1, dtype=np.int64)
+    np.cumsum(lens, out=indptr[1:])
+    h = max(p.image_shape[0] for p in parts)
+    w = max(p.image_shape[1] for p in parts)
+    merged = CropMasks(
+        np.concatenate([p.data for p in parts]),
+        indptr,
+        np.concatenate([p.offsets for p in parts]),
+        np.concatenate([p.shapes for p in parts]),
+        (h, w),
+    )
+    return merged, all_dense
+
+
+def _merge_tiles_masks(
+    boxes, scores, class_ids, tile_counts, tile_offsets, tile_sizes, masks, image_shape, full_shape, threshold,
+    method, metric, class_agnostic, semantics, sigma, num_models,
+):
+    """merge_tiles with masks: supervision's shift of boxes and masks, then the mask functions."""
+    import dataclasses
+
+    from . import _core, _mask_merge
+    from ._decode import _image_shape
+    from ._masks import CropMasks
+
+    if method not in ("nms", "greedy_nmm", "soft_nms"):
+        raise ValueError(f"masks= supports method 'nms', 'greedy_nmm' and 'soft_nms', got {method!r}")
+    _mask_merge.resolve_semantics(semantics)
+    if full_shape is not None:
+        raise ValueError("full_shape is not used with masks= (supervision semantics; use image_shape)")
+    if image_shape is None:
+        raise ValueError("masks= needs image_shape=(height, width) of the full image")
+    H, W = _image_shape(image_shape)
+    if _is_oriented(boxes):
+        raise ValueError("masks= is defined for (N, 4) boxes; oriented boxes (N, 4, 2) have no mask rule")
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    counts = _prepare_counts(tile_counts, n)
+    raw = _validate_offsets(tile_offsets, counts.shape[0])
+    if raw.size and np.abs(raw.astype(np.float64)).max() > 2**30:
+        raise ValueError("tile_offsets magnitude must be at most 2**30 with masks=")
+    dtype = np.result_type(b.dtype, raw.dtype)
+    if dtype not in (np.float32, np.float64):
+        dtype = np.dtype(np.float64)
+    crops, all_dense = _tile_crops(masks, counts, tile_sizes)
+    row_off = np.repeat(raw.astype(dtype), counts, axis=0)
+    w = b.astype(dtype) + np.concatenate([row_off, row_off], axis=1)
+    if crops is None:  # no tiles at all
+        crops = CropMasks.from_dense(np.zeros((0, H, W), np.bool_))
+    else:
+        d = np.repeat(raw.astype(np.int64), counts, axis=0).astype(np.int32)
+        data, indptr, offsets, shapes = _core.shift_crops(
+            np.ascontiguousarray(crops.data.view(np.uint8)), crops.indptr, np.ascontiguousarray(crops.offsets),
+            np.ascontiguousarray(crops.shapes), int(crops.image_shape[0]), int(crops.image_shape[1]),
+            np.ascontiguousarray(d[:, 0]), np.ascontiguousarray(d[:, 1]), H, W,
+        )
+        crops = CropMasks(data.view(np.bool_), indptr, offsets, shapes, (H, W))
+    if method == "soft_nms":
+        r = _soft_nms(
+            w, scores, class_ids, sigma=sigma, metric="iou" if metric is None else metric,
+            class_agnostic=class_agnostic, semantics="supervision", masks=crops,
+        )
+    else:
+        s = _prepare_scores(scores, n, b.dtype).astype(dtype)
+        run = _mask_merge.run_nms if method == "nms" else _mask_merge.run_greedy_nmm
+        r = run(
+            w, s, class_ids, crops, threshold=threshold,
+            metric=("iou" if method == "nms" else "ios") if metric is None else metric,
+            class_agnostic=class_agnostic, semantics="supervision",
+        )
+    return dataclasses.replace(r, masks=r.masks.to_dense() if all_dense else r.masks)

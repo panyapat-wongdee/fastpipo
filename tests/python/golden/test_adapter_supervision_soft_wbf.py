@@ -153,7 +153,7 @@ def test_with_soft_nms_nan_raises():
     assert_same(good.with_soft_nms(sigma=np.inf), fsv.with_soft_nms(good, sigma=np.inf))
 
 
-def test_with_soft_nms_mask_delegates():
+def test_with_soft_nms_mask_matches_supervision():
     det = make_detections("clustered", 30, np.float64, extras=False)
     masks = np.zeros((30, 20, 20), dtype=bool)
     for i in range(30):

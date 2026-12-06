@@ -724,6 +724,26 @@ nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs
                           wrap(std::move(g.unions.offsets), {k, 2}), wrap(std::move(g.unions.shapes), {k, 2}));
 }
 
+nb::tuple shift_crops_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
+                         I32Pairs shapes, std::int64_t src_h, std::int64_t src_w,
+                         Vec<std::int32_t> dx, Vec<std::int32_t> dy, std::int64_t out_h,
+                         std::int64_t out_w) {
+    // The source image size only bounds the crops of the input; tiles of different sizes are
+    // passed with the largest one.
+    const auto c = crop_set_from(data, indptr, offsets, shapes, src_h, src_w);
+    if (dx.shape(0) != c.n || dy.shape(0) != c.n || out_h < 1 || out_w < 1)
+        throw std::invalid_argument("invalid shift arguments");
+    masks::OwnedCrops oc;
+    {
+        nb::gil_scoped_release release;
+        oc = masks::shift_clip(c, dx.data(), dy.data(), static_cast<std::int32_t>(out_h),
+                               static_cast<std::int32_t>(out_w));
+    }
+    const std::size_t n = c.n, nd = oc.data.size();
+    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
+                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -831,6 +851,9 @@ NB_MODULE(_core, m) {
     m.def("mask_nmm", &mask_nmm_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("threshold"));
+    m.def("shift_crops", &shift_crops_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
+          nb::arg("shapes"), nb::arg("src_h"), nb::arg("src_w"), nb::arg("dx"), nb::arg("dy"),
+          nb::arg("out_h"), nb::arg("out_w"));
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

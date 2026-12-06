@@ -3,7 +3,7 @@
 from . import ensemble_boxes, sahi, supervision
 from ._api import greedy_nmm, nmm, nms, nms_result
 from ._classify import classify
-from ._decode import resize_masks, semantic_masks
+from ._decode import masks_from_prototypes, resize_masks, semantic_masks
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
@@ -46,6 +46,7 @@ __all__ = [
     "MultiLabel",
     "Tiles",
     "classify",
+    "masks_from_prototypes",
     "resize_masks",
     "semantic_masks",
     "crop_tiles",

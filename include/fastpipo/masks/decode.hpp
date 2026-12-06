@@ -21,7 +21,9 @@ struct DecodeGeometry {
 void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out);
 
 // Writes `value > threshold` (0 or 1) for maps [i0, i1), `out` (i1 - i0, out_h, out_w) uint8.
+// `bounds` (nullable, 4 ints per map indexed from 0: c0, r0, c1, r1, already clipped to the output)
+// limits map i to columns [c0, c1) and rows [r0, r1); everything else is 0 and is not computed.
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
-                      float threshold, std::uint8_t* out);
+                      float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr);
 
 }  // namespace fastpipo::masks

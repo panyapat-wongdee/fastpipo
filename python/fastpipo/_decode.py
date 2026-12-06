@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 
 import numpy as np
 
@@ -161,3 +162,79 @@ def _concat_crops(parts: list[CropMasks], image_shape: tuple[int, int]) -> CropM
         np.concatenate([p.shapes for p in parts]),
         image_shape,
     )
+
+
+def _proto_plan(meta: ImageMeta, mh: int, mw: int) -> tuple[int, int, int]:
+    """`(s, f, g)`: prototype stride, upsample factor and the stride that remains after it (`s // f`)."""
+    oh, ow = (int(v) for v in meta.output_shape)
+    if oh % mh or ow % mw or oh // mh != ow // mw:
+        raise ValueError(
+            f"prototypes {mh}x{mw} must divide the model input {oh}x{ow} by the same integer stride"
+        )
+    s = oh // mh
+    pad_h = int(meta.pad[1]) + int(meta.pad[3])
+    pad_w = int(meta.pad[0]) + int(meta.pad[2])
+    if pad_h < 0 or pad_w < 0:
+        raise ValueError("meta.pad must be non-negative")
+    pad = pad_h | pad_w
+    g = math.gcd(s, pad | pad // 2)
+    return s, s // g, g
+
+
+def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "dense"):
+    """YOLO-seg masks in the original image (Ultralytics `process_mask_native` rule).
+
+    `protos` `(P, mh, mw)`, `coefficients` `(N, P)`, `boxes` `(N, 4)` xyxy in the original image.
+    """
+    if output not in ("dense", "crop"):
+        raise ValueError(f"output must be 'dense' or 'crop', got {output!r}")
+    m = _image_meta(meta)
+    pr = np.asarray(protos)
+    co = np.asarray(coefficients)
+    bx = np.asarray(boxes)
+    if pr.ndim != 3 or min(pr.shape) < 1:
+        raise ValueError(f"protos must have shape (P, mh, mw), got {pr.shape}")
+    if co.ndim != 2 or co.shape[1] != pr.shape[0]:
+        raise ValueError(f"coefficients must have shape (N, {pr.shape[0]}), got {co.shape}")
+    if bx.ndim != 2 or bx.shape != (co.shape[0], 4):
+        raise ValueError(f"boxes must have shape ({co.shape[0]}, 4), got {bx.shape}")
+    if bx.dtype not in (np.float32, np.float64):
+        _log.debug("boxes: converting dtype %s to float32", bx.dtype)
+        bx = bx.astype(np.float32)
+    if not np.isfinite(bx).all():
+        raise ValueError("boxes contain NaN or inf")
+    pr = _float_maps(pr, "protos")
+    co = _float_maps(co, "coefficients")
+    _, mh, mw = pr.shape
+    _, f, g = _proto_plan(m, mh, mw)
+    top, left, rh, rw = _valid_region(m)
+    if any(v % g for v in (top, left, rh, rw)):
+        raise ValueError(
+            f"the padding cut ({top}, {left}, {rh}, {rw}) is not a whole number of prototype pixels "
+            f"at upsample factor {f}; the meta is not a letterbox of this model"
+        )
+    H, W = (int(v) for v in m.orig_shape)
+    n = co.shape[0]
+    if n == 0:
+        if output == "dense":
+            return np.zeros((0, H, W), np.bool_)
+        return CropMasks.from_dense(np.zeros((0, H, W), np.bool_))
+    logits = (co @ pr.reshape(pr.shape[0], -1)).reshape(n, mh, mw)
+    logits = np.ascontiguousarray(logits, dtype=np.float32)
+    b = bx.astype(np.float64)
+    bounds = np.empty((n, 4), np.int32)
+    bounds[:, 0] = np.clip(np.ceil(b[:, 0]), 0, W)
+    bounds[:, 1] = np.clip(np.ceil(b[:, 1]), 0, H)
+    bounds[:, 2] = np.clip(np.ceil(b[:, 2]), 0, W)
+    bounds[:, 3] = np.clip(np.ceil(b[:, 3]), 0, H)
+    geo = (mh * f, mw * f, top // g, left // g, rh // g, rw // g, H, W)
+    if output == "dense":
+        return _core.decode_threshold(logits, *geo, 0.0, 0, n, bounds).view(np.bool_)
+    step = max(1, _CHUNK_PIXELS // (H * W))
+    parts = [
+        CropMasks.from_dense(
+            _core.decode_threshold(logits, *geo, 0.0, i0, min(n, i0 + step), bounds).view(np.bool_)
+        )
+        for i0 in range(0, n, step)
+    ]
+    return _concat_crops(parts, (H, W))

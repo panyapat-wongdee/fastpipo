@@ -622,7 +622,11 @@ nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64
 nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     FloatCube maps, std::int64_t mid_h, std::int64_t mid_w, std::int64_t top, std::int64_t left,
     std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w, double threshold,
-    std::int64_t i0, std::int64_t i1) {
+    std::int64_t i0, std::int64_t i1,
+    std::optional<nb::ndarray<const std::int32_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>>
+        bounds) {
+    if (bounds && static_cast<std::int64_t>(bounds->shape(0)) != static_cast<std::int64_t>(maps.shape(0)))
+        throw std::invalid_argument("decode: bounds needs one row per map");
     if (i0 < 0 || i1 < i0 || i1 > static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: invalid map range");
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
@@ -632,7 +636,7 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
         nb::gil_scoped_release release;
         masks::decode_threshold(maps.data(), static_cast<std::int32_t>(i0),
                                 static_cast<std::int32_t>(i1), g, static_cast<float>(threshold),
-                                out.data());
+                                out.data(), bounds ? bounds->data() : nullptr);
     }
     return wrap(std::move(out), {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
 }
@@ -734,7 +738,8 @@ NB_MODULE(_core, m) {
           nb::arg("out_w"));
     m.def("decode_threshold", &decode_threshold_py, nb::arg("maps"), nb::arg("mid_h"),
           nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
-          nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
+          nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"),
+          nb::arg("bounds").none() = nb::none());
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

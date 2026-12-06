@@ -184,7 +184,7 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
 }
 
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
-                      float threshold, std::uint8_t* out) {
+                      float threshold, std::uint8_t* out, const std::int32_t* bounds) {
     const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
     const std::size_t out_px = static_cast<std::size_t>(g.out_h) * g.out_w;
     const Axis y = bilinear_axis(g.win_h, g.out_h), x = bilinear_axis(g.win_w, g.out_w);
@@ -194,10 +194,19 @@ void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const
         const float* m = stage_one(maps + i * map_px, g, scratch, stride);
         const float* src = m + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
         std::uint8_t* dst = out + static_cast<std::size_t>(i - i0) * out_px;
-        for (std::int32_t r = 0; r < g.out_h; ++r) {
-            bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, 0, g.out_w, row.data(), g.out_w);
+        std::int32_t c0 = 0, r0 = 0, c1 = g.out_w, r1 = g.out_h;
+        if (bounds) {
+            c0 = bounds[4 * i];
+            r0 = bounds[4 * i + 1];
+            c1 = bounds[4 * i + 2];
+            r1 = bounds[4 * i + 3];
+            std::memset(dst, 0, out_px);
+            if (c1 <= c0 || r1 <= r0) continue;
+        }
+        for (std::int32_t r = r0; r < r1; ++r) {
+            bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, c0, c1, row.data(), g.out_w);
             std::uint8_t* d = dst + static_cast<std::size_t>(r) * g.out_w;
-            for (std::int32_t k = 0; k < g.out_w; ++k) d[k] = row[k] > threshold;
+            for (std::int32_t k = c0; k < c1; ++k) d[k] = row[k - c0] > threshold;
         }
     }
 }

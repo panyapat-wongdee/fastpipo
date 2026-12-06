@@ -99,3 +99,12 @@ def test_as_crops_rejects_non_bool():
     d, was_dense = _as_crops(np.zeros((1, 4, 4), bool), 1)
     assert was_dense and isinstance(d, fpp.CropMasks)
     assert isinstance(_like_input(d, True), np.ndarray) and _like_input(d, False) is d
+
+
+def test_to_dense_rejects_arrays_changed_after_construction():
+    m = np.zeros((1, 6, 6), bool)
+    m[0, 0, 0:4] = True
+    c = fpp.CropMasks.from_dense(m)
+    c.offsets[0] = (4, 0)  # the crop now ends past the image width
+    with pytest.raises(ValueError):
+        c.to_dense()

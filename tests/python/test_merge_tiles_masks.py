@@ -118,3 +118,14 @@ def test_tiles_object_supplies_image_shape():
     assert len(tiles) == 2
     r = fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms")
     assert r.masks.shape[1:] == (20, 45)
+
+
+def test_default_tile_grid_works_with_masks():
+    # tile_grid defaults to the SAHI layout; the offsets are the same, and masks need supervision semantics
+    a, b, boxes, scores, counts, _ = two_tiles()
+    tiles = fpp.tile_grid((20, 45), (20, 30), overlap_ratio=0.5)
+    assert tiles.semantics == "sahi" and len(tiles) == 2
+    r = fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms")
+    assert r.masks.shape[1:] == (20, 45)
+    with pytest.raises(ValueError, match="FastGreedyNMMPostprocess"):
+        fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms", semantics="sahi")

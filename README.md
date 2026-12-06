@@ -334,7 +334,8 @@ masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Ma
 # NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit)
 keep = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)
 r = fpp.greedy_nmm(boxes, scores, class_ids, masks=masks, threshold=0.5, metric="ios")   # r.masks: merged masks
-r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, image_shape=(H, W), method="greedy_nmm")
+r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, method="greedy_nmm")
+# tiles is an fpp.Tiles (its image_shape is used); with an array of offsets pass image_shape=(H, W) instead
 ```
 
 `masks=` takes `(N, H, W)` bool or `fpp.CropMasks` and the result has the same form. `fpp.supervision.with_nms`,

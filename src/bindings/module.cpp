@@ -550,17 +550,36 @@ nb::tuple dense_to_crops_py(BoolCube dense) {
                           wrap(std::move(oc.shapes), {n, 2}));
 }
 
-// Returns (N, H, W) uint8 (0 or 1); Python views it as bool. Inputs are validated in Python.
+using I32Pairs = nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
+
+// Validates the CSR arrays of a CropMasks (the Python class already did; this guards the raw call).
+masks::CropSet crop_set_from(const Vec<std::uint8_t>& data, const Vec<std::int64_t>& indptr,
+                             const I32Pairs& offsets, const I32Pairs& shapes, std::int64_t h,
+                             std::int64_t w) {
+    const std::size_t n = offsets.shape(0);
+    if (shapes.shape(0) != n || indptr.shape(0) != n + 1 || h < 0 || w < 0)
+        throw std::invalid_argument("inconsistent crop arrays");
+    const std::int64_t* ip = indptr.data();
+    if (ip[0] != 0 || ip[n] != static_cast<std::int64_t>(data.shape(0)))
+        throw std::invalid_argument("inconsistent crop arrays");
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::int64_t ch = shapes.data()[2 * i], cw = shapes.data()[2 * i + 1];
+        const std::int64_t x = offsets.data()[2 * i], y = offsets.data()[2 * i + 1];
+        if (ch < 0 || cw < 0 || x < 0 || y < 0 || x + cw > w || y + ch > h || ip[i + 1] - ip[i] != ch * cw)
+            throw std::invalid_argument("invalid crop");
+    }
+    return masks::CropSet{data.data(), ip, offsets.data(), shapes.data(), n,
+                          static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
+}
+
+// Returns (N, H, W) uint8 (0 or 1); Python views it as bool.
 nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     Vec<std::uint8_t> data, Vec<std::int64_t> indptr,
     nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> offsets,
     nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> shapes,
     std::int64_t h, std::int64_t w) {
     const std::size_t n = offsets.shape(0);
-    if (shapes.shape(0) != n || indptr.shape(0) != n + 1 || h < 0 || w < 0)
-        throw std::invalid_argument("inconsistent crop arrays");
-    masks::CropSet c{data.data(), indptr.data(), offsets.data(), shapes.data(), n,
-                     static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
+    const masks::CropSet c = crop_set_from(data, indptr, offsets, shapes, h, w);
     std::vector<std::uint8_t> out(n * static_cast<std::size_t>(h) * static_cast<std::size_t>(w));
     {
         nb::gil_scoped_release release;
@@ -663,28 +682,6 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
                                static_cast<float>(threshold), out.data());
     }
     return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
-}
-
-using I32Pairs = nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
-
-// Validates the CSR arrays of a CropMasks (the Python class already did; this guards the raw call).
-masks::CropSet crop_set_from(const Vec<std::uint8_t>& data, const Vec<std::int64_t>& indptr,
-                             const I32Pairs& offsets, const I32Pairs& shapes, std::int64_t h,
-                             std::int64_t w) {
-    const std::size_t n = offsets.shape(0);
-    if (shapes.shape(0) != n || indptr.shape(0) != n + 1 || h < 0 || w < 0)
-        throw std::invalid_argument("inconsistent crop arrays");
-    const std::int64_t* ip = indptr.data();
-    if (ip[0] != 0 || ip[n] != static_cast<std::int64_t>(data.shape(0)))
-        throw std::invalid_argument("inconsistent crop arrays");
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::int64_t ch = shapes.data()[2 * i], cw = shapes.data()[2 * i + 1];
-        const std::int64_t x = offsets.data()[2 * i], y = offsets.data()[2 * i + 1];
-        if (ch < 0 || cw < 0 || x < 0 || y < 0 || x + cw > w || y + ch > h || ip[i + 1] - ip[i] != ch * cw)
-            throw std::invalid_argument("invalid crop");
-    }
-    return masks::CropSet{data.data(), ip, offsets.data(), shapes.data(), n,
-                          static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
 }
 
 nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr,

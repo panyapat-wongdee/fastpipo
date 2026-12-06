@@ -134,7 +134,8 @@ def merge_tiles(
     :class:`fastpipo.FusionResult`; ``metric`` defaults to ``"iou"`` for them. ``wbf`` rejects boxes with
     ``x2 < x1`` or ``y2 < y1`` and negative scores, as supervision does.
 
-    ``masks=`` (methods ``"nms"``, ``"greedy_nmm"`` and ``"soft_nms"``, supervision semantics) is a list with one
+    ``masks=`` (methods ``"nms"``, ``"greedy_nmm"`` and ``"soft_nms"``, supervision semantics, also for a ``Tiles`` built with
+    the SAHI layout: only its offsets are used) is a list with one
     entry per tile: ``(n_t, h_t, w_t)`` bool or :class:`fastpipo.CropMasks` of that tile, ``n_t = tile_counts[t]``.
     The masks are moved to the full image ``image_shape=(H, W)`` (taken from a ``Tiles``), clipped at its border as
     ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds the moved
@@ -147,8 +148,8 @@ def merge_tiles(
             if image_shape is not None:
                 raise ValueError("image_shape is taken from the Tiles (tiles.image_shape); do not pass it")
             image_shape = tile_offsets.image_shape
-            if semantics is None:
-                semantics = tile_offsets.semantics
+            # Masks follow supervision whatever layout the tiles came from (only the offsets are used); an
+            # explicit semantics="sahi" still raises.
             tile_sizes = [
                 (int(y2 - y1), int(x2 - x1)) for x1, y1, x2, y2 in np.asarray(tile_offsets.xyxy)
             ]

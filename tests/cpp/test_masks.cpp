@@ -151,3 +151,84 @@ TEST_CASE("mask_nmm merges per class and keeps empty masks alone") {
     CHECK(g.indptr == std::vector<std::int64_t>{0, 1, 3, 4});
     CHECK(g.indices == std::vector<std::int64_t>{2, 0, 1, 3});
 }
+
+#include "fastpipo/masks/decode.hpp"
+
+TEST_CASE("decode_argmax with a window that is not at the origin") {
+    // two 4x4 maps; the window is the central 2x2 and goes to a 2x2 output (identity resize)
+    std::vector<float> maps(2 * 16, 0.0f);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) {
+            maps[y * 4 + x] = static_cast<float>(x);          // map 0 grows to the right
+            maps[16 + y * 4 + x] = static_cast<float>(y) + 0.5f;  // map 1 grows downward
+        }
+    DecodeGeometry g{4, 4, 4, 4, 1, 1, 2, 2, 2, 2};
+    std::vector<std::int32_t> out(4, -1);
+    decode_argmax(maps.data(), 2, g, out.data());
+    // window pixels (y, x): (1,1) 1 vs 1.5 -> map 1; (1,2) 2 vs 1.5 -> map 0; (2,1) 1 vs 2.5 -> 1; (2,2) 2 vs 2.5 -> 1
+    CHECK(out == std::vector<std::int32_t>{1, 0, 1, 1});
+}
+
+TEST_CASE("decode_threshold with bounds, an empty box and an upsample stage") {
+    // one 2x2 map upsampled to 4x4, window = all of it, output 4x4
+    const float map[4] = {0.0f, 1.0f, 2.0f, 3.0f};
+    DecodeGeometry g{2, 2, 4, 4, 0, 0, 4, 4, 4, 4};
+    std::vector<std::uint8_t> full(16, 9);
+    decode_threshold(map, 0, 1, g, 1.5f, full.data());
+    // the bottom rows are the large ones
+    CHECK(full[15] == 1);
+    CHECK(full[0] == 0);
+    const std::int32_t bounds[4] = {1, 2, 3, 4};  // columns [1, 3), rows [2, 4)
+    std::vector<std::uint8_t> cut(16, 9);
+    decode_threshold(map, 0, 1, g, 1.5f, cut.data(), bounds);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) {
+            const bool inside = x >= 1 && x < 3 && y >= 2 && y < 4;
+            CHECK(cut[y * 4 + x] == (inside ? full[y * 4 + x] : 0));
+        }
+    const std::int32_t empty[4] = {2, 1, 2, 3};  // c1 == c0
+    std::vector<std::uint8_t> none(16, 9);
+    decode_threshold(map, 0, 1, g, 1.5f, none.data(), empty);
+    CHECK(none == std::vector<std::uint8_t>(16, 0));
+}
+
+TEST_CASE("paste_threshold clips a box that straddles the image and skips one outside") {
+    // padded 3x3 map: a 1 in the centre, 0 elsewhere (one map of a 1x1 mask)
+    const float padded[9] = {0, 0, 0, 0, 1, 0, 0, 0, 0};
+    const std::int64_t boxes[8] = {-1, -1, 3, 3,    // 5x5 resize, straddles the top left of a 4x4 image
+                                   10, 10, 14, 14}; // fully outside
+    std::vector<std::uint8_t> out(2 * 16, 9);
+    paste_threshold(padded, 3, boxes, 0, 2, 4, 4, 0.25f, out.data());
+    // expected: resize the map to 5x5 and take rows / columns 1..4 (box origin is -1)
+    const Axis a = bilinear_axis(3, 5);
+    std::vector<float> big(25);
+    bilinear(padded, 3, 3, 3, a, a, 0, 5, 0, 5, big.data(), 5);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) CHECK(out[y * 4 + x] == (big[(y + 1) * 5 + (x + 1)] > 0.25f ? 1 : 0));
+    CHECK(std::vector<std::uint8_t>(out.begin() + 16, out.end()) == std::vector<std::uint8_t>(16, 0));
+}
+
+TEST_CASE("shift_clip clips crops to the image and empties those fully outside") {
+    std::vector<std::uint8_t> m(3 * 2 * 2, 1);  // three 2x2 masks of ones in a 2x2 image
+    OwnedCrops oc = dense_to_crops(m.data(), 3, 2, 2);
+    CropSet c = oc.view(2, 2);
+    const std::int32_t dx[3] = {-1, 5, 1}, dy[3] = {-1, 5, 1};
+    OwnedCrops s = shift_clip(c, dx, dy, 3, 3);
+    // mask 0 moved to (-1, -1): only its (1, 1) pixel stays, at (0, 0)
+    CHECK(s.offsets[0] == 0);
+    CHECK(s.offsets[1] == 0);
+    CHECK(s.shapes[0] == 1);
+    CHECK(s.shapes[1] == 1);
+    // mask 1 is outside
+    CHECK(s.shapes[2] == 0);
+    CHECK(s.shapes[3] == 0);
+    CHECK(s.indptr[2] == s.indptr[1]);
+    // mask 2 at (1, 1) fits in 3x3
+    CHECK(s.offsets[4] == 1);
+    CHECK(s.shapes[4] == 2);
+    CHECK(s.shapes[5] == 2);
+    CropSet cs = s.view(3, 3);
+    CHECK(crop_area(cs, 0) == 1);
+    CHECK(crop_area(cs, 1) == 0);
+    CHECK(crop_area(cs, 2) == 4);
+}

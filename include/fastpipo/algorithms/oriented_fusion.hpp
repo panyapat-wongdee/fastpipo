@@ -55,6 +55,7 @@ public:
     std::vector<double> terms(std::size_t k) const;
 
     std::size_t clusters() const { return count_.size(); }
+    std::size_t width() const { return width_; }
     EbOrientedResult result() const;
 
     // Candidate search statistics, for tests: true when the envelope index is still in use.
@@ -71,6 +72,7 @@ private:
     std::vector<double> crow_, ccorners_, cradius_, carea_, caabb_, conf_, wsum_, best_, acc_;
     std::vector<float> acc32_;
     std::vector<std::int64_t> first_, head_, tail_, count_;
+    std::vector<std::uint8_t> used_;  // per input row: already in a cluster
 
     std::optional<EnvelopeIndex<double>> index_;
     bool index_ok_ = false;

@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -29,6 +31,13 @@ namespace nb = nanobind;
 using namespace fastpipo;
 
 namespace {
+
+// The core kernels use 32-bit sizes; a larger Python int must be an error, not a silent wrap.
+std::int32_t checked_i32(std::int64_t v, const char* name) {
+    if (v > std::numeric_limits<std::int32_t>::max() || v < std::numeric_limits<std::int32_t>::min())
+        throw std::invalid_argument(std::string(name) + " exceeds 2**31 - 1");
+    return static_cast<std::int32_t>(v);
+}
 
 // Moves a vector to the heap and returns a NumPy array that owns it (no copy).
 template <typename V>
@@ -459,11 +468,13 @@ nb::ndarray<nb::numpy, double> join_quad_py(EbOrientedFusion& self, std::size_t 
     return wrap(std::move(out), {12});
 }
 
-nb::tuple oriented_result_py(const EbOrientedFusion& self, std::size_t width) {
+nb::tuple oriented_result_py(const EbOrientedFusion& self, std::int64_t width) {
+    if (width != static_cast<std::int64_t>(self.width()))
+        throw std::invalid_argument("width must be " + std::to_string(self.width()) + " for this fusion");
     EbOrientedResult r = self.result();
     const std::size_t k = self.clusters();
     const std::size_t m = r.indices.size();
-    return nb::make_tuple(wrap(std::move(r.rows), {k, width}), wrap(std::move(r.indptr), {k + 1}),
+    return nb::make_tuple(wrap(std::move(r.rows), {k, self.width()}), wrap(std::move(r.indptr), {k + 1}),
                           wrap(std::move(r.indices), {m}));
 }
 
@@ -502,7 +513,7 @@ void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
         throw std::invalid_argument("image does not fit in the destination at the given offset");
 
     preprocess::PackParams p;
-    p.out_channels = static_cast<int>(C);
+    p.out_channels = static_cast<int>(C);  // C <= 4, validated above
     p.quantize = quantize;
     p.q_scale = static_cast<float>(q_scale);
     p.q_zero_point = q_zero_point;
@@ -515,14 +526,18 @@ void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
         p.stdv[k] = static_cast<float>(stdv[k]);
         padv[k] = pack_pad_value<Out>(pad[k]);
     }
+    const int ih = checked_i32(static_cast<std::int64_t>(h), "image height");
+    const int iw = checked_i32(static_cast<std::int64_t>(w), "image width");
+    const int idh = checked_i32(dh, "destination height");
+    const int idw = checked_i32(dw, "destination width");
+    const int ioy = checked_i32(off_y, "off_y");
+    const int iox = checked_i32(off_x, "off_x");
     const In* sp = src.data();
     const std::ptrdiff_t s0 = src.stride(0), s1 = src.stride(1), s2 = src.stride(2);
     Out* dp = dst.data();
     {
         nb::gil_scoped_release release;
-        preprocess::pack<In, Out>(sp, s0, s1, s2, static_cast<int>(h), static_cast<int>(w), dp,
-                                  static_cast<int>(dh), static_cast<int>(dw),
-                                  static_cast<int>(off_y), static_cast<int>(off_x), padv, p);
+        preprocess::pack<In, Out>(sp, s0, s1, s2, ih, iw, dp, idh, idw, ioy, iox, padv, p);
     }
 }
 
@@ -540,10 +555,12 @@ using BoolCube = nb::ndarray<const bool, nb::shape<-1, -1, -1>, nb::c_contig, nb
 nb::tuple dense_to_crops_py(BoolCube dense) {
     const std::size_t n = dense.shape(0), h = dense.shape(1), w = dense.shape(2);
     const auto* p = reinterpret_cast<const std::uint8_t*>(dense.data());
+    const std::int32_t ih = checked_i32(static_cast<std::int64_t>(h), "mask height");
+    const std::int32_t iw = checked_i32(static_cast<std::int64_t>(w), "mask width");
     masks::OwnedCrops oc;
     {
         nb::gil_scoped_release release;
-        oc = masks::dense_to_crops(p, n, static_cast<std::int32_t>(h), static_cast<std::int32_t>(w));
+        oc = masks::dense_to_crops(p, n, ih, iw);
     }
     const std::size_t nd = oc.data.size();
     return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}), wrap(std::move(oc.offsets), {n, 2}),
@@ -569,7 +586,7 @@ masks::CropSet crop_set_from(const Vec<std::uint8_t>& data, const Vec<std::int64
             throw std::invalid_argument("invalid crop");
     }
     return masks::CropSet{data.data(), ip, offsets.data(), shapes.data(), n,
-                          static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
+                          checked_i32(h, "image height"), checked_i32(w, "image width")};
 }
 
 // Returns (N, H, W) uint8 (0 or 1); Python views it as bool.
@@ -594,16 +611,17 @@ nb::ndarray<nb::numpy, float> bilinear_f32_py(
     if (out_h < 1 || out_w < 1 || src.shape(1) < 1 || src.shape(2) < 1)
         throw std::invalid_argument("bilinear: sizes must be positive");
     const std::size_t n = src.shape(0), h = src.shape(1), w = src.shape(2);
+    const std::int32_t ih = checked_i32(static_cast<std::int64_t>(h), "source height");
+    const std::int32_t iw = checked_i32(static_cast<std::int64_t>(w), "source width");
+    const std::int32_t ioh = checked_i32(out_h, "out_h"), iow = checked_i32(out_w, "out_w");
     const std::size_t oh = static_cast<std::size_t>(out_h), ow = static_cast<std::size_t>(out_w);
     std::vector<float> out(n * oh * ow);
     {
         nb::gil_scoped_release release;
-        const auto y = masks::bilinear_axis(static_cast<std::int32_t>(h), static_cast<std::int32_t>(oh));
-        const auto x = masks::bilinear_axis(static_cast<std::int32_t>(w), static_cast<std::int32_t>(ow));
+        const auto y = masks::bilinear_axis(ih, ioh);
+        const auto x = masks::bilinear_axis(iw, iow);
         for (std::size_t i = 0; i < n; ++i)
-            masks::bilinear(src.data() + i * h * w, static_cast<std::int32_t>(h),
-                            static_cast<std::int32_t>(w), static_cast<std::ptrdiff_t>(w), y, x, 0,
-                            static_cast<std::int32_t>(oh), 0, static_cast<std::int32_t>(ow),
+            masks::bilinear(src.data() + i * h * w, ih, iw, static_cast<std::ptrdiff_t>(w), y, x, 0, ioh, 0, iow,
                             out.data() + i * oh * ow, static_cast<std::ptrdiff_t>(ow));
     }
     return wrap(std::move(out), {n, oh, ow});
@@ -617,10 +635,12 @@ masks::DecodeGeometry make_geometry(const FloatCube& maps, std::int64_t mid_h, s
     if (maps.shape(1) < 1 || maps.shape(2) < 1 || mid_h < 1 || mid_w < 1 || win_h < 1 || win_w < 1 ||
         out_h < 1 || out_w < 1 || top < 0 || left < 0 || top + win_h > mid_h || left + win_w > mid_w)
         throw std::invalid_argument("decode: invalid geometry");
-    auto i32 = [](std::int64_t v) { return static_cast<std::int32_t>(v); };
-    return masks::DecodeGeometry{i32(maps.shape(1)), i32(maps.shape(2)), i32(mid_h), i32(mid_w),
-                                 i32(top),           i32(left),          i32(win_h), i32(win_w),
-                                 i32(out_h),         i32(out_w)};
+    return masks::DecodeGeometry{checked_i32(static_cast<std::int64_t>(maps.shape(1)), "map height"),
+                                 checked_i32(static_cast<std::int64_t>(maps.shape(2)), "map width"),
+                                 checked_i32(mid_h, "mid_h"), checked_i32(mid_w, "mid_w"),
+                                 checked_i32(top, "top"),     checked_i32(left, "left"),
+                                 checked_i32(win_h, "win_h"), checked_i32(win_w, "win_w"),
+                                 checked_i32(out_h, "out_h"), checked_i32(out_w, "out_w")};
 }
 
 nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64_t mid_h,
@@ -630,10 +650,11 @@ nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64
                                                       std::int64_t out_w) {
     if (maps.shape(0) < 1) throw std::invalid_argument("decode: needs at least one map");
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    const std::int32_t nmaps = checked_i32(static_cast<std::int64_t>(maps.shape(0)), "map count");
     std::vector<std::int32_t> out(static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
     {
         nb::gil_scoped_release release;
-        masks::decode_argmax(maps.data(), static_cast<std::int32_t>(maps.shape(0)), g, out.data());
+        masks::decode_argmax(maps.data(), nmaps, g, out.data());
     }
     return wrap(std::move(out), {static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
 }
@@ -650,12 +671,22 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     if (i0 < 0 || i1 < i0 || i1 > static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: invalid map range");
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
+    if (bounds) {
+        // every row the call reads must lie inside the output; start > end is an empty mask and stays legal
+        const std::int32_t* b = bounds->data();
+        for (std::int64_t i = i0; i < i1; ++i) {
+            const std::int32_t* r = b + 4 * i;
+            if (r[0] < 0 || r[1] < 0 || r[2] > g.out_w || r[3] > g.out_h || r[2] < 0 || r[3] < 0 ||
+                r[0] > g.out_w || r[1] > g.out_h)
+                throw std::invalid_argument("decode: bounds outside the output image");
+        }
+    }
     const std::size_t n = static_cast<std::size_t>(i1 - i0);
     std::vector<std::uint8_t> out(n * static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
     {
         nb::gil_scoped_release release;
-        masks::decode_threshold(maps.data(), static_cast<std::int32_t>(i0),
-                                static_cast<std::int32_t>(i1), g, static_cast<float>(threshold),
+        masks::decode_threshold(maps.data(), ci0, ci1, g, static_cast<float>(threshold),
                                 out.data(), bounds ? bounds->data() : nullptr);
     }
     return wrap(std::move(out), {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
@@ -672,13 +703,14 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     const std::int64_t lim = std::int64_t(1) << 29;
     for (std::int64_t k = 0; k < 4 * n; ++k)
         if (boxes.data()[k] > lim || boxes.data()[k] < -lim) throw std::invalid_argument("paste: box too large");
+    const std::int32_t psize = checked_i32(static_cast<std::int64_t>(padded.shape(1)), "map size");
+    const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
+    const std::int32_t cH = checked_i32(H, "H"), cW = checked_i32(W, "W");
     const std::size_t cnt = static_cast<std::size_t>(i1 - i0);
     std::vector<std::uint8_t> out(cnt * static_cast<std::size_t>(H) * static_cast<std::size_t>(W));
     {
         nb::gil_scoped_release release;
-        masks::paste_threshold(padded.data(), static_cast<std::int32_t>(padded.shape(1)), boxes.data(),
-                               static_cast<std::int32_t>(i0), static_cast<std::int32_t>(i1),
-                               static_cast<std::int32_t>(H), static_cast<std::int32_t>(W),
+        masks::paste_threshold(padded.data(), psize, boxes.data(), ci0, ci1, cH, cW,
                                static_cast<float>(threshold), out.data());
     }
     return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
@@ -754,11 +786,11 @@ nb::tuple shift_crops_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pa
     const auto c = crop_set_from(data, indptr, offsets, shapes, src_h, src_w);
     if (dx.shape(0) != c.n || dy.shape(0) != c.n || out_h < 1 || out_w < 1)
         throw std::invalid_argument("invalid shift arguments");
+    const std::int32_t coh = checked_i32(out_h, "out_h"), cow = checked_i32(out_w, "out_w");
     masks::OwnedCrops oc;
     {
         nb::gil_scoped_release release;
-        oc = masks::shift_clip(c, dx.data(), dy.data(), static_cast<std::int32_t>(out_h),
-                               static_cast<std::int32_t>(out_w));
+        oc = masks::shift_clip(c, dx.data(), dy.data(), coh, cow);
     }
     const std::size_t n = c.n, nd = oc.data.size();
     return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),

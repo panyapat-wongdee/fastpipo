@@ -76,7 +76,8 @@ EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_
       f32_division_(f32_division),
       rows_(rows, rows + n * width_),
       corners_(corners, corners + 8 * n),
-      next_(n, -1) {
+      next_(n, -1),
+      used_(n, 0) {
     if (shape == EbShape::Rotated) {
         if (radius == nullptr) throw std::invalid_argument("rotated fusion needs the radius of every row");
         radius_.assign(radius, radius + n);
@@ -136,6 +137,7 @@ void EbOrientedFusion::update_envelope(std::size_t k, bool insert) {
 
 std::size_t EbOrientedFusion::open(std::size_t j) {
     const std::size_t k = count_.size();
+    used_[j] = 1;
     const double* row = &rows_[width_ * j];
     crow_.insert(crow_.end(), row, row + width_);
     ccorners_.insert(ccorners_.end(), &corners_[8 * j], &corners_[8 * j] + 8);
@@ -192,6 +194,7 @@ double EbOrientedFusion::iou(std::size_t k, std::size_t j) {
 
 std::int64_t EbOrientedFusion::step(std::size_t j, double thr) {
     if (j >= n_) throw std::out_of_range("row index out of range");
+    if (used_[j]) throw std::invalid_argument("row is already in a cluster");
     double best = thr;
     std::int64_t best_k = -1;
     auto consider = [&](std::size_t k) {
@@ -218,6 +221,8 @@ std::int64_t EbOrientedFusion::step(std::size_t j, double thr) {
 }
 
 void EbOrientedFusion::link(std::size_t k, std::size_t j) {
+    if (used_[j]) throw std::invalid_argument("row is already in a cluster");
+    used_[j] = 1;
     next_[static_cast<std::size_t>(tail_[k])] = static_cast<std::int64_t>(j);
     tail_[k] = static_cast<std::int64_t>(j);
     ++count_[k];

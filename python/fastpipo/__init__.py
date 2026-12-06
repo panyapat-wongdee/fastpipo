@@ -4,6 +4,7 @@ from . import ensemble_boxes, sahi, supervision
 from ._api import greedy_nmm, nmm, nms, nms_result
 from ._classify import classify
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
+from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
@@ -40,6 +41,7 @@ __all__ = [
     "MergeResult",
     "SoftNmsResult",
     "ClassifyResult",
+    "CropMasks",
     "MultiLabel",
     "Tiles",
     "classify",

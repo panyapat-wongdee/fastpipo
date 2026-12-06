@@ -363,3 +363,31 @@ def box_weighted_box_fusion(predictions, iou_threshold: float = 0.5, overlap_met
     if with_class:
         columns.append(unique[result.class_ids].astype(output_dtype)[:, None])
     return np.hstack(columns)
+
+
+def from_compact_mask(cm):
+    """Convert a `supervision.CompactMask` to `fpp.CropMasks`, keeping each crop and offset."""
+    from ._masks import CropMasks
+
+    n = len(cm)
+    crops = [np.ascontiguousarray(cm.crop(i), dtype=np.bool_) for i in range(n)]
+    shapes = np.array([c.shape for c in crops], dtype=np.int32).reshape(n, 2)
+    indptr = np.zeros(n + 1, np.int64)
+    np.cumsum([c.size for c in crops], out=indptr[1:])
+    data = np.concatenate([c.ravel() for c in crops]) if n else np.zeros(0, np.bool_)
+    offsets = np.ascontiguousarray(cm.offsets, dtype=np.int32).reshape(n, 2)
+    h, w = (int(v) for v in cm.image_shape)
+    return CropMasks(data, indptr, offsets, shapes, (h, w))
+
+
+def to_compact_mask(crops):
+    """Convert `fpp.CropMasks` to a `supervision.CompactMask` with the same crops and offsets."""
+    from supervision.detection.compact_mask import CompactMask, _mask_to_rle_counts
+
+    rles = [_mask_to_rle_counts(crops.crop(i)) for i in range(len(crops))]
+    return CompactMask(
+        rles,
+        np.array(crops.shapes, dtype=np.int32).reshape(-1, 2),
+        np.array(crops.offsets, dtype=np.int32).reshape(-1, 2),
+        (int(crops.image_shape[0]), int(crops.image_shape[1])),
+    )

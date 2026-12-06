@@ -18,6 +18,7 @@
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
+#include "fastpipo/masks/crops.hpp"
 #include "fastpipo/merge.hpp"
 #include "fastpipo/preprocess/pack.hpp"
 
@@ -530,6 +531,41 @@ void def_pack(nb::module_& m, const char* name) {
           nb::arg("q_zero_point"), nb::arg("nchw"));
 }
 
+using BoolCube = nb::ndarray<const bool, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu>;
+
+// Dense (N, H, W) bool masks -> (data u8, indptr i64, offsets i32 (N, 2), shapes i32 (N, 2)).
+nb::tuple dense_to_crops_py(BoolCube dense) {
+    const std::size_t n = dense.shape(0), h = dense.shape(1), w = dense.shape(2);
+    const auto* p = reinterpret_cast<const std::uint8_t*>(dense.data());
+    masks::OwnedCrops oc;
+    {
+        nb::gil_scoped_release release;
+        oc = masks::dense_to_crops(p, n, static_cast<std::int32_t>(h), static_cast<std::int32_t>(w));
+    }
+    const std::size_t nd = oc.data.size();
+    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}), wrap(std::move(oc.offsets), {n, 2}),
+                          wrap(std::move(oc.shapes), {n, 2}));
+}
+
+// Returns (N, H, W) uint8 (0 or 1); Python views it as bool. Inputs are validated in Python.
+nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
+    Vec<std::uint8_t> data, Vec<std::int64_t> indptr,
+    nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> offsets,
+    nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> shapes,
+    std::int64_t h, std::int64_t w) {
+    const std::size_t n = offsets.shape(0);
+    if (shapes.shape(0) != n || indptr.shape(0) != n + 1 || h < 0 || w < 0)
+        throw std::invalid_argument("inconsistent crop arrays");
+    masks::CropSet c{data.data(), indptr.data(), offsets.data(), shapes.data(), n,
+                     static_cast<std::int32_t>(h), static_cast<std::int32_t>(w)};
+    std::vector<std::uint8_t> out(n * static_cast<std::size_t>(h) * static_cast<std::size_t>(w));
+    {
+        nb::gil_scoped_release release;
+        if (!out.empty()) masks::crops_to_dense(c, out.data());
+    }
+    return wrap(std::move(out), {n, static_cast<std::size_t>(h), static_cast<std::size_t>(w)});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -620,6 +656,10 @@ NB_MODULE(_core, m) {
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
+
+    m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
+    m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
+          nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));
 
     // Diagnostic: force the baseline (non-AVX2) pack loops; returns the previous setting.
     m.def("_pack_set_simd", [](bool on) {

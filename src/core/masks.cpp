@@ -120,3 +120,86 @@ void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_s
 }
 
 }  // namespace fastpipo::masks
+
+#include <cstring>
+
+#include "fastpipo/masks/decode.hpp"
+
+namespace fastpipo::masks {
+
+namespace {
+
+// Stage 1 of one map: the (mid_h, mid_w) upsample, or the map itself when no resize is needed.
+const float* stage_one(const float* map, const DecodeGeometry& g, std::vector<float>& scratch,
+                       std::ptrdiff_t& stride) {
+    if (g.mid_h == g.map_h && g.mid_w == g.map_w) {
+        stride = g.map_w;
+        return map;
+    }
+    const Axis y = bilinear_axis(g.map_h, g.mid_h), x = bilinear_axis(g.map_w, g.mid_w);
+    scratch.resize(static_cast<std::size_t>(g.mid_h) * g.mid_w);
+    bilinear(map, g.map_h, g.map_w, g.map_w, y, x, 0, g.mid_h, 0, g.mid_w, scratch.data(), g.mid_w);
+    stride = g.mid_w;
+    return scratch.data();
+}
+
+}  // namespace
+
+void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out) {
+    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+    const std::size_t mid_px = static_cast<std::size_t>(g.mid_h) * g.mid_w;
+    const bool resize1 = g.mid_h != g.map_h || g.mid_w != g.map_w;
+    std::vector<float> stage;  // all classes at the model input size
+    const float* base = maps;
+    std::ptrdiff_t stride = g.map_w;
+    if (resize1) {
+        stage.resize(static_cast<std::size_t>(n) * mid_px);
+        const Axis y = bilinear_axis(g.map_h, g.mid_h), x = bilinear_axis(g.map_w, g.mid_w);
+        for (std::int32_t c = 0; c < n; ++c)
+            bilinear(maps + c * map_px, g.map_h, g.map_w, g.map_w, y, x, 0, g.mid_h, 0, g.mid_w,
+                     stage.data() + c * mid_px, g.mid_w);
+        base = stage.data();
+        stride = g.mid_w;
+    }
+    const std::size_t plane = resize1 ? mid_px : map_px;
+    const Axis y = bilinear_axis(g.win_h, g.out_h), x = bilinear_axis(g.win_w, g.out_w);
+    std::vector<float> row(g.out_w), best(g.out_w);
+    for (std::int32_t r = 0; r < g.out_h; ++r) {
+        std::int32_t* lab = out + static_cast<std::size_t>(r) * g.out_w;
+        for (std::int32_t c = 0; c < n; ++c) {
+            const float* src = base + c * plane + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+            float* dst = c == 0 ? best.data() : row.data();
+            bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, 0, g.out_w, dst, g.out_w);
+            if (c == 0) {
+                std::fill(lab, lab + g.out_w, 0);
+            } else {
+                for (std::int32_t k = 0; k < g.out_w; ++k)
+                    if (row[k] > best[k]) {
+                        best[k] = row[k];
+                        lab[k] = c;
+                    }
+            }
+        }
+    }
+}
+
+void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
+                      float threshold, std::uint8_t* out) {
+    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+    const std::size_t out_px = static_cast<std::size_t>(g.out_h) * g.out_w;
+    const Axis y = bilinear_axis(g.win_h, g.out_h), x = bilinear_axis(g.win_w, g.out_w);
+    std::vector<float> scratch, row(g.out_w);
+    for (std::int32_t i = i0; i < i1; ++i) {
+        std::ptrdiff_t stride = 0;
+        const float* m = stage_one(maps + i * map_px, g, scratch, stride);
+        const float* src = m + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+        std::uint8_t* dst = out + static_cast<std::size_t>(i - i0) * out_px;
+        for (std::int32_t r = 0; r < g.out_h; ++r) {
+            bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, 0, g.out_w, row.data(), g.out_w);
+            std::uint8_t* d = dst + static_cast<std::size_t>(r) * g.out_w;
+            for (std::int32_t k = 0; k < g.out_w; ++k) d[k] = row[k] > threshold;
+        }
+    }
+}
+
+}  // namespace fastpipo::masks

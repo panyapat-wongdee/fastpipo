@@ -180,6 +180,13 @@ requirements for the golden tests.
   (left to the builder how; the result must equal the step-by-step reference).
 - Returns one array for `(C, h, w)` input, a list of arrays for `(B, C, h, w)` (sizes differ per image).
 
+**`chain="direct"` rule (verified on transformers 5.26.0, Task 4).** SegFormer `post_process_semantic_segmentation` and
+Mask2Former `post_process_semantic_segmentation` call `F.interpolate(logits, size=target_size, mode="bilinear",
+align_corners=False)` once and have no padding rule. Mask2Former `post_process_instance_segmentation` resizes the
+instance masks with `mode="nearest"`, which FastPiPo does not implement, so `resize_masks(chain="direct")` follows the
+bilinear semantic order only. Hence `chain="direct"` resizes the `(h, w)` maps straight to `orig_shape` and raises
+`ValueError` when `meta.pad` or `meta.batch_pad` is non-zero. A one-channel threshold compares in float32.
+
 ### Instance decoders
 
 All return masks in the original image of one `ImageMeta`. `output="dense"` (default, my call: familiar) gives

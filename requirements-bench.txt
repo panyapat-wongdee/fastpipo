@@ -19,3 +19,4 @@ h5py
 pyyaml
 pandas
 joblib
+transformers==5.26.0

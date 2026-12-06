@@ -20,6 +20,7 @@
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
+#include "fastpipo/masks/decode.hpp"
 #include "fastpipo/merge.hpp"
 #include "fastpipo/preprocess/pack.hpp"
 
@@ -588,6 +589,54 @@ nb::ndarray<nb::numpy, float> bilinear_f32_py(
     return wrap(std::move(out), {n, oh, ow});
 }
 
+using FloatCube = nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu>;
+
+masks::DecodeGeometry make_geometry(const FloatCube& maps, std::int64_t mid_h, std::int64_t mid_w,
+                                    std::int64_t top, std::int64_t left, std::int64_t win_h,
+                                    std::int64_t win_w, std::int64_t out_h, std::int64_t out_w) {
+    if (maps.shape(1) < 1 || maps.shape(2) < 1 || mid_h < 1 || mid_w < 1 || win_h < 1 || win_w < 1 ||
+        out_h < 1 || out_w < 1 || top < 0 || left < 0 || top + win_h > mid_h || left + win_w > mid_w)
+        throw std::invalid_argument("decode: invalid geometry");
+    auto i32 = [](std::int64_t v) { return static_cast<std::int32_t>(v); };
+    return masks::DecodeGeometry{i32(maps.shape(1)), i32(maps.shape(2)), i32(mid_h), i32(mid_w),
+                                 i32(top),           i32(left),          i32(win_h), i32(win_w),
+                                 i32(out_h),         i32(out_w)};
+}
+
+nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64_t mid_h,
+                                                      std::int64_t mid_w, std::int64_t top,
+                                                      std::int64_t left, std::int64_t win_h,
+                                                      std::int64_t win_w, std::int64_t out_h,
+                                                      std::int64_t out_w) {
+    if (maps.shape(0) < 1) throw std::invalid_argument("decode: needs at least one map");
+    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    std::vector<std::int32_t> out(static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
+    {
+        nb::gil_scoped_release release;
+        masks::decode_argmax(maps.data(), static_cast<std::int32_t>(maps.shape(0)), g, out.data());
+    }
+    return wrap(std::move(out), {static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
+}
+
+// Returns (i1 - i0, out_h, out_w) uint8 (0 or 1); Python views it as bool.
+nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
+    FloatCube maps, std::int64_t mid_h, std::int64_t mid_w, std::int64_t top, std::int64_t left,
+    std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w, double threshold,
+    std::int64_t i0, std::int64_t i1) {
+    if (i0 < 0 || i1 < i0 || i1 > static_cast<std::int64_t>(maps.shape(0)))
+        throw std::invalid_argument("decode: invalid map range");
+    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    const std::size_t n = static_cast<std::size_t>(i1 - i0);
+    std::vector<std::uint8_t> out(n * static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
+    {
+        nb::gil_scoped_release release;
+        masks::decode_threshold(maps.data(), static_cast<std::int32_t>(i0),
+                                static_cast<std::int32_t>(i1), g, static_cast<float>(threshold),
+                                out.data());
+    }
+    return wrap(std::move(out), {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -680,6 +729,12 @@ NB_MODULE(_core, m) {
           nb::arg("phase2_scores").none() = nb::none());
 
     m.def("bilinear_f32", &bilinear_f32_py, nb::arg("src"), nb::arg("out_h"), nb::arg("out_w"));
+    m.def("decode_argmax", &decode_argmax_py, nb::arg("maps"), nb::arg("mid_h"), nb::arg("mid_w"),
+          nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"), nb::arg("out_h"),
+          nb::arg("out_w"));
+    m.def("decode_threshold", &decode_threshold_py, nb::arg("maps"), nb::arg("mid_h"),
+          nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
+          nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

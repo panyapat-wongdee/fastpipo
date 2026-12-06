@@ -136,7 +136,9 @@ res.above(threshold) # multi-label: Groups-like CSR (indptr (B+1,), indices, sco
 
 Decoders take the v0.7 `ImageMeta` (or a one-image `BatchMeta`). Supported resize modes: `Resize`, `Letterbox`,
 `ResizeShorter`, `NoResize` / `resize=None`. **`ResizeCrop` raises `ValueError`**: the crop drops part of the
-original image, so a mask cannot cover the whole original (my call; segmentation models do not use center crop).
+original image, so a mask cannot cover the whole original; filling the unseen border would look like a model
+decision (developer confirmed 6 Dec 2026; an explicit `outside=` fill can be added later without breaking the API).
+`paste_masks` does not take `meta` and is not affected; `meta.to_original(boxes)` keeps working.
 
 All resizing uses FastPiPo's bilinear kernel, defined as torch `F.interpolate(mode="bilinear", align_corners=False,
 antialias=False)` on float32 (CPU): for output index `j`, `s = f32(in) / f32(out)`, `src = max(fma(s, j + 0.5, -0.5),

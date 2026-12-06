@@ -239,6 +239,13 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
             for (std::size_t k = 0; k < m; ++k)
                 for (std::size_t c = 0; c < 4; ++c)
                     local_boxes[4 * k + c] = boxes[4 * static_cast<std::size_t>(order[start + k]) + c];
+            // A box without positive width and height has IoU 0/0 = NaN against everything, including
+            // boxes the index would never return; only the brute-force scan reproduces that.
+            for (std::size_t k = 0; k < m && use_index; ++k) {
+                const double* b = &local_boxes[4 * k];
+                if (!(b[2] > b[0] && b[3] > b[1])) use_index = false;
+            }
+            if (!use_index) local_boxes.clear();
         }
         EnvelopeIndex<double> index(use_index ? local_boxes.data() : nullptr, use_index ? m : 0);
         bool brute = !use_index;

@@ -302,3 +302,33 @@ TEST_CASE("fusion with the envelope index equals brute force when one box spans 
         }
     }
 }
+
+TEST_CASE("eb_fuse index equals brute force with zero-area and inverted boxes", "[fusion]") {
+    const std::size_t n = 100;
+    std::vector<double> boxes, scores, weights(n, 1.0);
+    std::vector<std::int64_t> cls(n, 0), order(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double o = 0.1 + 0.004 * static_cast<double>(i);
+        if (i % 2 == 0)
+            boxes.insert(boxes.end(), {o, o, o, o});  // zero area
+        else if (i % 4 == 1)
+            boxes.insert(boxes.end(), {o + 0.2, o + 0.2, o, o});  // inverted
+        else
+            boxes.insert(boxes.end(), {o, o, o + 0.2, o + 0.2});
+        scores.push_back(1.0 - 0.005 * static_cast<double>(i));
+        order[i] = static_cast<std::int64_t>(i);
+    }
+    for (EbMode mode : {EbMode::Wbf, EbMode::Nmw}) {
+        const auto ref = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n, 0.5,
+                                 mode, false, false, PairSearch::BruteForce);
+        for (PairSearch s : {PairSearch::Grid, PairSearch::Auto}) {
+            const auto r = eb_fuse(boxes.data(), scores.data(), weights.data(), cls.data(), order.data(), n, 0.5,
+                                   mode, false, false, s);
+            REQUIRE(r.indptr == ref.indptr);
+            REQUIRE(r.indices == ref.indices);
+            REQUIRE(r.scores.size() == ref.scores.size());
+            for (std::size_t k = 0; k < r.scores.size(); ++k)
+                REQUIRE(((std::isnan(r.scores[k]) && std::isnan(ref.scores[k])) || r.scores[k] == ref.scores[k]));
+        }
+    }
+}

@@ -116,3 +116,17 @@ def test_wbf_eb_zero_scores_match_reference_nan():
     assert np.isnan(ref[0]).any()
     assert np.array_equal(got.boxes, ref[0], equal_nan=True)
     assert np.array_equal(got.scores, ref[1], equal_nan=True)
+
+
+@pytest.mark.parametrize("n", [10, 63, 64, 80])
+def test_zero_area_boxes_across_index_threshold(n):
+    # Zero-area boxes give IoU = 0/0 = NaN. The native result must not depend on the box count, which
+    # decides whether the envelope index is used (it starts at 64 boxes). The reference library drops such
+    # boxes in its prefilter; the native function does not, so the comparison is between box counts.
+    b = np.array([[0.1, 0.1, 0.1, 0.1], [0.5, 0.5, 0.5, 0.5]] * 40)
+    s = np.linspace(1.0, 0.2, 80)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        small = fpp.weighted_boxes_fusion(b[:10], s[:10], None, iou_threshold=0.5, semantics="ensemble_boxes")
+        got = fpp.weighted_boxes_fusion(b[:n], s[:n], None, iou_threshold=0.5, semantics="ensemble_boxes")
+    assert len(got.groups.indptr) == len(small.groups.indptr) == 2

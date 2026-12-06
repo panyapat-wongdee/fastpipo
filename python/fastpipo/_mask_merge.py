@@ -89,7 +89,7 @@ def _empty_masks(crops: CropMasks, was_dense: bool):
     return _like_input(crops.select([]), was_dense)
 
 
-def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnostic, semantics) -> MergeResult:
+def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnostic, semantics, build_masks=True) -> MergeResult:
     resolve_semantics(semantics)
     metric_code, threshold, _ = _check_options("supervision", metric, threshold, method="nms")
     b, s, c, crops, was_dense = prepare(boxes, scores, class_ids, masks)
@@ -127,7 +127,7 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
     np.cumsum(sizes, out=indptr[1:])
     members = [claimed[int(k)] for k in keep if int(k) in claimed]
     indices = np.concatenate(members) if members else np.zeros(0, dtype=np.int64)
-    out_masks = _like_input(crops.select(keep), was_dense)
+    out_masks = _like_input(crops.select(keep), was_dense) if build_masks else None
     return MergeResult(
         boxes=np.ascontiguousarray(b[keep]),
         scores=np.ascontiguousarray(s[keep]),
@@ -186,7 +186,9 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
     )
 
 
-def run_soft_nms(boxes, scores, class_ids, masks, *, sigma, score_threshold, metric_code, class_agnostic) -> SoftNmsResult:
+def run_soft_nms(
+    boxes, scores, class_ids, masks, *, sigma, score_threshold, metric_code, class_agnostic, build_masks=True
+) -> SoftNmsResult:
     b, s, c, crops, was_dense = prepare(boxes, scores, class_ids, masks, soft=True)
     n = b.shape[0]
     if n == 0:
@@ -198,4 +200,5 @@ def run_soft_nms(boxes, scores, class_ids, masks, *, sigma, score_threshold, met
     decay = _core.sv_decay_sum_f64(i[pos], j[pos], ov[pos], rank)
     decayed = s.astype(np.float64, copy=False) * np.exp(-decay / sigma)
     keep = np.arange(n, dtype=np.int64) if score_threshold is None else np.flatnonzero(decayed > score_threshold).astype(np.int64)
-    return SoftNmsResult(scores=decayed, keep=keep, masks=_like_input(crops.select(keep), was_dense))
+    out = _like_input(crops.select(keep), was_dense) if build_masks else None
+    return SoftNmsResult(scores=decayed, keep=keep, masks=out)

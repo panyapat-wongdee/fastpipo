@@ -252,10 +252,23 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
         return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
     if score_threshold is not None and _sigma_is_nan(score_threshold):
         raise ValueError("score_threshold must not be NaN")
-    result = _soft_nms(
-        boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
-        semantics="supervision", masks=_crop_masks(detections),
-    )
+    crops = _crop_masks(detections)
+    if crops is not None:
+        from ._mask_merge import run_soft_nms
+
+        if not sigma > 0:
+            raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
+
+        # the masks of the result are not needed: `detections` keeps its own
+        result = run_soft_nms(
+            boxes, conf, _class_ids(detections, class_agnostic), crops, sigma=sigma, score_threshold=None,
+            metric_code=0, class_agnostic=class_agnostic, build_masks=False,
+        )
+    else:
+        result = _soft_nms(
+            boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
+            semantics="supervision",
+        )
     out = detections[np.arange(len(detections))]
     out.confidence = result.scores
     if score_threshold is None:

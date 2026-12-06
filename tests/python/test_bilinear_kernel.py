@@ -102,3 +102,18 @@ def test_equal_size_is_identity():
 
     src = np.random.default_rng(2).normal(size=(1, 9, 11)).astype(np.float32)
     assert np.array_equal(_core.bilinear_f32(src, 9, 11), src)
+
+
+@pytest.mark.parametrize("src_shape,out_shape", SIZES)
+def test_baseline_loop_gives_the_same_bits(src_shape, out_shape):
+    from fastpipo import _core
+
+    src = np.random.default_rng(3).normal(size=(2, *src_shape)).astype(np.float32)
+    fast = _core.bilinear_f32(src, *out_shape)
+    prev = _core._masks_set_simd(False)  # the AVX2 + FMA loop is the default where the CPU has it
+    try:
+        base = _core.bilinear_f32(src, *out_shape)
+    finally:
+        _core._masks_set_simd(prev)
+    assert np.array_equal(fast.view(np.uint32), base.view(np.uint32))
+    assert np.array_equal(base.view(np.uint32), resize(src, *out_shape).view(np.uint32))

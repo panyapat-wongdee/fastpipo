@@ -25,4 +25,8 @@ void bilinear(const float* src, std::int32_t in_h, std::int32_t in_w, std::ptrdi
               const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
               std::int32_t c1, float* out, std::ptrdiff_t out_row_stride);
 
+// Diagnostic switch: false forces the baseline loop (the AVX2 + FMA loop gives the same bits). Returns a
+// reference to the flag.
+bool& masks_simd_enabled();
+
 }  // namespace fastpipo::masks

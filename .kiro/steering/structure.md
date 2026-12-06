@@ -1,11 +1,11 @@
 # Project structure
 
-v0.1 to v0.7 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.8 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.7.0)
+├── pyproject.toml              # scikit-build-core config (version 0.8.0)
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
@@ -19,6 +19,7 @@ fastpipo/
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
 │   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF)
+│   ├── masks/                  # v0.8: crops.hpp (CropSet, dense <-> crops, shift_clip), bilinear.hpp (torch-formula kernel), decode.hpp (argmax / threshold / paste pipelines), overlap.hpp (supervision mask overlap, transitive merge)
 │   ├── preprocess/pack.hpp     # v0.7 fused pass: channel order, (x / divisor - mean) / std, quantize, pad, NCHW/NHWC; float_to_half
 │   └── spatial/                # grid.hpp (multi-level uniform grid), envelope_index.hpp (dynamic grid for moving fused boxes)
 ├── src/
@@ -27,6 +28,7 @@ fastpipo/
 │   ├── core/fusion.cpp         # supervision WBF, ensemble-boxes WBF/NMW clustering, experimental WBF neighbors
 │   ├── core/oriented_fusion.cpp # EbOrientedFusion: reference prefilter, candidate search, member sums, float32 rows
 │   ├── core/fusion_nd.cpp      # eb_fuse_1d, eb_fuse_3d: clustering and fused rows of ensemble-boxes 3D and 1D WBF
+│   ├── core/masks.cpp          # v0.8: everything under include/fastpipo/masks/ (compiled with -O3)
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
 │   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_*, sv_pairs_* / eb_pairs_* / soft_select_* / eb_nms_*, sv_wbf, eb_fuse, seed_neighbors, sv_obb_pairs_*, _eb_iou, EbOrientedFusion, pack_<u8|u16|f32>_<f32|f16|u8|i8>)
@@ -47,12 +49,17 @@ fastpipo/
 │   ├── _normalize.py           # Normalize (presets, custom, per-image), Quantize
 │   ├── _meta.py                # ImageMeta, BatchMeta: boxes between model input and original image
 │   ├── _tiling.py              # Tiles, tile_grid (sahi / supervision layouts), crop_tiles
+│   ├── _classify.py            # fpp.classify (activation, top-k, multi-label)
+│   ├── _masks.py               # CropMasks, mask input validation (_as_crops)
+│   ├── _decode.py              # semantic_masks, resize_masks, masks_from_prototypes, paste_masks
+│   ├── _mask_merge.py          # nms / greedy_nmm / soft_nms decided on masks (supervision semantics)
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
-│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack)
+│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks)
 │   └── python/
 │       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py   # no reference library
+│       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers);
 │       │                       # sahi_methods.py holds the shared matrix
@@ -62,7 +69,7 @@ fastpipo/
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
 │   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
 │   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/ (JSON + README.md each)
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/ (JSON + README.md each)
 │   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives

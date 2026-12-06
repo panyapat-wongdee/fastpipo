@@ -4,6 +4,40 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## Unreleased
 
+## 0.8.0 - unreleased
+
+Classification and mask post-processing. Existing behavior is unchanged; `masks=` is a new keyword and a result field that is
+`None` without it. The roadmap now reads 0.9 upstream work with SAHI and supervision, 1.0 wheels and docs.
+
+### Added
+
+- `fpp.classify(logits, activation=..., top_k=5)`: softmax, sigmoid or none, top-k with ties by ascending class index, and
+  `above(threshold)` for multi-label output in CSR form (`MultiLabel`). `activation` has no default.
+- `fpp.CropMasks`: N masks as per-instance crops (CSR), with `from_dense`, `to_dense`, `crop`, `select`, `area`,
+  `tight_boxes`; `fastpipo.supervision.from_compact_mask` / `to_compact_mask` convert to and from `sv.CompactMask`.
+- Decoders to the original image: `fpp.semantic_masks` (class labels or one-channel threshold, `chain="two_step"` or
+  `"direct"`), `fpp.resize_masks`, `fpp.masks_from_prototypes` (Ultralytics `process_mask_native` rule) and `fpp.paste_masks`
+  (torchvision `paste_masks_in_image`), dense or `output="crop"`. They use an own float32 bilinear kernel that follows
+  torch's formula, and never build a full-size float intermediate.
+- `masks=` on `fpp.nms`, `nms_result`, `greedy_nmm`, `soft_nms` and `merge_tiles` (with `image_shape=`): pixel overlap with
+  supervision 0.32.3 semantics, bit for bit, dense or `CropMasks`; `MergeResult.masks` and `SoftNmsResult.masks`.
+- `fastpipo.supervision.with_nms`, `with_nmm` and `with_soft_nms` decide masked `Detections` (dense bool or `CompactMask`)
+  themselves, including the union crops of `CompactMask`.
+- `FastGreedyNMMPostprocess`, `FastNMMPostprocess` and `FastNMSPostprocess` accept predictions with masks: FastPiPo finds the
+  groups and SAHI's own `merge_object_prediction_pair` merges them, so the output equals SAHI's.
+- C++: `fastpipo/masks/` (crops, bilinear kernel, decode pipelines, mask overlap and transitive merge) in `src/core/masks.cpp`
+  (`-O3`), with Catch2 tests under ASan/UBSan.
+
+### Differences from the references (documented in `docs/semantics.md`)
+
+- `semantics="sahi"` with `masks=` raises: SAHI merges masks as polygons. Use the drop-in classes.
+- `paste_masks` gives an empty mask for a box fully outside the image (torchvision raises).
+- `masks_from_prototypes` follows `process_mask_native`; Ultralytics' `predict()` can use `process_mask_local`, which differs
+  by a few pixels.
+- The bilinear kernel is bit-identical to torch on upscales and the common letterbox shrinks, and within 2 ulp on tiny inputs,
+  height-only and strong shrinks.
+- `ResizeCrop` metadata is rejected by the mask decoders.
+
 ## 0.7.0 - unreleased
 
 Preprocessing for every model family. Existing behavior is unchanged. The roadmap is renumbered: 0.8 is classification and

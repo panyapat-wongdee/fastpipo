@@ -456,3 +456,39 @@ All sizes are `(h, w)`. `round` is Python's round half to even.
 - `to_original`: `x = (x_in - pad_left + crop_x) / sx`, `y = (y_in - pad_top + crop_y) / sy`, on HBB `(N, 4)` and OBB
   `(N, 4, 2)`, in the dtype of the boxes. `clip=True` clips HBB to the original image; OBB raises `NotImplementedError`.
 - The output is not clamped unless `clip=True`; boxes outside the image stay outside.
+
+## v0.8 classification and mask rules
+
+FastPiPo v0.8 reproduces supervision 0.32.3 for NMS, greedy NMM and soft-NMS decided on masks, Ultralytics 8.4.222 (`process_mask_native`), torchvision 0.26.0 (`paste_masks_in_image`), torch 2.11 `F.interpolate` chains (SAM, mmseg style) and transformers 5.26.0 (SegFormer / Mask2Former semantic post-processing, `chain="direct"`). Ultralytics, torch, torchvision and transformers are run in tests, never imported by the package.
+
+### Pixel criterion for decoders
+
+A decoder result equals the reference except at pixels whose reference value lies within `1e-5` of the threshold (or whose two best classes lie within `1e-5`). Those pixels are counted and printed as "ambiguous", not failures. The reason is the bilinear kernel and the logits matmul: the kernel is bit-identical to torch on every upscale from 28 pixels, on 640×480 → 333×250 and on width-only resizing, and differs by at most 2 ulp of the input magnitude on tiny inputs (1→5, 2→3), height-only shrinks and strong shrinks (137→28), where torch uses another rounding order. `coefficients @ protos` runs in NumPy (BLAS) and torch's matmul can differ in the last bit. Measured: 0 differing pixels on five Ultralytics size pairs (up to 12.4M pixels), 0 non-ambiguous pixels on 300 torchvision pastes.
+
+### The bilinear kernel
+
+torch `F.interpolate(mode="bilinear", align_corners=False, antialias=False)` on float32 (CPU), for output index `j`: `s = f32(in) / f32(out)`, `src = max(fma(s, j + 0.5, -0.5), 0)`, `i0 = min(floor(src), in - 1)`, `i1 = min(i0 + 1, in - 1)`, `l1 = src - i0`, `l0 = 1 - l1`; value `fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d))` (columns first, then rows). The fused multiply-adds are `std::fma`; the library is built with `-ffp-contract=off` so no build path adds or removes one. float64 input is converted to float32. `tests/python/bilinear_reference.py` is a NumPy version with a correctly rounded float32 FMA (exact float64 product, TwoSum and round to odd) checked against exact `Fraction` arithmetic; CI uses it on x86 and ARM without torch.
+
+### Mapping to the original image (`ImageMeta`)
+
+- Valid region: `[pad_top : pad_top + resized_h, pad_left : pad_left + resized_w]` of the model input; `pad` includes the batch padding.
+- `ResizeCrop` metadata (`crop != (0, 0)`) raises `ValueError`: the cut-off pixels are unknown. `paste_masks` takes no meta.
+- `semantic_masks(chain="two_step")` (mmseg / SAM order): upsample the logits to `output_shape` (skipped when equal), cut the valid region, resize to `orig_shape`, then argmax (first maximum on ties, int32) or, for one channel, `value > threshold` in float32. `chain="direct"` (Hugging Face order) resizes `(h, w)` straight to `orig_shape` once; transformers has no padding rule, so it raises when `pad` or `batch_pad` is non-zero. Mask2Former instance masks use `nearest` in transformers, which FastPiPo does not implement.
+- `masks_from_prototypes`: `s = output_h / mh` must equal `output_w / mw` and be an integer. With `pad = pad_h | pad_w` (total vertical and horizontal padding) the upsample factor is `f = s / gcd(s, pad | pad // 2)`; the logits are upsampled by `f` (torch's `scale_factor` path), the valid region is cut at that resolution (the cut must be whole pixels, else `ValueError`), resized to `orig_shape`, thresholded `> 0`, and pixel `(r, c)` is kept only where `x1 <= c < x2` and `y1 <= r < y2` (boxes compared in their own dtype). It follows `process_mask_native`, not `predict()` (see `decisions.md`).
+- `paste_masks`: pad the `(M, M)` map with one zero pixel per side, expand each box around its centre by `(M + 2) / M` in the box dtype in torchvision's operation order (`expand_boxes`), truncate toward zero to int64, `w = max(x2 - x1 + 1, 1)` (same for `h`), resize the padded map to `(h, w)`, paste the part inside the image, threshold `>`. A box fully outside the image gives an empty mask (torchvision raises).
+
+### Mask NMS, greedy NMM and soft-NMS (supervision 0.32.3, verified)
+
+- `masks=` is `(N, H, W)` bool or `CropMasks`; `semantics=None` means `"supervision"`. `"sahi"` and `"ensemble_boxes"` raise: SAHI merges masks as polygons (`cv2.findContours`, shapely `buffer(0)` and `union`, rasterize), which fills holes and drops 1-pixel lines (measured on SAHI 0.14.1, 40×40 image: two squares give `a | b`, a hole is filled, +25 px; a 1-pixel line is dropped, -25 px). The SAHI drop-in classes apply SAHI's own `merge_object_prediction_pair` to the groups FastPiPo finds, so their output equals SAHI's.
+- Overlap per pair: pixel counts in float32 when `H * W <= 2**24` (exactly `2**24` stays float32), else float64. IoU `inter / ((area_a + area_b) - inter)`, IoS `inter / min(area_a, area_b)` in that dtype, zero denominator gives 0, the float32 quotient is widened to float64. Compared with the threshold as float64.
+- NMS: score descending, suppress later same-class masks with overlap `> thr` (strict). The result is the kept indices in ascending input order.
+- Greedy NMM (`mask_non_max_merge`, transitive): per class in ascending class id (one pass when class-agnostic), the best remaining mask leads a group. In each round every remaining mask is tested against the OR of the group so far and those with `overlap >= thr` and `overlap > 0` join, best rank first; the union is updated after the round and rounds repeat until nobody joins. A mask can therefore join through the union although it does not overlap the leader. Merged row: box = envelope of the member boxes (`min x1, min y1, max x2, max y2`), score `float32(dot(box_areas, scores) / sum(box_areas))` in float64 (the winner's score when the area sum is <= 0; areas without `+1`), class and data of the winner (first maximum score), mask = OR of the members (a tight crop for `CropMasks` and `CompactMask`, as `_compact_mask_union`), a singleton unchanged. Score dtype follows `Detections.merge`.
+- Soft-NMS: `decayed_j = s_j * exp(-(sum over same-class i ranked before j of overlap_ij ** 2) / sigma)` from the original sorted scores in one pass; float64. Masks are not changed.
+- Empty masks (area 0): overlap 0 with everything, never suppressed or merged, round-trip through `to_dense`.
+- Candidate pairs come from the tight rectangles of the mask crops (never from `boxes`): a pair whose rectangles do not intersect has overlap 0. `boxes` give the tie rule, the merged boxes and the score weights.
+- Tie order: score descending, then the box `x1, y1, x2, y2`, then input index (supervision's `argsort` is unstable); golden tests use distinct scores.
+- `merge_tiles(masks=, image_shape=)`: one entry per tile, moved by the tile offset and clipped at the image border like `move_masks` and `CompactMask.with_offset`; a crop fully outside becomes empty. Methods `nms`, `greedy_nmm`, `soft_nms`. The result masks are dense when every tile entry was dense, else `CropMasks`.
+
+### Classification
+
+`classify(logits, activation=, top_k=)`: `softmax` is `exp(x - max) / sum` in the input dtype, `sigmoid` `1 / (1 + exp(-x))`, `none` leaves the values. Ranking is a stable sort by descending probability (ties by ascending class index); `top_k` is clamped to K; `above(threshold)` uses `>=`. NaN or inf logits raise.

@@ -7,13 +7,14 @@
 
 FastPiPo (Fast Pre/Post-processing) is a C++17 library with Python bindings for the pre- and
 post-processing steps around deployed vision models. Since 0.7 it also prepares model input (resize, pad, channel
-order, normalize, dtype, layout) for classifiers, detectors and segmentation models. It covers merging detections from tiled
+order, normalize, dtype, layout) for classifiers, detectors and segmentation models, and since 0.8 it post-processes classifier
+output and segmentation masks (semantic and instance, including NMS and merging on masks). It covers merging detections from tiled
 inference (NMS, NMM and greedy NMM on horizontal and oriented boxes) and, since 0.4, soft-NMS and
 weighted box fusion for model ensembles and test-time augmentation, with exact compatibility with
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.7.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.8.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -304,8 +305,55 @@ or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float
 `pre(images, out=buffer)` fills a preallocated array; `workers=N` runs the images of a batch on N threads (default 1; it pays off for large per-image work). Gray input to a 3-channel model needs `gray_to_3ch=True`.
 `pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration, and `meta.to_dict()` the per-image metadata.
 
-Not included: classifier and mask post-processing (planned for 0.8), converting color to gray, GPU tensors,
+Not included: converting color to gray, GPU tensors,
 augmentation. The rules and their tests are in `docs/semantics.md` ("v0.7 preprocessing rules").
+
+## Classification and masks
+
+Classifier output, segmentation maps and instance masks, back in the original image. Everything takes NumPy arrays and the
+`meta` that `fpp.Preprocessor` returned. There are no defaults for what depends on the model: the activation of a classifier
+and the threshold of a mask have to be given.
+
+```python
+import fastpipo as fpp
+
+# classifier: logits (B, K) -> probabilities and top-k; multi-label with a threshold
+r = fpp.classify(logits, activation="softmax", top_k=5)       # r.probs, r.indices, r.scores
+labels = r.above(0.3)                                          # CSR: labels.indptr, .indices, .scores
+
+# semantic segmentation: logits (C, h, w) -> int32 class map (H, W) in the original image
+labels = fpp.semantic_masks(logits, meta)                      # one channel: threshold=0.0 gives a bool mask
+
+# instance masks
+masks = fpp.masks_from_prototypes(protos, coefficients, boxes, meta)   # YOLO-seg
+masks = fpp.paste_masks(mask_probs, boxes, (H, W), threshold=0.5)      # Mask R-CNN
+masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Mask2Former, DETR style (N, h, w)
+
+# the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool
+
+# NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit)
+keep = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)
+r = fpp.greedy_nmm(boxes, scores, class_ids, masks=masks, threshold=0.5, metric="ios")   # r.masks: merged masks
+r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, image_shape=(H, W), method="greedy_nmm")
+```
+
+`masks=` takes `(N, H, W)` bool or `fpp.CropMasks` and the result has the same form. `fpp.supervision.with_nms`,
+`with_nmm` and `with_soft_nms` handle masked `sv.Detections` (dense bool or `CompactMask`; `fpp.supervision.from_compact_mask`
+and `to_compact_mask` convert), and `fpp.sahi.Fast*Postprocess` accept predictions with masks: FastPiPo finds the groups and
+SAHI's own `merge_object_prediction_pair` merges them, because SAHI merges masks as polygons (it fills holes and drops
+1-pixel lines), which a pixel rule cannot reproduce.
+
+Known differences from the references:
+
+- `masks_from_prototypes` follows Ultralytics' `process_mask_native`. `model.predict()` switches to `process_mask_local` when
+  `N * H * W` is large, and that path differs by a few pixels.
+- `paste_masks` returns an empty mask for a box fully outside the image (torchvision raises).
+- The bilinear kernel equals torch bit for bit on upscales from 28 pixels and on common letterbox shrinks; tiny inputs,
+  height-only and strong shrinks can differ by 2 ulp, so a pixel whose value is within about 1e-7 of the threshold may flip.
+- Metadata from `fpp.ResizeCrop` raises in the mask decoders (the cut-off pixels are unknown).
+- `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
+
+Rules and measured numbers: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`.
 
 ## Semantics
 
@@ -452,7 +500,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing, 0.9 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 upstream work with SAHI and supervision, 1.0 documentation and tested macOS and Windows builds. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

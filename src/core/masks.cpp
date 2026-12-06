@@ -5,6 +5,35 @@
 
 namespace fastpipo::masks {
 
+namespace {
+
+// Index of the first / last non-zero byte of row[0, w), or -1. Eight bytes at a time over the zero runs.
+std::int32_t first_nonzero(const std::uint8_t* row, std::int32_t w) {
+    std::int32_t x = 0;
+    for (; x + 8 <= w; x += 8) {
+        std::uint64_t word;
+        std::memcpy(&word, row + x, 8);
+        if (word) break;
+    }
+    for (; x < w; ++x)
+        if (row[x]) return x;
+    return -1;
+}
+
+std::int32_t last_nonzero(const std::uint8_t* row, std::int32_t w) {
+    std::int32_t x = w;
+    for (; x - 8 >= 0; x -= 8) {
+        std::uint64_t word;
+        std::memcpy(&word, row + x - 8, 8);
+        if (word) break;
+    }
+    for (--x; x >= 0; --x)
+        if (row[x]) return x;
+    return -1;
+}
+
+}  // namespace
+
 OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t h,
                           std::int32_t w) {
     OwnedCrops out;
@@ -17,18 +46,9 @@ OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t
         std::int32_t y0 = h, y1 = -1, x0 = w, x1 = -1;
         for (std::int32_t y = 0; y < h; ++y) {
             const std::uint8_t* row = m + static_cast<std::size_t>(y) * w;
-            std::int32_t first = -1, last = -1;
-            for (std::int32_t x = 0; x < w; ++x)
-                if (row[x]) {
-                    first = x;
-                    break;
-                }
+            std::int32_t first = first_nonzero(row, w);
             if (first < 0) continue;
-            for (std::int32_t x = w - 1; x >= first; --x)
-                if (row[x]) {
-                    last = x;
-                    break;
-                }
+            std::int32_t last = last_nonzero(row, w);
             y0 = std::min(y0, y);
             y1 = y;
             x0 = std::min(x0, first);
@@ -108,6 +128,11 @@ std::int64_t crop_area(const CropSet& c, std::size_t i) {
 
 #include "fastpipo/masks/bilinear.hpp"
 
+// Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist on musl).
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(FASTPIPO_NO_DISPATCH)
+#define FASTPIPO_MASKS_X86_DISPATCH 1
+#endif
+
 namespace fastpipo::masks {
 
 Axis bilinear_axis(std::int32_t in, std::int32_t out) { return bilinear_axis(in, out, 0, out); }
@@ -133,21 +158,65 @@ Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int3
     return a;
 }
 
-void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride,
-              const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
-              std::int32_t c1, float* out, std::ptrdiff_t out_row_stride) {
+namespace {
+
+// One output row of the resize: columns [c0, c1) of row r. Written once and compiled twice (the baseline
+// target and, on x86-64, an AVX2 + FMA build chosen at run time). `std::fma` is the exactly rounded fused
+// multiply-add, so a hardware instruction and the library routine give the same bits.
+inline __attribute__((always_inline)) void bilinear_row_impl(const float* p0, const float* p1, float h0, float h1,
+                                                             const Axis& x, std::int32_t c0, std::int32_t c1,
+                                                             float* o) {
+    const std::int32_t* xi0 = x.i0.data();
+    const std::int32_t* xi1 = x.i1.data();
+    const float* xl0 = x.l0.data();
+    const float* xl1 = x.l1.data();
+    for (std::int32_t c = c0; c < c1; ++c) {
+        const std::int32_t xa = xi0[c], xb = xi1[c];
+        const float w0 = xl0[c], w1 = xl1[c];
+        const float top = std::fma(w0, p0[xa], w1 * p0[xb]);
+        const float bot = std::fma(w0, p1[xa], w1 * p1[xb]);
+        o[c - c0] = std::fma(h0, top, h1 * bot);
+    }
+}
+
+void bilinear_row_base(const float* p0, const float* p1, float h0, float h1, const Axis& x, std::int32_t c0,
+                       std::int32_t c1, float* o) {
+    bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
+}
+
+#ifdef FASTPIPO_MASKS_X86_DISPATCH
+__attribute__((target("avx2,fma"))) void bilinear_row_avx2(const float* p0, const float* p1, float h0, float h1,
+                                                           const Axis& x, std::int32_t c0, std::int32_t c1,
+                                                           float* o) {
+    bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
+}
+#endif
+
+}  // namespace
+
+bool& masks_simd_enabled() {
+    static bool on = true;
+    return on;
+}
+
+void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride, const Axis& y,
+              const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0, std::int32_t c1, float* out,
+              std::ptrdiff_t out_row_stride) {
+#ifdef FASTPIPO_MASKS_X86_DISPATCH
+    static const bool avx2 = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+    const bool use_avx2 = avx2 && masks_simd_enabled();
+#endif
     for (std::int32_t r = r0; r < r1; ++r) {
         const float* p0 = src + static_cast<std::ptrdiff_t>(y.i0[r]) * row_stride;
         const float* p1 = src + static_cast<std::ptrdiff_t>(y.i1[r]) * row_stride;
-        const float h0 = y.l0[r], h1 = y.l1[r];
         float* o = out + static_cast<std::ptrdiff_t>(r - r0) * out_row_stride;
-        for (std::int32_t c = c0; c < c1; ++c) {
-            const std::int32_t xa = x.i0[c], xb = x.i1[c];
-            const float w0 = x.l0[c], w1 = x.l1[c];
-            const float top = std::fma(w0, p0[xa], w1 * p0[xb]);
-            const float bot = std::fma(w0, p1[xa], w1 * p1[xb]);
-            o[c - c0] = std::fma(h0, top, h1 * bot);
+#ifdef FASTPIPO_MASKS_X86_DISPATCH
+        if (use_avx2) {
+            bilinear_row_avx2(p0, p1, y.l0[r], y.l1[r], x, c0, c1, o);
+            continue;
         }
+#endif
+        bilinear_row_base(p0, p1, y.l0[r], y.l1[r], x, c0, c1, o);
     }
 }
 

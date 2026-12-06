@@ -266,14 +266,19 @@ def _merge_impl(
     phase2=None,
     xyxy=None,
     masks=None,
+    mask_output=True,
 ) -> MergeResult:
     if masks is not None:
         from . import _mask_merge
 
         if xyxy is not None:
             raise ValueError("xyxy= is only used with oriented boxes (N, 4, 2)")
-        run = _mask_merge.run_nms if method == "nms" else _mask_merge.run_greedy_nmm
-        return run(
+        if method == "nms":
+            return _mask_merge.run_nms(
+                boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
+                class_agnostic=class_agnostic, semantics=semantics, build_masks=mask_output,
+            )
+        return _mask_merge.run_greedy_nmm(
             boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
             class_agnostic=class_agnostic, semantics=semantics,
         )
@@ -420,7 +425,8 @@ def nms(
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
     ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
     """
-    return nms_result(
+    return _merge_impl(
+        "nms",
         boxes,
         scores,
         class_ids,
@@ -429,4 +435,5 @@ def nms(
         class_agnostic=class_agnostic,
         semantics=semantics,
         masks=masks,
+        mask_output=False,
     ).keep

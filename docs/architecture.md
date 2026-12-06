@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.7)
+# FastPiPo architecture (v0.8)
 
 FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
 validation, dtype handling and adapters for SAHI and supervision.
@@ -90,6 +90,25 @@ Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): ba
 | Dispatch on `(N, 2)` and `(N, 2, 3)`, `semantics=None` | `python/fastpipo/_fusion.py` (`weighted_boxes_fusion`) |
 
 One C++ call per function clusters every label (the v0.4 design: neither reference uses a transcendental function or BLAS, so nothing has to stay in NumPy between the steps). The v0.4 `eb_fuse` is not touched. The exact rules and the probes behind them are in `docs/semantics.md` ("v0.6 reference rules") and `benchmarks/results/v0.6_step0/`.
+
+## Classification and masks (v0.8)
+
+| Piece | Where |
+| --- | --- |
+| `classify`: activation in NumPy, stable top-k, `MultiLabel` CSR | `python/fastpipo/_classify.py` |
+| `CropMasks`, dense <-> crops, validation of `masks=` input (`_as_crops`) | `python/fastpipo/_masks.py`, `include/fastpipo/masks/crops.hpp` |
+| Bilinear kernel (torch's float32 formula with `std::fma`), axis tables | `include/fastpipo/masks/bilinear.hpp` |
+| Decode pipelines: optional upsample, window cut, resize, then argmax or threshold, box-limited output, paste | `include/fastpipo/masks/decode.hpp` |
+| Mask overlap (supervision's count and quotient types), transitive merge with union crops | `include/fastpipo/masks/overlap.hpp` |
+| All of the above compiled at `-O3` (nanobind builds the module at `-Os`) | `src/core/masks.cpp` |
+| Geometry from `ImageMeta` (valid region, upsample factor of `masks_from_prototypes`), box expansion of `paste_masks`, chunking | `python/fastpipo/_decode.py` |
+| NMS, greedy NMM and soft-NMS on masks: candidate pairs from the crops' tight rectangles, selection, merged rows | `python/fastpipo/_mask_merge.py` |
+| `merge_tiles(masks=)`: shift and clip every tile's crops, then the mask functions | `python/fastpipo/_tiles.py` |
+
+Every mask set is a `CropMasks` inside; dense input is converted on entry and back on output. Candidate pairs come from the tight
+rectangles of the masks, never from the boxes, so a mask that spills past its box suppresses and merges as in supervision. The
+`exp` of soft-NMS and the merged score (`np.dot`) stay in NumPy, as for boxes. SAHI masks are not decided here: the drop-in
+classes call SAHI's own `merge_object_prediction_pair` for the groups FastPiPo finds.
 
 ## Preprocessing (v0.7)
 

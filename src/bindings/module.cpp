@@ -773,7 +773,7 @@ NB_MODULE(_core, m) {
              nb::arg("width"))
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
-    m.def("version", [] { return "0.7.0"; });
+    m.def("version", [] { return "0.8.0"; });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);
     m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
@@ -854,6 +854,11 @@ NB_MODULE(_core, m) {
     m.def("shift_crops", &shift_crops_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("src_h"), nb::arg("src_w"), nb::arg("dx"), nb::arg("dy"),
           nb::arg("out_h"), nb::arg("out_w"));
+    m.def("_masks_set_simd", [](bool on) {
+        const bool prev = masks::masks_simd_enabled();
+        masks::masks_simd_enabled() = on;
+        return prev;
+    });
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

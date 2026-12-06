@@ -81,22 +81,25 @@ std::int64_t crop_area(const CropSet& c, std::size_t i) {
 
 namespace fastpipo::masks {
 
-Axis bilinear_axis(std::int32_t in, std::int32_t out) {
+Axis bilinear_axis(std::int32_t in, std::int32_t out) { return bilinear_axis(in, out, 0, out); }
+
+Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int32_t j1) {
     Axis a;
-    a.i0.resize(out);
-    a.i1.resize(out);
-    a.l0.resize(out);
-    a.l1.resize(out);
+    const std::size_t cnt = static_cast<std::size_t>(std::max(j1 - j0, 0));
+    a.i0.resize(cnt);
+    a.i1.resize(cnt);
+    a.l0.resize(cnt);
+    a.l1.resize(cnt);
     const float s = static_cast<float>(in) / static_cast<float>(out);
-    for (std::int32_t j = 0; j < out; ++j) {
+    for (std::int32_t j = j0; j < j1; ++j) {
         float src = std::fma(s, static_cast<float>(j) + 0.5f, -0.5f);
         if (src < 0.0f) src = 0.0f;
         const std::int32_t i0 = std::min(static_cast<std::int32_t>(std::floor(src)), in - 1);
-        a.i0[j] = i0;
-        a.i1[j] = std::min(i0 + 1, in - 1);
+        a.i0[j - j0] = i0;
+        a.i1[j - j0] = std::min(i0 + 1, in - 1);
         const float l1 = src - static_cast<float>(i0);
-        a.l1[j] = l1;
-        a.l0[j] = 1.0f - l1;
+        a.l1[j - j0] = l1;
+        a.l0[j - j0] = 1.0f - l1;
     }
     return a;
 }
@@ -207,6 +210,37 @@ void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const
             bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, c0, c1, row.data(), g.out_w);
             std::uint8_t* d = dst + static_cast<std::size_t>(r) * g.out_w;
             for (std::int32_t k = c0; k < c1; ++k) d[k] = row[k - c0] > threshold;
+        }
+    }
+}
+
+void paste_threshold(const float* padded, std::int32_t size, const std::int64_t* boxes,
+                     std::int32_t i0, std::int32_t i1, std::int32_t H, std::int32_t W,
+                     float threshold, std::uint8_t* out) {
+    const std::size_t out_px = static_cast<std::size_t>(H) * W;
+    const std::size_t map_px = static_cast<std::size_t>(size) * size;
+    std::vector<float> row;
+    for (std::int32_t i = i0; i < i1; ++i) {
+        std::uint8_t* dst = out + static_cast<std::size_t>(i - i0) * out_px;
+        std::memset(dst, 0, out_px);
+        const std::int64_t bx1 = boxes[4 * i], by1 = boxes[4 * i + 1];
+        const std::int64_t bx2 = boxes[4 * i + 2], by2 = boxes[4 * i + 3];
+        const std::int64_t w = std::max<std::int64_t>(bx2 - bx1 + 1, 1);
+        const std::int64_t h = std::max<std::int64_t>(by2 - by1 + 1, 1);
+        const std::int64_t x0 = std::max<std::int64_t>(bx1, 0), x1 = std::min<std::int64_t>(bx2 + 1, W);
+        const std::int64_t y0 = std::max<std::int64_t>(by1, 0), y1 = std::min<std::int64_t>(by2 + 1, H);
+        if (x1 <= x0 || y1 <= y0) continue;
+        const Axis ax = bilinear_axis(size, static_cast<std::int32_t>(w),
+                                      static_cast<std::int32_t>(x0 - bx1), static_cast<std::int32_t>(x1 - bx1));
+        const Axis ay = bilinear_axis(size, static_cast<std::int32_t>(h),
+                                      static_cast<std::int32_t>(y0 - by1), static_cast<std::int32_t>(y1 - by1));
+        const std::int32_t cols = static_cast<std::int32_t>(x1 - x0), rows = static_cast<std::int32_t>(y1 - y0);
+        row.resize(cols);
+        const float* src = padded + static_cast<std::size_t>(i) * map_px;
+        for (std::int32_t r = 0; r < rows; ++r) {
+            bilinear(src, size, size, size, ay, ax, r, r + 1, 0, cols, row.data(), cols);
+            std::uint8_t* d = dst + static_cast<std::size_t>(y0 + r) * W + x0;
+            for (std::int32_t k = 0; k < cols; ++k) d[k] = row[k] > threshold;
         }
     }
 }

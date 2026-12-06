@@ -26,4 +26,13 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
                       float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr);
 
+// torchvision `paste_masks_in_image` after the box expansion. `padded` holds n maps of
+// (size, size) floats (the probability map with one zero pixel on each side), `boxes` the expanded
+// integer boxes (x1, y1, x2, y2, 4 per map). Map i is resized to (max(y2 - y1 + 1, 1),
+// max(x2 - x1 + 1, 1)) and the part inside the (H, W) image is written to
+// out[(i - i0) * H * W ...] as `value > threshold`; pixels outside the box stay 0.
+void paste_threshold(const float* padded, std::int32_t size, const std::int64_t* boxes,
+                     std::int32_t i0, std::int32_t i1, std::int32_t H, std::int32_t W,
+                     float threshold, std::uint8_t* out);
+
 }  // namespace fastpipo::masks

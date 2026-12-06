@@ -641,6 +641,29 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     return wrap(std::move(out), {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
 }
 
+nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
+    FloatCube padded, nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu> boxes,
+    std::int64_t H, std::int64_t W, double threshold, std::int64_t i0, std::int64_t i1) {
+    const std::int64_t n = static_cast<std::int64_t>(padded.shape(0));
+    if (padded.shape(1) != padded.shape(2) || padded.shape(1) < 1)
+        throw std::invalid_argument("paste: maps must be square");
+    if (static_cast<std::int64_t>(boxes.shape(0)) != n || i0 < 0 || i1 < i0 || i1 > n || H < 1 || W < 1)
+        throw std::invalid_argument("paste: inconsistent arguments");
+    const std::int64_t lim = std::int64_t(1) << 30;
+    for (std::int64_t k = 0; k < 4 * n; ++k)
+        if (boxes.data()[k] > lim || boxes.data()[k] < -lim) throw std::invalid_argument("paste: box too large");
+    const std::size_t cnt = static_cast<std::size_t>(i1 - i0);
+    std::vector<std::uint8_t> out(cnt * static_cast<std::size_t>(H) * static_cast<std::size_t>(W));
+    {
+        nb::gil_scoped_release release;
+        masks::paste_threshold(padded.data(), static_cast<std::int32_t>(padded.shape(1)), boxes.data(),
+                               static_cast<std::int32_t>(i0), static_cast<std::int32_t>(i1),
+                               static_cast<std::int32_t>(H), static_cast<std::int32_t>(W),
+                               static_cast<float>(threshold), out.data());
+    }
+    return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -740,6 +763,8 @@ NB_MODULE(_core, m) {
           nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
           nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"),
           nb::arg("bounds").none() = nb::none());
+    m.def("paste_threshold", &paste_threshold_py, nb::arg("padded"), nb::arg("boxes"), nb::arg("h"),
+          nb::arg("w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

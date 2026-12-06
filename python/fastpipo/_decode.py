@@ -238,3 +238,72 @@ def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "d
         for i0 in range(0, n, step)
     ]
     return _concat_crops(parts, (H, W))
+
+
+def _image_shape(image_shape) -> tuple[int, int]:
+    ok = isinstance(image_shape, (tuple, list)) and len(image_shape) == 2
+    if ok:
+        ok = all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) and v > 0 for v in image_shape)
+    if not ok:
+        raise ValueError(f"image_shape must be two positive integers (height, width), got {image_shape!r}")
+    return int(image_shape[0]), int(image_shape[1])
+
+
+def _expand_boxes(boxes: np.ndarray, scale: float) -> np.ndarray:
+    """torchvision `expand_boxes`, in the dtype of `boxes`, truncated to int64."""
+    t = boxes.dtype.type
+    w_half = (boxes[:, 2] - boxes[:, 0]) * t(0.5)
+    h_half = (boxes[:, 3] - boxes[:, 1]) * t(0.5)
+    x_c = (boxes[:, 2] + boxes[:, 0]) * t(0.5)
+    y_c = (boxes[:, 3] + boxes[:, 1]) * t(0.5)
+    w_half = w_half * t(scale)
+    h_half = h_half * t(scale)
+    out = np.stack([x_c - w_half, y_c - h_half, x_c + w_half, y_c + h_half], axis=1)
+    if not np.isfinite(out).all() or np.abs(out).max(initial=0) > 2**30:
+        raise ValueError("boxes are too large to paste (expanded coordinates beyond 2**30)")
+    return out.astype(np.int64)
+
+
+def paste_masks(masks, boxes, image_shape, *, threshold, output: str = "dense"):
+    """Mask R-CNN masks pasted into the image (torchvision `paste_masks_in_image`, padding 1).
+
+    `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image.
+    """
+    if output not in ("dense", "crop"):
+        raise ValueError(f"output must be 'dense' or 'crop', got {output!r}")
+    H, W = _image_shape(image_shape)
+    thr = float(threshold)
+    if not np.isfinite(thr):
+        raise ValueError("threshold must be finite")
+    mk = np.asarray(masks)
+    if mk.ndim == 4:
+        if mk.shape[1] != 1:
+            raise ValueError(f"masks must have shape (N, M, M) or (N, 1, M, M), got {mk.shape}")
+        mk = mk[:, 0]
+    if mk.ndim != 3 or mk.shape[1] != mk.shape[2] or mk.shape[1] < 1:
+        raise ValueError(f"masks must be square, shape (N, M, M) or (N, 1, M, M), got {np.shape(masks)}")
+    bx = np.asarray(boxes)
+    if bx.ndim != 2 or bx.shape != (mk.shape[0], 4):
+        raise ValueError(f"boxes must have shape ({mk.shape[0]}, 4), got {bx.shape}")
+    if bx.dtype not in (np.float32, np.float64):
+        _log.debug("boxes: converting dtype %s to float32", bx.dtype)
+        bx = bx.astype(np.float32)
+    if not np.isfinite(bx).all():
+        raise ValueError("boxes contain NaN or inf")
+    mk = _float_maps(mk, "masks")
+    n, m_size = mk.shape[0], mk.shape[1]
+    if n == 0:
+        if output == "dense":
+            return np.zeros((0, H, W), np.bool_)
+        return CropMasks.from_dense(np.zeros((0, H, W), np.bool_))
+    ib = np.ascontiguousarray(_expand_boxes(bx, float(m_size + 2) / m_size))
+    padded = np.zeros((n, m_size + 2, m_size + 2), np.float32)
+    padded[:, 1:-1, 1:-1] = mk
+    if output == "dense":
+        return _core.paste_threshold(padded, ib, H, W, thr, 0, n).view(np.bool_)
+    step = max(1, _CHUNK_PIXELS // (H * W))
+    parts = [
+        CropMasks.from_dense(_core.paste_threshold(padded, ib, H, W, thr, i0, min(n, i0 + step)).view(np.bool_))
+        for i0 in range(0, n, step)
+    ]
+    return _concat_crops(parts, (H, W))

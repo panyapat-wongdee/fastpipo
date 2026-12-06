@@ -15,6 +15,8 @@ struct Axis {
 };
 
 Axis bilinear_axis(std::int32_t in, std::int32_t out);
+// Only output indices [j0, j1) of a resize to `out`; entry k describes output index j0 + k.
+Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int32_t j1);
 
 // Writes output rows [r0, r1) x columns [c0, c1) of the resized map. The value is
 // fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d)) with a, b the row y.i0 samples at x.i0 and

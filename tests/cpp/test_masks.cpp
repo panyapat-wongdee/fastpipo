@@ -232,3 +232,19 @@ TEST_CASE("shift_clip clips crops to the image and empties those fully outside")
     CHECK(crop_area(cs, 1) == 0);
     CHECK(crop_area(cs, 2) == 4);
 }
+
+TEST_CASE("mask_nms_select suppresses with a strict threshold and only along kept masks") {
+    // A=[0,10), B=[2,12) (IoU 8/12), C=[4,14): C overlaps B (8/12) but B is suppressed by A, so C stays unless A hits it
+    Strips s(30, {{0, 10}, {2, 12}, {4, 14}, {20, 30}});
+    OwnedCrops oc = dense_to_crops(s.dense.data(), 4, 1, 30);
+    CropSet c = oc.view(1, 30);
+    const std::int64_t rank[4] = {0, 1, 2, 3};
+    const std::int64_t pi[3] = {0, 0, 1}, pj[3] = {1, 2, 2};
+    using fastpipo::Metric;
+    NmsClaims r = mask_nms_select(c, rank, pi, pj, 3, Metric::IoU, 0.5);
+    // IoU(A,B)=8/12 > 0.5 suppresses B; IoU(A,C)=6/14 < 0.5; B is gone so B-C is never evaluated
+    CHECK(r.keeper == std::vector<std::int64_t>{0});
+    CHECK(r.member == std::vector<std::int64_t>{1});
+    r = mask_nms_select(c, rank, pi, pj, 3, Metric::IoU, 0.9);
+    CHECK(r.member.empty());
+}

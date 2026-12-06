@@ -201,6 +201,48 @@ def part_full(report, args):
         row(report, "full", "sahi_dropin_masks", f"{h}x{w} {len(preds)} predictions", interleaved(variants, 1, max(3, args.repeat // 10)))
 
 
+def clustered_crops(n, h, w, seed, region):
+    """`n` discs of radius 20 to 60 px with centres inside `region` (y0, y1, x0, x1), as crops (no dense array)."""
+    from fastpipo._decode import _concat_crops
+
+    rng = np.random.default_rng(seed)
+    y0, y1, x0, x1 = region
+    yy = np.arange(h)[:, None]
+    xx = np.arange(w)[None, :]
+    parts = []
+    for start in range(0, n, 100):  # chunks of 100 dense masks, so the dense array never gets large
+        m = np.zeros((min(100, n - start), h, w), bool)
+        for i in range(len(m)):
+            cy, cx = rng.uniform(y0, y1), rng.uniform(x0, x1)
+            r = rng.uniform(20, 60)
+            a, b, c, d = max(int(cy - r), 0), int(cy + r) + 1, max(int(cx - r), 0), int(cx + r) + 1
+            m[i, a:b, c:d] = ((yy[a:b] - cy) ** 2 + (xx[:, c:d] - cx) ** 2) <= r * r
+        parts.append(fpp.CropMasks.from_dense(m))
+    return _concat_crops(parts, (h, w))
+
+
+def part_scale(report, args):
+    """NMS and the NMM grouping on 500 to 5,000 masks: spread over the image and packed into one 300x300 region."""
+    import time
+
+    h, w = 1080, 1920
+    for label, region in (("spread", (60, h - 60, 60, w - 60)), ("one 300x300 region", (400, 700, 800, 1100))):
+        for n in (500, 2000, 5000):
+            crops = clustered_crops(n, h, w, n, region)
+            scores = ((np.random.default_rng(1).permutation(n) + 1) / (n + 1)).astype(np.float32)
+            boxes = crops.tight_boxes().astype(np.float32)
+            order = np.lexsort((boxes[:, 3], boxes[:, 2], boxes[:, 1], boxes[:, 0], -scores))
+            rank = np.empty(n, np.int64)
+            rank[order] = np.arange(n)
+            ca = _mask_merge._crop_args(crops)
+            variants = {
+                "nms_iou0.5": lambda: fpp.nms(boxes, scores, None, masks=crops, threshold=0.5, metric="iou"),
+                "nmm_groups_thr0.3": lambda: _core.mask_nmm(*ca, rank, None, 0, 0.3),
+                "nmm_groups_thr0.9": lambda: _core.mask_nmm(*ca, rank, None, 0, 0.9),
+            }
+            row(report, "scale", "mask_merge_scaling", f"{h}x{w} {label} n={n}", interleaved(variants, 1, max(3, args.repeat // 4)))
+
+
 def part_e2e(report, args):
     import cv2
     import supervision as sv
@@ -261,7 +303,7 @@ def part_e2e(report, args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--part", choices=["kernel", "full", "e2e", "all"], default="all")
+    ap.add_argument("--part", choices=["kernel", "full", "scale", "e2e", "all"], default="all")
     ap.add_argument("--repeat", type=int, default=20)
     ap.add_argument("--warmup", type=int, default=2)
     ap.add_argument("--threads", type=int, default=1, help="threads for torch (decoders)")
@@ -283,6 +325,8 @@ def main():
         part_kernel_decoders(report, args)
     if args.part in ("full", "all"):
         part_full(report, args)
+    if args.part in ("scale", "all"):
+        part_scale(report, args)
     if args.part in ("e2e", "all"):
         if not args.weights or not args.image:
             raise SystemExit("--part e2e needs --weights and --image")

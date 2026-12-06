@@ -98,35 +98,23 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
         r = _empty_result(b.dtype)
         return MergeResult(**{**r.__dict__, "masks": _empty_masks(crops, was_dense)})
     bucket = None if class_agnostic else c
-    i, j, ov = _overlapping_pairs(crops, bucket, metric_code)
+    i, j, _ = _core.sv_pairs_f64(crops.tight_boxes(), bucket, metric_code)
     rank = _tie_rank(b, s)
-    edge = ov > threshold  # strict, as supervision's NMS
-    i, j = i[edge], j[edge]
-    lo = np.where(rank[i] < rank[j], i, j)
-    hi = np.where(rank[i] < rank[j], j, i)
-    by = np.argsort(rank[lo], kind="stable")
-    lo, hi = lo[by], hi[by]
-    starts = np.searchsorted(rank[lo], np.arange(n + 1))
-    order = np.argsort(rank, kind="stable")
+    keeper, member = _core.mask_nms_select(
+        *_crop_args(crops), rank, np.ascontiguousarray(i, np.int64), np.ascontiguousarray(j, np.int64),
+        metric_code, threshold,
+    )
     suppressed = np.zeros(n, dtype=bool)
-    claimed = {}
-    for u in order:
-        if suppressed[u]:
-            continue
-        # `starts` is indexed by rank, so look up the slice of u's later neighbours by its rank
-        a, z = starts[rank[u]], starts[rank[u] + 1]
-        nb = hi[a:z]
-        nb = nb[~suppressed[nb]]
-        if nb.size:
-            nb = nb[np.argsort(rank[nb], kind="stable")]
-            suppressed[nb] = True
-            claimed[int(u)] = nb
+    suppressed[member] = True
     keep = np.flatnonzero(~suppressed).astype(np.int64)
-    sizes = np.array([claimed[int(k)].size if int(k) in claimed else 0 for k in keep], dtype=np.int64)
+    # claims come in keeper rank order, which is not the (ascending input index) order of `keep`
+    pos = np.full(n, -1, dtype=np.int64)
+    pos[keep] = np.arange(len(keep))
+    by = np.argsort(pos[keeper], kind="stable")
+    indices = np.ascontiguousarray(member[by], dtype=np.int64)
+    sizes = np.bincount(pos[keeper], minlength=len(keep)).astype(np.int64)
     indptr = np.zeros(len(keep) + 1, dtype=np.int64)
     np.cumsum(sizes, out=indptr[1:])
-    members = [claimed[int(k)] for k in keep if int(k) in claimed]
-    indices = np.concatenate(members) if members else np.zeros(0, dtype=np.int64)
     out_masks = _like_input(crops.select(keep), was_dense) if build_masks else None
     return MergeResult(
         boxes=np.ascontiguousarray(b[keep]),

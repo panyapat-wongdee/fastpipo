@@ -354,6 +354,23 @@ CropRef crop_ref(const CropSet& c, std::size_t i) {
                    c.shapes[2 * i + 1]};
 }
 
+// Number of positions where both rows are set. Mask bytes are 0 or 1, so eight at a time can be ANDed and the
+// set bits counted.
+std::int64_t and_count(const std::uint8_t* pa, const std::uint8_t* pb, std::int32_t len) {
+    std::int64_t n = 0;
+    std::int32_t k = 0;
+    for (; k + 8 <= len; k += 8) {
+        std::uint64_t wa, wb;
+        std::memcpy(&wa, pa + k, 8);
+        std::memcpy(&wb, pb + k, 8);
+        const std::uint64_t w = wa & wb;
+        if (!w) continue;
+        n += static_cast<std::int64_t>((w * 0x0101010101010101ULL) >> 56);  // sum of the eight 0/1 bytes
+    }
+    for (; k < len; ++k) n += (pa[k] & pb[k]) != 0;
+    return n;
+}
+
 std::int64_t intersect_count(const CropRef& a, const CropRef& b) {
     const std::int32_t x0 = std::max(a.x, b.x), x1 = std::min(a.x + a.w, b.x + b.w);
     const std::int32_t y0 = std::max(a.y, b.y), y1 = std::min(a.y + a.h, b.y + b.h);
@@ -362,7 +379,7 @@ std::int64_t intersect_count(const CropRef& a, const CropRef& b) {
     for (std::int32_t y = y0; y < y1; ++y) {
         const std::uint8_t* pa = a.data + static_cast<std::int64_t>(y - a.y) * a.w + (x0 - a.x);
         const std::uint8_t* pb = b.data + static_cast<std::int64_t>(y - b.y) * b.w + (x0 - b.x);
-        for (std::int32_t k = 0; k < x1 - x0; ++k) n += (pa[k] & pb[k]) != 0;
+        n += and_count(pa, pb, x1 - x0);
     }
     return n;
 }
@@ -399,6 +416,47 @@ std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const
     for (std::size_t k = 0; k < e; ++k) {
         const auto a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
         out[k] = overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), area[a], area[b], metric, t);
+    }
+    return out;
+}
+
+NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std::int64_t* pi,
+                          const std::int64_t* pj, std::size_t e, Metric metric, double threshold) {
+    const std::size_t n = c.n;
+    // later[r] lists the neighbours ranked after the mask of rank r
+    std::vector<std::int64_t> by_rank(n);
+    for (std::size_t k = 0; k < n; ++k) by_rank[static_cast<std::size_t>(rank[k])] = static_cast<std::int64_t>(k);
+    std::vector<std::int64_t> start(n + 1, 0);
+    for (std::size_t k = 0; k < e; ++k) ++start[static_cast<std::size_t>(std::min(rank[pi[k]], rank[pj[k]])) + 1];
+    for (std::size_t r = 0; r < n; ++r) start[r + 1] += start[r];
+    std::vector<std::int64_t> fill(start.begin(), start.end() - 1), nb(e);
+    for (std::size_t k = 0; k < e; ++k) {
+        const std::int64_t lo = rank[pi[k]] < rank[pj[k]] ? pi[k] : pj[k];
+        const std::int64_t hi = rank[pi[k]] < rank[pj[k]] ? pj[k] : pi[k];
+        nb[static_cast<std::size_t>(fill[static_cast<std::size_t>(rank[lo])]++)] = hi;
+    }
+    for (std::size_t r = 0; r < n; ++r)
+        std::sort(nb.begin() + start[r], nb.begin() + start[r + 1],
+                  [&](std::int64_t a, std::int64_t b) { return rank[a] < rank[b]; });
+    std::vector<std::int64_t> area(n);
+    for (std::size_t k = 0; k < n; ++k) area[k] = crop_area(c, k);
+    const CountType t = count_type(c.image_h, c.image_w);
+    std::vector<std::uint8_t> suppressed(n, 0);
+    NmsClaims out;
+    for (std::size_t r = 0; r < n; ++r) {
+        const auto u = static_cast<std::size_t>(by_rank[r]);
+        if (suppressed[u]) continue;
+        const CropRef a = crop_ref(c, u);
+        for (std::int64_t p = start[r]; p < start[r + 1]; ++p) {
+            const auto v = static_cast<std::size_t>(nb[static_cast<std::size_t>(p)]);
+            if (suppressed[v]) continue;
+            const double ov = overlap_value(intersect_count(a, crop_ref(c, v)), area[u], area[v], metric, t);
+            if (ov > threshold) {
+                suppressed[v] = 1;
+                out.keeper.push_back(static_cast<std::int64_t>(u));
+                out.member.push_back(static_cast<std::int64_t>(v));
+            }
+        }
     }
     return out;
 }

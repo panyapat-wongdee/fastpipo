@@ -150,7 +150,7 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         semantics="supervision",
         masks=_crop_masks(detections),
     )
-    return detections[keep]
+    return _select(detections, keep)
 
 
 def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric="IOU"):
@@ -175,7 +175,7 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         xyxy=None if corners is None else detections.xyxy,
         masks=_crop_masks(detections),
     )
-    out = detections[r.keep]  # fancy indexing copies, so the winners' columns are safe to edit
+    out = _select(detections, r.keep, with_mask=r.masks is None)  # copies, so the winners' columns are safe to edit
     if r.masks is not None:
         out.mask = to_compact_mask(r.masks) if _is_compact(detections.mask) else r.masks.to_dense()
     merged = np.diff(r.groups.indptr) > 0
@@ -198,6 +198,21 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
 
 # ---------------------------------------------------------------------------------------------------------------------
 # soft-NMS and weighted box fusion
+
+
+def _select(detections, indices, with_mask=True):
+    """``detections[indices]``. supervision's ``select`` copies a dense mask array twice (about 85 ms per 100 masks
+    at 1080p each); this copies it once, or not at all with ``with_mask=False`` (the caller sets ``mask`` itself)."""
+    mask = detections.mask
+    if not isinstance(mask, np.ndarray):
+        return detections[indices]
+    import copy
+
+    shell = copy.copy(detections)
+    shell.mask = None
+    out = shell[indices]
+    out.mask = mask[indices] if with_mask else None
+    return out
 
 
 def _is_compact(mask) -> bool:
@@ -276,7 +291,7 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
             boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
             semantics="supervision",
         )
-    out = detections[np.arange(len(detections))]
+    out = _select(detections, np.arange(len(detections)))
     out.confidence = result.scores
     if score_threshold is None:
         return out

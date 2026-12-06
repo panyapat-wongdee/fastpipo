@@ -703,6 +703,30 @@ nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data, Vec
     return wrap(std::move(out), {e});
 }
 
+nb::tuple mask_nms_select_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
+                             I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
+                             Vec<std::int64_t> i, Vec<std::int64_t> j, int metric, double threshold) {
+    const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
+    const std::size_t e = i.shape(0);
+    if (rank.shape(0) != c.n || j.shape(0) != e || metric < 0 || metric > 1)
+        throw std::invalid_argument("invalid mask_nms_select arguments");
+    for (std::size_t k = 0; k < c.n; ++k)
+        if (rank.data()[k] < 0 || static_cast<std::size_t>(rank.data()[k]) >= c.n)
+            throw std::invalid_argument("rank must hold positions in [0, n)");
+    for (std::size_t k = 0; k < e; ++k)
+        if (i.data()[k] < 0 || j.data()[k] < 0 || static_cast<std::size_t>(i.data()[k]) >= c.n ||
+            static_cast<std::size_t>(j.data()[k]) >= c.n)
+            throw std::invalid_argument("pair index out of range");
+    masks::NmsClaims out;
+    {
+        nb::gil_scoped_release release;
+        out = masks::mask_nms_select(c, rank.data(), i.data(), j.data(), e,
+                                     metric == 0 ? Metric::IoU : Metric::IoS, threshold);
+    }
+    const std::size_t m = out.keeper.size();
+    return nb::make_tuple(wrap(std::move(out.keeper), {m}), wrap(std::move(out.member), {m}));
+}
+
 nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
                       I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
                       std::optional<ClassVec> class_ids, int metric, double threshold) {
@@ -845,6 +869,9 @@ NB_MODULE(_core, m) {
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("i"),
           nb::arg("j"), nb::arg("metric"));
+    m.def("mask_nms_select", &mask_nms_select_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
+          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("i"), nb::arg("j"),
+          nb::arg("metric"), nb::arg("threshold"));
     m.def("mask_nmm", &mask_nmm_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("threshold"));

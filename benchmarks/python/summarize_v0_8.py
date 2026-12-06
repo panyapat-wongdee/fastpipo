@@ -39,7 +39,7 @@ def cell(s):
 
 
 def main():
-    for name in ("masks_kernel", "masks_full", "masks_e2e", "masks_e2e_compact"):
+    for name in ("masks_kernel", "masks_full", "masks_e2e", "masks_e2e_compact", "masks_e2e_dense_compact", "masks_scale"):
         path = RESULTS / f"{name}.json"
         if not path.exists():
             continue
@@ -50,6 +50,10 @@ def main():
         print("| level | case | what | FastPiPo | reference | speedup |")
         print("| --- | --- | --- | ---: | ---: | ---: |")
         for r in data["results"]:
+            if r["level"] == "scale":
+                cells = " | ".join(f"{k} {cell(v)}" for k, v in r["stats"].items())
+                print(f"| scale | {r['case']} | {cells} |")
+                continue
             for label, mine, ref in PAIRS.get(r["name"], []):
                 if mine in r["stats"] and ref in r["stats"]:
                     a, b = r["stats"][mine], r["stats"][ref]

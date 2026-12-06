@@ -353,7 +353,7 @@ Known differences from the references:
   height-only and strong shrinks can differ by 2 ulp, so a pixel whose value is within about 1e-7 of the threshold may flip.
 - Metadata from `fpp.ResizeCrop` raises in the mask decoders (the cut-off pixels are unknown).
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
-- Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks (500 masks at 1080p take about 20 ms; thousands of overlapping masks will take much longer).
+- Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks: 5,000 masks spread over a 1080p image take 0.15 to 0.26 s, 5,000 packed into 300×300 pixels take up to 1.9 s (`benchmarks/results/v0.8/README.md`).
 - `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280×1280 is about 1 GB); nothing is stored at the original size.
 
 Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is

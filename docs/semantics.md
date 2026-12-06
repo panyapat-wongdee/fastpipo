@@ -96,6 +96,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - Same buckets and rank order as greedy NMM. For each unsuppressed box in rank order, keep it and suppress every later box with metric >= thr.
 - Output order: `batched_nms` re-sorts all keepers by score descending with a stable sort over (class ascending, rank). Class-agnostic `nms` returns rank order.
 - threshold <= 0 keeps only the first box of each bucket (SAHI's `nms_match_all`; the general loop gives the same).
+- torchvision `nms` / `batched_nms` give the same keep set except at the threshold: torchvision suppresses when IoU > thr, SAHI and FastPiPo when IoU >= thr. Two boxes whose IoU equals the threshold exactly (for example `[0, 0, 10, 10]` and `[0, 0, 10, 5]` at 0.5) are both kept by torchvision and one is kept here. `tests/python/golden/test_nms_torchvision.py` compares the keep sets on synthetic datasets after removing pairs within 1e-6 of the threshold, and pins the tie case.
 
 ## `semantics="sahi"` NMM (transitive)
 

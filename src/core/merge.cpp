@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "checks.hpp"
 #include "fastpipo/algorithms/greedy_nmm.hpp"
 #include "fastpipo/algorithms/nmm.hpp"
 #include "fastpipo/spatial/grid.hpp"
@@ -392,6 +393,12 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
         throw std::invalid_argument("phase 2 inputs need both boxes and scores");
     if (phase2.boxes && options.semantics != Semantics::Sahi)
         throw std::invalid_argument("phase 2 inputs are defined for sahi semantics only");
+
+    detail::require_not_nan(options.threshold, "threshold");
+    if (options.semantics == Semantics::Supervision)
+        detail::require_in_range(options.threshold, 0.0, 1.0, "threshold");
+    detail::require_finite(scores, n, "scores");  // the rank sort needs a strict weak order
+    detail::require_finite(boxes, n * Geometry::kStride, "boxes");
 
     MergeResult<T> out;
     out.indptr.push_back(0);

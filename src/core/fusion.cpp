@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "buckets.hpp"
+#include "checks.hpp"
 #include "fastpipo/spatial/envelope_index.hpp"
 #include "fastpipo/spatial/grid.hpp"
 
@@ -43,6 +44,8 @@ struct Cluster {
 
 SvFusion sv_wbf(const double* boxes, const double* scores, const std::int64_t* class_ids,
                 std::size_t n, Metric metric, double thr, PairSearch search) {
+    detail::require_in_range(thr, 0.0, 1.0, "threshold");
+    detail::require_finite(scores, n, "scores");
     SvFusion out;
     out.indptr.push_back(0);
     const detail::Buckets bk = detail::make_buckets(class_ids, n);
@@ -217,6 +220,8 @@ struct EbRow {
 EbFusion eb_fuse(const double* boxes, const double* scores, const double* weights,
                  const std::int64_t* class_ids, const std::int64_t* order, std::size_t n, double thr,
                  EbMode mode, bool conf_max, bool f32_division, PairSearch search, bool float32_labels) {
+    detail::require_not_nan(thr, "threshold");
+    detail::require_permutation(order, n, "order");
     EbFusion out;
     out.indptr.push_back(0);
     std::size_t start = 0;
@@ -225,8 +230,10 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
     std::vector<double> local;
     while (start < n) {
         std::size_t end = start + 1;
-        const std::int64_t cls = class_ids[order[start]];
-        while (end < n && class_ids[order[end]] == cls) ++end;
+        // null class ids: one class, like the sibling entry points
+        const auto class_of = [&](std::size_t k) -> std::int64_t { return class_ids ? class_ids[order[k]] : 0; };
+        const std::int64_t cls = class_of(start);
+        while (end < n && class_of(end) == cls) ++end;
         const std::size_t m = end - start;
         const bool label_ok_after_join =
             !float32_labels || static_cast<double>(static_cast<float>(static_cast<double>(cls))) == static_cast<double>(cls);

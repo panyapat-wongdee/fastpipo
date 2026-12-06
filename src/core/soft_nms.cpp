@@ -5,6 +5,7 @@
 #include <numeric>
 
 #include "buckets.hpp"
+#include "checks.hpp"
 #include "fastpipo/geometry/hbb.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/spatial/grid.hpp"
@@ -373,6 +374,11 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
 template <typename T>
 std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std::int64_t* class_ids,
                                  std::size_t n, double iou_thr, PairSearch search, const std::int64_t* visit) {
+    detail::require_not_nan(iou_thr, "iou_thr");
+    if (visit != nullptr)
+        detail::require_permutation(visit, n, "visit");
+    else
+        detail::require_finite(scores, n, "scores");  // the sort below needs a strict weak order
     std::vector<std::int64_t> keep;
     const Buckets bk = make_buckets(class_ids, n);
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {

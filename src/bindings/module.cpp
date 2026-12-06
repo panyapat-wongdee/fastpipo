@@ -669,7 +669,7 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
         throw std::invalid_argument("paste: maps must be square");
     if (static_cast<std::int64_t>(boxes.shape(0)) != n || i0 < 0 || i1 < i0 || i1 > n || H < 1 || W < 1)
         throw std::invalid_argument("paste: inconsistent arguments");
-    const std::int64_t lim = std::int64_t(1) << 30;
+    const std::int64_t lim = std::int64_t(1) << 29;
     for (std::int64_t k = 0; k < 4 * n; ++k)
         if (boxes.data()[k] > lim || boxes.data()[k] < -lim) throw std::invalid_argument("paste: box too large");
     const std::size_t cnt = static_cast<std::size_t>(i1 - i0);

@@ -331,14 +331,14 @@ masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Ma
 
 # the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool
 
-# NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit)
+# NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit with distinct scores)
 keep = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)
 r = fpp.greedy_nmm(boxes, scores, class_ids, masks=masks, threshold=0.5, metric="ios")   # r.masks: merged masks
 r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, method="greedy_nmm")
 # tiles is an fpp.Tiles (its image_shape is used); with an array of offsets pass image_shape=(H, W) instead
 ```
 
-`masks=` takes `(N, H, W)` bool or `fpp.CropMasks` and the result has the same form. `fpp.supervision.with_nms`,
+`masks=` takes `(N, H, W)` bool or `fpp.CropMasks` and the result has the same form (for `merge_tiles`, a list with one entry per tile: the result is dense only when every entry was dense, else `CropMasks`). `fpp.supervision.with_nms`,
 `with_nmm` and `with_soft_nms` handle masked `sv.Detections` (dense bool or `CompactMask`; `fpp.supervision.from_compact_mask`
 and `to_compact_mask` convert), and `fpp.sahi.Fast*Postprocess` accept predictions with masks: FastPiPo finds the groups and
 SAHI's own `merge_object_prediction_pair` merges them, because SAHI merges masks as polygons (it fills holes and drops
@@ -353,6 +353,8 @@ Known differences from the references:
   height-only and strong shrinks can differ by 2 ulp, so a pixel whose value is within about 1e-7 of the threshold may flip.
 - Metadata from `fpp.ResizeCrop` raises in the mask decoders (the cut-off pixels are unknown).
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
+- Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks (500 masks at 1080p take about 20 ms; thousands of overlapping masks will take much longer).
+- `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280×1280 is about 1 GB); nothing is stored at the original size.
 
 Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
 not faster (the SAHI drop-in with masks is about 1.05×, because SAHI's polygon merge dominates; with `compact_masks=True` the

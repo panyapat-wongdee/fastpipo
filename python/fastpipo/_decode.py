@@ -259,8 +259,8 @@ def _expand_boxes(boxes: np.ndarray, scale: float) -> np.ndarray:
     w_half = w_half * t(scale)
     h_half = h_half * t(scale)
     out = np.stack([x_c - w_half, y_c - h_half, x_c + w_half, y_c + h_half], axis=1)
-    if not np.isfinite(out).all() or np.abs(out).max(initial=0) > 2**30:
-        raise ValueError("boxes are too large to paste (expanded coordinates beyond 2**30)")
+    if not np.isfinite(out).all() or np.abs(out).max(initial=0) > 2**29:
+        raise ValueError("boxes are too large to paste (expanded coordinates beyond 2**29)")
     return out.astype(np.int64)
 
 

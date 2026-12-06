@@ -1,7 +1,24 @@
-#include "fastpipo/masks/crops.hpp"
-
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <deque>
+#include <map>
+#include <numeric>
+
+#include "fastpipo/masks/bilinear.hpp"
+#include "fastpipo/masks/crops.hpp"
+#include "fastpipo/masks/decode.hpp"
+#include "fastpipo/masks/overlap.hpp"
+
+// Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist on musl).
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(FASTPIPO_NO_DISPATCH)
+#define FASTPIPO_MASKS_X86_DISPATCH 1
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+#define FASTPIPO_MASKS_ALWAYS_INLINE inline __attribute__((always_inline))
+#else
+#define FASTPIPO_MASKS_ALWAYS_INLINE inline
+#endif
 
 namespace fastpipo::masks {
 
@@ -122,19 +139,6 @@ std::int64_t crop_area(const CropSet& c, std::size_t i) {
     return a;
 }
 
-}  // namespace fastpipo::masks
-
-#include <cmath>
-
-#include "fastpipo/masks/bilinear.hpp"
-
-// Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist on musl).
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(FASTPIPO_NO_DISPATCH)
-#define FASTPIPO_MASKS_X86_DISPATCH 1
-#endif
-
-namespace fastpipo::masks {
-
 Axis bilinear_axis(std::int32_t in, std::int32_t out) { return bilinear_axis(in, out, 0, out); }
 
 Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int32_t j1) {
@@ -163,7 +167,7 @@ namespace {
 // One output row of the resize: columns [c0, c1) of row r. Written once and compiled twice (the baseline
 // target and, on x86-64, an AVX2 + FMA build chosen at run time). `std::fma` is the exactly rounded fused
 // multiply-add, so a hardware instruction and the library routine give the same bits.
-inline __attribute__((always_inline)) void bilinear_row_impl(const float* p0, const float* p1, float h0, float h1,
+FASTPIPO_MASKS_ALWAYS_INLINE void bilinear_row_impl(const float* p0, const float* p1, float h0, float h1,
                                                              const Axis& x, std::int32_t c0, std::int32_t c1,
                                                              float* o) {
     const std::int32_t* xi0 = x.i0.data();
@@ -220,13 +224,6 @@ void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_s
     }
 }
 
-}  // namespace fastpipo::masks
-
-#include <cstring>
-
-#include "fastpipo/masks/decode.hpp"
-
-namespace fastpipo::masks {
 
 namespace {
 
@@ -344,14 +341,6 @@ void paste_threshold(const float* padded, std::int32_t size, const std::int64_t*
 }
 
 
-}  // namespace fastpipo::masks
-
-#include <map>
-#include <numeric>
-
-#include "fastpipo/masks/overlap.hpp"
-
-namespace fastpipo::masks {
 
 namespace {
 
@@ -523,16 +512,17 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
     for (std::size_t k = 0; k < c.n; ++k) buckets[class_ids ? class_ids[k] : 0].push_back(k);
     for (auto& [cls, ids] : buckets) {
         std::sort(ids.begin(), ids.end(), [&](std::size_t a, std::size_t b) { return rank[a] < rank[b]; });
-        std::vector<std::size_t> order = ids;  // remaining, best rank first
+        std::deque<std::size_t> order(ids.begin(), ids.end());  // remaining, best rank first
         while (!order.empty()) {
             const std::size_t leader = order.front();
-            order.erase(order.begin());
+            order.pop_front();
             const std::size_t first = g.indices.size();
             g.indices.push_back(static_cast<std::int64_t>(leader));
             Candidate cand;
             cand.init(crop_ref(c, leader));
             while (!order.empty()) {
-                std::vector<std::size_t> joined, rest;
+                std::vector<std::size_t> joined;
+                std::deque<std::size_t> rest;
                 for (std::size_t m : order) {
                     const CropRef r = crop_ref(c, m);
                     bool above = false;
@@ -541,7 +531,10 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
                             overlap_value(intersect_count(cand.ref(), r), area[m], cand.area, metric, t);
                         above = ov >= threshold && ov > 0.0;
                     }
-                    (above ? joined : rest).push_back(m);
+                    if (above)
+                        joined.push_back(m);
+                    else
+                        rest.push_back(m);
                 }
                 if (joined.empty()) break;
                 for (std::size_t m : joined) {

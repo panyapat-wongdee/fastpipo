@@ -244,6 +244,11 @@ def part_e2e(report, args):
     }
     samples = interleaved(variants, 1, args.repeat, sync_names=tuple(variants), sync=sync)
     # post-processing alone on the raw slicer output
+    # The slicer attaches the source image to the metadata, and supervision's NON_MAX_MERGE compares metadata values per
+    # merge group (a whole image per comparison); the slicer's own filter runs before the image is attached. Remove it so
+    # that the post-processing rows compare the merge itself.
+    for key in [k for k, v in raw_out.metadata.items() if isinstance(v, np.ndarray) and v.ndim >= 2]:
+        del raw_out.metadata[key]
     post = {
         "postprocess_supervision_with_nmm": lambda: raw_out.with_nmm(0.5, False, sv.detection.utils.iou_and_nms.OverlapMetric.IOS),
         "postprocess_fastpipo_with_nmm": lambda: fsv.with_nmm(raw_out, 0.5, False, "IOS"),

@@ -5,9 +5,9 @@
     "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
     "logical_cpus": 64,
     "loadavg": [
-      1.5,
-      2.52,
-      2.8
+      4.46,
+      2.09,
+      1.3
     ],
     "libs": {
       "sahi": "0.14.1",
@@ -21,16 +21,16 @@
       "powerboxes": "0.3.1",
       "fastpipo": "0.8.0"
     },
-    "git_commit": "aaf69d7",
+    "git_commit": "83c0bc4",
     "git_dirty": true,
     "numba_threads": 64,
     "torch_threads": 32,
     "cuda_visible_devices": null,
     "gpu": "Quadro RTX 8000",
     "loadavg_end": [
-      1.36,
-      2.42,
-      2.76
+      3.88,
+      2.11,
+      1.32
     ]
   },
   "config": {
@@ -47,34 +47,34 @@
       "case": "2160x1620 tiles=63 boxes_before_merge=100",
       "stats": {
         "supervision_slicer_own_filter": {
-          "median_ms": 570.0834020972252,
-          "p95_ms": 599.9041669070721,
-          "mean_ms": 574.4371674954891,
-          "min_ms": 561.3890811800957,
+          "median_ms": 567.4469843506813,
+          "p95_ms": 568.0589444935322,
+          "mean_ms": 566.0748898983002,
+          "min_ms": 562.1618032455444,
           "n": 5,
           "noisy": false
         },
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 572.8017687797546,
-          "p95_ms": 626.0431595146656,
-          "mean_ms": 580.9755869209766,
-          "min_ms": 555.7251162827015,
+          "median_ms": 559.4995096325874,
+          "p95_ms": 569.2536868155003,
+          "mean_ms": 562.231283634901,
+          "min_ms": 559.1406784951687,
           "n": 5,
           "noisy": false
         },
         "postprocess_supervision_with_nmm": {
-          "median_ms": 46.90200090408325,
-          "p95_ms": 47.845228761434555,
-          "mean_ms": 46.906089782714844,
-          "min_ms": 45.93580216169357,
+          "median_ms": 47.66708239912987,
+          "p95_ms": 48.94246160984039,
+          "mean_ms": 47.65106737613678,
+          "min_ms": 46.24224826693535,
           "n": 5,
           "noisy": false
         },
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 38.67306560277939,
-          "p95_ms": 38.8870507478714,
-          "mean_ms": 38.49346116185188,
-          "min_ms": 37.753935903310776,
+          "median_ms": 39.06117379665375,
+          "p95_ms": 41.49392917752266,
+          "mean_ms": 39.729027450084686,
+          "min_ms": 38.736939430236816,
           "n": 5,
           "noisy": false
         }

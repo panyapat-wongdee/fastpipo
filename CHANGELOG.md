@@ -26,7 +26,8 @@ Classification and mask post-processing. Existing behavior is unchanged; `masks=
 - `FastGreedyNMMPostprocess`, `FastNMMPostprocess` and `FastNMSPostprocess` accept predictions with masks: FastPiPo finds the
   groups and SAHI's own `merge_object_prediction_pair` merges them, so the output equals SAHI's.
 - C++: `fastpipo/masks/` (crops, bilinear kernel, decode pipelines, mask overlap and transitive merge) in `src/core/masks.cpp`
-  (`-O3`), with Catch2 tests under ASan/UBSan.
+  (`-O3`), with Catch2 tests under ASan/UBSan. The resize loop has an AVX2 + FMA build chosen at run time (2.2× over the
+  baseline loop, same bits; `_core._masks_set_simd(False)` forces the baseline).
 
 ### Differences from the references (documented in `docs/semantics.md`)
 

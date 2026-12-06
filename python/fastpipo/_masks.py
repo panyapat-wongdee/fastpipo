@@ -96,6 +96,10 @@ class CropMasks:
         if idx.dtype == np.bool_:
             idx = np.flatnonzero(idx)
         idx = idx.astype(np.int64, copy=False).reshape(-1)
+        n = len(self)
+        if idx.size and (idx.min() < -n or idx.max() >= n):
+            raise IndexError(f"index out of range for {n} masks")
+        idx = np.where(idx < 0, idx + n, idx)
         lens = (self.indptr[idx + 1] - self.indptr[idx]).astype(np.int64)
         indptr = np.zeros(idx.shape[0] + 1, np.int64)
         np.cumsum(lens, out=indptr[1:])

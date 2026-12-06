@@ -81,22 +81,22 @@ Dense masks (the slicer's default):
 
 | level | case | what | FastPiPo | reference | speedup |
 | --- | --- | --- | ---: | ---: | ---: |
-| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | end to end vs supervision_slicer_own_filter | 1159.26 (1446.84) | 8047.93 (10523.10) | 6.94x |
-| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | post-processing only vs postprocess_supervision_with_nmm | 604.56 (630.87) | 13898.03 (14299.83) | 22.99x |
+| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | end to end vs supervision_slicer_own_filter | 1181.84 (1195.60) | 8071.91 (8285.59) | 6.83x |
+| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | post-processing only vs postprocess_supervision_with_nmm | 389.28 (394.38) | 7151.58 (7214.05) | 18.37x |
 
 `compact_masks=True`:
 
 | level | case | what | FastPiPo | reference | speedup |
 | --- | --- | --- | ---: | ---: | ---: |
-| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | end to end vs supervision_slicer_own_filter | 572.80 (626.04) | 570.08 (599.90) | 1.00x |
-| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | post-processing only vs postprocess_supervision_with_nmm | 38.67 (38.89) | 46.90 (47.85) | 1.21x |
+| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | end to end vs supervision_slicer_own_filter | 559.50 (569.25) | 567.45 (568.06) | 1.01x |
+| e2e | inference_slicer 2160x1620 tiles=63 boxes_before_merge=100 | post-processing only vs postprocess_supervision_with_nmm | 39.06 (41.49) | 47.67 (48.94) | 1.22x |
 
-- With dense masks the whole call is 6.9× faster, because supervision's dense overlap dominates its own filter. With
-  `compact_masks=True`, supervision's filter takes 47 ms and the model takes about 520 ms, so the end-to-end times are
-  equal (1.00×) and the post-processing alone is 1.2× faster.
-- Calling `with_nmm` directly on the unfiltered output took 13.9 s on this input in the benchmark, against 8.0 s for the
-  whole slicer with its own filter; the cause was not investigated (the filter inside the slicer receives the same
-  detections).
+- With dense masks the whole call is 6.8× faster, because supervision's dense overlap dominates its own filter (about 7.2 s of
+  the 8.1 s). With `compact_masks=True`, supervision's filter takes 48 ms and the model takes about 520 ms, so the end-to-end
+  times are equal (1.01×) and the post-processing alone is 1.2× faster.
+- The post-processing rows call `with_nmm` on the unfiltered slicer output after removing the source image from its metadata:
+  the slicer attaches the image, and supervision's `NON_MAX_MERGE` compares metadata values per merge group, which cost an
+  extra 6.7 s in an earlier run of this benchmark (13.9 s) and does not belong to the merge.
 
 ## What these numbers do not show
 

@@ -23,7 +23,12 @@ def _prepare_boxes(boxes):
     arr = np.asarray(boxes)
     oriented = arr.ndim == 3 and arr.shape[1:] == (4, 2)
     if not oriented and (arr.ndim != 2 or arr.shape[1] != 4):
-        raise ValueError(f"boxes must have shape (N, 4) or (N, 4, 2), got {arr.shape}")
+        hint = ""
+        if arr.ndim == 2 and arr.shape[1] == 6:
+            hint = " (for SAHI's (N, 6) [x1, y1, x2, y2, score, class_id] array use the fpp.sahi functions)"
+        elif arr.ndim == 2 and arr.shape[1] == 8:
+            hint = " (for flat corners (N, 8) use corners.reshape(-1, 4, 2))"
+        raise ValueError(f"boxes must have shape (N, 4) or (N, 4, 2), got {arr.shape}{hint}")
     if arr.dtype not in (np.float32, np.float64):
         _log.debug("boxes: converting dtype %s to float32", arr.dtype)
         arr = arr.astype(np.float32)

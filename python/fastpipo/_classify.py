@@ -36,7 +36,8 @@ def classify(logits, *, activation: str, top_k: int = 5) -> ClassifyResult:
         e = np.exp(x - x.max(axis=-1, keepdims=True))
         probs = e / e.sum(axis=-1, keepdims=True)
     elif activation == "sigmoid":
-        probs = 1 / (1 + np.exp(-x))
+        with np.errstate(over="ignore"):  # exp overflows to inf for logits below about -88; 1 / inf is 0
+            probs = 1 / (1 + np.exp(-x))
     else:
         probs = x.copy()
     probs = probs.astype(x.dtype, copy=False)

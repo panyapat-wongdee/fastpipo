@@ -82,7 +82,14 @@ def _masks_ok(detections) -> bool:
         from supervision.detection.compact_mask import CompactMask
     except ImportError:  # pragma: no cover
         return False
-    return isinstance(mask, CompactMask) and len(mask) == len(detections)
+    if not (isinstance(mask, CompactMask) and len(mask) == len(detections)):
+        return False
+    # crops CropMasks would reject (outside the image, negative offsets) go to supervision, as it defines them
+    h, w = mask.image_shape
+    off, shp = np.asarray(mask.offsets, np.int64), np.asarray(mask._crop_shapes, np.int64)
+    return bool(
+        (off >= 0).all() and (shp >= 0).all() and (off[:, 0] + shp[:, 1] <= w).all() and (off[:, 1] + shp[:, 0] <= h).all()
+    )
 
 
 def _fast_path(detections, class_agnostic) -> bool:

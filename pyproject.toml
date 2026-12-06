@@ -1,5 +1,5 @@
 [build-system]
-requires = ["scikit-build-core>=1.1", "nanobind>=3.1"]
+requires = ["scikit-build-core>=1.1,<2", "nanobind>=3.1,<4"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -7,7 +7,8 @@ name = "fastpipo"
 version = "0.8.0"
 description = "Fast pre/post-processing for deployed vision models: merging of tiled detections."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Panyapat Wongdee" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26"]
@@ -16,7 +17,6 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: C++",
     "Programming Language :: Python :: 3",
@@ -39,7 +39,8 @@ test = ["pytest", "hypothesis", "sahi==0.14.1", "supervision==0.32.3", "numba", 
 
 [tool.scikit-build]
 wheel.packages = ["python/fastpipo"]
-cmake.version = ">=3.20"
+minimum-version = "1.1"
+cmake.version = ">=3.26"
 build-dir = "build/{wheel_tag}"
 wheel.py-api = "cp312"
 # Keep the sdist to what a source build and the tests need.
@@ -51,6 +52,7 @@ sdist.exclude = [".kiro", ".github", "benchmarks/results"]
 build = ["cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*"]
 skip = ["cp31?t-*"]
 test-requires = ["pytest", "hypothesis"]
+environment = { PIP_CONSTRAINT = "{project}/requirements-build.txt" }
 test-sources = ["tests", "benchmarks"]
 # Golden tests need SAHI and supervision (heavy dependencies); they run in ci.yml instead.
 test-command = "pytest tests/python -q -p no:cacheprovider --ignore=tests/python/golden"

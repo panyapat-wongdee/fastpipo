@@ -7,8 +7,8 @@ importing supervision, so `fpp.weighted_boxes_fusion(semantics="supervision")` s
 The loop follows `_fuse_single_class_boxes` and `_box_overlap_float64` of supervision 0.32.3
 (https://github.com/roboflow/supervision, detection/utils/iou_and_nms.py).
 
-MIT License. Copyright (c) 2022 Roboflow. The full license text is at
-https://github.com/roboflow/supervision/blob/develop/LICENSE.md.
+MIT License. Copyright (c) 2022 Roboflow. The full license text is in LICENSES/supervision.txt, which the
+wheel and the sdist ship.
 """
 
 from __future__ import annotations

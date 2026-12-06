@@ -8,7 +8,8 @@ call shapes where the batched form is not provably identical (docs/semantics.md,
 
 The helper functions that mirror the reference (`rotated_box_corners`, `order_quadrangle`, `polygon_area`,
 `align_to_reference`, `wrap_angle`) follow ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion),
-MIT License, Copyright (c) 2020 ZFTurbo (Roman Solovyev). The notice applies to those functions.
+MIT License, Copyright (c) 2020 ZFTurbo (Roman Solovyev). The notice applies to those functions; the full license
+text is in LICENSES/ensemble-boxes.txt, which the wheel and the sdist ship.
 """
 
 from __future__ import annotations

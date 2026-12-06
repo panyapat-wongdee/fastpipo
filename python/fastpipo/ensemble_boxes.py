@@ -15,7 +15,8 @@ FastPiPo too, and so do `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d
 
 The input handling follows ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion), MIT
 License, Copyright (c) 2020 ZFTurbo (Roman Solovyev): the order of the swap, clamp and zero-area checks and
-the per-function prefilter. The notice applies to those parts.
+the per-function prefilter. The notice applies to those parts; the full license text is in
+LICENSES/ensemble-boxes.txt, which the wheel and the sdist ship.
 """
 
 from __future__ import annotations

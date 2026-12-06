@@ -44,4 +44,24 @@ golden test against the reference library when the behavior comes from SAHI or s
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
 - Performance claims need numbers from `benchmarks/python`, with the machine stated.
 
+## Releasing
+
+Only the maintainer releases. Nothing here runs from a pull request.
+
+1. Set the version in `pyproject.toml` and `python/fastpipo/__init__.py`, turn the `CHANGELOG.md` heading into
+   `## X.Y.Z - YYYY-MM-DD` and set `version` and `date-released` in `CITATION.cff`. The release workflow rejects a
+   heading without a date.
+2. Rehearse on TestPyPI: run the **Release** workflow by hand with `target = testpypi`. It builds the wheels and the
+   sdist, runs the golden tests against the built wheel, and uploads (files that already exist are skipped).
+3. Push the tag `vX.Y.Z`. The workflow checks the tag against the version, runs the golden tests against the
+   wheel, publishes to PyPI, and creates the GitHub Release from the CHANGELOG section.
+
+When several versions are released together, push the tags one at a time, oldest first, and wait for each
+**Release** run to finish: GitHub starts no workflow when more than three tags are pushed at once. The other option
+is to tag only the newest version. Which of the two to use is the maintainer's choice. Only the newest version tag
+is marked "latest" on GitHub.
+
+The build tools are pinned in `requirements-build.txt` (every build sets `PIP_CONSTRAINT` to it); Dependabot proposes
+updates to those four pins.
+
 By contributing you agree that your contribution is licensed under the MIT License.

@@ -6,6 +6,8 @@ name: Release
 # - Manual run: builds and tests only, or publishes to TestPyPI when target is "testpypi".
 # PyPI and TestPyPI use trusted publishing (no API token): the project must list this workflow
 # (release.yml) and the environment (pypi or testpypi) as a trusted publisher.
+# The golden tests run against the built x86_64 wheel before anything is published. Push tags one at a time
+# (GitHub starts no workflow when more than three tags are pushed at once); see CONTRIBUTING.md, "Releasing".
 
 on:
   push:
@@ -26,6 +28,7 @@ jobs:
     name: Check tag matches version
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - name: Compare tag, pyproject.toml and __init__.py
@@ -35,11 +38,14 @@ jobs:
           module=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' python/fastpipo/__init__.py)
           echo "tag=$tag pyproject=$project module=$module"
           test "$tag" = "$project" && test "$tag" = "$module"
-          grep -q "^## $tag" CHANGELOG.md
+          # The heading must carry the release date: "## 0.9.0 - 2026-12-20". "unreleased" fails here.
+          pattern="^## ${tag//./\\.} - [0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          grep -Eq "$pattern" CHANGELOG.md
 
   wheels:
     name: Wheels (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -60,6 +66,9 @@ jobs:
   sdist:
     name: Source distribution
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -80,11 +89,40 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  golden:
+    name: Golden tests on the built wheel
+    needs: [wheels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      FASTPIPO_REQUIRE_REFERENCES: all
+      HF_HUB_OFFLINE: "1"
+      YOLO_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheels-x86_64
+          path: wheelhouse
+      - name: Install the wheel and the references
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install wheelhouse/*cp312-abi3*x86_64.whl
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          python -m pip install -c constraints.txt -r requirements-test.txt -r requirements-ml.txt
+      - name: Run the tests against the installed wheel
+        # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+
   publish-testpypi:
     name: Publish to TestPyPI
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
-    needs: [wheels, sdist]
+    needs: [wheels, sdist, golden]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment:
       name: testpypi
       url: https://test.pypi.org/project/fastpipo/
@@ -95,15 +133,17 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
 
   publish-pypi:
     name: Publish to PyPI
     if: github.event_name == 'push'
-    needs: [check-version, wheels, sdist]
+    needs: [check-version, wheels, sdist, golden]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment:
       name: pypi
       url: https://pypi.org/project/fastpipo/
@@ -114,17 +154,20 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
 
   github-release:
     name: GitHub Release
     if: github.event_name == 'push'
     needs: [publish-pypi]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # all tags, to find the newest version below
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -138,4 +181,8 @@ jobs:
           awk -v v="$version" '$0 ~ "^## " { if (p) exit; p = ($0 == "## " v || index($0, "## " v " ") == 1); next } p' \
             CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "FastPiPo $version" --notes-file notes.md
+          # Only the newest version tag is marked "latest"; an older tag pushed later must not take the badge.
+          newest=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          latest=false
+          if [ "$newest" = "$GITHUB_REF_NAME" ]; then latest=true; fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "FastPiPo $version" --notes-file notes.md --latest="$latest"

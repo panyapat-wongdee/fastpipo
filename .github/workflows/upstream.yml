@@ -1,4 +1,4 @@
-name: Upstream (latest SAHI and supervision)
+name: Upstream (latest reference libraries)
 
 # The golden tests pin SAHI 0.14.1 and supervision 0.32.3. This weekly run installs the newest
 # releases instead, to show early when an upstream release changes behavior FastPiPo reproduces.
@@ -16,6 +16,11 @@ jobs:
   latest:
     name: test (py3.12, latest upstream)
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FASTPIPO_REQUIRE_REFERENCES: all
+      HF_HUB_OFFLINE: "1"
+      YOLO_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -24,12 +29,13 @@ jobs:
       - name: Install build tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install scikit-build-core nanobind cmake ninja numpy
+          python -m pip install -r requirements-build.txt numpy
       - name: Build and install FastPiPo
         run: python -m pip install --no-build-isolation .
-      - name: Install the newest SAHI, supervision and test tools
+      - name: Install the newest references and test tools
         run: |
-          python -m pip install --upgrade pytest hypothesis sahi supervision numba shapely
-          python -m pip list | grep -Ei '^(numpy|sahi|supervision|numba) '
+          python -m pip install --upgrade pytest hypothesis sahi supervision ensemble-boxes numba shapely opencv-python ultralytics transformers
+          python -m pip install --upgrade torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip list | grep -Ei '^(numpy|sahi|supervision|ensemble.boxes|numba|shapely|opencv.python|torch|torchvision|ultralytics|transformers) '
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider

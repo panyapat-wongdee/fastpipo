@@ -7,3 +7,14 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # Only the pinned build tools get update PRs. Reference libraries (SAHI, supervision, ensemble-boxes, torch, ...)
+  # are pinned on purpose: the golden tests reproduce those exact versions, and moving them is a planned change.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    allow:
+      - dependency-name: scikit-build-core
+      - dependency-name: nanobind
+      - dependency-name: cmake
+      - dependency-name: ninja

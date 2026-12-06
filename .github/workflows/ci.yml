@@ -8,10 +8,20 @@ on:
 permissions:
   contents: read
 
+# A new push to a branch cancels the run in progress for that branch; main always finishes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # A skipped import of one of these libraries fails the run instead of passing silently (tests/python/conftest.py).
+  FASTPIPO_REQUIRE_REFERENCES: sahi,supervision,numba,ensemble_boxes,hypothesis,shapely,cv2
+
 jobs:
   test:
     name: test (py${{ matrix.python }}, numpy ${{ matrix.numpy }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -22,10 +32,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.txt
+            requirements-test.txt
       - name: Install build tools and NumPy
         run: |
           python -m pip install --upgrade pip
-          python -m pip install scikit-build-core nanobind cmake ninja "numpy${{ matrix.numpy }}"
+          python -m pip install -r requirements-build.txt "numpy${{ matrix.numpy }}"
           python -c "import numpy; print('numpy', numpy.__version__)"
       - name: Build and install FastPiPo
         run: python -m pip install --no-build-isolation .
@@ -53,15 +67,20 @@ jobs:
   test-arm:
     name: test (arm64, py3.12)
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.txt
+            requirements-test.txt
       - name: Install build tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install scikit-build-core nanobind cmake ninja "numpy<2.6"
+          python -m pip install -r requirements-build.txt "numpy<2.6"
       - name: Build and install FastPiPo
         run: python -m pip install --no-build-isolation .
       - name: Install test requirements
@@ -76,19 +95,92 @@ jobs:
         run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
       - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
         run: python benchmarks/python/v0_6_step0.py
+      - name: C++ tests (NEON path)
+        run: |
+          cmake -S . -B build-cpp -G Ninja -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-cpp
+          ctest --test-dir build-cpp --output-on-failure
 
   cpp-sanitizers:
-    name: C++ tests (ASan + UBSan)
+    name: C++ tests (ASan + UBSan, ${{ matrix.build_type }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Debug is the plain check; RelWithDebInfo runs the optimized code paths the wheels use.
+        build_type: [Debug, RelWithDebInfo]
     steps:
       - uses: actions/checkout@v7
       - name: Configure
         run: >
           cmake -S . -B build-san -G Ninja
           -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
-          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
       - name: Build
         run: cmake --build build-san
       - name: Test
         run: ctest --test-dir build-san --output-on-failure
+
+  golden-ml:
+    name: golden tests with model runtimes (py3.12, CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      FASTPIPO_REQUIRE_REFERENCES: all
+      # The tests that need weights or a hub download must find them cached or skip for a reason that is not an
+      # import; nothing downloads during the run.
+      HF_HUB_OFFLINE: "1"
+      YOLO_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.txt
+            requirements-test.txt
+            requirements-ml.txt
+      - name: Install build tools and NumPy
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt "numpy<2.6"
+      - name: Build and install FastPiPo
+        run: python -m pip install --no-build-isolation .
+      - name: Install test and model-runtime requirements
+        run: |
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          python -m pip install -c constraints.txt -r requirements-test.txt -r requirements-ml.txt
+          python -m pip list | grep -Ei "^(torch|torchvision|ultralytics|transformers|numpy|sahi|supervision) "
+      - name: Run tests
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+
+  package:
+    name: package (build, metadata, abi3, licenses)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine abi3audit
+          python -m build --outdir dist .
+      - name: Build a wheel from the sdist
+        run: |
+          mkdir sdist-wheel
+          python -m pip wheel --no-deps --wheel-dir sdist-wheel dist/*.tar.gz
+      - name: Check metadata
+        run: python -m twine check --strict dist/* sdist-wheel/*
+      - name: Check the stable ABI
+        run: python -m abi3audit --strict dist/*.whl
+      - name: Check licenses and contents
+        run: python benchmarks/python/check_dist.py dist/*.whl dist/*.tar.gz

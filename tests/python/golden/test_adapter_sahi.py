@@ -96,13 +96,18 @@ def test_shift_amount_of_the_keeper_is_kept():
     assert len(out) == 1 and list(out[0].bbox.shift_amount) == [7, 9]
 
 
-def test_masks_are_delegated_to_sahi():
+def test_masks_merge_like_sahi():
     seg1 = [[0, 0, 10, 0, 10, 10, 0, 10]]
     seg2 = [[0, 0, 12, 0, 12, 10, 0, 10]]
     a = ObjectPrediction(segmentation=seg1, category_id=0, category_name="a", score=0.9, shift_amount=[0, 0], full_shape=[50, 50])
     b = ObjectPrediction(segmentation=seg2, category_id=0, category_name="a", score=0.8, shift_amount=[0, 0], full_shape=[50, 50])
     out = FastGreedyNMMPostprocess(match_threshold=0.5, match_metric="IOU")([a, b])
-    assert len(out) == 1 and out[0].mask is not None  # only SAHI's own merge keeps masks
+    from sahi.postprocess.combine import GreedyNMMPostprocess
+
+    expected = GreedyNMMPostprocess(match_threshold=0.5, match_metric="IOU")([a, b])
+    assert len(out) == len(expected) == 1 and out[0].mask is not None  # SAHI's own merge keeps masks
+    assert out[0].mask.segmentation == expected[0].mask.segmentation
+    assert out[0].bbox.to_xyxy() == expected[0].bbox.to_xyxy() and out[0].score.value == expected[0].score.value
 
 
 def test_importing_fastpipo_does_not_import_sahi():

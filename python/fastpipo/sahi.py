@@ -88,12 +88,13 @@ def nms(
 
 
 class _FastPostprocess:
-    """Shared body of the SAHI postprocess classes (boxes only).
+    """Shared body of the SAHI postprocess classes (boxes and masks).
 
-    ``__call__`` passes lists shorter than two through, delegates predictions with masks to the
-    matching SAHI class, reads boxes, scores and class ids in one pass, calls FastPiPo once, and
-    builds ``ObjectPrediction`` objects only for the output boxes. The ``sahi`` package is imported
-    lazily, so importing ``fastpipo`` does not require it.
+    ``__call__`` passes lists shorter than two through, reads boxes, scores and class ids in one
+    pass, calls FastPiPo once, and builds ``ObjectPrediction`` objects only for the output boxes.
+    Predictions with masks are grouped by FastPiPo the same way (SAHI groups by box); each merge is
+    then SAHI's own ``merge_object_prediction_pair``, so the masks are SAHI's polygon union. The
+    ``sahi`` package is imported lazily, so importing ``fastpipo`` does not require it.
     """
 
     _method = "greedy_nmm"
@@ -110,15 +111,6 @@ class _FastPostprocess:
         preds = list(object_predictions)
         if len(preds) < 2:
             return preds
-        if any(p.mask is not None for p in preds):
-            import sahi.postprocess.combine as combine
-
-            return getattr(combine, self._sahi_class_name)(
-                match_threshold=self.match_threshold,
-                match_metric=self.match_metric,
-                class_agnostic=self.class_agnostic,
-            )(preds)
-
         # SAHI's postprocess array is the float32 rounding of bbox.to_xyxy() (the stored, unshifted
         # box), score and category id; its phase 2 then uses the float64 originals.
         arr64 = np.array([(*p.bbox.box, p.score.value, p.category.id) for p in preds], dtype=np.float64)
@@ -151,6 +143,8 @@ class _FastMergePostprocess(_FastPostprocess):
         keep = r.keep.tolist()
         if not has_merge.any():
             return [preds[k] for k in keep]
+        if any(p.mask is not None for p in preds):
+            return self._merge_with_masks(preds, r, keep)
 
         from sahi.prediction import ObjectPrediction
 
@@ -177,11 +171,30 @@ class _FastMergePostprocess(_FastPostprocess):
         return out
 
 
+    @staticmethod
+    def _merge_with_masks(preds, r, keep):
+        """SAHI's `_apply_merge` for the merges FastPiPo decided: the keeper absorbs, in SAHI's order, each
+        member its phase 2 merged, through SAHI's own `merge_object_prediction_pair` (boxes, scores,
+        categories and polygon masks), so the output equals SAHI's."""
+        from sahi.postprocess.utils import merge_object_prediction_pair
+
+        indptr, indices, merged = r.groups.indptr, r.groups.indices, r.groups.merged
+        out = []
+        for t, k in enumerate(keep):
+            pred = preds[k]
+            for pos in range(indptr[t], indptr[t + 1]):
+                if merged[pos]:
+                    pred = merge_object_prediction_pair(pred, preds[int(indices[pos])])
+            out.append(pred)
+        return out
+
+
 class FastGreedyNMMPostprocess(_FastMergePostprocess):
-    """Drop-in replacement for SAHI's ``GreedyNMMPostprocess`` (boxes only).
+    """Drop-in replacement for SAHI's ``GreedyNMMPostprocess`` (boxes and masks).
 
     Keepers that absorbed no member are returned as the original input objects; the others become
-    new ``ObjectPrediction`` objects. Predictions with masks are delegated to SAHI. Use
+    new ``ObjectPrediction`` objects. With masks, FastPiPo finds the groups and SAHI's own
+    ``merge_object_prediction_pair`` merges them (SAHI's polygon union), so the result equals SAHI's. Use
     :func:`register` to plug it into ``get_sliced_prediction``.
     """
 
@@ -190,13 +203,13 @@ class FastGreedyNMMPostprocess(_FastMergePostprocess):
 
 
 class FastNMMPostprocess(_FastMergePostprocess):
-    """Drop-in replacement for SAHI's ``NMMPostprocess`` (transitive NMM, boxes only).
+    """Drop-in replacement for SAHI's ``NMMPostprocess`` (transitive NMM).
 
     ``recheck_match=None`` (default) follows the installed SAHI (see
     :func:`installed_nmm_recheck_match`): SAHI 0.14.1 re-checks each member against the grown
     keeper box and drops it on no match; SAHI PR #1524 merges every member. ``True`` or ``False``
-    forces one behavior. Predictions with masks are delegated to SAHI's own class, which always
-    uses the installed SAHI's behavior.
+    forces one behavior. With masks, SAHI's own ``merge_object_prediction_pair`` merges the groups
+    FastPiPo finds, as for :class:`FastGreedyNMMPostprocess`.
     """
 
     _method = "nmm"
@@ -230,9 +243,10 @@ class FastNMMPostprocess(_FastMergePostprocess):
 
 
 class FastNMSPostprocess(_FastPostprocess):
-    """Drop-in replacement for SAHI's ``NMSPostprocess`` (boxes only).
+    """Drop-in replacement for SAHI's ``NMSPostprocess``.
 
-    Returns the kept input objects in SAHI's output order (score descending).
+    Returns the kept input objects in SAHI's output order (score descending); masks do not take part
+    (SAHI's NMS decides on boxes).
     """
 
     _method = "nms"

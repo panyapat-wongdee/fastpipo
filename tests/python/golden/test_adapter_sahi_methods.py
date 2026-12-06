@@ -66,7 +66,7 @@ def test_nmm_chain_matches_sahi(backend):
 
 
 @pytest.mark.parametrize("method", sorted(CLASSES))
-def test_small_inputs_pass_through_and_masks_delegate(method):
+def test_small_inputs_pass_through_and_masks_match_sahi(method):
     cls = CLASSES[method]
     assert cls()([]) == []
     one = ref.to_object_predictions(np.array([[0, 0, 10, 10, 0.9, 0]], dtype=np.float32))
@@ -78,6 +78,10 @@ def test_small_inputs_pass_through_and_masks_delegate(method):
     out = cls(match_threshold=0.5, match_metric="IOU")([a, b])
     expected = ref.sahi_post(method, [a, b], "iou", 0.5, True)
     assert len(out) == len(expected)
+    assert [p.bbox.to_xyxy() for p in out] == [p.bbox.to_xyxy() for p in expected]
+    assert [None if p.mask is None else p.mask.segmentation for p in out] == [
+        None if p.mask is None else p.mask.segmentation for p in expected
+    ]
 
 
 def test_register_and_unregister_restore_the_table():

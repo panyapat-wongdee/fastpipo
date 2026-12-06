@@ -1,12 +1,18 @@
 """Guards against quadratic behavior on inputs that once were slow. The limits are several times the
 measured time, so they only fail on a real regression."""
 
+import os
 import time
 
 import numpy as np
+import pytest
 
 import fastpipo as fpp
 from fastpipo import ensemble_boxes as fpp_eb
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CIBUILDWHEEL") == "1", reason="wall-clock guards do not run inside cibuildwheel"
+)
 
 
 def _timed(fn):

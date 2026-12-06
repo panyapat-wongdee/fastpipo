@@ -48,5 +48,30 @@ def main(path):
               f"**{ratio(v['plainresize640_cv2_blobFromImages'], v['plainresize640_fastpipo'])}** | {tvcell} |")
 
 
+def extra_tables(rows):
+    print("\n\n### Other input and output types (kernel level, `Letterbox(640)`, batch 1)\n")
+    print("| input | uint16 in, float32 out | float32 in, float32 out | uint8 in, float16 out | uint8 in, int8 quantized out |")
+    print("| --- | --- | --- | --- | --- |")
+    for r in rows:
+        v = r["variants"]
+        if r["case"] != "letterbox640" or r["batch"] != 1 or "kernel_u16_in_f32_out_fastpipo" not in v:
+            continue
+        cells = [f"{cell(v[f'kernel_{n}_numpy_chain'])} / {cell(v[f'kernel_{n}_fastpipo'])} = **{ratio(v[f'kernel_{n}_numpy_chain'], v[f'kernel_{n}_fastpipo'])}**"
+                 for n in ("u16_in_f32_out", "f32_in_f32_out", "u8_in_f16_out", "u8_in_i8_quantized_out")]
+        h, w = r["shape_hw"]
+        print(f"| {h}×{w} | " + " | ".join(cells) + " |")
+    print("\n### Batch of 8: `workers=1` and `workers=4` (full call)\n")
+    print("| input | case | workers=1 | workers=4 | speedup |")
+    print("| --- | --- | ---: | ---: | ---: |")
+    for r in rows:
+        v = r["variants"]
+        if r["batch"] != 8 or "full_fastpipo_workers4" not in v:
+            continue
+        h, w = r["shape_hw"]
+        print(f"| {h}×{w} | {CASES[r['case']]} | {cell(v['full_fastpipo'])} | {cell(v['full_fastpipo_workers4'])} | **{ratio(v['full_fastpipo'], v['full_fastpipo_workers4'])}** |")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "benchmarks/results/v0.7/preprocess.json")
+    path = sys.argv[1] if len(sys.argv) > 1 else "benchmarks/results/v0.7/preprocess.json"
+    main(path)
+    extra_tables(json.loads(Path(path).read_text())["results"])

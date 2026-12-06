@@ -183,3 +183,65 @@ def test_pad_cells_are_exactly_the_cells_outside_the_image(kind_in, nchw, placem
     expect[:] = np.asarray(pad, np.float32)
     expect[off[0] : off[0] + h, off[1] : off[1] + w] = src.astype(np.float32)
     assert np.array_equal(hwc, expect)
+
+
+def _simd(on):
+    return _core._pack_set_simd(on)
+
+
+def _random_float32(n, rng):
+    """Random bit patterns (every exponent, subnormals, +-inf) with NaN removed, plus exact ties."""
+    bits = rng.integers(0, 2**32, n, dtype=np.uint64).astype(np.uint32)
+    x = bits.view(np.float32)
+    x = x[~np.isnan(x)]
+    ties = np.arange(-300, 300, dtype=np.float32) + np.float32(0.5)
+    return np.concatenate([x, ties]).astype(np.float32)
+
+
+@pytest.mark.parametrize("kind_in", list(IN_TYPES))
+@pytest.mark.parametrize("kind_out", list(OUT_TYPES))
+@pytest.mark.parametrize("nchw", [True, False])
+def test_vector_and_baseline_loops_give_the_same_bits(kind_in, kind_out, nchw):
+    """Widths above the 2048-element chunk and odd tails; random bit patterns for float32 input."""
+    rng = np.random.default_rng(11)
+    h, w = 5, 4099  # > 2 chunks, odd tail
+    if kind_in == "f32":
+        flat = _random_float32(h * w * 3, rng)
+        src = np.resize(flat, (h, w, 3)).astype(np.float32)
+    elif kind_in == "u16":
+        src = rng.integers(0, 65536, (h, w, 3), dtype=np.uint16)
+    else:
+        src = rng.integers(0, 256, (h, w, 3), dtype=np.uint8)
+    quant = (0.37, 5) if kind_out == "i8" else ((0.37, 120) if kind_out == "u8" else None)
+    if kind_out in ("u8", "i8"):
+        divisor, mean, std = [1.0, 3.0, 255.0], [0.5, 0.0, 10.0], [1.0, 2.0, 7.0]
+        if kind_in == "f32":  # keep the values in a range where the integer cast of an unquantized value cannot overflow
+            src = np.clip(src, -1e4, 1e4)
+    else:
+        divisor, mean, std = [255.0, 1.0, 3.0], [0.485, 0.0, 2.0], [0.229, 1.0, 1e-3]
+    args = (src, (h + 2, w + 3), (1, 2), (2, 0, 1), divisor, mean, std, [1.0, 2.0, 3.0], nchw, quant)
+    prev = _simd(False)
+    try:
+        base = _run(kind_in, kind_out, *args[:1], *args[1:])
+    finally:
+        _simd(prev)
+    fast = _run(kind_in, kind_out, *args[:1], *args[1:])
+    assert np.array_equal(_bits(base), _bits(fast))
+    # and both equal the NumPy reference
+    d, m, s = (np.asarray(v, np.float32) for v in (divisor, mean, std))
+    with np.errstate(all="ignore"):
+        y = ((src[:, :, [2, 0, 1]].astype(np.float32) / d) - m) / s
+        if quant is not None:
+            info = np.iinfo(OUT_TYPES[kind_out])
+            y = np.clip(np.rint(y / np.float32(quant[0])) + np.float32(quant[1]), info.min, info.max)
+        ref_core = y.astype(OUT_TYPES[kind_out])
+    ref = np.empty((h + 2, w + 3, 3), OUT_TYPES[kind_out])
+    ref[:] = np.asarray([1.0, 2.0, 3.0]).astype(OUT_TYPES[kind_out])
+    ref[1 : 1 + h, 2 : 2 + w] = ref_core
+    ref = np.ascontiguousarray(ref.transpose(2, 0, 1)) if nchw else ref
+    if kind_out == "f16":
+        assert np.array_equal(np.isnan(fast), np.isnan(ref))
+        keep = ~np.isnan(ref)
+        assert np.array_equal(fast[keep].view(np.uint16), ref[keep].view(np.uint16))
+    else:
+        assert np.array_equal(fast, ref)

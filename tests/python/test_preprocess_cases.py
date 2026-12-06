@@ -354,3 +354,68 @@ def test_extreme_aspect_ratios_preprocess_without_error(shape, mode):
     x, meta = pre(img)
     same(x, reference_preprocess([img], resize, Normalize.preset("unit", "rgb"), "rgb", "rgb"))
     assert min(meta[0].resized_shape) >= 1
+
+
+def _mixed_batch(n=8):
+    sizes = [(30, 50), (41, 23), (64, 64), (17, 90), (50, 30), (33, 33), (72, 40), (25, 60)]
+    return [make_image("bgr", *sizes[i % len(sizes)], seed=40 + i) for i in range(n)]
+
+
+@pytest.mark.parametrize("mode", ["letterbox", "shorter", "crop", "none"])
+@pytest.mark.parametrize("workers", [2, 8])
+def test_workers_give_the_same_batch_and_meta(mode, workers):
+    images = _mixed_batch(8)
+    kw = dict(resize=MODES[mode](), normalize="imagenet", input_order="bgr", output_order="rgb")
+    one = fpp.Preprocessor(**kw)
+    many = fpp.Preprocessor(**kw, workers=workers)
+    a, ma = one(images)
+    b, mb = many(images)
+    same(a, b)
+    assert ma == mb
+    many(images)  # the pool is reused
+
+
+def test_workers_with_per_image_statistics_and_quantize():
+    images = _mixed_batch(6)
+    kw = dict(resize=fpp.Letterbox(48, pad_value="mean"), normalize=fpp.Normalize.per_image(), input_order="bgr",
+              output_order="rgb", dtype="int8", quantize=fpp.Quantize(0.05, 2))
+    same(fpp.Preprocessor(**kw)(images)[0], fpp.Preprocessor(**kw, workers=4)(images)[0])
+
+
+def test_workers_validation_and_dict_round_trip():
+    for bad in (0, -1, 1.5, True, "2"):
+        with pytest.raises(ValueError, match="workers"):
+            fpp.Preprocessor(resize=fpp.Resize(8), normalize="unit", input_order="rgb", output_order="rgb",
+                             workers=bad)
+    pre = fpp.Preprocessor(resize=fpp.Resize(8), normalize="unit", input_order="rgb", output_order="rgb", workers=3)
+    assert pre.to_dict()["workers"] == 3
+    assert fpp.Preprocessor.from_dict(pre.to_dict()).workers == 3
+    d = pre.to_dict()
+    del d["workers"]
+    assert fpp.Preprocessor.from_dict(d).workers == 1
+
+
+def test_workers_errors_propagate_and_leave_out_untouched():
+    import cv2
+
+    ok = np.zeros((16, 16), np.uint16)
+    bad = np.zeros((16, 16), np.uint16)
+    bad[:, ::2] = 255
+    pre = fpp.Preprocessor(resize=fpp.Resize(33, interpolation=cv2.INTER_CUBIC), normalize="none", dtype="uint8",
+                           input_order="gray", output_order="gray", workers=4)
+    out = np.full(pre.output_shape([ok, bad]), 9, np.uint8)
+    with pytest.raises(ValueError, match="after resizing"):
+        pre([ok, bad], out=out)
+    assert (out == 9).all()
+
+
+def test_preprocessor_with_workers_can_be_pickled_and_copied():
+    import copy
+    import pickle
+
+    pre = fpp.Preprocessor(resize=fpp.Resize(8), normalize="unit", input_order="rgb", output_order="rgb", workers=2)
+    imgs = [make_image("rgb", 20, 20, 1), make_image("rgb", 20, 20, 2)]
+    pre(imgs)
+    for clone in (copy.deepcopy(pre), pickle.loads(pickle.dumps(pre))):
+        assert clone.workers == 2
+        same(clone(imgs)[0], pre(imgs)[0])

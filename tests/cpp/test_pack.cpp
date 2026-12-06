@@ -128,3 +128,30 @@ TEST_CASE("float_to_half") {
     REQUIRE((float_to_half(std::nanf("")) & 0x7c00) == 0x7c00);
     REQUIRE((float_to_half(std::nanf("")) & 0x03ff) != 0);
 }
+
+namespace {
+float half_to_float(std::uint16_t h) {
+    const int e = (h >> 10) & 0x1f;
+    const int m = h & 0x3ff;
+    float v = e == 0 ? std::ldexp(static_cast<float>(m), -24) : std::ldexp(static_cast<float>(m | 0x400), e - 25);
+    return (h & 0x8000) ? -v : v;
+}
+}  // namespace
+
+TEST_CASE("float_to_half round-trips every finite half and rounds midpoints to even") {
+    for (std::uint32_t h = 0; h < 0x7c00; ++h) {  // finite non-negative halves
+        const float a = half_to_float(static_cast<std::uint16_t>(h));
+        REQUIRE(float_to_half(a) == h);
+        REQUIRE(float_to_half(-a) == (h | 0x8000u));
+        if (h + 1 < 0x7c00) {
+            const float b = half_to_float(static_cast<std::uint16_t>(h + 1));
+            const float mid = (a + b) / 2;  // exact in float32
+            const std::uint16_t even = (h % 2 == 0) ? static_cast<std::uint16_t>(h) : static_cast<std::uint16_t>(h + 1);
+            REQUIRE(float_to_half(mid) == even);
+            REQUIRE(float_to_half(std::nextafter(mid, b)) == h + 1);  // just above the midpoint rounds up
+            REQUIRE(float_to_half(std::nextafter(mid, a)) == h);      // just below rounds down
+        }
+    }
+    REQUIRE(float_to_half(65520.f) == 0x7c00);  // the midpoint above 65504 rounds to even, which is inf
+    REQUIRE(float_to_half(-65520.f) == 0xfc00);
+}

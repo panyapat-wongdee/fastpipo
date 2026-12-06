@@ -96,13 +96,14 @@ One C++ call per function clusters every label (the v0.4 design: neither referen
 | Piece | Where |
 | --- | --- |
 | `pack<In, Out>`: one pass that writes a resized HWC image into its slot of the batch, with channel selection, `(x / divisor - mean) / std` in float32, optional quantize, pad fill, NCHW or NHWC; `float_to_half` | `include/fastpipo/preprocess/pack.hpp` |
+| Twelve instantiations of `pack` (compiled with the library's `-O3`) | `src/core/pack.cpp` |
 | Twelve bindings `_core.pack_<u8,u16,f32>_<f32,f16,u8,i8>`, GIL released | `src/bindings/module.cpp` |
 | Geometry of each resize mode (sizes, crop, pads) and the lazy `cv2.resize` | `python/fastpipo/_resize.py` |
 | `Normalize`, presets, per-image statistics, `Quantize` | `python/fastpipo/_normalize.py` |
 | `ImageMeta`, `BatchMeta`: box mapping both ways, `to_dict` / `from_dict` | `python/fastpipo/_meta.py` |
 | `Preprocessor`: validation, batch padding, per-image constants, the call into the kernel | `python/fastpipo/_preprocess.py` |
 
-Python computes what is per image and cheap (geometry, constants, pad values, metadata) and calls cv2 for the resize; the C++ kernel does the per-pixel work. cv2 is imported only when a mode actually resizes, so the kernel and `resize=None` work without it. The kernel's float32 operation order is part of the contract (`docs/semantics.md`, "v0.7 preprocessing rules").
+Python computes what is per image and cheap (geometry, constants, pad values, metadata) and calls cv2 for the resize; the C++ kernel does the per-pixel work. cv2 is imported only when a mode actually resizes, so the kernel and `resize=None` work without it. The kernel's float32 operation order is part of the contract (`docs/semantics.md`, "v0.7 preprocessing rules"). `pack` is instantiated in `src/core/pack.cpp` (`-O3`); uint8 input uses a lookup table, other input runs chunked loops with an AVX2 + F16C copy chosen at run time on x86-64. `Preprocessor(workers=N)` runs the per-image steps on a thread pool.
 
 ## Algorithm structure
 

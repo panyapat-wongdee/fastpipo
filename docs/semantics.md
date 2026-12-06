@@ -410,7 +410,8 @@ geometry below is written from its behavior, never copied.
 - `Normalize.per_image`: mean and population standard deviation (ddof 0) in float64 over the valid pixels (resized, cropped,
   unpadded), cast to float32, then `y = (x - mean) / max(std, eps)`.
 - `Quantize(scale, zero_point)`: `q = clip(round_half_even(y / scale) + zero_point)` in float32, clipped to the output range.
-- float16 output is the float32 result rounded to nearest even, equal to NumPy's `astype(np.float16)` (overflow gives inf).
+- float16 output is the float32 result rounded to nearest even, equal to NumPy's `astype(np.float16)` bit for bit (overflow gives inf; a NaN becomes a quiet NaN whose payload may differ).
+- The C++ kernel gives the same bits with and without its vector loops (AVX2 on x86-64): both use IEEE division and subtraction in the order above and round half to even; `-ffp-contract=off` keeps FMA out.
 - `dtype="uint8"` without `quantize` returns raw pixels and needs a normalization that is the identity; the input must hold
   integers in 0..255 (`uint16` or `float32` input with other values raises `ValueError`, nothing is clipped). The resized image must satisfy the same rule: a
   `uint16` or `float32` input whose interpolation overshoots 0..255 or makes fractions raises `ValueError` after the resize.

@@ -59,7 +59,8 @@ class Preprocessor:
     """
 
     def __init__(self, *, resize, normalize, input_order: str, output_order: str, gray_to_3ch: bool = False,
-                 layout: str = "nchw", dtype: str = "float32", quantize: Quantize | None = None):
+                 layout: str = "nchw", dtype: str = "float32", quantize: Quantize | None = None,
+                 workers: int = 1):
         if input_order not in _IN_CHANNELS:
             raise ValueError(f"input_order must be one of {', '.join(_IN_CHANNELS)}, got {input_order!r}")
         if output_order not in _OUT_CHANNELS:
@@ -72,6 +73,10 @@ class Preprocessor:
             resize = NoResize()
         if not isinstance(resize, _Mode):
             raise TypeError("resize must be one of fpp.Resize, Letterbox, ResizeShorter, ResizeCrop, NoResize or None")
+        if isinstance(workers, (bool, np.bool_)) or not isinstance(workers, (int, np.integer)) or workers < 1:
+            raise ValueError(f"workers must be a positive integer, got {workers!r}")
+        self.workers = int(workers)
+        self._pool = None
         if quantize is not None and not isinstance(quantize, Quantize):
             raise TypeError(f"quantize must be an fpp.Quantize or None, got {type(quantize).__name__}")
 
@@ -258,8 +263,8 @@ class Preprocessor:
             batch = out
 
         # Phase 1: everything that can fail (cv2, statistics) runs before the first write to the output.
-        prepared = []
-        for a, g, lab in zip(arrays, geoms, labels):
+        def prepare(i):
+            a, g, lab = arrays[i], geoms[i], labels[i]
             resized = self.resize.resize(a, g)
             cx, cy = g.crop
             vh, vw = g.valid_shape
@@ -276,12 +281,17 @@ class Preprocessor:
                 mean, std = self.normalize.image_constants(valid[..., list(self._src)])
                 div = np.ones(self._channels, dtype=np.float32)
                 pad_out = self._pad_out(self._pad_px, div, mean, std)
-            prepared.append((valid, div, mean, std, pad_out))
+            return valid, div, mean, std, pad_out
+
+        n = len(arrays)
+        prepared = self._map(prepare, n)
 
         kernel = getattr(_core, f"pack_{_IN_KIND[arrays[0].dtype]}_{_OUT_KIND[self.dtype]}") if arrays else None
         q = self.quantize
-        metas = []
-        for i, (a, g, (valid, div, mean, std, pad_out)) in enumerate(zip(arrays, geoms, prepared)):
+
+        def pack_one(i):
+            a, g = arrays[i], geoms[i]
+            valid, div, mean, std, pad_out = prepared[i]
             left, top, right, bottom = g.pad
             ew, eh = valid.shape[1] + left + right, valid.shape[0] + top + bottom
             bw, bh = W - ew, H - eh
@@ -292,9 +302,26 @@ class Preprocessor:
                    q is not None, q.scale if q else 1.0, q.zero_point if q else 0, self.layout == "nchw")
             h, w = a.shape[:2]
             rh, rw = g.resized_shape
-            metas.append(ImageMeta((h, w), (rh, rw), (rw / w, rh / h), g.crop, (left, top, right + bw, bottom + bh),
-                                   (bw, bh), (H, W)))
+            return ImageMeta((h, w), (rh, rw), (rw / w, rh / h), g.crop, (left, top, right + bw, bottom + bh),
+                             (bw, bh), (H, W))
+
+        metas = self._map(pack_one, n)
         return batch, BatchMeta(metas)
+
+    def _map(self, fn, n: int) -> list:
+        """fn(0..n-1) in order; on a thread pool when workers > 1 (cv2 and the kernel release the GIL)."""
+        if self.workers == 1 or n < 2:
+            return [fn(i) for i in range(n)]
+        if self._pool is None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="fastpipo")
+        return list(self._pool.map(fn, range(n)))
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state["_pool"] = None  # a thread pool cannot be pickled or copied; the clone makes its own
+        return state
 
     # ---- plumbing -----------------------------------------------------------------------
 
@@ -308,6 +335,7 @@ class Preprocessor:
             "layout": self.layout,
             "dtype": self.dtype,
             "quantize": None if self.quantize is None else self.quantize.to_dict(),
+            "workers": self.workers,
         }
 
     @classmethod
@@ -321,9 +349,10 @@ class Preprocessor:
             layout=d["layout"],
             dtype=d["dtype"],
             quantize=None if d["quantize"] is None else Quantize.from_dict(d["quantize"]),
+            workers=d.get("workers", 1),
         )
 
     def __repr__(self) -> str:
         return (f"Preprocessor(resize={self.resize!r}, normalize={self.normalize!r}, input_order={self.input_order!r}, "
                 f"output_order={self.output_order!r}, gray_to_3ch={self.gray_to_3ch}, layout={self.layout!r}, "
-                f"dtype={self.dtype!r}, quantize={self.quantize!r})")
+                f"dtype={self.dtype!r}, quantize={self.quantize!r}, workers={self.workers})")

@@ -28,6 +28,7 @@ import fastpipo as fpp  # noqa: E402
 from bench_common import interleaved, start_report, summarize, write_report  # noqa: E402
 from fastpipo import _core  # noqa: E402
 
+QSCALE, QZP = 0.05, 3
 DEFAULT_SHAPES = ("1080x1920", "2160x3840")
 CASES = {
     "letterbox640": dict(mode=lambda: fpp.Letterbox(640, pad_value=114), norm="unit"),
@@ -41,15 +42,54 @@ def parse_shape(text):
     return int(h), int(w)
 
 
-def numpy_pack(valid, geom, mode, norm, H, W):
-    """The usual chain on one resized image: pad, BGR->RGB, float32 normalize, HWC->CHW."""
+def numpy_pack(valid, geom, mode, norm, H, W, out="f32"):
+    """The usual chain on one resized image: pad, BGR->RGB, float32 normalize, optional cast, HWC->CHW."""
     left, top = geom.pad[0], geom.pad[1]
     pad = mode.pad_value if not isinstance(mode.pad_value, str) else 0
-    canvas = np.full((H, W, 3), pad, dtype=np.uint8)
+    canvas = np.full((H, W, 3), pad, dtype=valid.dtype)
     canvas[top : top + valid.shape[0], left : left + valid.shape[1]] = valid
     d, m, s = norm.constants(3)
     y = (canvas[..., ::-1].astype(np.float32) / d - m) / s
+    if out == "f16":
+        y = y.astype(np.float16)
+    elif out == "i8":
+        y = np.clip(np.rint(y / np.float32(QSCALE)) + np.float32(QZP), -128, 127).astype(np.int8)
     return np.ascontiguousarray(y.transpose(2, 0, 1))
+
+
+def kernel_variants(images, case):
+    """Kernel level for other input and output types, on the resized valid region of the first image."""
+    mode = case["mode"]()
+    norm = fpp.Normalize.preset(case["norm"], "rgb")
+    g = mode.geometry(*images[0].shape[:2])
+    resized = mode.resize(images[0], g)
+    valid8 = resized[g.crop[1] : g.crop[1] + g.valid_shape[0], g.crop[0] : g.crop[0] + g.valid_shape[1]]
+    rng = np.random.default_rng(1)
+    valid16 = rng.integers(0, 4096, valid8.shape, dtype=np.uint16)
+    valid32 = (rng.random(valid8.shape) * 255).astype(np.float32)
+    H, W = mode.fixed_output_shape() or (g.valid_shape[0] + g.pad[1] + g.pad[3], g.valid_shape[1] + g.pad[0] + g.pad[2])
+    d, m, s = norm.constants(3)
+    pad = float(mode.pad_value)
+    pad_f = [float(v) for v in ((np.float32(pad) / d) - m) / s]
+    pad_q = [float(np.clip(np.rint(v / np.float32(QSCALE)) + QZP, -128, 127)) for v in pad_f]
+    outs = {k: np.empty((3, H, W), dt) for k, dt in (("f32", np.float32), ("f16", np.float16), ("i8", np.int8))}
+    variants = {}
+
+    def add(name, kin, valid, kout):
+        dst = outs[kout]
+        view = dst.view(np.uint16) if kout == "f16" else dst
+        kernel = getattr(_core, f"pack_{kin}_{kout}")
+        padv = pad_q if kout == "i8" else pad_f
+        variants[f"kernel_{name}_fastpipo"] = lambda: kernel(
+            valid, view, g.pad[1], g.pad[0], [2, 1, 0], d.tolist(), m.tolist(), s.tolist(), padv, kout == "i8",
+            QSCALE, QZP, True)
+        variants[f"kernel_{name}_numpy_chain"] = lambda: numpy_pack(valid, g, mode, norm, H, W, kout)
+
+    add("u16_in_f32_out", "u16", valid16, "f32")
+    add("f32_in_f32_out", "f32", valid32, "f32")
+    add("u8_in_f16_out", "u8", valid8, "f16")
+    add("u8_in_i8_quantized_out", "u8", valid8, "i8")
+    return variants
 
 
 def build_variants(images, case):
@@ -91,7 +131,11 @@ def build_variants(images, case):
             outs.append(numpy_pack(v, g, mode, norm, H, W))
         return np.stack(outs)
 
-    variants = {
+    variants = {}
+    if len(images) > 1:
+        pre_workers = fpp.Preprocessor(resize=mode, normalize=norm, input_order="bgr", output_order="rgb", workers=4)
+        variants["full_fastpipo_workers4"] = lambda: pre_workers(images)
+    variants |= {
         "kernel_fastpipo": kernel_fastpipo,
         "kernel_numpy_chain": kernel_numpy,
         "full_fastpipo": full_fastpipo,
@@ -158,6 +202,8 @@ def main():
                     tv = torchvision_variant(images)
                     if tv is not None:
                         variants["full_torchvision_pil_different_resize"] = tv
+                if name == "letterbox640" and b == 1:
+                    variants.update(kernel_variants(images, case))
                 if name == "letterbox640":
                     res = fpp.Resize((640, 640))
                     pre_resize = fpp.Preprocessor(resize=res, normalize="unit", input_order="bgr", output_order="rgb")

@@ -16,6 +16,7 @@ add_library(fastpipo STATIC
   src/core/fusion.cpp
   src/core/fusion_nd.cpp
   src/core/oriented_fusion.cpp
+  src/core/pack.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

@@ -31,7 +31,7 @@ Status: **0.7.0 (unreleased), early.** The API may change before 1.0.
   `fpp.weighted_boxes_fusion` on `(N, 2, 3)` boxes and `(N, 2)` line segments. Speedups are in
   [Performance](#performance).
 - Since 0.7 (unreleased), `fpp.Preprocessor` prepares input for any model family and maps boxes back to the original image
-  ([Preprocessing](#preprocessing)). Speed is a by-product: 2.5× to 6× faster than the usual NumPy chain (uint8 input) and 1.2× to 1.9× faster than
+  ([Preprocessing](#preprocessing)). Speed is a by-product: 2.6× to 7.9× faster than the usual NumPy chain and 1.3× to 2.1× faster than
   `cv2.dnn.blobFromImages` on a plain resize ([measured](benchmarks/results/v0.7/README.md)).
 
 ## The problem
@@ -301,7 +301,7 @@ or `fpp.Normalize.per_image()`; `fpp.Quantize(scale, zero_point)` gives `int8` /
 and Detectron2's `(x - mean) / std` bit for bit. `pad_value` is in pixel units before normalization (a number or one per
 channel); `pad_value="mean"` pads with a normalized 0. Inputs are `uint8`, `uint16` or `float32` NumPy arrays (any strides)
 or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float16"`, `"uint8"` or `"int8"`;
-`pre(images, out=buffer)` fills a preallocated array. Gray input to a 3-channel model needs `gray_to_3ch=True`.
+`pre(images, out=buffer)` fills a preallocated array; `workers=N` runs the images of a batch on N threads (default 1; it pays off for large per-image work). Gray input to a 3-channel model needs `gray_to_3ch=True`.
 `pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration, and `meta.to_dict()` the per-image metadata.
 
 Not included: classifier and mask post-processing (planned for 0.8), converting color to gray, GPU tensors,

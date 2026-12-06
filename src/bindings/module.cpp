@@ -621,6 +621,12 @@ NB_MODULE(_core, m) {
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
 
+    // Diagnostic: force the baseline (non-AVX2) pack loops; returns the previous setting.
+    m.def("_pack_set_simd", [](bool on) {
+        const bool prev = preprocess::detail::simd_enabled();
+        preprocess::detail::simd_enabled() = on;
+        return prev;
+    });
     def_pack<std::uint8_t, float>(m, "pack_u8_f32");
     def_pack<std::uint8_t, std::uint16_t>(m, "pack_u8_f16");
     def_pack<std::uint8_t, std::uint8_t>(m, "pack_u8_u8");

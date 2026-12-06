@@ -74,3 +74,49 @@ std::int64_t crop_area(const CropSet& c, std::size_t i) {
 }
 
 }  // namespace fastpipo::masks
+
+#include <cmath>
+
+#include "fastpipo/masks/bilinear.hpp"
+
+namespace fastpipo::masks {
+
+Axis bilinear_axis(std::int32_t in, std::int32_t out) {
+    Axis a;
+    a.i0.resize(out);
+    a.i1.resize(out);
+    a.l0.resize(out);
+    a.l1.resize(out);
+    const float s = static_cast<float>(in) / static_cast<float>(out);
+    for (std::int32_t j = 0; j < out; ++j) {
+        float src = std::fma(s, static_cast<float>(j) + 0.5f, -0.5f);
+        if (src < 0.0f) src = 0.0f;
+        const std::int32_t i0 = std::min(static_cast<std::int32_t>(std::floor(src)), in - 1);
+        a.i0[j] = i0;
+        a.i1[j] = std::min(i0 + 1, in - 1);
+        const float l1 = src - static_cast<float>(i0);
+        a.l1[j] = l1;
+        a.l0[j] = 1.0f - l1;
+    }
+    return a;
+}
+
+void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride,
+              const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
+              std::int32_t c1, float* out, std::ptrdiff_t out_row_stride) {
+    for (std::int32_t r = r0; r < r1; ++r) {
+        const float* p0 = src + static_cast<std::ptrdiff_t>(y.i0[r]) * row_stride;
+        const float* p1 = src + static_cast<std::ptrdiff_t>(y.i1[r]) * row_stride;
+        const float h0 = y.l0[r], h1 = y.l1[r];
+        float* o = out + static_cast<std::ptrdiff_t>(r - r0) * out_row_stride;
+        for (std::int32_t c = c0; c < c1; ++c) {
+            const std::int32_t xa = x.i0[c], xb = x.i1[c];
+            const float w0 = x.l0[c], w1 = x.l1[c];
+            const float top = std::fma(w0, p0[xa], w1 * p0[xb]);
+            const float bot = std::fma(w0, p1[xa], w1 * p1[xb]);
+            o[c - c0] = std::fma(h0, top, h1 * bot);
+        }
+    }
+}
+
+}  // namespace fastpipo::masks

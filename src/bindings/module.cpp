@@ -18,6 +18,7 @@
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
+#include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
 #include "fastpipo/merge.hpp"
 #include "fastpipo/preprocess/pack.hpp"
@@ -566,6 +567,27 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     return wrap(std::move(out), {n, static_cast<std::size_t>(h), static_cast<std::size_t>(w)});
 }
 
+nb::ndarray<nb::numpy, float> bilinear_f32_py(
+    nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu> src,
+    std::int64_t out_h, std::int64_t out_w) {
+    if (out_h < 1 || out_w < 1 || src.shape(1) < 1 || src.shape(2) < 1)
+        throw std::invalid_argument("bilinear: sizes must be positive");
+    const std::size_t n = src.shape(0), h = src.shape(1), w = src.shape(2);
+    const std::size_t oh = static_cast<std::size_t>(out_h), ow = static_cast<std::size_t>(out_w);
+    std::vector<float> out(n * oh * ow);
+    {
+        nb::gil_scoped_release release;
+        const auto y = masks::bilinear_axis(static_cast<std::int32_t>(h), static_cast<std::int32_t>(oh));
+        const auto x = masks::bilinear_axis(static_cast<std::int32_t>(w), static_cast<std::int32_t>(ow));
+        for (std::size_t i = 0; i < n; ++i)
+            masks::bilinear(src.data() + i * h * w, static_cast<std::int32_t>(h),
+                            static_cast<std::int32_t>(w), static_cast<std::ptrdiff_t>(w), y, x, 0,
+                            static_cast<std::int32_t>(oh), 0, static_cast<std::int32_t>(ow),
+                            out.data() + i * oh * ow, static_cast<std::ptrdiff_t>(ow));
+    }
+    return wrap(std::move(out), {n, oh, ow});
+}
+
 }  // namespace
 
 NB_MODULE(_core, m) {
@@ -657,6 +679,7 @@ NB_MODULE(_core, m) {
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
 
+    m.def("bilinear_f32", &bilinear_f32_py, nb::arg("src"), nb::arg("out_h"), nb::arg("out_w"));
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));

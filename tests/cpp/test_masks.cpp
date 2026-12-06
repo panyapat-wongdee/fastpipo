@@ -37,3 +37,37 @@ TEST_CASE("dense_to_crops gives tight crops and crops_to_dense restores the inpu
     crops_to_dense(c, back.data());
     CHECK(back == m);
 }
+
+#include "fastpipo/masks/bilinear.hpp"
+
+TEST_CASE("bilinear_axis follows the torch float32 formula") {
+    auto ax = bilinear_axis(2, 4);
+    CHECK(ax.i0 == std::vector<std::int32_t>{0, 0, 0, 1});
+    CHECK(ax.i1 == std::vector<std::int32_t>{1, 1, 1, 1});
+    CHECK(ax.l1[0] == 0.0f);
+    CHECK(ax.l1[1] == 0.25f);
+    CHECK(ax.l1[2] == 0.75f);
+    CHECK(ax.l1[3] == 0.25f);
+}
+
+TEST_CASE("bilinear upscale of 2x2 gives hand-computed values") {
+    const float src[4] = {0, 1, 2, 3};
+    std::vector<float> out(16, -1.0f);
+    bilinear(src, 2, 2, 2, bilinear_axis(2, 4), bilinear_axis(2, 4), 0, 4, 0, 4, out.data(), 4);
+    CHECK(out[0] == 0.0f);
+    CHECK(out[1] == 0.25f);
+    CHECK(out[2] == 0.75f);
+    CHECK(out[3] == 1.0f);
+    CHECK(out[4 * 3 + 3] == 3.0f);
+}
+
+TEST_CASE("bilinear 1x1 and equal size") {
+    const float one[1] = {5.0f};
+    std::vector<float> out(9, 0.0f);
+    bilinear(one, 1, 1, 1, bilinear_axis(1, 3), bilinear_axis(1, 3), 0, 3, 0, 3, out.data(), 3);
+    for (float v : out) CHECK(v == 5.0f);
+    const float src[6] = {1, 2, 3, 4, 5, 6};
+    std::vector<float> same(6, 0.0f);
+    bilinear(src, 2, 3, 3, bilinear_axis(2, 2), bilinear_axis(3, 3), 0, 2, 0, 3, same.data(), 3);
+    for (int i = 0; i < 6; ++i) CHECK(same[i] == src[i]);
+}

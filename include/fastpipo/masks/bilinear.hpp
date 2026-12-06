@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace fastpipo::masks {
+
+// Per-output-index sampling for one axis, following torch's float32 CPU bilinear interpolation
+// (align_corners=False, no antialias): s = f32(in) / f32(out), src = max(fma(s, j + 0.5, -0.5), 0),
+// i0 = min(floor(src), in - 1), i1 = min(i0 + 1, in - 1), l1 = src - i0, l0 = 1 - l1.
+struct Axis {
+    std::vector<std::int32_t> i0, i1;
+    std::vector<float> l0, l1;
+};
+
+Axis bilinear_axis(std::int32_t in, std::int32_t out);
+
+// Writes output rows [r0, r1) x columns [c0, c1) of the resized map. The value is
+// fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d)) with a, b the row y.i0 samples at x.i0 and
+// x.i1 and c, d the row y.i1 samples. The fused multiply-adds are std::fma, never contraction.
+void bilinear(const float* src, std::int32_t in_h, std::int32_t in_w, std::ptrdiff_t row_stride,
+              const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
+              std::int32_t c1, float* out, std::ptrdiff_t out_row_stride);
+
+}  // namespace fastpipo::masks

@@ -145,6 +145,11 @@ antialias=False)` on float32 (CPU): for output index `j`, `s = f32(in) / f32(out
 0)`, `i0 = min(floor(src), in - 1)`, `i1 = min(i0 + 1, in - 1)`, `l1 = src - i0`, `l0 = 1 - l1`; value
 `fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d))` (columns first, then rows). float64 input is converted to
 float32 for resizing (the references run in float32).
+Measured against torch 2.11 CPU (Task 3, 6 Dec 2026): the kernel is bit-identical to `F.interpolate` on every upscale
+from inputs of 28 pixels or more, on 640×480 → 333×250 and on width-only resizing. It differs on tiny inputs (1→5, 2→3,
+3→2), on height-only shrinks and on strong shrinks (137→28), by at most 2 ulp of the input magnitude, because torch uses
+another rounding order on those paths. The golden test pins both facts; thresholded masks differ only when a logit lies
+within about 1e-7 of the threshold.
 
 ### Semantic segmentation
 

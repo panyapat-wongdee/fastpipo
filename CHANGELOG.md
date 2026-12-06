@@ -7,7 +7,7 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 ## 0.8.0 - unreleased
 
 Classification and mask post-processing. Existing behavior is unchanged; `masks=` is a new keyword and a result field that is
-`None` without it. The roadmap now reads 0.9 upstream work with SAHI and supervision, 1.0 wheels and docs.
+`None` without it. The roadmap to 1.0 is in the README.
 
 ### Added
 

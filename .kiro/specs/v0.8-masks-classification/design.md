@@ -8,7 +8,7 @@ to use". v0.8 closes the post-processing side for the model families that v0.7 p
 
 - **Classifiers:** softmax / sigmoid, top-k, multi-label threshold.
 - **Semantic segmentation:** class maps in the original image, from logits and the v0.7 `meta`.
-- **Instance segmentation** (developer choice "ข", 6 Dec 2026, reversing the 2 Dec 2026 row "Instance masks stay out
+- **Instance segmentation** (developer choice "b", 6 Dec 2026, reversing the 2 Dec 2026 row "Instance masks stay out
   of v1"): decode masks from the common model output forms, and NMS / merging on masks, including tiled inference.
   The developer has no specific model in mind and wants FastPiPo to cover instance masks in general.
 
@@ -22,7 +22,7 @@ Speed is a by-product, as in v0.7. Correctness before speed. Nothing silent: no 
 
 - Scope = classification + semantic + instance decoding + instance merging, in one version, built and reviewed in
   that order.
-- **Mask storage (option "ค", developer):** both dense `(N, H, W)` bool arrays and a box-local crop container
+- **Mask storage (option "c", developer):** both dense `(N, H, W)` bool arrays and a box-local crop container
   (`fpp.CropMasks`) are accepted; **the output uses the same form as the input**.
 - **Reference for instance-mask semantics: supervision 0.32.3** (developer approval). supervision works on pixels, so
   bit-exact tests are possible, its grouping uses mask overlap, and it merges masks by OR. SAHI stores masks as

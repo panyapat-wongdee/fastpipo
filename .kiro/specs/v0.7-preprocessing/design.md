@@ -12,7 +12,7 @@ normalize + BGR→RGB + HWC→CHW, cuttable)". On 5 Dec 2026 the developer widen
 - **cv2 may be used** where it is already fast (resizing). FastPiPo adds the single pass that the usual NumPy chain
   does in several passes (pad, channel order, cast, normalize, layout) and the metadata that maps boxes back.
 - **Post-processing for classifiers (softmax, top-k) and masks (un-letterbox, argmax) is not in v0.7** (developer
-  choice "ก"); it comes in the next version and builds on the `meta` object defined here.
+  choice "a"); it comes in the next version and builds on the `meta` object defined here.
 
 Nothing silent: no default channel order, no silent grayscale expansion, no silent clipping.
 
@@ -146,7 +146,7 @@ All modes take `interpolation` (a cv2 flag, default `cv2.INTER_LINEAR`, resolved
   the resized image; my call after the builder check). `center=True`: `left = dw // 2`, `right = dw - left` (same for top/bottom); `center=False`: all
   padding right and bottom. This geometry equals Ultralytics `LetterBox` (checked by running it in tests).
 - `fpp.ResizeShorter(short, *, max_size=None, stride=1, pad_value=0)`: the Detectron2 `ResizeShortestEdge` rule
-  (Apache-2.0; developer decision "ก", one rule, no mmdet variant): `s = short / min(h, w)`, the shorter side becomes
+  (Apache-2.0; developer decision "a", one rule, no mmdet variant): `s = short / min(h, w)`, the shorter side becomes
   `short` and the longer `s * long`; if `max(newh, neww) > max_size`, both are multiplied by `max_size / max(newh,
   neww)`; then `int(v + 0.5)` per axis, in float64. mmdet can differ by 1 pixel when `max_size` applies. No pad for one image; `stride` and `pad_value` are used by batch padding.
 - `fpp.ResizeCrop(short, crop)`: resize the shorter side to `short` (longer side `int(short * long / short_side)`,
@@ -163,7 +163,7 @@ pad is exactly 0, as Detectron2 `ImageList` and mmdet pad normalized tensors wit
 is 0 after normalization; with `Quantize` the stored pad is `zero_point`; with `dtype="uint8"` and `normalize="none"`
 it raises `ValueError` (the mean is 0 there and the user should write 0; a non-integer mean cannot be a uint8 pixel).
 
-### Batches (decided by the developer: option "ก")
+### Batches (decided by the developer: option "a")
 
 A single image (2-D/3-D array or PIL) gives a batch of 1; a list gives a batch. When output sizes differ (non-square
 letterbox, `ResizeShorter`, `resize=None`), every image is padded right and bottom to the largest height and width in

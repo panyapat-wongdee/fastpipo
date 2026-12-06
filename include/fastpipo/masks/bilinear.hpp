@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -27,6 +28,6 @@ void bilinear(const float* src, std::int32_t in_h, std::int32_t in_w, std::ptrdi
 
 // Diagnostic switch: false forces the baseline loop (the AVX2 + FMA loop gives the same bits). Returns a
 // reference to the flag.
-bool& masks_simd_enabled();
+std::atomic<bool>& masks_simd_enabled();
 
 }  // namespace fastpipo::masks

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -99,20 +100,24 @@ FASTPIPO_ALWAYS_INLINE Out convert(float y, const Quant& q) {
     } else if constexpr (std::is_same_v<Out, std::uint16_t>) {
         return float_to_half(y);
     } else {
+        // Clamp before the cast: converting an out-of-range float to an integer is undefined. The comparisons
+        // are written so that NaN falls to the lower bound, as the AVX2 path does (_mm256_max_ps).
+        float v = y;
         if (q.on) {
             // round half to even in the default rounding mode, as np.rint
-            const float v = std::rint(y / q.scale) + q.zero_point;
-            return static_cast<Out>(std::min(std::max(v, q.lo), q.hi));
+            v = std::rint(y / q.scale) + q.zero_point;
         }
-        return static_cast<Out>(y);
+        v = v >= q.lo ? v : q.lo;
+        v = v <= q.hi ? v : q.hi;
+        return static_cast<Out>(v);
     }
 }
 
 constexpr int kChunk = 2048;
 
 // Test and diagnostic switch: false forces the baseline loops (same bits, slower).
-inline bool& simd_enabled() {
-    static bool v = true;
+inline std::atomic<bool>& simd_enabled() {
+    static std::atomic<bool> v{true};
     return v;
 }
 
@@ -231,7 +236,7 @@ inline bool has_avx2() {
         const bool f16c = __get_cpuid(1, &eax, &ebx, &ecx, &edx) && (ecx & (1u << 29));  // CPUID.1:ECX.F16C
         return f16c && __builtin_cpu_supports("avx2");  // the builtin also checks that the OS saves YMM state
     }();
-    return cpu && simd_enabled();
+    return cpu && simd_enabled().load(std::memory_order_relaxed);
 }
 #endif
 

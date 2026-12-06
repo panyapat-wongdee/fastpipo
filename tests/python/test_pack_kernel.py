@@ -245,3 +245,22 @@ def test_vector_and_baseline_loops_give_the_same_bits(kind_in, kind_out, nchw):
         assert np.array_equal(fast[keep].view(np.uint16), ref[keep].view(np.uint16))
     else:
         assert np.array_equal(fast, ref)
+
+
+@pytest.mark.parametrize("kind_out", ["u8", "i8"])
+@pytest.mark.parametrize("quantize", [None, (1.0, 0)])
+@pytest.mark.parametrize("simd", [False, True])
+def test_pack_clamp_matches_reference(kind_out, quantize, simd):
+    vals = np.array(
+        [-1e9, -1, 0, 127.5, 255, 300, 1e9, np.nan, np.inf, -np.inf, 2.5, 3.5, -0.5, 127, 128, 254.9],
+        dtype=np.float32,
+    )
+    info = np.iinfo(OUT_TYPES[kind_out])
+    ref = np.rint(vals) if quantize else vals
+    ref = np.where(np.isnan(ref), info.min, np.clip(ref, info.min, info.max)).astype(OUT_TYPES[kind_out])
+    prev = _core._pack_set_simd(simd)
+    try:
+        got = _run("f32", kind_out, vals.reshape(1, -1, 1), (1, vals.size), (0, 0), (0,), (1.0,), (0.0,), (1.0,), (0,), True, quantize)
+    finally:
+        _core._pack_set_simd(prev)
+    assert np.array_equal(got.reshape(-1), ref)

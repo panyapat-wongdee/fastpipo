@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -154,4 +155,53 @@ TEST_CASE("float_to_half round-trips every finite half and rounds midpoints to e
     }
     REQUIRE(float_to_half(65520.f) == 0x7c00);  // the midpoint above 65504 rounds to even, which is inf
     REQUIRE(float_to_half(-65520.f) == 0xfc00);
+}
+
+namespace {
+
+template <class Out>
+std::vector<Out> pack_row(const std::vector<float>& vals, bool quantize, bool simd) {
+    PackParams p;
+    p.out_channels = 1;
+    p.src_channel[0] = 0;
+    p.quantize = quantize;
+    p.q_scale = 1.f;
+    p.q_zero_point = 0;
+    const Out pad[1] = {0};
+    const int w = static_cast<int>(vals.size());
+    std::vector<Out> out(vals.size());
+    const bool prev = detail::simd_enabled();
+    detail::simd_enabled() = simd;
+    pack<float, Out>(vals.data(), w, 1, 1, 1, w, out.data(), 1, w, 0, 0, pad, p);
+    detail::simd_enabled() = prev;
+    return out;
+}
+
+template <class Out>
+Out clamp_ref(float v, bool quantize) {
+    const float lo = static_cast<float>(std::numeric_limits<Out>::min());
+    const float hi = static_cast<float>(std::numeric_limits<Out>::max());
+    if (std::isnan(v)) return std::numeric_limits<Out>::min();
+    if (quantize) v = std::rint(v);
+    v = std::min(std::max(v, lo), hi);
+    return static_cast<Out>(v);
+}
+
+}  // namespace
+
+TEST_CASE("pack clamps out-of-range and NaN the same on every path", "[pack]") {
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> vals = {-1e9f, -1.f, 0.f, 127.5f, 255.f, 300.f, 1e9f, nan, inf, -inf, 2.5f, 3.5f, -0.5f, 127.f, 128.f, 254.9f};
+    for (bool quantize : {false, true}) {
+        for (bool simd : {false, true}) {
+            const auto u = pack_row<std::uint8_t>(vals, quantize, simd);
+            const auto s = pack_row<std::int8_t>(vals, quantize, simd);
+            for (std::size_t i = 0; i < vals.size(); ++i) {
+                INFO("value " << vals[i] << " quantize " << quantize << " simd " << simd);
+                REQUIRE(u[i] == clamp_ref<std::uint8_t>(vals[i], quantize));
+                REQUIRE(s[i] == clamp_ref<std::int8_t>(vals[i], quantize));
+            }
+        }
+    }
 }

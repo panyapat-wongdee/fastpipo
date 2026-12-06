@@ -5,6 +5,7 @@
 #include <map>
 #include <numeric>
 
+#include "checks.hpp"
 #include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
 #include "fastpipo/masks/decode.hpp"
@@ -198,8 +199,8 @@ __attribute__((target("avx2,fma"))) void bilinear_row_avx2(const float* p0, cons
 
 }  // namespace
 
-bool& masks_simd_enabled() {
-    static bool on = true;
+std::atomic<bool>& masks_simd_enabled() {
+    static std::atomic<bool> on{true};
     return on;
 }
 
@@ -208,7 +209,7 @@ void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_s
               std::ptrdiff_t out_row_stride) {
 #ifdef FASTPIPO_MASKS_X86_DISPATCH
     static const bool avx2 = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
-    const bool use_avx2 = avx2 && masks_simd_enabled();
+    const bool use_avx2 = avx2 && masks_simd_enabled().load(std::memory_order_relaxed);
 #endif
     for (std::int32_t r = r0; r < r1; ++r) {
         const float* p0 = src + static_cast<std::ptrdiff_t>(y.i0[r]) * row_stride;
@@ -409,6 +410,8 @@ double mask_overlap(const CropSet& c, std::size_t a, std::size_t b, Metric metri
 
 std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const std::int64_t* j,
                                   std::size_t e, Metric metric) {
+    detail::require_indices(i, e, c.n, "i");
+    detail::require_indices(j, e, c.n, "j");
     std::vector<std::int64_t> area(c.n);
     for (std::size_t k = 0; k < c.n; ++k) area[k] = crop_area(c, k);
     const CountType t = count_type(c.image_h, c.image_w);
@@ -423,6 +426,10 @@ std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const
 NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std::int64_t* pi,
                           const std::int64_t* pj, std::size_t e, Metric metric, double threshold) {
     const std::size_t n = c.n;
+    detail::require_permutation(rank, n, "rank");
+    detail::require_indices(pi, e, n, "pi");
+    detail::require_indices(pj, e, n, "pj");
+    detail::require_not_nan(threshold, "threshold");
     // later[r] lists the neighbours ranked after the mask of rank r
     std::vector<std::int64_t> by_rank(n);
     for (std::size_t k = 0; k < n; ++k) by_rank[static_cast<std::size_t>(rank[k])] = static_cast<std::int64_t>(k);
@@ -559,6 +566,7 @@ void append_tight(OwnedCrops& out, const Candidate& cand) {
 
 MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
                     Metric metric, double threshold) {
+    detail::require_not_nan(threshold, "threshold");
     MaskGroups g;
     g.indptr.push_back(0);
     g.unions.indptr.push_back(0);

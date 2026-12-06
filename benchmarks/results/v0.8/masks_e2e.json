@@ -1,0 +1,90 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      2.41,
+      2.87,
+      2.92
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.8.0"
+    },
+    "git_commit": "aaf69d7",
+    "git_dirty": true,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      3.02,
+      3.14,
+      3.02
+    ]
+  },
+  "config": {
+    "repeat": 5,
+    "warmup": 2,
+    "threads": 1,
+    "note": "record only, no speed claim",
+    "part": "e2e"
+  },
+  "results": [
+    {
+      "level": "e2e",
+      "name": "inference_slicer",
+      "case": "2160x1620 tiles=63 boxes_before_merge=100",
+      "stats": {
+        "supervision_slicer_own_filter": {
+          "median_ms": 8047.933239489794,
+          "p95_ms": 10523.100136220455,
+          "mean_ms": 8564.60126414895,
+          "min_ms": 7633.545678108931,
+          "n": 5,
+          "noisy": false
+        },
+        "fastpipo_slicer_none_plus_with_nmm": {
+          "median_ms": 1159.263115376234,
+          "p95_ms": 1446.8389764428139,
+          "mean_ms": 1220.994470268488,
+          "min_ms": 1092.635951936245,
+          "n": 5,
+          "noisy": false
+        },
+        "postprocess_supervision_with_nmm": {
+          "median_ms": 13898.027002811432,
+          "p95_ms": 14299.832040816545,
+          "mean_ms": 13275.91873779893,
+          "min_ms": 10366.404436528683,
+          "n": 5,
+          "noisy": false
+        },
+        "postprocess_fastpipo_with_nmm": {
+          "median_ms": 604.559063911438,
+          "p95_ms": 630.8723755180836,
+          "mean_ms": 578.8160465657711,
+          "min_ms": 478.66880893707275,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "tiles": 63,
+      "boxes_before_merge": 100,
+      "model": "yolov8m-seg.pt",
+      "imgsz": 320,
+      "conf": 0.1,
+      "compact_masks": false
+    }
+  ]
+}

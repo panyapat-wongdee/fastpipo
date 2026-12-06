@@ -5,6 +5,7 @@
 | `step0/` | Spike step 0: where `get_sliced_prediction` spends its time (CPU and GPU) |
 | `spike_day2/` | Spike day 2: array-native merge path, SAHI adapter, three-level benchmarks, decision gate |
 | `v0.1/` | v0.1: NMS, NMM, supervision adapter (function level and end to end), multi-level grid |
+| `v0.8/` | v0.8: mask NMS / NMM / soft-NMS, mask decoders, supervision adapter and SAHI drop-in with masks, end to end with a segmentation model |
 
 Each directory has a README with setup, protocol, results and their limits, plus the raw JSON.
 All numbers come from one shared machine and are labeled as such.

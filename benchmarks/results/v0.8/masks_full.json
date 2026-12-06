@@ -1,0 +1,287 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      3.27,
+      3.26,
+      2.93
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.8.0"
+    },
+    "git_commit": "aaf69d7",
+    "git_dirty": true,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      4.96,
+      3.93,
+      3.21
+    ]
+  },
+  "config": {
+    "repeat": 20,
+    "warmup": 2,
+    "threads": 1,
+    "note": "record only, no speed claim",
+    "part": "full"
+  },
+  "results": [
+    {
+      "level": "full",
+      "name": "supervision_adapter",
+      "case": "1080x1920 n=100 dense",
+      "stats": {
+        "with_nms_fastpipo": {
+          "median_ms": 190.56596606969833,
+          "p95_ms": 204.34540063142776,
+          "mean_ms": 192.89803951978683,
+          "min_ms": 186.53441593050957,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nms_supervision": {
+          "median_ms": 1331.9650515913963,
+          "p95_ms": 2125.293081253767,
+          "mean_ms": 1499.6037483215332,
+          "min_ms": 1249.7673071920872,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_fastpipo": {
+          "median_ms": 297.3659336566925,
+          "p95_ms": 302.5979034602642,
+          "mean_ms": 297.6797938346863,
+          "min_ms": 293.99050027132034,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_supervision": {
+          "median_ms": 7735.12950912118,
+          "p95_ms": 7914.645124971867,
+          "mean_ms": 7697.383257001638,
+          "min_ms": 7428.981378674507,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_fastpipo": {
+          "median_ms": 198.1758214533329,
+          "p95_ms": 212.1678225696087,
+          "mean_ms": 200.55314525961876,
+          "min_ms": 194.38205286860466,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_supervision": {
+          "median_ms": 1306.0868382453918,
+          "p95_ms": 2058.71125459671,
+          "mean_ms": 1479.6104677021503,
+          "min_ms": 1254.4131241738796,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "supervision_adapter",
+      "case": "1080x1920 n=100 compact",
+      "stats": {
+        "with_nms_fastpipo": {
+          "median_ms": 4.812154918909073,
+          "p95_ms": 4.929661005735397,
+          "mean_ms": 4.7621868550777435,
+          "min_ms": 4.490271210670471,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nms_supervision": {
+          "median_ms": 17.40015670657158,
+          "p95_ms": 17.48199611902237,
+          "mean_ms": 17.187125980854034,
+          "min_ms": 16.77972450852394,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_fastpipo": {
+          "median_ms": 10.878108441829681,
+          "p95_ms": 12.801969051361084,
+          "mean_ms": 11.255336552858353,
+          "min_ms": 10.537266731262207,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_supervision": {
+          "median_ms": 37.50840574502945,
+          "p95_ms": 39.51672539114952,
+          "mean_ms": 38.004351407289505,
+          "min_ms": 37.00790926814079,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_fastpipo": {
+          "median_ms": 4.799842834472656,
+          "p95_ms": 7.250561565160751,
+          "mean_ms": 5.548357963562012,
+          "min_ms": 4.518456757068634,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_supervision": {
+          "median_ms": 16.610410064458847,
+          "p95_ms": 17.566805332899094,
+          "mean_ms": 16.8457992374897,
+          "min_ms": 16.37353003025055,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "supervision_adapter",
+      "case": "1080x1920 n=300 dense",
+      "stats": {
+        "with_nms_fastpipo": {
+          "median_ms": 538.7683212757111,
+          "p95_ms": 544.1652923822403,
+          "mean_ms": 539.0786416828632,
+          "min_ms": 534.7083695232868,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_fastpipo": {
+          "median_ms": 694.2640319466591,
+          "p95_ms": 969.5626951754093,
+          "mean_ms": 765.3360463678837,
+          "min_ms": 684.7262531518936,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_fastpipo": {
+          "median_ms": 593.7274321913719,
+          "p95_ms": 638.7454375624657,
+          "mean_ms": 606.8060651421547,
+          "min_ms": 590.3574526309967,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "supervision_adapter",
+      "case": "1080x1920 n=300 compact",
+      "stats": {
+        "with_nms_fastpipo": {
+          "median_ms": 12.228097766637802,
+          "p95_ms": 14.52609971165657,
+          "mean_ms": 12.807777523994446,
+          "min_ms": 11.678770184516907,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nms_supervision": {
+          "median_ms": 82.13150128722191,
+          "p95_ms": 82.2361946105957,
+          "mean_ms": 82.03330039978027,
+          "min_ms": 81.6207118332386,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_fastpipo": {
+          "median_ms": 27.131248265504837,
+          "p95_ms": 27.70761325955391,
+          "mean_ms": 27.20976695418358,
+          "min_ms": 26.509899646043777,
+          "n": 5,
+          "noisy": false
+        },
+        "with_nmm_supervision": {
+          "median_ms": 166.28970205783844,
+          "p95_ms": 169.22239512205124,
+          "mean_ms": 166.59066528081894,
+          "min_ms": 163.10035809874535,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_fastpipo": {
+          "median_ms": 11.420290917158127,
+          "p95_ms": 11.732758581638336,
+          "mean_ms": 11.453217267990112,
+          "min_ms": 11.285990476608276,
+          "n": 5,
+          "noisy": false
+        },
+        "with_soft_nms_supervision": {
+          "median_ms": 82.90495350956917,
+          "p95_ms": 85.8457662165165,
+          "mean_ms": 83.22077691555023,
+          "min_ms": 80.78689128160477,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "sahi_dropin_masks",
+      "case": "640x640 39 predictions",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 10.103683918714523,
+          "p95_ms": 10.284330695867538,
+          "mean_ms": 10.164699206749598,
+          "min_ms": 10.08601114153862,
+          "n": 3,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 10.724976658821106,
+          "p95_ms": 10.825800895690918,
+          "mean_ms": 10.738858332236608,
+          "min_ms": 10.654594749212265,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "sahi_dropin_masks",
+      "case": "640x640 119 predictions",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 30.328013002872467,
+          "p95_ms": 31.325553357601166,
+          "mean_ms": 30.48259640733401,
+          "min_ms": 29.68338504433632,
+          "n": 3,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 31.319737434387207,
+          "p95_ms": 31.85962922871113,
+          "mean_ms": 31.48462747534116,
+          "min_ms": 31.214527785778046,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    }
+  ]
+}

@@ -353,7 +353,9 @@ Known differences from the references:
 - Metadata from `fpp.ResizeCrop` raises in the mask decoders (the cut-off pixels are unknown).
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
 
-Rules and measured numbers: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`.
+Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
+not faster (the SAHI drop-in with masks is about 1.05×, because SAHI's polygon merge dominates; with `compact_masks=True` the
+slicer end to end is equal): `benchmarks/results/v0.8/README.md`.
 
 ## Semantics
 

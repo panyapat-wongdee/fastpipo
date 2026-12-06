@@ -19,8 +19,30 @@ _METHODS = {"nms": 0, "greedy_nmm": 1, "nmm": 2}
 _SEMANTICS = {"sahi": 0, "supervision": 1}
 
 
+def _as_numeric(values, name):
+    """``np.asarray(values)`` for an integer, unsigned or float array (or a list of numbers), else ``TypeError``.
+
+    Complex, bool, string and object arrays are rejected: they would be converted without a word (complex drops the
+    imaginary part, bool becomes 0/1, object fails late). The native API applies this rule; the drop-ins keep the
+    reference library's handling of dtypes (see docs/semantics.md).
+    """
+    arr = np.asarray(values)
+    if arr.dtype.kind not in "iuf":
+        raise TypeError(f"{name} must be a numeric array, got dtype {arr.dtype}")
+    return arr
+
+
+def _check_bool(value, name):
+    """The native API takes real booleans: ``"no"`` or ``1`` must not silently count as True."""
+    if not isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{name} must be a bool, got {type(value).__name__}")
+    return bool(value)
+
+
 def _prepare_boxes(boxes):
-    arr = np.asarray(boxes)
+    arr = _as_numeric(boxes, "boxes")
+    if arr.shape == (0,):  # [] or np.array([]): N = 0
+        arr = arr.reshape(0, 4)
     oriented = arr.ndim == 3 and arr.shape[1:] == (4, 2)
     if not oriented and (arr.ndim != 2 or arr.shape[1] != 4):
         hint = ""
@@ -39,7 +61,7 @@ def _prepare_boxes(boxes):
 
 
 def _prepare_scores(scores, n, dtype):
-    arr = np.asarray(scores)
+    arr = _as_numeric(scores, "scores")
     if arr.ndim != 1:
         raise ValueError(f"scores must have shape (N,), got {arr.shape}")
     if arr.shape[0] != n:
@@ -91,9 +113,13 @@ def _empty_result(dtype, oriented=False) -> MergeResult:
 
 
 def _check_options(semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True):
-    """Validate shared options. Returns (metric_code, threshold, pair_code)."""
-    if not isinstance(recheck_match, (bool, np.bool_)):
-        raise TypeError(f"recheck_match must be a bool, got {type(recheck_match).__name__}")
+    """Validate shared options. Returns (metric_code, threshold, pair_code).
+
+    The native API (``fpp.*``, ``merge_tiles``) takes real booleans only. The drop-ins in ``fastpipo.sahi``,
+    ``fastpipo.supervision`` and ``fastpipo.ensemble_boxes`` keep their reference library's handling of truthy values
+    and convert with ``bool(...)`` before they call a native function.
+    """
+    _check_bool(recheck_match, "recheck_match")
     if not recheck_match and not (method == "nmm" and semantics == "sahi"):
         raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
     if method not in _METHODS:
@@ -273,6 +299,7 @@ def _merge_impl(
     masks=None,
     mask_output=True,
 ) -> MergeResult:
+    class_agnostic = _check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
         from . import _mask_merge
 

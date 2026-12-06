@@ -10,11 +10,15 @@ from typing import Any, Iterator
 
 import numpy as np
 
+from ._api import _as_numeric, _check_bool
+
 _log = logging.getLogger("fastpipo")
 
 
 def _prepare(boxes: Any) -> np.ndarray:
-    a = np.asarray(boxes)
+    a = _as_numeric(boxes, "boxes")
+    if a.shape == (0,):  # [] or np.array([]): N = 0
+        a = a.reshape(0, 4)
     if a.dtype not in (np.float32, np.float64):
         _log.debug("meta: converting %s boxes to float32", a.dtype)
         a = a.astype(np.float32)
@@ -97,6 +101,7 @@ class ImageMeta:
 
     def to_original(self, boxes, *, clip: bool = False) -> np.ndarray:
         """Map HBB ``(N, 4)`` or OBB ``(N, 4, 2)`` boxes from the model input to the original image."""
+        clip = _check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
             raise NotImplementedError("clip=True is not implemented for oriented boxes (N, 4, 2)")
@@ -176,6 +181,8 @@ class BatchMeta(Sequence):
             ox, oy = m._offsets()
             return m, ox, oy, m.scale[0], m.scale[1]
         idx = np.asarray(image_index)
+        if idx.size == 0:  # [] is an empty int array
+            idx = idx.astype(np.int64)
         if idx.dtype.kind not in "iu" or idx.shape != (n,):
             raise ValueError(f"image_index must be an integer array of shape ({n},)")
         if n and (idx.min() < 0 or idx.max() >= len(self._images)):
@@ -185,6 +192,7 @@ class BatchMeta(Sequence):
         return None, offs[idx, 0], offs[idx, 1], scl[idx, 0], scl[idx, 1]
 
     def to_original(self, boxes, *, image_index=None, clip: bool = False) -> np.ndarray:
+        clip = _check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
             raise NotImplementedError("clip=True is not implemented for oriented boxes (N, 4, 2)")
@@ -196,6 +204,8 @@ class BatchMeta(Sequence):
             return _clip(out, m.orig_shape)
         shapes = np.array([im.orig_shape for im in self._images], dtype=np.float64).reshape(-1, 2)
         idx = np.asarray(image_index)
+        if idx.size == 0:  # [] is an empty int array
+            idx = idx.astype(np.int64)
         hh = shapes[idx, 0].astype(out.dtype)[:, None]
         ww = shapes[idx, 1].astype(out.dtype)[:, None]
         out[:, [0, 2]] = np.clip(out[:, [0, 2]], 0, ww)

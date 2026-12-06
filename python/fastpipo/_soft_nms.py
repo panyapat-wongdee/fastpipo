@@ -12,7 +12,16 @@ import math
 import numpy as np
 
 from . import _core, _obb
-from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids, _reject_nd
+from ._api import (
+    _METRICS,
+    _as_numeric,
+    _check_bool,
+    _check_finite,
+    _is_oriented,
+    _prepare_boxes,
+    _prepare_class_ids,
+    _reject_nd,
+)
 from ._result import SoftNmsResult
 
 _log = logging.getLogger("fastpipo")
@@ -28,7 +37,7 @@ def _is_nan(value) -> bool:
 
 
 def _prepare_soft_scores(scores, n):
-    arr = np.asarray(scores)
+    arr = _as_numeric(scores, "scores")
     if arr.ndim != 1:
         raise ValueError(f"scores must have shape (N,), got {arr.shape}")
     if arr.shape[0] != n:
@@ -69,6 +78,7 @@ def soft_nms(
 
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
+    class_agnostic = _check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
         from . import _mask_merge
 

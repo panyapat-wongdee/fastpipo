@@ -28,7 +28,7 @@ def greedy_nmm(
         arr[:, 5],
         threshold=threshold,
         metric=metric,
-        class_agnostic=class_agnostic,
+        class_agnostic=bool(class_agnostic),
     )
 
 
@@ -50,8 +50,8 @@ def nmm(
         arr[:, 5],
         threshold=threshold,
         metric=metric,
-        class_agnostic=class_agnostic,
-        recheck_match=recheck_match,
+        class_agnostic=bool(class_agnostic),
+        recheck_match=bool(recheck_match),
     )
 
 
@@ -83,7 +83,7 @@ def nms(
         arr[:, 5],
         threshold=threshold,
         metric=metric,
-        class_agnostic=class_agnostic,
+        class_agnostic=bool(class_agnostic),
     )
 
 
@@ -131,7 +131,7 @@ class _FastMergePostprocess(_FastPostprocess):
             arr[:, 5],
             threshold=self.match_threshold,
             metric=self.match_metric,
-            class_agnostic=self.class_agnostic,
+            class_agnostic=bool(self.class_agnostic),
             phase2=phase2,
         )
 
@@ -236,7 +236,7 @@ class FastNMMPostprocess(_FastMergePostprocess):
             arr[:, 5],
             threshold=self.match_threshold,
             metric=self.match_metric,
-            class_agnostic=self.class_agnostic,
+            class_agnostic=bool(self.class_agnostic),
             recheck_match=self.recheck_match,
             phase2=phase2,
         )
@@ -257,7 +257,7 @@ class FastNMSPostprocess(_FastPostprocess):
             arr,
             threshold=self.match_threshold,
             metric=self.match_metric,
-            class_agnostic=self.class_agnostic,
+            class_agnostic=bool(self.class_agnostic),
         )
         return [preds[k] for k in keep.tolist()]
 

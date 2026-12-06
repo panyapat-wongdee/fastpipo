@@ -146,7 +146,7 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         _class_ids(detections, class_agnostic),
         threshold=threshold,
         metric=_metric_name(overlap_metric),
-        class_agnostic=class_agnostic,
+        class_agnostic=bool(class_agnostic),
         semantics="supervision",
         masks=_crop_masks(detections),
     )
@@ -170,7 +170,7 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         _class_ids(detections, class_agnostic),
         threshold=threshold,
         metric=_metric_name(overlap_metric),
-        class_agnostic=class_agnostic,
+        class_agnostic=bool(class_agnostic),
         semantics="supervision",
         xyxy=None if corners is None else detections.xyxy,
         masks=_crop_masks(detections),
@@ -284,11 +284,11 @@ def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, 
         # the masks of the result are not needed: `detections` keeps its own
         result = run_soft_nms(
             boxes, conf, _class_ids(detections, class_agnostic), crops, sigma=sigma, score_threshold=None,
-            metric_code=0, class_agnostic=class_agnostic, build_masks=False,
+            metric_code=0, class_agnostic=bool(class_agnostic), build_masks=False,
         )
     else:
         result = _soft_nms(
-            boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=class_agnostic,
+            boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=bool(class_agnostic),
             semantics="supervision",
         )
     out = _select(detections, np.arange(len(detections)))

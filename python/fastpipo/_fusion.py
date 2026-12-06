@@ -8,7 +8,16 @@ import warnings
 import numpy as np
 
 from . import _core
-from ._api import _METRICS, _check_finite, _is_oriented, _prepare_boxes, _prepare_class_ids, _reject_nd
+from ._api import (
+    _METRICS,
+    _as_numeric,
+    _check_bool,
+    _check_finite,
+    _is_oriented,
+    _prepare_boxes,
+    _prepare_class_ids,
+    _reject_nd,
+)
 from ._fusion_exact import fuse_class_exact, needs_exact
 from ._result import FusionResult, Groups
 
@@ -23,8 +32,8 @@ def _check_num_models(num_models):
         raise ValueError(f"num_models must be a positive integer or None, got {num_models!r}")
 
 
-def _original_dtype(values):
-    return np.asarray(values).dtype
+def _original_dtype(values, name):
+    return _as_numeric(values, name).dtype
 
 
 def _sv_clusters(b, s, c, metric_code, thr):
@@ -104,7 +113,15 @@ def weighted_boxes_fusion(
     on the input order, the NumPy build and the CPU. With tied scores the result can therefore differ from
     ``fastpipo.ensemble_boxes.weighted_boxes_fusion`` (which follows ``ensemble-boxes`` exactly), for example in the
     number of clusters. Both are valid fusions. Use the drop-in when you need ``ensemble-boxes``' own result.
+
+    **All-zero scores** (``semantics="ensemble_boxes"``): a cluster whose scores sum to zero divides by zero, so its
+    fused box is NaN and a ``RuntimeWarning`` is raised. ``ensemble-boxes`` does the same; FastPiPo keeps that
+    result instead of hiding it.
+
+    Inputs: boxes and scores are numeric arrays or lists of numbers (``TypeError`` for complex, bool, string and
+    object arrays); an empty list is N = 0; ``allows_overflow`` must be a bool.
     """
+    allows_overflow = _check_bool(allows_overflow, "allows_overflow")
     if _is_oriented(boxes):
         raise NotImplementedError(
             "oriented boxes (N, 4, 2) are not supported by weighted_boxes_fusion: neither reference defines "
@@ -156,12 +173,12 @@ def weighted_boxes_fusion(
     if metric_code is None:
         raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
 
-    box_dtype = _original_dtype(boxes)
-    score_dtype = _original_dtype(scores)
+    box_dtype = _original_dtype(boxes, "boxes")
+    score_dtype = _original_dtype(scores, "scores")
     b32 = _prepare_boxes(boxes)
     n = b32.shape[0]
     out_dtype = np.result_type(box_dtype, score_dtype, np.float32)
-    s_raw = np.asarray(scores)
+    s_raw = _as_numeric(scores, "scores")
     if s_raw.ndim != 1 or s_raw.shape[0] != n:
         raise ValueError(f"scores must have shape ({n},), got {s_raw.shape}")
     c = _prepare_class_ids(class_ids, n)
@@ -259,7 +276,7 @@ def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
         )
     b = _prepare_boxes(boxes)
     n = b.shape[0]
-    s_raw = np.asarray(scores)
+    s_raw = _as_numeric(scores, "scores")
     if s_raw.ndim != 1 or s_raw.shape[0] != n:
         raise ValueError(f"scores must have shape ({n},), got {s_raw.shape}")
     c = _prepare_class_ids(class_ids, n)
@@ -430,6 +447,9 @@ def non_maximum_weighted(
     Boxes join the cluster whose first box they overlap most (IoU strictly above ``iou_threshold``); each
     cluster is fused with weights ``score * IoU(box, first box)``. The result has float32 boxes and
     scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
+
+    All-zero weights divide by zero: the fused boxes are NaN and a ``RuntimeWarning`` is raised, as in
+    ensemble-boxes.
     """
     _reject_nd(boxes, "non_maximum_weighted")
     thr = _eb_threshold(iou_threshold)

@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from . import _core
+from ._api import _check_bool
 from ._meta import BatchMeta, ImageMeta
 from ._normalize import Normalize, Quantize, resolve_normalize
 from ._resize import NoResize, _Mode, resize_from_dict
@@ -61,6 +62,7 @@ class Preprocessor:
     def __init__(self, *, resize, normalize, input_order: str, output_order: str, gray_to_3ch: bool = False,
                  layout: str = "nchw", dtype: str = "float32", quantize: Quantize | None = None,
                  workers: int = 1):
+        gray_to_3ch = _check_bool(gray_to_3ch, "gray_to_3ch")
         if input_order not in _IN_CHANNELS:
             raise ValueError(f"input_order must be one of {', '.join(_IN_CHANNELS)}, got {input_order!r}")
         if output_order not in _OUT_CHANNELS:
@@ -93,7 +95,7 @@ class Preprocessor:
 
         self.resize = resize
         self.input_order, self.output_order = input_order, output_order
-        self.gray_to_3ch = bool(gray_to_3ch)
+        self.gray_to_3ch = _check_bool(gray_to_3ch, "gray_to_3ch")
         self.layout, self.dtype, self.quantize = layout, dtype, quantize
         self.normalize = resolve_normalize(normalize, output_order)
         self._channels = _OUT_CHANNELS[output_order]

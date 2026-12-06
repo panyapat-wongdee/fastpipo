@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 
 from . import _core
-from ._api import _check_finite, _prepare_class_ids
+from ._api import _as_numeric, _check_finite, _prepare_class_ids
 from ._fusion import (
     _F32_DIVISION,
     _default_model_weights,
@@ -221,7 +221,7 @@ def weighted_boxes_fusion_nd(
     Input is used as given: no clamp to [0, 1], no swap and no zero-size skip (those belong to the drop-in's
     prefilter). Computed in float64; NaN or inf raise ``ValueError``.
     """
-    arr = np.asarray(boxes)
+    arr = _as_numeric(boxes, "boxes")
     dim = 1 if arr.ndim == 2 else 3
     if str(metric).lower() != "iou":
         raise ValueError("fusion of (N, 2) and (N, 2, 3) boxes supports metric='iou' only")
@@ -238,7 +238,7 @@ def weighted_boxes_fusion_nd(
     if arr.dtype.kind not in "fiu":
         raise ValueError(f"boxes must be a float or integer array, got {arr.dtype}")
     n = arr.shape[0]
-    s_raw = np.asarray(scores)
+    s_raw = _as_numeric(scores, "scores")
     if s_raw.ndim != 1 or s_raw.shape[0] != n:
         raise ValueError(f"scores must have shape ({n},), got {s_raw.shape}")
     c = _prepare_class_ids(class_ids, n)

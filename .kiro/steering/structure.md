@@ -1,17 +1,26 @@
 # Project structure
 
-v0.1 to v0.8 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.9 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.8.0)
-├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely
+├── pyproject.toml              # scikit-build-core config (version 0.9.0)
+├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-ml.txt         # CPU torch, torchvision, ultralytics, transformers for the golden tests that need a model runtime
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
+├── CITATION.cff, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE
+├── LICENSES/                   # third-party license texts (nanobind, robin-map, supervision, ensemble-boxes); shipped in the wheel and the sdist
 ├── secret/                    # ignored: private files, never committed
 ├── .clang-format               # applied to include/ and src/ (not enforced in CI yet)
-├── .github/workflows/ci.yml    # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm, cpp-sanitizers
+├── .github/
+│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), package
+│   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64, sdist, golden tests on the wheel, PyPI, GitHub Release; manual run: TestPyPI
+│   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests
+│   ├── dependabot.yml          # GitHub Actions, and the four build-tool pins of requirements-build.txt
+│   └── ISSUE_TEMPLATE/, pull_request_template.md
 ├── include/fastpipo/           # public C++ headers
 │   ├── types.hpp               # Metric, Method, Semantics, PairSearch, MergeOptions, MergeResult
 │   ├── merge.hpp               # merge<Geometry, T>() declaration
@@ -31,6 +40,7 @@ fastpipo/
 │   ├── core/masks.cpp          # v0.8: everything under include/fastpipo/masks/ (compiled with -O3)
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
+│   ├── core/checks.hpp         # internal: O(n) precondition checks every entry point runs (finite scores, ranges, permutations)
 │   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_*, sv_pairs_* / eb_pairs_* / soft_select_* / eb_nms_*, sv_wbf, eb_fuse, seed_neighbors, sv_obb_pairs_*, _eb_iou, EbOrientedFusion, pack_<u8|u16|f32>_<f32|f16|u8|i8>)
 ├── python/fastpipo/            # Python package (import fastpipo as fpp)
 │   ├── __init__.py
@@ -56,19 +66,20 @@ fastpipo/
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
-│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks)
+│   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_require_references.py   # no reference library
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
+│       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
-│       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers);
+│       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
 │       │                       # sahi_methods.py holds the shared matrix
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
 │   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
-│   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py
+│   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py, bench_masks.py, check_dist.py (wheel and sdist contents), summarize_v0_7.py, summarize_v0_8.py
 │   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/ (JSON + README.md each)
 │   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
 └── docs/

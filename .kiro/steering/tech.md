@@ -6,13 +6,13 @@
 | --- | --- |
 | C++ | C++17. Use C++20 only when there is a concrete need, and record it in the decision log |
 | Bindings | nanobind 3.x (stable ABI on Python 3.12+). Do not use pybind11 unless a decision is logged |
-| Build | scikit-build-core + CMake ≥ 3.20 |
+| Build | scikit-build-core (≥ 1.1, < 2) + nanobind (≥ 3.1, < 4) + CMake ≥ 3.26; the build tools are pinned in `requirements-build.txt` and every build sets `PIP_CONSTRAINT` to it |
 | Python | 3.10+ |
 | NumPy | 1.26 and 2.x from one wheel. Do not link against the NumPy C API |
 | C++ tests / bench | Catch2 v3 (fetched by CMake `FetchContent`, built only with `-DFASTPIPO_BUILD_TESTS=ON`); google/benchmark later |
 | Python tests / bench | pytest, hypothesis; `timeit` / pyperf |
 | Quality | clang-format (`.clang-format` in the repo), ASan/UBSan on the C++ tests in CI; clang-tidy later |
-| CI | GitHub Actions: Linux x86_64 (Python 3.10 and 3.12, NumPy 1.26 and 2.x) and `ubuntu-24.04-arm`; the user pushes, so CI results are seen only after a push |
+| CI | GitHub Actions, jobs `test` (Linux x86_64, Python 3.10 and 3.12, NumPy 1.26 and 2.x), `test-arm` (`ubuntu-24.04-arm`, also the C++ tests), `cpp-sanitizers` (ASan + UBSan, Debug and RelWithDebInfo), `golden-ml` (CPU torch, torchvision, ultralytics, transformers) and `package` (build, `twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. The user pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
 Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime one; it pulls in numba and pandas). Pin them in test requirements and CI.
@@ -27,19 +27,19 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensem
 ## Python API rules
 
 - Take and return NumPy arrays. Release the GIL during computation (the stepwise oriented fusion state, driven one box per call, is the logged exception). Support `out=` for preallocated buffers where applicable.
-- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners, `(N, 2)` is a 1D line segment and `(N, 2, 3)` a 3D box (min corner, max corner), the last two for `weighted_boxes_fusion` only (every other function raises `NotImplementedError`; `(N, 6)` raises `ValueError` with a hint to reshape). OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`.
+- One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners, `(N, 2)` is a 1D line segment and `(N, 2, 3)` a 3D box (min corner, max corner), the last two for `weighted_boxes_fusion` only (every other function raises `NotImplementedError`; `(N, 6)` raises `ValueError` with a hint to reshape). OBB (v0.3) supports `nms` and `greedy_nmm` with `semantics="supervision"` only (the default for that shape); `semantics="sahi"` and `nmm` raise `ValueError`. `soft_nms` also takes OBB corners (v0.5, supervision semantics).
 - Parameter names must not assume xyxy.
 - dtype and layout policy:
   - boxes: float32/float64 C-contiguous is zero-copy. Other dtypes are converted to float32; non-contiguous input is copied. Each copy emits a debug-level `logging` message, not an error.
   - scores: converted to the boxes dtype.
   - class_ids: int32/int64, integer-valued floats, or None.
   - Compute metrics in the input dtype (float32 stays float32) to match SAHI phase 1.
-- Validation: N=0 returns an empty result. NaN/inf in boxes or scores raises `ValueError`. Inverted boxes (x2 < x1) count as zero area.
+- Validation: N=0 returns an empty result (an empty list or a `(0,)` array counts as N=0). NaN/inf in boxes or scores raises `ValueError`. Inverted boxes (x2 < x1) count as zero area. Boxes and scores must be integer, unsigned or float arrays or lists of numbers (`TypeError` for complex, bool, string and object arrays); boolean options accept `bool` and `np.bool_` only (`TypeError`). This applies to the native API (`fpp.*`, `merge_tiles`, `Preprocessor`, `ImageMeta`); the drop-ins in `fastpipo.ensemble_boxes`, `fastpipo.sahi` and `fastpipo.supervision` keep their reference library's handling of truthy options. The C++ core checks its own preconditions (`src/core/checks.hpp`) and throws `std::invalid_argument`.
 - `fpp.sahi.greedy_nmm(predictions, ...)` accepts SAHI's `(N, 6)` float32 array directly.
 
 ## Testing and benchmarks
 
-- Golden tests against SAHI (numpy and numba backends), supervision, ensemble-boxes and torchvision (NMS), using the criteria in `docs/semantics.md` ("How equality is tested"). Report near-threshold pairs (|metric − thr| < 1e-6) as "ambiguous", not failures.
+- Golden tests against SAHI (numpy and numba backends), supervision, ensemble-boxes and torchvision (NMS: `tests/python/golden/test_nms_torchvision.py`), using the criteria in `docs/semantics.md` ("How equality is tested"). Report near-threshold pairs (|metric − thr| < 1e-6) as "ambiguous", not failures.
 - Cover SAHI's dense (N < 2,000) and sparse (N ≥ 2,000) regimes.
 - Property tests: NMS output is a subset of input, greedy NMM groups are disjoint, results are independent of input order after tie-break sorting.
 - Benchmarks always report three levels separately: kernel, full postprocess, end-to-end. Baseline is the warmed-up SAHI numba backend from the latest PyPI release, selected explicitly with `set_postprocess_backend("numba")`. SAHI's `auto` picks torchvision on GPU machines; report "vs auto" only as a separate, labeled number. Use powerboxes as the NMS baseline. torchvision `batched_nms` on the same boxes is a reference point for "merging vs plain NMS" cost, always labeled as a different algorithm. Do not add cv2 or hand-written numpy/torchvision greedy NMM baselines; SAHI's numpy and torchvision backends already cover those runtimes.

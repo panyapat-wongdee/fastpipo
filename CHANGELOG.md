@@ -2,7 +2,47 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## Unreleased
+## 0.9.0 - unreleased
+
+Hardening before the API freeze: correctness fixes, CI that cannot pass with a reference library missing, and a safer
+release workflow. No golden or bit-exact result changed.
+
+### Fixed
+
+- `weighted_boxes_fusion(semantics="ensemble_boxes")` on a class with zero-area or inverted boxes gave a different
+  result from 64 boxes on (63 boxes gave 1 cluster, 64 gave 64). The result no longer depends on the number of boxes.
+- `_core.decode_threshold` with out-of-range `bounds` and `EbOrientedFusion` with a wrong `result(width)` or a row that is
+  already in a cluster crashed or looped forever; they raise `ValueError`. Python integers above `2**31 - 1` passed to the
+  C++ kernels raise `ValueError` instead of wrapping.
+- The C++ core checks its own preconditions (finite scores and boxes, thresholds in range, permutations and indices), so
+  a caller that skips the Python layer gets `ValueError` instead of undefined behavior. A negative threshold with
+  supervision semantics no longer gives different results with and without the grid.
+- `pack` clamps out-of-range and NaN values to the range of the target integer type on every path (it wrapped on x86,
+  saturated on ARM and disagreed between the scalar and AVX2 loops). The SIMD on/off switches are atomic.
+- `fpp.nms([], [])`, `np.array([])` and `ImageMeta.to_original([])` mean N = 0 instead of raising "got (0,)".
+- The native API (`fpp.*`, `merge_tiles`, `ImageMeta`, `Letterbox`, `Preprocessor`) raises `TypeError` for complex, bool,
+  string and object boxes or scores, and for boolean options that are not `bool` (`class_agnostic="no"` counted as True).
+  The drop-ins keep their reference library's handling.
+
+### Changed
+
+- CMake 3.26 or newer is required. The build backend is bounded (`scikit-build-core>=1.1,<2`, `nanobind>=3.1,<4`) and the
+  build tools are pinned in `requirements-build.txt`.
+- The wheel and the sdist carry the license texts of nanobind, robin-map, supervision and ensemble-boxes (`LICENSES/`).
+  The license is declared as the SPDX expression `MIT`.
+- Documentation: SAHI PR #1524 is released in SAHI 0.14.2; `docs/architecture.md`, the README and the contributor guide
+  match the code; the benchmark pages for 0.7 and 0.8 name the commit that holds the measured code.
+
+### CI and release
+
+- Every golden test runs in CI: a job with CPU torch, torchvision, ultralytics and transformers, and
+  `FASTPIPO_REQUIRE_REFERENCES` turns a skipped import of a reference library into a failure.
+- New CI jobs: ARM C++ tests, ASan/UBSan also on optimized code, a `package` job (build, `twine check`, `abi3audit`,
+  licenses). Timeouts, pip caching and cancel-in-progress for branches.
+- The release workflow requires a dated CHANGELOG heading, runs the golden tests on the built wheel before publishing,
+  pins the publish action to a commit, skips files that already exist on TestPyPI, and marks only the newest version as
+  "latest". `CONTRIBUTING.md` describes the release steps.
+- New tests: torchvision NMS golden test, mask overlap at `H * W = 2**24`, C++ and Python tests for each fix above.
 
 ## 0.8.0 - unreleased
 
@@ -81,7 +121,7 @@ mask post-processing, 0.9 upstream work with SAHI and supervision.
 - cv2 is an optional dependency, imported only when a mode resizes (`pip install opencv-python` or
   `opencv-python-headless`, not both). The runtime dependency stays `numpy>=1.26`. Tests pin `opencv-python==5.1.0.95`.
 
-## 0.6.0 - 2026-12-05
+## 0.6.0 - unreleased
 
 3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is
 unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and
@@ -123,7 +163,7 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
   `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
 - The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.
 
-## 0.5.0 - 2026-12-05
+## 0.5.0 - unreleased
 
 Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).
 Existing behavior is unchanged, except that `fpp.soft_nms` and `merge_tiles(method="soft_nms")` accept `(N, 4, 2)`
@@ -159,7 +199,7 @@ corners where they raised `NotImplementedError`.
 - The `NotImplementedError` for `(N, 4, 2)` input to `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and
   `merge_tiles(method="wbf")` no longer names a version: neither reference defines WBF on corners.
 
-## 0.4.0 - 2026-12-05
+## 0.4.0 - unreleased
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
 ensemble-boxes 1.0.11. Existing behavior is unchanged, except that `merge_tiles(method="wbf")` is now a
@@ -188,7 +228,7 @@ valid method instead of an error.
 - Linear-time cluster updates in the ensemble-boxes WBF, a quantile-based extent in the envelope index (one box
   spanning the image no longer makes fusion quadratic), and a single scratch array in the soft-NMS selection.
 
-## 0.3.0 - 2026-12-05
+## 0.3.0 - unreleased
 
 Oriented boxes. HBB behavior is unchanged.
 

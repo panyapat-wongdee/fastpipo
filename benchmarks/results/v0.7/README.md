@@ -13,6 +13,9 @@ way to prepare input for every model family; speed is a by-product. This page re
 - Input: uint8 BGR, output float32 NCHW RGB unless a table says otherwise. Batches repeat one image; 60 timed calls after
   5 warm-ups, variants interleaved. Median (p95) in ms. The `fastpipo` version string in the JSON files is 0.6.0 (bumped later),
   and `preprocess.json` records the commit it started from (`b48a575`) with the kernel changes still uncommitted.
+  The code that was measured is committed in `430c8d6` (the vectorized kernel with run-time AVX2 dispatch); the numbers were
+  published with a working tree that was not yet committed, which the project rule "published numbers come from published
+  code" does not allow. They were not re-measured; this note names the commit that holds the measured code.
 
 ## Two levels
 

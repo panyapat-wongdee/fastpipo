@@ -1,19 +1,29 @@
 # FastPiPo architecture (v0.8)
 
-FastPiPo merges detections from tiled inference and fuses detections from several models or passes (v0.4). The C++ core works on flat arrays; Python adds
-validation, dtype handling and adapters for SAHI and supervision.
+FastPiPo is a C++17 library with Python bindings for pre- and post-processing of deployed vision models:
+merging of tiled detections (NMS, NMM, greedy NMM, soft-NMS, weighted box fusion on HBB, OBB, 1D and 3D boxes),
+tile utilities, mask merging and decoding, classification post-processing and fused preprocessing. The C++ core
+works on flat arrays; Python adds validation, dtype handling and adapters for SAHI, supervision and ensemble-boxes.
 
 ```text
  adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
-                                 python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), array functions
+                                 python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), with_wbf, array functions
                                  python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated, quadrangle, 3D and 1D WBF (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
-                                 python/fastpipo/_tiles.py       merge_tiles(): clamp, filter, shift, then the same call
- bindings (nanobind, no logic)   src/bindings/module.cpp         _core.run_f32 / run_f64, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
- C++ core (no Python types)      src/core/merge.cpp              the shared driver
+                                 python/fastpipo/_soft_nms.py, _fusion*.py, _oriented_fusion.py   soft-NMS and fusion
+                                 python/fastpipo/_tiles.py, _tiling.py   merge_tiles(), tile_grid(), crop_tiles()
+                                 python/fastpipo/_mask_merge.py, _masks.py, _decode.py   masks: merge, resize, decode, paste
+                                 python/fastpipo/_resize.py, _normalize.py, _preprocess.py, _meta.py   preprocessing, ImageMeta
+                                 python/fastpipo/_classify.py    classification post-processing
+ bindings (nanobind, no logic)   src/bindings/module.cpp         _core.*: argument checks, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
+ C++ core (no Python types)      src/core/merge.cpp              the shared driver for NMS, NMM and greedy NMM
+                                 src/core/soft_nms.cpp, fusion*.cpp, oriented_fusion.cpp   soft-NMS and fusion
+                                 src/core/masks.cpp, pack.cpp    mask kernels, the fused preprocessing kernel
+                                 src/core/checks.hpp             precondition checks every entry point runs (std::invalid_argument)
                                  include/fastpipo/algorithms/    phase 1 per method
-                                 include/fastpipo/geometry/      HBB metrics
-                                 include/fastpipo/spatial/       the grid
+                                 include/fastpipo/geometry/      HBB and OBB metrics, polygon clipping
+                                 include/fastpipo/spatial/       the grid, the envelope index
+                                 include/fastpipo/masks/, preprocess/   crops, bilinear, decode; pack
 ```
 
 ## Layers
@@ -192,7 +202,10 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 ## Tests
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
-- `tests/python/golden/`: bit-level comparison with SAHI 0.14.1 (numpy and numba backends) and
-  supervision 0.32.3, including a test that fails when a SAHI code path is never exercised.
+- `tests/python/golden/`: bit-level comparison with SAHI 0.14.1 (numpy and numba backends), supervision 0.32.3,
+  ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
+  `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
 - `tests/python/property/`: grid against brute force, and hypothesis invariants.
-- `tests/cpp/`: Catch2 tests, built with `-DFASTPIPO_BUILD_TESTS=ON`.
+- `tests/cpp/`: Catch2 tests, built with `-DFASTPIPO_BUILD_TESTS=ON` and run under ASan and UBSan in CI.
+- `FASTPIPO_REQUIRE_REFERENCES` (`tests/python/conftest.py`): a comma-separated list of module names, or `all`.
+  A skipped import of one of them fails the test, so CI cannot pass with a reference library missing.

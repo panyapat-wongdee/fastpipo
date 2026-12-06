@@ -14,10 +14,10 @@ please open one before a large pull request, so we can agree on the approach fir
 
 ## Development setup
 
-Needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or newer.
+Needs a C++17 compiler, CMake 3.26 or newer, and Python 3.10 or newer.
 
 ```bash
-pip install scikit-build-core nanobind cmake ninja numpy
+pip install -r requirements-build.txt numpy
 pip install --no-build-isolation -e .
 pip install -r requirements-test.txt
 ```
@@ -25,7 +25,7 @@ pip install -r requirements-test.txt
 ## Tests
 
 ```bash
-pytest tests/python -q                         # full suite, about 8 minutes
+pytest tests/python -q                         # full suite, about 17 minutes (Xeon Gold 5218, one core at a time)
 pytest tests/python -q --ignore=tests/python/golden   # fast tests, no SAHI or supervision needed
 cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
 cmake --build build && ctest --test-dir build
@@ -38,8 +38,8 @@ golden test against the reference library when the behavior comes from SAHI or s
 ## Pull requests
 
 - Keep each pull request to one change, with a short description of why.
-- CI must pass (Python tests on x86_64 and arm64 with NumPy 1.26 and 2.x, C++ tests under
-  AddressSanitizer and UndefinedBehaviorSanitizer).
+- CI must pass (Python tests on x86_64 and arm64 with NumPy 1.26 and 2.x, the golden tests with the model runtimes
+  on CPU, C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, and the package check).
 - Format C++ with the repository's `.clang-format`.
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
 - Performance claims need numbers from `benchmarks/python`, with the machine stated.

@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: Wongdee
     given-names: Panyapat
-version: 0.8.0
-date-released: 2026-12-05
+version: 0.2.0
+date-released: 2026-12-02
 license: MIT
 repository-code: "https://github.com/panyapat-wongdee/fastpipo"
 keywords:

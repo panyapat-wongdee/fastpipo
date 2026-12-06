@@ -9,6 +9,9 @@ Record only: v0.8 has no speed gate. This page reports what was measured, includ
   commit, and the results directory was untracked, so they say "dirty"). Machine: Intel Xeon Gold 5218 @ 2.30 GHz (AVX2 and AVX-512; 64 logical CPUs, shared host, load average
   about 2.8), Linux 5.4, Python 3.12.16, NumPy 2.5.4, torch 2.11.0, torchvision 0.26.0, ultralytics 8.4.222, supervision 0.32.3,
   SAHI 0.14.1, numba 0.68.1. GPU for the end-to-end run: Quadro RTX 8000.
+- The code that was measured is committed in `901fff4` (lazy mask NMS, word-wise pixel counts). The numbers were taken before that
+  commit existed, which the project rule "published numbers come from published code" does not allow. They were not
+  re-measured; this note names the commit that holds the measured code.
 - Threads: FastPiPo is single-threaded. torch runs with 1 thread in the decoder comparison (`--threads 1`); supervision's
   mask overlap is a NumPy matmul (BLAS, the host default). Median (p95) in ms, variants interleaved, 8 repeats for the kernel
   level (one warm-up), 5 for the supervision adapter and the end-to-end level, 3 for SAHI.

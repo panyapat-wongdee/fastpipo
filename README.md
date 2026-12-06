@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.8.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.9.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -33,7 +33,7 @@ Status: **0.8.0 (unreleased), early.** The API may change before 1.0.
   [Performance](#performance).
 - Since 0.7 (unreleased), `fpp.Preprocessor` prepares input for any model family and maps boxes back to the original image
   ([Preprocessing](#preprocessing)). Speed is a by-product: 2.6× to 7.9× faster than the usual NumPy chain and 1.3× to 2.1× faster than
-  `cv2.dnn.blobFromImages` on a plain resize ([measured](benchmarks/results/v0.7/README.md)).
+  `cv2.dnn.blobFromImages` on a plain resize ([measured](https://github.com/panyapat-wongdee/fastpipo/blob/main/benchmarks/results/v0.7/README.md)).
 
 ## The problem
 
@@ -57,7 +57,7 @@ Wheels are published for Linux (glibc 2.28 or newer, and musl, x86_64 and aarch6
 On other platforms pip builds from the source distribution, which needs a C++17 compiler; macOS
 and Windows builds are not tested in CI yet.
 
-From a clone of this repository (needs a C++17 compiler, CMake 3.20 or newer, and Python 3.10 or
+From a clone of this repository (needs a C++17 compiler, CMake 3.26 or newer, and Python 3.10 or
 newer):
 
 ```bash
@@ -104,7 +104,7 @@ functions directly:
 fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # indices of kept boxes
 fpp.greedy_nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")
 fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM (SAHI's NMM)
-fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as proposed in SAHI PR #1524
+fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as in SAHI 0.14.2 (PR #1524)
 ```
 
 float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 4)` xyxy.
@@ -184,8 +184,8 @@ kept = fsv.with_nms(detections, threshold=0.5)
 
 These take the same arguments as `Detections.with_nmm` and `with_nms` and return the same
 `Detections` (tracker ids, `data` columns and metadata of the winners included), also for oriented
-boxes (`data["xyxyxyxy"]`). Masks, integer boxes and corners, mixed float dtypes and other unusual
-inputs are passed to supervision's own method.
+boxes (`data["xyxyxyxy"]`). Masks (dense or `CompactMask`) are handled natively since v0.8. Integer boxes and
+corners, mixed float dtypes and other unusual inputs are passed to supervision's own method.
 
 With `InferenceSlicer`, turn its own filter off and merge afterwards:
 
@@ -299,7 +299,7 @@ boxes = meta.to_original(boxes)                       # back in the original ima
 `fpp.Normalize(divisor, mean, std)` with a number or one value per output channel (in `output_order`),
 or `fpp.Normalize.per_image()`; `fpp.Quantize(scale, zero_point)` gives `int8` / `uint8` output. The formula is
 `(x / divisor - mean) / std` in float32, so the result equals torchvision's `ToTensor` + `Normalize`, Ultralytics' `/ 255`
-and Detectron2's `(x - mean) / std` bit for bit. `pad_value` is in pixel units before normalization (a number or one per
+and a torch reimplementation of Detectron2's `(x - mean) / std` bit for bit (Detectron2 itself is not installed in the tests). `pad_value` is in pixel units before normalization (a number or one per
 channel); `pad_value="mean"` pads with a normalized 0. Inputs are `uint8`, `uint16` or `float32` NumPy arrays (any strides)
 or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float16"`, `"uint8"` or `"int8"`;
 `pre(images, out=buffer)` fills a preallocated array; `workers=N` runs the images of a batch on N threads (default 1; it pays off for large per-image work). Gray input to a 3-channel model needs `gray_to_3ch=True`.
@@ -341,8 +341,9 @@ r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, m
 `masks=` takes `(N, H, W)` bool or `fpp.CropMasks` and the result has the same form (for `merge_tiles`, a list with one entry per tile: the result is dense only when every entry was dense, else `CropMasks`). `fpp.supervision.with_nms`,
 `with_nmm` and `with_soft_nms` handle masked `sv.Detections` (dense bool or `CompactMask`; `fpp.supervision.from_compact_mask`
 and `to_compact_mask` convert), and `fpp.sahi.Fast*Postprocess` accept predictions with masks: FastPiPo finds the groups and
-SAHI's own `merge_object_prediction_pair` merges them, because SAHI merges masks as polygons (it fills holes and drops
-1-pixel lines), which a pixel rule cannot reproduce.
+SAHI's own `merge_object_prediction_pair` merges them, because SAHI merges masks as polygons (measured on SAHI 0.14.1:
+it fills holes and drops 1-pixel lines; SAHI #1526 in 0.14.2 changed the polygon conversion), which a pixel rule
+cannot reproduce.
 
 Known differences from the references:
 
@@ -393,9 +394,10 @@ backend there (`docs/semantics.md`).
 
 SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member.
 FastPiPo reproduces this release behavior by default. `recheck_match=False` gives the behavior of
-SAHI PR #1524 (open on 30 Nov 2026), which merges every member. `FastNMMPostprocess` follows
-whichever behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)`
-forces the PR behavior inside `get_sliced_prediction`.
+SAHI PR #1524, released in SAHI 0.14.2 (4 Dec 2026), which merges every member. FastPiPo's defaults and golden
+tests stay on SAHI 0.14.1 until v0.16, where the default is decided. `FastNMMPostprocess` follows whichever
+behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)` forces the PR behavior
+inside `get_sliced_prediction`.
 
 ## Performance
 
@@ -492,7 +494,7 @@ Limits, stated plainly:
 
 ```bash
 pip install -r requirements-test.txt
-pytest tests/python -q                                   # about 12 minutes
+pytest tests/python -q                                   # about 17 minutes (one core at a time, Xeon Gold 5218)
 cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF && cmake --build build && ctest --test-dir build
 ```
 
@@ -505,14 +507,14 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes, 0.10 a consistent API before it is frozen (typing included), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.11), 0.12 remaining mask work and public pairwise IoU/IoS, 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen (typing included), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.11), 0.12 remaining mask work and public pairwise IoU/IoS, 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing
 
-Bug reports, result mismatches and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
-Security issues: [SECURITY.md](SECURITY.md). To cite FastPiPo, use the "Cite this repository"
-button on GitHub ([CITATION.cff](CITATION.cff)).
+Bug reports, result mismatches and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/panyapat-wongdee/fastpipo/blob/main/CONTRIBUTING.md).
+Security issues: [SECURITY.md](https://github.com/panyapat-wongdee/fastpipo/blob/main/SECURITY.md). To cite FastPiPo, use the "Cite this repository"
+button on GitHub ([CITATION.cff](https://github.com/panyapat-wongdee/fastpipo/blob/main/CITATION.cff)).
 
 ## License
 

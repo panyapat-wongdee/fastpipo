@@ -103,7 +103,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - Phase 1, per bucket, boxes in rank order. A box not yet assigned becomes a keeper; an assigned box extends its keeper's group. The current box c claims every unassigned box j with metric(c, j) >= thr that c dominates: score_j < score_c, or j is an exact duplicate of c (same score and same four coordinates). With equal scores and different boxes there is no claim (SAHI's `dominates` rule).
 - Members of a group are listed in claim order: for each processed box in rank order, its newly claimed boxes in ascending input index order (`np.where` order; the CSR sparse path gives the same order).
 - Phase 2 is the greedy NMM phase 2 (re-check against the grown keeper box, drop on no match). In SAHI 0.14.1 this drops members that joined only through another member. Match it by default (`recheck_match=True`).
-- SAHI PR #1524 (open on 30 Nov 2026; diff read on that date) changes only `_apply_merge` for NMM: `if not recheck_match or has_match(...)` with `NMMPostprocess._recheck_match = False`, so every listed member is merged with `merge_object_prediction_pair` (union, max score, class of the strictly higher score, else the member's). FastPiPo offers this as `recheck_match=False` (`fpp.nmm`, `fpp.sahi.nmm`, `merge_tiles(method="nmm")`). `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI, so a SAHI release with the PR is followed automatically. The golden reference for `False` is SAHI 0.14.1's `NMMPostprocess` with `has_match` patched to always match.
+- SAHI PR #1524 (released in SAHI 0.14.2 on 4 Dec 2026; the diff was read on 30 Nov 2026, while the PR was open) changes only `_apply_merge` for NMM: `if not recheck_match or has_match(...)` with `NMMPostprocess._recheck_match = False`, so every listed member is merged with `merge_object_prediction_pair` (union, max score, class of the strictly higher score, else the member's). FastPiPo offers this as `recheck_match=False` (`fpp.nmm`, `fpp.sahi.nmm`, `merge_tiles(method="nmm")`). `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI, so a SAHI release with the PR is followed automatically. The golden reference for `False` is SAHI 0.14.1's `NMMPostprocess` with `has_match` patched to always match.
 - Claim order is by input index, and phase 2 depends on it, so the final boxes of NMM depend on input order. Only the phase 1 group sets are order independent (property tests check exactly that).
 - The numba NMM backend computes the metric in float64 and then rounds the matrix to float32.
 
@@ -153,7 +153,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - SAHI switches to NMS/IoU when model confidence < 0.1 unless `force_postprocess_type` is set.
 - SAHI forces NMS for Ultralytics OBB results.
 - The SAHI adapter builds ObjectPrediction only for output boxes, never pair-by-pair like `_apply_merge`.
-- SAHI PR #1524 may change NMM (not greedy NMM) semantics. Check its status before implementing NMM mode.
+- SAHI PR #1524 changes NMM (not greedy NMM) semantics and is released in SAHI 0.14.2. FastPiPo's default stays SAHI 0.14.1 (`recheck_match=True`) until v0.16; `recheck_match=False` is the 0.14.2 behavior.
 
 ## How equality is tested
 
@@ -400,7 +400,7 @@ geometry below is written from its behavior, never copied.
 
 - Every constant normalization is `y = (x / divisor - mean) / std`, computed in float32 in this order: the pixel is cast to
   float32, divided by `divisor`, then `mean` is subtracted and the result is divided by `std`. The result equals
-  torchvision `ToTensor` + `Normalize`, Ultralytics `/ 255` and Detectron2 bit for bit (golden tests, `array_equal`).
+  torchvision `ToTensor` + `Normalize`, Ultralytics `/ 255` and a torch reimplementation of Detectron2's formula bit for bit (golden tests, `array_equal`; Detectron2 itself is not installed).
   A multiplication by `1 / 255` would differ in the last bit and is not used.
 - mmcv's `imnormalize` multiplies by `1 / std` computed in float64, so `imagenet_255` can differ from mmdet in the last bit.
   This is documented, not tested as equal.

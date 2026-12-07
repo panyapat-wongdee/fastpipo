@@ -10,7 +10,8 @@ from typing import Any, Iterator
 
 import numpy as np
 
-from ._api import _as_numeric, _check_bool
+from ._api import _as_numeric
+from ._checks import check_bool
 
 _log = logging.getLogger("fastpipo")
 
@@ -101,7 +102,7 @@ class ImageMeta:
 
     def to_original(self, boxes, *, clip: bool = False) -> np.ndarray:
         """Map HBB ``(N, 4)`` or OBB ``(N, 4, 2)`` boxes from the model input to the original image."""
-        clip = _check_bool(clip, "clip")
+        clip = check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
             raise NotImplementedError("clip=True is not implemented for oriented boxes (N, 4, 2)")
@@ -192,7 +193,7 @@ class BatchMeta(Sequence):
         return None, offs[idx, 0], offs[idx, 1], scl[idx, 0], scl[idx, 1]
 
     def to_original(self, boxes, *, image_index=None, clip: bool = False) -> np.ndarray:
-        clip = _check_bool(clip, "clip")
+        clip = check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
             raise NotImplementedError("clip=True is not implemented for oriented boxes (N, 4, 2)")

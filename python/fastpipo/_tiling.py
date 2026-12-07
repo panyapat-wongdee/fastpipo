@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from ._api import _check_bool
+from ._checks import check_bool, check_option
 
 _SEMANTICS = ("sahi", "supervision")
 _DEFAULT_RATIO = 0.2
@@ -27,11 +27,11 @@ def _check_image_shape(image_shape) -> tuple[int, int]:
     try:
         items = tuple(image_shape)
     except TypeError:
-        raise ValueError(f"image_shape must be (height, width), got {image_shape!r}") from None
+        raise TypeError(f"image_shape must be (height, width), got {image_shape!r}") from None
     if len(items) != 2:
         raise ValueError(f"image_shape must be exactly (height, width), got {image_shape!r}")
     if not all(_is_int(v) for v in items):
-        raise ValueError(f"image_shape entries must be integers, got {image_shape!r}")
+        raise TypeError(f"image_shape entries must be integers, got {image_shape!r}")
     height, width = int(items[0]), int(items[1])
     if height <= 0 or width <= 0:
         raise ValueError(f"image_shape entries must be positive, got {image_shape!r}")
@@ -53,21 +53,23 @@ def _pair(value, name, check):
 
 def _check_size(value, name):
     if not _is_int(value):
-        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+        raise TypeError(f"{name} must be a positive integer, got {type(value).__name__}")
     if value <= 0:
         raise ValueError(f"{name} must be a positive integer, got {value!r}")
     return int(value)
 
 
 def _check_px(value, name):
-    if not _is_int(value) or value < 0:
+    if not _is_int(value):
+        raise TypeError(f"{name} must be a non-negative integer, got {type(value).__name__}")
+    if value < 0:
         raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
     return int(value)
 
 
 def _check_ratio(value, name):
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
-        raise ValueError(f"{name} must be a real number in [0, 1), got {value!r}")
+        raise TypeError(f"{name} must be a real number in [0, 1), got {type(value).__name__}")
     value = float(value)
     if not math.isfinite(value) or value < 0.0 or value >= 1.0:
         raise ValueError(f"{name} must be in [0, 1), got {value!r}")
@@ -92,14 +94,13 @@ class Tiles:
             raise ValueError(f"xyxy must have shape (T, 4), got {arr.shape}")
         if arr.dtype.kind not in "iu":
             raise ValueError(f"xyxy must be an integer array, got {arr.dtype}")
-        if self.semantics not in _SEMANTICS:
-            raise ValueError(f"semantics must be one of {_SEMANTICS}, got {self.semantics!r}")
+        check_option(self.semantics, "semantics", _SEMANTICS)
         base = np.array(arr, dtype=np.int64)  # a private copy
         base.flags.writeable = False
         # A view of a read-only base cannot be made writable again.
         object.__setattr__(self, "xyxy", base.view())
         object.__setattr__(self, "image_shape", _check_image_shape(self.image_shape))
-        object.__setattr__(self, "has_full_image", _check_bool(self.has_full_image, "has_full_image"))
+        object.__setattr__(self, "has_full_image", check_bool(self.has_full_image, "has_full_image"))
 
     def __eq__(self, other):
         if not isinstance(other, Tiles):
@@ -229,8 +230,7 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
     ``semantics="supervision"`` takes ``overlap_px`` (int or ``(height, width)``, default 100).
     """
     height, width = _check_image_shape(image_shape)
-    if semantics not in _SEMANTICS:
-        raise ValueError(f"semantics must be one of {_SEMANTICS}, got {semantics!r}")
+    semantics = check_option(semantics, "semantics", _SEMANTICS)
 
     if semantics == "sahi":
         if overlap_px is not None:

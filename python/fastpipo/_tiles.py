@@ -9,7 +9,6 @@ import numpy as np
 from ._api import (
     without_classes,
     _as_numeric,
-    _check_bool,
     _check_finite,
     _check_options,
     _empty_result,
@@ -22,6 +21,7 @@ from ._api import (
     _run_core,
     _run_core_obb,
 )
+from ._checks import check_bool, check_option, check_threshold
 from ._fusion import _check_num_models, _empty_fusion, _sv_fusion_rows
 from ._result import Groups, MergeResult, SoftNmsResult
 from ._soft_nms import soft_nms as _soft_nms
@@ -144,7 +144,7 @@ def _merge_tiles_raw(
     ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds the moved
     masks of the result rows, dense when every tile entry was dense and a ``CropMasks`` otherwise.
     """
-    class_agnostic = _check_bool(class_agnostic, "class_agnostic")
+    class_agnostic = check_bool(class_agnostic, "class_agnostic")
     _reject_nd(boxes, "merge_tiles")
     tile_sizes = None
     if masks is not None:
@@ -307,9 +307,7 @@ def _merge_soft_wbf(
     if full_shape is not None:
         raise ValueError("full_shape is not used with semantics='supervision' (InferenceSlicer does not clamp)")
     metric = "iou" if metric is None else metric
-    metric_code = _METRIC_CODES.get(str(metric).lower())
-    if metric_code is None:
-        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+    metric_code = _METRIC_CODES[check_option(metric, "metric", tuple(_METRIC_CODES), lower=True)]
     b = _prepare_boxes(boxes)
     n = b.shape[0]
     counts = _prepare_counts(tile_counts, n)
@@ -319,9 +317,7 @@ def _merge_soft_wbf(
         dtype = np.dtype(np.float64)
     use_classes = class_ids is not None and not class_agnostic
     if method == "wbf":
-        thr = float(threshold)
-        if not 0.0 <= thr <= 1.0:
-            raise ValueError(f"threshold must be in [0, 1] for method='wbf', got {threshold}")
+        thr = check_threshold(threshold)
         _check_num_models(num_models)
     s_raw = _as_numeric(scores, "scores")
     if s_raw.ndim != 1 or s_raw.shape[0] != n:

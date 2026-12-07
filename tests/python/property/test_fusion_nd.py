@@ -18,7 +18,7 @@ def _problem(draw):
     scores = rng.permutation(n) / n + 0.01  # distinct, so the order of the input cannot matter
     labels = rng.integers(0, draw(st.integers(1, 3)), n).astype(np.int64)
     models = rng.integers(0, 3, n).astype(np.int64)
-    thr = draw(st.sampled_from([-0.5, 0.0, 0.2, 0.5, 0.8]))
+    thr = draw(st.sampled_from([0.0, 0.2, 0.5, 0.8]))
     return dim, boxes, scores, labels, models, thr
 
 

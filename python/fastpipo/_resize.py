@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from ._api import _check_bool
+from ._checks import check_bool
 
 _log = logging.getLogger("fastpipo")
 
@@ -196,11 +196,11 @@ class Letterbox(_Mode):
     def __init__(self, size, *, square=True, stride=32, pad_value=114, center=True, scaleup=True,
                  interpolation=None):
         self.size = _hw("size", size)
-        self.square = _check_bool(square, "square")
+        self.square = check_bool(square, "square")
         self.stride = _positive_int("stride", stride)
         self.pad_value = _pad_value(pad_value)
-        self.center = _check_bool(center, "center")
-        self.scaleup = _check_bool(scaleup, "scaleup")
+        self.center = check_bool(center, "center")
+        self.scaleup = check_bool(scaleup, "scaleup")
         self.interpolation = _interpolation(interpolation)
 
     def geometry(self, h: int, w: int) -> Geometry:

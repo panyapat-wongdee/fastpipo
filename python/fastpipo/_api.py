@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 from . import _core, _obb
+from ._checks import check_bool, check_option, check_real, check_threshold
 from ._result import Groups, MergeResult, permute_rows, with_keeper
 
 _log = logging.getLogger("fastpipo")
@@ -30,13 +31,6 @@ def _as_numeric(values, name):
     if arr.dtype.kind not in "iuf":
         raise TypeError(f"{name} must be a numeric array, got dtype {arr.dtype}")
     return arr
-
-
-def _check_bool(value, name):
-    """The native API takes real booleans: ``"no"`` or ``1`` must not silently count as True."""
-    if not isinstance(value, (bool, np.bool_)):
-        raise TypeError(f"{name} must be a bool, got {type(value).__name__}")
-    return bool(value)
 
 
 def _prepare_boxes(boxes):
@@ -132,35 +126,32 @@ def _empty_result(dtype, oriented=False) -> MergeResult:
     )
 
 
-def _check_options(semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True):
+def _check_options(
+    semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True, native=True
+):
     """Validate shared options. Returns (metric_code, threshold, pair_code).
 
-    The native API (``fpp.*``, ``merge_tiles``) takes real booleans only. The drop-ins in ``fastpipo.sahi``,
-    ``fastpipo.supervision`` and ``fastpipo.ensemble_boxes`` keep their reference library's handling of truthy values
-    and convert with ``bool(...)`` before they call a native function.
+    The native API (``fpp.*``, ``merge_tiles``) takes real booleans, a threshold in [0, 1] and strings of
+    the right type. The drop-ins in ``fastpipo.sahi``, ``fastpipo.supervision`` and
+    ``fastpipo.ensemble_boxes`` keep their reference library's handling of truthy values and convert
+    with ``bool(...)`` before they call a native function; the SAHI drop-in passes ``native=False``,
+    which accepts any finite threshold as SAHI does.
     """
-    _check_bool(recheck_match, "recheck_match")
+    check_bool(recheck_match, "recheck_match")
     if not recheck_match and not (method == "nmm" and semantics == "sahi"):
         raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
-    if method not in _METHODS:
-        raise ValueError(f"unknown method {method!r}; expected one of {sorted(_METHODS)}")
-    if semantics not in _SEMANTICS:
-        raise ValueError(f"unknown semantics {semantics!r}; expected 'sahi' or 'supervision'")
+    method = check_option(method, "method", tuple(_METHODS))
+    semantics = check_option(semantics, "semantics", tuple(_SEMANTICS))
     if semantics == "supervision" and method == "nmm":
         raise ValueError(
             "semantics='supervision' has no transitive NMM; use greedy_nmm(semantics='supervision')"
         )
-    metric_code = _METRICS.get(str(metric).lower())
-    if metric_code is None:
-        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
-    pair_code = _PAIR_SEARCH.get(pair_search)
-    if pair_code is None:
-        raise ValueError(f"unknown pair_search {pair_search!r}")
-    threshold = float(threshold)
-    if math.isnan(threshold):
-        raise ValueError("threshold must not be NaN")
-    if semantics == "supervision" and not 0.0 <= threshold <= 1.0:
-        raise ValueError(f"threshold must be in [0, 1] with semantics='supervision', got {threshold}")
+    metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+    pair_code = _PAIR_SEARCH[check_option(pair_search, "pair_search", tuple(_PAIR_SEARCH))]
+    if native:
+        threshold = check_threshold(threshold)
+    else:
+        threshold = check_real(threshold, "threshold")
     return metric_code, threshold, pair_code
 
 
@@ -331,8 +322,9 @@ def _merge_raw(
     xyxy=None,
     masks=None,
     mask_output=True,
+    native=True,
 ) -> MergeResult:
-    class_agnostic = _check_bool(class_agnostic, "class_agnostic")
+    class_agnostic = check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
         from . import _mask_merge
 
@@ -351,7 +343,7 @@ def _merge_raw(
     oriented = _is_oriented(boxes)
     semantics = _resolve_semantics(semantics, oriented)
     metric_code, threshold, pair_code = _check_options(
-        semantics, metric, threshold, pair_search, method, recheck_match
+        semantics, metric, threshold, pair_search, method, recheck_match, native
     )
     b = _prepare_boxes(boxes)
     n = b.shape[0]

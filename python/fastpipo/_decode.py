@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from . import _core
+from ._checks import check_option, check_real
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 
@@ -17,9 +18,16 @@ _CHAINS = ("two_step", "direct")
 _CHUNK_PIXELS = 1 << 26
 
 
+def _finite(threshold) -> float:
+    """A finite real `threshold` (a probability or logit cut, so it is not limited to [0, 1])."""
+    thr = check_real(threshold, "threshold")
+    if not np.isfinite(thr):
+        raise ValueError("threshold must be finite")
+    return thr
+
+
 def _check_chain(chain: str) -> None:
-    if chain not in _CHAINS:
-        raise ValueError(f"chain must be one of {_CHAINS}, got {chain!r}")
+    check_option(chain, "chain", _CHAINS)
 
 
 def _image_meta(meta) -> ImageMeta:
@@ -84,9 +92,7 @@ def _semantic_one(maps: np.ndarray, meta, threshold, chain: str) -> np.ndarray:
     if c == 1:
         if threshold is None:
             raise ValueError("a single-channel map needs `threshold` (class labels need C >= 2)")
-        thr = float(threshold)
-        if not np.isfinite(thr):
-            raise ValueError("threshold must be finite")
+        thr = _finite(threshold)
         g = _geometry(m, chain, (h, w))
         return _core.decode_threshold(maps, *g, thr, 0, 1)[0].view(np.bool_)
     if threshold is not None:
@@ -118,14 +124,11 @@ def semantic_masks(logits, meta, *, threshold=None, chain: str = "two_step"):
 def resize_masks(masks, meta, *, threshold, chain: str = "two_step", output: str = "dense"):
     """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`."""
     _check_chain(chain)
-    if output not in ("dense", "crop"):
-        raise ValueError(f"output must be 'dense' or 'crop', got {output!r}")
+    check_option(output, "output", ("dense", "crop"))
     x = np.asarray(masks)
     if x.ndim != 3:
         raise ValueError(f"masks must have shape (N, h, w), got {x.shape}")
-    thr = float(threshold)
-    if not np.isfinite(thr):
-        raise ValueError("threshold must be finite")
+    thr = _finite(threshold)
     m = _image_meta(meta)
     n, h, w = x.shape
     out_h, out_w = (int(v) for v in m.orig_shape)
@@ -186,8 +189,7 @@ def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "d
 
     `protos` `(P, mh, mw)`, `coefficients` `(N, P)`, `boxes` `(N, 4)` xyxy in the original image.
     """
-    if output not in ("dense", "crop"):
-        raise ValueError(f"output must be 'dense' or 'crop', got {output!r}")
+    check_option(output, "output", ("dense", "crop"))
     m = _image_meta(meta)
     pr = np.asarray(protos)
     co = np.asarray(coefficients)
@@ -269,12 +271,9 @@ def paste_masks(masks, boxes, image_shape, *, threshold, output: str = "dense"):
 
     `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image.
     """
-    if output not in ("dense", "crop"):
-        raise ValueError(f"output must be 'dense' or 'crop', got {output!r}")
+    check_option(output, "output", ("dense", "crop"))
     H, W = _image_shape(image_shape)
-    thr = float(threshold)
-    if not np.isfinite(thr):
-        raise ValueError("threshold must be finite")
+    thr = _finite(threshold)
     mk = np.asarray(masks)
     if mk.ndim == 4:
         if mk.shape[1] != 1:

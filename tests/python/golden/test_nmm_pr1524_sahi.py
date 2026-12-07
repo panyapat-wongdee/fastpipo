@@ -25,10 +25,7 @@ def compare_pr(arr, metric, threshold, agnostic):
     """Assert fpp.nmm(recheck_match=False) equals the PR #1524 reference on ``arr``."""
     arr = np.ascontiguousarray(arr, dtype=np.float32)
     groups = ref.sahi_groups(arr, metric, threshold, agnostic, "nmm")
-    r = fpp.nmm(
-        arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=threshold, metric=metric,
-        class_agnostic=agnostic, recheck_match=False,
-    )
+    r = fpp.sahi.nmm(arr, threshold=threshold, metric=metric, class_agnostic=agnostic, recheck_match=False)
     assert r.keep.tolist() == list(groups)
     for t, keeper in enumerate(groups):
         assert r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist() == [keeper, *groups[keeper]]

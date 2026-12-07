@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from ._api import _check_bool
+from ._checks import check_bool, check_option
 
 # name -> (divisor, mean (R, G, B), std (R, G, B)). Values only: presets never bind the channel order.
 PRESETS: dict[str, tuple[float, dict[str, float], dict[str, float]]] = {
@@ -101,10 +101,8 @@ class Normalize:
 
     @classmethod
     def preset(cls, name: str, output_order: str) -> "Normalize":
-        if name not in PRESETS:
-            raise ValueError(f"unknown normalization preset {name!r}; valid names: {', '.join(PRESETS)}")
-        if output_order not in _ORDERS:
-            raise ValueError(f"output_order must be one of 'rgb', 'bgr', 'gray', got {output_order!r}")
+        name = check_option(name, "normalization preset", tuple(PRESETS))
+        output_order = check_option(output_order, "output_order", tuple(_ORDERS))
         divisor, mean, std = PRESETS[name]
         colors = _ORDERS[output_order]
         if colors is None:
@@ -123,7 +121,7 @@ class Normalize:
             raise ValueError("eps must be a single number")
         n = cls()
         n._per_image = True
-        n._per_channel = _check_bool(per_channel, "per_channel")
+        n._per_channel = check_bool(per_channel, "per_channel")
         n._eps = e
         return n
 

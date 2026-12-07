@@ -57,7 +57,7 @@ def test_wbf_validation():
         fpp.weighted_boxes_fusion(good, scores, iou_threshold=float("nan"))
     with pytest.raises(ValueError, match="num_models"):
         fpp.weighted_boxes_fusion(good, scores, num_models=0)
-    with pytest.raises(ValueError, match="num_models"):
+    with pytest.raises(TypeError, match="num_models"):
         fpp.weighted_boxes_fusion(good, scores, num_models=True)
     with pytest.raises(ValueError, match="metric"):
         fpp.weighted_boxes_fusion(good, scores, metric="giou")

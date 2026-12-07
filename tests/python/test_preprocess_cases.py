@@ -383,8 +383,8 @@ def test_workers_with_per_image_statistics_and_quantize():
 
 
 def test_workers_validation_and_dict_round_trip():
-    for bad in (0, -1, 1.5, True, "2"):
-        with pytest.raises(ValueError, match="workers"):
+    for bad, error in ((0, ValueError), (-1, ValueError), (1.5, TypeError), (True, TypeError), ("2", TypeError)):
+        with pytest.raises(error, match="workers"):
             fpp.Preprocessor(resize=fpp.Resize(8), normalize="unit", input_order="rgb", output_order="rgb",
                              workers=bad)
     pre = fpp.Preprocessor(resize=fpp.Resize(8), normalize="unit", input_order="rgb", output_order="rgb", workers=3)

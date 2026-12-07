@@ -6,15 +6,27 @@ import pytest
 import fastpipo as fpp
 
 
-@pytest.mark.parametrize("shape", [(3, 1000, 1000), (0, 100), (100, 0), (-1, 100), (1000.0, 1000), (True, 1000), (100,)])
+@pytest.mark.parametrize("shape", [(3, 1000, 1000), (0, 100), (100, 0), (-1, 100), (100,)])
 def test_bad_image_shape(shape):
     with pytest.raises(ValueError):
         fpp.tile_grid(shape, 512)
 
 
-@pytest.mark.parametrize("size", [0, -1, (512,), 512.0, (512, 0), True])
+@pytest.mark.parametrize("shape", [(1000.0, 1000), (True, 1000), 1000])
+def test_wrong_type_image_shape(shape):
+    with pytest.raises(TypeError):
+        fpp.tile_grid(shape, 512)
+
+
+@pytest.mark.parametrize("size", [0, -1, (512,), (512, 0)])
 def test_bad_tile_size(size):
     with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), size)
+
+
+@pytest.mark.parametrize("size", [512.0, True])
+def test_wrong_type_tile_size(size):
+    with pytest.raises(TypeError):
         fpp.tile_grid((1000, 1000), size)
 
 
@@ -50,9 +62,15 @@ def test_overlap_ratio_with_supervision_names_overlap_px():
         fpp.tile_grid((1000, 1000), 512, overlap_ratio=0.2, semantics="supervision")
 
 
-@pytest.mark.parametrize("overlap", [-1, 10.5, 512, (10, 512), True])
+@pytest.mark.parametrize("overlap", [-1, 512, (10, 512)])
 def test_bad_overlap_px(overlap):
     with pytest.raises(ValueError):
+        fpp.tile_grid((1000, 1000), 512, overlap_px=overlap, semantics="supervision")
+
+
+@pytest.mark.parametrize("overlap", [10.5, True])
+def test_wrong_type_overlap_px(overlap):
+    with pytest.raises(TypeError):
         fpp.tile_grid((1000, 1000), 512, overlap_px=overlap, semantics="supervision")
 
 
@@ -90,7 +108,7 @@ def test_auto_resolution_zero_slice_raises():
 def test_zero_dim_arrays_are_scalars():
     a = fpp.tile_grid((1000, 1000), np.array(512), overlap_ratio=np.array(0.2))
     assert np.array_equal(a.xyxy, fpp.tile_grid((1000, 1000), 512, overlap_ratio=0.2).xyxy)
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         fpp.tile_grid((1000, 1000), np.array(512.0))
     with pytest.raises(ValueError):
         fpp.tile_grid((1000, 1000), 512, overlap_ratio=np.array(1.0))

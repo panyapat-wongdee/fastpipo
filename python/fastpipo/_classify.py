@@ -6,6 +6,7 @@ import logging
 
 import numpy as np
 
+from ._checks import check_int, check_option
 from ._result import ClassifyResult
 
 _log = logging.getLogger("fastpipo")
@@ -18,10 +19,8 @@ def classify(logits, *, activation: str, top_k: int = 5) -> ClassifyResult:
     `activation` is required: "softmax", "sigmoid" or "none". `top_k` is clamped to K.
     Ties are ordered by ascending class index.
     """
-    if activation not in _ACTIVATIONS:
-        raise ValueError(f"activation must be one of {_ACTIVATIONS}, got {activation!r}")
-    if isinstance(top_k, bool) or not isinstance(top_k, (int, np.integer)) or top_k < 1:
-        raise ValueError(f"top_k must be an integer >= 1, got {top_k!r}")
+    activation = check_option(activation, "activation", _ACTIVATIONS)
+    top_k = check_int(top_k, "top_k", minimum=1)
     x = np.asarray(logits)
     if x.dtype not in (np.float32, np.float64):
         _log.debug("logits: converting dtype %s to float32", x.dtype)

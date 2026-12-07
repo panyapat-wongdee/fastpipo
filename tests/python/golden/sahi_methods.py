@@ -11,6 +11,7 @@ from functools import lru_cache
 import numpy as np
 
 import fastpipo as fpp
+from fastpipo import _api
 from benchmarks import datasets
 
 import sahi_reference as ref
@@ -18,7 +19,6 @@ import sahi_reference as ref
 MAX_DROPPED_SHARE = 0.05
 DATASETS = ("uniform", "seam", "clustered", "mixed_scale", "dense_cluster")
 GENERATORS = {name: getattr(datasets, name) for name in DATASETS}
-FPP = {"nms": fpp.nms, "greedy_nmm": fpp.greedy_nmm, "nmm": fpp.nmm}
 
 
 def matrix(include_dense_cluster=False):
@@ -68,13 +68,16 @@ def members_of(result):
 
 
 def ours(method, arr, metric, threshold, agnostic, **kw):
-    return FPP[method](
+    # SAHI accepts any threshold (the special cases include negative ones), as the drop-in entry points do
+    return _api._merge_impl(
+        method,
         arr[:, :4],
         arr[:, 4],
         arr[:, 5].astype(np.int64),
         threshold=threshold,
         metric=metric,
         class_agnostic=agnostic,
+        native=False,
         **kw,
     )
 

@@ -11,13 +11,13 @@ from . import _core
 from ._api import (
     _METRICS,
     _as_numeric,
-    _check_bool,
     _check_finite,
     _is_oriented,
     _prepare_boxes,
     _prepare_class_ids,
     _reject_nd,
 )
+from ._checks import check_bool, check_int, check_option, check_threshold
 from ._fusion_exact import fuse_class_exact, needs_exact
 from ._result import FusionResult, Groups
 
@@ -27,9 +27,7 @@ _FUSION_SEMANTICS = ("supervision", "ensemble_boxes")
 def _check_num_models(num_models):
     if num_models is None:
         return
-    is_integer = isinstance(num_models, (int, np.integer)) and not isinstance(num_models, (bool, np.bool_))
-    if not is_integer or num_models < 1:
-        raise ValueError(f"num_models must be a positive integer or None, got {num_models!r}")
+    check_int(num_models, "num_models", minimum=1)
 
 
 def _original_dtype(values, name):
@@ -121,7 +119,7 @@ def weighted_boxes_fusion(
     Inputs: boxes and scores are numeric arrays or lists of numbers (``TypeError`` for complex, bool, string and
     object arrays); an empty list is N = 0; ``allows_overflow`` must be a bool.
     """
-    allows_overflow = _check_bool(allows_overflow, "allows_overflow")
+    allows_overflow = check_bool(allows_overflow, "allows_overflow")
     if _is_oriented(boxes):
         raise NotImplementedError(
             "oriented boxes (N, 4, 2) are not supported by weighted_boxes_fusion: neither reference defines "
@@ -137,8 +135,7 @@ def weighted_boxes_fusion(
         )
     if semantics is None:
         semantics = "supervision" if nd is None else "ensemble_boxes"
-    if semantics not in _FUSION_SEMANTICS:
-        raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_FUSION_SEMANTICS)}")
+    semantics = check_option(semantics, "semantics", _FUSION_SEMANTICS)
     if nd is not None:
         if semantics != "ensemble_boxes":
             raise ValueError(
@@ -165,13 +162,9 @@ def weighted_boxes_fusion(
         raise ValueError("allows_overflow applies to semantics='ensemble_boxes' only")
     if clustering != "sequential":
         raise ValueError("clustering applies to semantics='ensemble_boxes' only")
-    thr = float(iou_threshold)
-    if not 0.0 <= thr <= 1.0:  # NaN fails too
-        raise ValueError(f"iou_threshold must be in [0, 1], got {iou_threshold}")
+    thr = check_threshold(iou_threshold, "iou_threshold")
     _check_num_models(num_models)
-    metric_code = _METRICS.get(str(metric).lower())
-    if metric_code is None:
-        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+    metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
 
     box_dtype = _original_dtype(boxes, "boxes")
     score_dtype = _original_dtype(scores, "scores")
@@ -247,10 +240,7 @@ def _eb_check_conf_type(conf_type):
 
 
 def _eb_threshold(iou_threshold):
-    thr = float(iou_threshold)
-    if math.isnan(thr):
-        raise ValueError("iou_threshold must not be NaN")
-    return thr
+    return check_threshold(iou_threshold, "iou_threshold")
 
 
 _MAX_IMPLICIT_MODELS = 2**20
@@ -393,12 +383,13 @@ def _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, ind
 
 def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
                model_weights, allows_overflow, clustering):
-    if str(metric).lower() != "iou":
+    if check_option(metric, "metric", tuple(_METRICS), lower=True) != "iou":
         raise ValueError("semantics='ensemble_boxes' supports metric='iou' only")
     if num_models is not None:
         raise ValueError("num_models applies to semantics='supervision' only (use model_weights)")
-    if clustering not in ("sequential", "seed"):
-        raise ValueError(f"unknown clustering {clustering!r}; expected 'sequential' or 'seed'")
+    clustering = check_option(clustering, "clustering", ("sequential", "seed"))
+    if not isinstance(conf_type, str):
+        raise TypeError(f"conf_type must be a str, got {type(conf_type).__name__}")
     _eb_check_conf_type(conf_type)
     thr = _eb_threshold(iou_threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)

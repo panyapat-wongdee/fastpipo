@@ -5,9 +5,6 @@ from __future__ import annotations
 import numpy as np
 
 from ._api import _merge_impl
-from ._api import greedy_nmm as _greedy_nmm
-from ._api import nmm as _nmm
-from ._api import nms as _nms
 from ._result import MergeResult
 
 
@@ -22,13 +19,15 @@ def greedy_nmm(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
-    return _greedy_nmm(
+    return _merge_impl(
+        "greedy_nmm",
         arr[:, :4],
         arr[:, 4],
         arr[:, 5],
         threshold=threshold,
         metric=metric,
         class_agnostic=bool(class_agnostic),
+        native=False,
     )
 
 
@@ -44,7 +43,8 @@ def nmm(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
-    return _nmm(
+    return _merge_impl(
+        "nmm",
         arr[:, :4],
         arr[:, 4],
         arr[:, 5],
@@ -52,6 +52,7 @@ def nmm(
         metric=metric,
         class_agnostic=bool(class_agnostic),
         recheck_match=bool(recheck_match),
+        native=False,
     )
 
 
@@ -77,13 +78,15 @@ def nms(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
-    return _nms(
+    return _merge_impl(
+        "nms",
         arr[:, :4],
         arr[:, 4],
         arr[:, 5],
         threshold=threshold,
         metric=metric,
         class_agnostic=bool(class_agnostic),
+        native=False,
     ).keep
 
 
@@ -133,6 +136,7 @@ class _FastMergePostprocess(_FastPostprocess):
             metric=self.match_metric,
             class_agnostic=bool(self.class_agnostic),
             phase2=phase2,
+            native=False,
         )
 
     def _merge(self, preds, arr, arr64):
@@ -239,6 +243,7 @@ class FastNMMPostprocess(_FastMergePostprocess):
             class_agnostic=bool(self.class_agnostic),
             recheck_match=self.recheck_match,
             phase2=phase2,
+            native=False,
         )
 
 

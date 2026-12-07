@@ -75,8 +75,9 @@ def test_float32_threshold_that_rounds_to_zero_matches_every_pair():
 def test_nmm_threshold_zero_follows_sahi_match_all():
     boxes = np.array([[0, 0, 10, 10], [50, 50, 60, 60], [50, 50, 60, 60], [1, 1, 9, 9]], np.float32)
     scores = np.array([0.9, 0.9, 0.9, 0.5], np.float32)
-    for thr in (0.0, -1.0):
-        r = fpp.nmm(boxes, scores, threshold=thr, metric="iou")
+    arr = np.column_stack([boxes, scores, np.zeros(4, np.float32)])
+    for thr in (0.0, -1.0):  # SAHI accepts any threshold; the native function takes [0, 1]
+        r = fpp.sahi.nmm(arr, threshold=thr, metric="iou")
         assert r.keep.tolist() == [0, 1, 2]  # tied duplicates 1 and 2 stay separate keepers
         assert r.groups.indptr.tolist() == [0, 2, 3, 4] and r.groups.indices.tolist() == [0, 3, 1, 2]
     r = fpp.nmm(boxes, scores, threshold=1e-3, metric="iou")  # general loop: 1 claims its duplicate 2

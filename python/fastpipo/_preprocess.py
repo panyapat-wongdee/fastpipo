@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 
 from . import _core
-from ._api import _check_bool
+from ._checks import check_bool, check_int, check_option
 from ._meta import BatchMeta, ImageMeta
 from ._normalize import Normalize, Quantize, resolve_normalize
 from ._resize import NoResize, _Mode, resize_from_dict
@@ -62,22 +62,16 @@ class Preprocessor:
     def __init__(self, *, resize, normalize, input_order: str, output_order: str, gray_to_3ch: bool = False,
                  layout: str = "nchw", dtype: str = "float32", quantize: Quantize | None = None,
                  workers: int = 1):
-        gray_to_3ch = _check_bool(gray_to_3ch, "gray_to_3ch")
-        if input_order not in _IN_CHANNELS:
-            raise ValueError(f"input_order must be one of {', '.join(_IN_CHANNELS)}, got {input_order!r}")
-        if output_order not in _OUT_CHANNELS:
-            raise ValueError(f"output_order must be one of {', '.join(_OUT_CHANNELS)}, got {output_order!r}")
-        if layout not in ("nchw", "nhwc"):
-            raise ValueError(f"layout must be 'nchw' or 'nhwc', got {layout!r}")
-        if dtype not in _OUT_DTYPES:
-            raise ValueError(f"dtype must be one of {', '.join(_OUT_DTYPES)}, got {dtype!r}")
+        gray_to_3ch = check_bool(gray_to_3ch, "gray_to_3ch")
+        input_order = check_option(input_order, "input_order", tuple(_IN_CHANNELS))
+        output_order = check_option(output_order, "output_order", tuple(_OUT_CHANNELS))
+        layout = check_option(layout, "layout", ("nchw", "nhwc"))
+        dtype = check_option(dtype, "dtype", tuple(_OUT_DTYPES))
         if resize is None:
             resize = NoResize()
         if not isinstance(resize, _Mode):
             raise TypeError("resize must be one of fpp.Resize, Letterbox, ResizeShorter, ResizeCrop, NoResize or None")
-        if isinstance(workers, (bool, np.bool_)) or not isinstance(workers, (int, np.integer)) or workers < 1:
-            raise ValueError(f"workers must be a positive integer, got {workers!r}")
-        self.workers = int(workers)
+        self.workers = check_int(workers, "workers", minimum=1)
         self._pool = None
         if quantize is not None and not isinstance(quantize, Quantize):
             raise TypeError(f"quantize must be an fpp.Quantize or None, got {type(quantize).__name__}")

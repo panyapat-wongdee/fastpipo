@@ -111,8 +111,12 @@ def test_validation():
 
 
 def test_sahi_threshold_may_exceed_one():
-    # SAHI does not validate the threshold; nothing matches above 1
-    assert nms([A, A], [0.9, 0.8], threshold=1.5).tolist() == [0, 1]
+    # SAHI does not validate the threshold; nothing matches above 1. The drop-in entry point keeps that;
+    # the native function takes [0, 1] only.
+    arr = np.array([[*A, 0.9, 0], [*A, 0.8, 0]], np.float32)
+    assert fpp.sahi.nms(arr, threshold=1.5).tolist() == [0, 1]
+    with pytest.raises(ValueError, match="threshold"):
+        nms([A, A], [0.9, 0.8], threshold=1.5)
 
 
 def test_sahi_array_entry_point():

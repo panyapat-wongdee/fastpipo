@@ -15,6 +15,7 @@ import numpy as np
 
 from . import _core
 from ._api import _as_numeric, _check_finite, _prepare_class_ids
+from ._checks import check_option, check_threshold
 from ._fusion import (
     _F32_DIVISION,
     _default_model_weights,
@@ -223,18 +224,18 @@ def weighted_boxes_fusion_nd(
     """
     arr = _as_numeric(boxes, "boxes")
     dim = 1 if arr.ndim == 2 else 3
-    if str(metric).lower() != "iou":
+    if check_option(metric, "metric", ("iou", "ios"), lower=True) != "iou":
         raise ValueError("fusion of (N, 2) and (N, 2, 3) boxes supports metric='iou' only")
     if num_models is not None:
         raise ValueError("num_models applies to semantics='supervision' on (N, 4) boxes only (use model_weights)")
-    if clustering != "sequential":
+    if check_option(clustering, "clustering", ("sequential", "seed")) != "sequential":
         raise ValueError("clustering='seed' applies to (N, 4) boxes only")
+    if not isinstance(conf_type, str):
+        raise TypeError(f"conf_type must be a str, got {type(conf_type).__name__}")
     allowed = _CONF_TYPES_1D if dim == 1 else _CONF_TYPES_3D
     if conf_type not in allowed:
         raise ValueError(f"conf_type must be one of {list(allowed)} for {'(N, 2)' if dim == 1 else '(N, 2, 3)'} boxes, got {conf_type!r}")
-    thr = float(iou_threshold)
-    if math.isnan(thr):
-        raise ValueError("iou_threshold must not be NaN")
+    thr = check_threshold(iou_threshold, "iou_threshold")
     if arr.dtype.kind not in "fiu":
         raise ValueError(f"boxes must be a float or integer array, got {arr.dtype}")
     n = arr.shape[0]

@@ -127,3 +127,51 @@ def test_with_nms_keeps_input_order():
 def test_soft_nms_keep_is_input_order():
     r = fpp.soft_nms(*_four_boxes(), semantics="ensemble_boxes", score_threshold=0.0)
     assert np.all(np.diff(r.keep) > 0)
+
+
+NATIVE = [fpp.nms, fpp.greedy_nmm, fpp.nmm, fpp.non_maximum_weighted]
+
+
+@pytest.mark.parametrize("fn", NATIVE)
+@pytest.mark.parametrize("bad", [-0.1, 1.5])
+def test_threshold_range(fn, bad):
+    kw = {"iou_threshold": bad} if fn is fpp.non_maximum_weighted else {"threshold": bad}
+    with pytest.raises(ValueError, match="threshold"):
+        fn(*_three_boxes(), **kw)
+
+
+@pytest.mark.parametrize("method", ["greedy_nmm", "nmm", "nms"])
+@pytest.mark.parametrize("bad", [-0.1, 1.5])
+def test_merge_tiles_threshold_range(method, bad):
+    b, s = _three_boxes()
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.merge_tiles(b, s, None, [3], [[0, 0]], method=method, threshold=bad)
+
+
+@pytest.mark.parametrize("bad", [None, "0.5", True])
+def test_threshold_type(bad):
+    with pytest.raises(TypeError, match="threshold"):
+        fpp.nms(*_three_boxes(), threshold=bad)
+
+
+def test_threshold_accepts_numpy_and_int_scalars():
+    for t in (np.float32(0.5), np.float64(0.5), 0, 1):
+        fpp.greedy_nmm(*_three_boxes(), threshold=t)
+
+
+def test_option_errors():
+    with pytest.raises(TypeError):
+        fpp.nms(*_three_boxes(), metric=3)
+    with pytest.raises(ValueError, match="'iou'"):
+        fpp.nms(*_three_boxes(), metric="giou")
+    with pytest.raises(TypeError):
+        fpp.classify(np.ones(3), activation="softmax", top_k=None)
+    with pytest.raises(TypeError):
+        fpp.classify(np.ones(3), activation=1)
+
+
+def test_sahi_drop_in_keeps_any_threshold():
+    preds = np.array([[0, 0, 10, 10, 0.9, 0], [1, 1, 11, 11, 0.8, 0]], np.float32)
+    fpp.sahi.greedy_nmm(preds, threshold=1.5)  # SAHI accepts any finite value; must not raise
+    fpp.sahi.nmm(preds, threshold=-1.0)
+    assert fpp.sahi.nms(preds, threshold=2.0).tolist() == [0, 1]

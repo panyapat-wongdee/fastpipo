@@ -7,7 +7,6 @@ NumPy, on arrays of the dtype the reference uses, so the bits match the referenc
 from __future__ import annotations
 
 import logging
-import math
 
 import numpy as np
 
@@ -15,25 +14,18 @@ from . import _core, _obb
 from ._api import (
     _METRICS,
     _as_numeric,
-    _check_bool,
     _check_finite,
     _is_oriented,
     _prepare_boxes,
     _prepare_class_ids,
     _reject_nd,
 )
+from ._checks import check_bool, check_option, check_real, check_real_type, check_threshold
 from ._result import SoftNmsResult
 
 _log = logging.getLogger("fastpipo")
 
 _SOFT_SEMANTICS = ("supervision", "ensemble_boxes")
-
-
-def _is_nan(value) -> bool:
-    try:
-        return math.isnan(float(value))
-    except (TypeError, ValueError):
-        return False
 
 
 def _prepare_soft_scores(scores, n):
@@ -78,50 +70,42 @@ def soft_nms(
 
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
-    class_agnostic = _check_bool(class_agnostic, "class_agnostic")
+    class_agnostic = check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
         from . import _mask_merge
 
         _mask_merge.resolve_semantics(semantics)
         if method != "gaussian":
             raise ValueError("masks= supports method='gaussian' only (supervision)")
-        metric_code = _METRICS.get(str(metric).lower())
-        if metric_code is None:
-            raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
-        if not sigma > 0:
+        metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+        if not check_real_type(sigma, "sigma") > 0:
             raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
-        if score_threshold is not None and _is_nan(score_threshold):
-            raise ValueError("score_threshold must not be NaN")
+        if score_threshold is not None:
+            check_real(score_threshold, "score_threshold")
         return _mask_merge.run_soft_nms(
             boxes, scores, class_ids, masks, sigma=sigma, score_threshold=score_threshold,
             metric_code=metric_code, class_agnostic=class_agnostic,
         )
     _reject_nd(boxes, "soft_nms")
-    if semantics not in _SOFT_SEMANTICS:
-        raise ValueError(f"unknown semantics {semantics!r}; expected one of {list(_SOFT_SEMANTICS)}")
+    semantics = check_option(semantics, "semantics", _SOFT_SEMANTICS)
     if semantics == "ensemble_boxes" and _is_oriented(boxes):
         raise ValueError("oriented boxes (N, 4, 2) need semantics='supervision': ensemble-boxes has no oriented soft-NMS")
-    if method not in ("gaussian", "linear"):
-        raise ValueError(f"unknown method {method!r}; expected 'gaussian' or 'linear'")
+    method = check_option(method, "method", ("gaussian", "linear"))
     if semantics == "supervision" and method != "gaussian":
         raise ValueError("semantics='supervision' supports method='gaussian' only")
-    metric_code = _METRICS.get(str(metric).lower())
-    if metric_code is None:
-        raise ValueError(f"unknown metric {metric!r}; expected 'iou' or 'ios'")
+    metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
     if semantics == "ensemble_boxes" and metric_code != 0:
         raise ValueError("semantics='ensemble_boxes' supports metric='iou' only (got 'ios')")
     if semantics == "supervision":
-        if not sigma > 0:  # NaN fails too, as in supervision
+        if not check_real_type(sigma, "sigma") > 0:  # NaN fails too, as in supervision
             raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
     else:
-        if _is_nan(sigma):
-            raise ValueError("sigma must not be NaN")
-        if method == "gaussian" and float(sigma) == 0.0:
+        sigma = check_real(sigma, "sigma")
+        if method == "gaussian" and sigma == 0.0:
             raise ValueError("sigma must not be 0 with method='gaussian' (the reference returns NaN scores)")
-    if _is_nan(iou_threshold):
-        raise ValueError("iou_threshold must not be NaN")
-    if score_threshold is not None and _is_nan(score_threshold):
-        raise ValueError("score_threshold must not be NaN")
+    check_threshold(iou_threshold, "iou_threshold")
+    if score_threshold is not None:
+        check_real(score_threshold, "score_threshold")
 
     b = _prepare_boxes(boxes)
     n = b.shape[0]

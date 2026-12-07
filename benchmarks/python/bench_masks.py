@@ -12,6 +12,12 @@ Record only: v0.8 has no speed gate. Three levels are reported separately:
 - end to end (``--part e2e``): ``sv.InferenceSlicer(overlap_filter=NONE)`` + ``fastpipo.supervision.with_nmm`` against
   the slicer's own filter, with a segmentation model on a GPU (``--weights``; never committed).
 
+- v0.12 parts: ``--part iou`` (``fpp.box_iou`` and ``fpp.mask_iou`` against supervision's ``box_iou_batch``,
+  ``oriented_box_iou_batch`` and ``mask_iou_batch`` on dense masks and ``CompactMask``), ``--part modes`` (the nearest
+  modes of ``resize_masks`` against torch ``interpolate(mode="nearest")`` and ``cv2.resize``) and ``--part window``
+  (``resize_masks(output="crop")`` decoding one window per mask against the dense decode followed by
+  ``CropMasks.from_dense``, which is the v0.8 crop path).
+
 Median and p95 in ms; variants interleaved; machine, versions and thread count in the JSON.
 """
 
@@ -301,9 +307,114 @@ def part_e2e(report, args):
         model=Path(args.weights).name, imgsz=args.imgsz, conf=args.conf, compact_masks=args.compact)
 
 
+def blob_maps(n, size, seed, sigma_frac=0.06):
+    """`n` maps of `size x size` logits: one Gaussian bump each (positive inside a disc of about 2.4 sigma)."""
+    rng = np.random.default_rng(seed)
+    yy = np.arange(size)[:, None]
+    xx = np.arange(size)[None, :]
+    sigma = sigma_frac * size
+    out = np.empty((n, size, size), np.float32)
+    for i in range(n):
+        cy, cx = rng.uniform(0.15 * size, 0.85 * size, 2)
+        out[i] = 3.0 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sigma**2)) - 1.5 + rng.normal(0, 0.01, (size, size))
+    return out
+
+
+def part_iou(report, args):
+    import supervision as sv
+    from supervision.detection.compact_mask import CompactMask
+    from supervision.detection.utils import iou_and_nms as ian
+
+    from benchmarks.datasets import synthetic
+    from fastpipo import supervision as fsv
+
+    om = ian.OverlapMetric.IOU
+    rng = np.random.default_rng(0)
+    for n in (1000, 5000):
+        xy = rng.uniform(0, 4000, (n, 2))
+        wh = rng.uniform(20, 200, (n, 2))
+        a = np.concatenate([xy, xy + wh], 1).astype(np.float32)
+        xy = rng.uniform(0, 4000, (n, 2))
+        b = np.concatenate([xy, xy + rng.uniform(20, 200, (n, 2))], 1).astype(np.float32)
+        variants = {
+            "fastpipo_box_iou": lambda: fpp.box_iou(a, b),
+            "supervision_box_iou_batch": lambda: ian.box_iou_batch(a, b, om),
+        }
+        row(report, "kernel", "box_iou", f"HBB float32 N=M={n}", interleaved(variants, args.warmup, args.repeat))
+    for n in (1000, 2000):
+        corners, _, _ = synthetic.obb_clustered(n, seed=1)
+        a = np.ascontiguousarray(corners.astype(np.float32))
+        b = np.ascontiguousarray((corners[::-1] + 2.0).astype(np.float32))
+        variants = {
+            "fastpipo_box_iou": lambda: fpp.box_iou(a, b),
+            "supervision_oriented_box_iou_batch": lambda: ian.oriented_box_iou_batch(a, b, om),
+        }
+        row(report, "kernel", "box_iou", f"OBB float32 N=M={n}", interleaved(variants, 1, max(3, args.repeat // 4)))
+    h, w = 1080, 1920
+    for n in (100, 500):
+        dense, boxes, _, _ = detections_inputs(n, h, w, n)
+        dense2, boxes2, _, _ = detections_inputs(n, h, w, n + 1)
+        ca, cb = fpp.CropMasks.from_dense(dense), fpp.CropMasks.from_dense(dense2)
+        ka, kb = CompactMask.from_dense(dense, boxes, (h, w)), CompactMask.from_dense(dense2, boxes2, (h, w))
+        variants = {
+            "fastpipo_mask_iou_crops": lambda: fpp.mask_iou(ca, cb),
+            "supervision_mask_iou_batch_compact": lambda: ian.mask_iou_batch(ka, kb, om),
+        }
+        if n * h * w * 4 <= 1e9:  # supervision's dense matmul needs gigabytes beyond that
+            variants["supervision_mask_iou_batch_dense"] = lambda: ian.mask_iou_batch(dense, dense2, om)
+            variants["fastpipo_mask_iou_dense_input"] = lambda: fpp.mask_iou(dense, dense2)
+        row(report, "kernel", "mask_iou", f"{h}x{w} N=M={n}", interleaved(variants, 1, max(3, args.repeat // 4)))
+
+
+def part_modes(report, args):
+    import cv2
+    import torch
+    import torch.nn.functional as F
+
+    torch.set_num_threads(args.threads)
+    cv2.setNumThreads(args.threads)
+    maps = blob_maps(100, 160, 0)
+    tm = torch.from_numpy(maps)[None]
+    meta = fpp.ImageMeta((1080, 1920), (1080, 1920), (1.0, 1.0), (0, 0), (0, 0, 0, 0), (0, 0), (1080, 1920))
+    variants = {
+        "fastpipo_bilinear": lambda: fpp.resize_masks(maps, meta, threshold=0.0, chain="direct"),
+        "fastpipo_nearest": lambda: fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode="nearest"),
+        "fastpipo_nearest_cv2": lambda: fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode="nearest_cv2"),
+        "torch_bilinear_gt": lambda: F.interpolate(tm, size=(1080, 1920), mode="bilinear", align_corners=False)[0] > 0,
+        "torch_nearest_gt": lambda: F.interpolate(tm, size=(1080, 1920), mode="nearest")[0] > 0,
+        "cv2_nearest_gt": lambda: np.stack([cv2.resize(m, (1920, 1080), interpolation=cv2.INTER_NEAREST) for m in maps]) > 0,
+    }
+    row(report, "kernel", "resize_modes", "100 maps 160x160 -> 1080x1920, dense", interleaved(variants, args.warmup, max(5, args.repeat // 2)))
+    logits = np.random.default_rng(1).normal(size=(19, 270, 480)).astype(np.float32)
+    tl = torch.from_numpy(logits)[None]
+    smeta = fpp.ImageMeta((1080, 1920), (270, 480), (0.25, 0.25), (0, 0), (0, 0, 0, 0), (0, 0), (270, 480))
+    variants = {
+        "fastpipo_semantic_bilinear": lambda: fpp.semantic_masks(logits, smeta),
+        "fastpipo_semantic_nearest": lambda: fpp.semantic_masks(logits, smeta, mode="nearest"),
+        "torch_nearest_argmax": lambda: F.interpolate(tl, size=(1080, 1920), mode="nearest")[0].argmax(0),
+    }
+    row(report, "kernel", "semantic_modes", "19 classes 270x480 -> 1080x1920", interleaved(variants, 1, max(5, args.repeat // 4)))
+
+
+def part_window(report, args):
+    for n, size, (h, w) in ((100, 160, (1080, 1920)), (20, 160, (2160, 3840)), (300, 80, (1080, 1920))):
+        maps = blob_maps(n, size, n)
+        meta = fpp.ImageMeta((h, w), (h, w), (1.0, 1.0), (0, 0), (0, 0, 0, 0), (0, 0), (h, w))
+        for mode in ("bilinear", "nearest"):
+            variants = {
+                "crop_window": lambda: fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode=mode, output="crop"),
+                "dense_then_from_dense": lambda: fpp.CropMasks.from_dense(fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode=mode)),
+                "dense_only": lambda: fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode=mode),
+            }
+            dense = fpp.resize_masks(maps, meta, threshold=0.0, chain="direct", mode=mode)
+            fraction = float(dense.mean())
+            row(report, "kernel", "crop_window", f"{n} maps {size}x{size} -> {h}x{w} {mode}, {100 * fraction:.2f}% of pixels set",
+                interleaved(variants, 1, max(3, args.repeat // 4)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--part", choices=["kernel", "full", "scale", "e2e", "all"], default="all")
+    ap.add_argument("--part", choices=["kernel", "full", "scale", "e2e", "iou", "modes", "window", "all"], default="all")
     ap.add_argument("--repeat", type=int, default=20)
     ap.add_argument("--warmup", type=int, default=2)
     ap.add_argument("--threads", type=int, default=1, help="threads for torch (decoders)")
@@ -316,7 +427,7 @@ def main():
     ap.add_argument("--conf", type=float, default=0.1)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--compact", action="store_true", help="InferenceSlicer(compact_masks=True)")
-    ap.add_argument("--out", default="benchmarks/results/v0.8/masks.json")
+    ap.add_argument("--out", default="benchmarks/results/v0.12/masks.json")
     args = ap.parse_args()
     report = start_report({"repeat": args.repeat, "warmup": args.warmup, "threads": args.threads,
                            "note": "record only, no speed claim", "part": args.part})
@@ -327,6 +438,12 @@ def main():
         part_full(report, args)
     if args.part in ("scale", "all"):
         part_scale(report, args)
+    if args.part in ("iou", "all"):
+        part_iou(report, args)
+    if args.part in ("modes", "all"):
+        part_modes(report, args)
+    if args.part in ("window", "all"):
+        part_window(report, args)
     if args.part in ("e2e", "all"):
         if not args.weights or not args.image:
             raise SystemExit("--part e2e needs --weights and --image")

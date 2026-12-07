@@ -1,4 +1,7 @@
-import resource
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 import sys
 
 import numpy as np

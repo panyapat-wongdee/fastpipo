@@ -36,7 +36,7 @@ def _tie_order_nd(coords, score, *leading):
     then the FastPiPo tie rule: the coordinates in row order, then the input index. `coords` is `(n, k)` or
     `(n, 2, d)`."""
     flat = np.asarray(coords).reshape(len(score), -1)
-    keys = [np.arange(len(score))]
+    keys = [np.arange(len(score), dtype=np.int64)]
     keys.extend(flat[:, k] for k in reversed(range(flat.shape[1])))
     keys.extend([-score, ~np.isnan(score)])
     keys.extend(reversed(leading))

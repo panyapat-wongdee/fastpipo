@@ -22,7 +22,7 @@ from ._soft_nms import soft_nms
 from ._tiles import merge_tiles
 from ._tiling import Tiles, crop_tiles, tile_grid
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
     "BatchMeta",

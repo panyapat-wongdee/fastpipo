@@ -313,7 +313,7 @@ def _first_seen_codes(c):
 def _tie_order(b, score, *leading):
     """Indices sorted by `leading` keys, then descending score (a NaN score first, as `argsort()[::-1]` puts it),
     then the FastPiPo tie rule."""
-    idx = np.arange(len(score))
+    idx = np.arange(len(score), dtype=np.int64)
     return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score, ~np.isnan(score)) + tuple(reversed(leading)))
 
 
@@ -374,7 +374,7 @@ def _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, ind
         out = row_scores.copy()
         for k in range(len(sizes)):
             members = indices[indptr[k] : indptr[k + 1]]
-            models = np.unique(ids[members]).astype(int)
+            models = np.unique(ids[members]).astype(np.int64)
             mask = np.ones(len(weights), dtype=bool)
             mask[models] = False
             out[k] = row_scores[k] * len(members) / (row_weights[k] + weights[mask].sum())
@@ -547,7 +547,7 @@ def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, 
                 table[i, 1] = table[i, 1] * clustered[idx, 2].sum() / weights.sum()
             elif conf_type == "absent_model_aware_avg":
                 clustered = np.array(clustered)
-                models = np.unique(clustered[:, 3]).astype(int)
+                models = np.unique(clustered[:, 3]).astype(np.int64)
                 mask = np.ones(len(weights), dtype=bool)
                 mask[models] = False
                 table[i, 1] = table[i, 1] * len(clustered) / (table[i, 2] + weights[mask].sum())

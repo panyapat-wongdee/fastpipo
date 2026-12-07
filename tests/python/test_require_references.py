@@ -5,7 +5,7 @@ import pytest
 
 pytest_plugins = ["pytester"]
 
-CONFTEST = (Path(__file__).parent / "conftest.py").read_text()
+CONFTEST = (Path(__file__).parent / "conftest.py").read_text(encoding="utf-8")
 
 IMPORT_SKIP = """
 import pytest

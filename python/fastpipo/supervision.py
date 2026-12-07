@@ -326,7 +326,7 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
             boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=bool(class_agnostic),
             semantics="supervision",
         )
-    out = _select(detections, np.arange(len(detections)))
+    out = _select(detections, np.arange(len(detections), dtype=np.int64))
     out.confidence = result.scores
     if score_threshold is None:
         return out

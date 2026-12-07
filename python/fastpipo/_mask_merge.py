@@ -111,7 +111,7 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
     keep = np.flatnonzero(~suppressed).astype(np.int64)
     # claims come in keeper rank order, which is not the (ascending input index) order of `keep`
     pos = np.full(n, -1, dtype=np.int64)
-    pos[keep] = np.arange(len(keep))
+    pos[keep] = np.arange(len(keep), dtype=np.int64)
     by = np.argsort(pos[keeper], kind="stable")
     indices = np.ascontiguousarray(member[by], dtype=np.int64)
     sizes = np.bincount(pos[keeper], minlength=len(keep)).astype(np.int64)

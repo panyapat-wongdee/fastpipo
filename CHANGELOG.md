@@ -18,7 +18,9 @@ as a CMake package. No golden or bit-exact value changed and the public Python A
 - **AVX2 loops under MSVC.** One CPU check (`include/fastpipo/detail/cpu.hpp`: CPUID leaves 1 and 7 and XGETBV; the OS
   must save YMM state) serves the preprocessing pack loops and the mask resize on GCC, clang and MSVC. MSVC uses
   hand-written intrinsics without `/arch:AVX2` (`src/core/bilinear_avx2.hpp` for the resize); the bits equal the baseline
-  loop. `benchmarks/python/bench_simd.py` times both loops; its Windows numbers are pending the first CI run.
+  loop. `benchmarks/python/bench_simd.py` times both loops: on a GitHub Windows runner (one run, not a final result;
+  `benchmarks/results/v0.11/README.md`) the AVX2 loops are 3.7x (mask resize), 2.0x (pack float32 to float16) and 1.6x
+  (pack float32 to int8) faster than the baseline loops.
 - **CMake package.** `cmake --install` installs `libfastpipo`, the headers and `fastpipo::fastpipo` (`find_package(fastpipo
   0.11 CONFIG)`, same minor version only). The floating-point flag travels with the target. `tests/cmake/consumer/`
   checks this in CI.

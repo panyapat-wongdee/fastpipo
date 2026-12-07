@@ -26,7 +26,9 @@ target_include_directories(fastpipo PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(fastpipo PUBLIC cxx_std_17)
-set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# The Debug library gets a "d" postfix: on multi-config generators (MSVC) Release and Debug are installed into one
+# prefix and must not overwrite each other (the runtime libraries differ, so mixing them fails to link).
+set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON DEBUG_POSTFIX d)
 
 # Results must not depend on FMA availability: no contraction, no fast-math. The flag is PUBLIC
 # because the geometry classes are header templates: the Python module and the tests instantiate

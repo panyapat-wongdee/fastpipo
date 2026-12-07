@@ -70,6 +70,9 @@ environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
+# The default repair step (delvewheel, since cibuildwheel 4.0) copies the Visual C++ runtime DLLs into the wheel,
+# so users do not need the redistributable installed.
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

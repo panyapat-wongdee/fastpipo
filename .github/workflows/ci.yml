@@ -66,13 +66,7 @@ jobs:
       - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
         run: python benchmarks/python/v0_6_step0.py
       - name: CMake package (install the core, build and run the consumer)
-        run: |
-          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-install --config Release --parallel
-          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
-          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
-          cmake --build build-consumer --config Release
-          ctest --test-dir build-consumer -C Release --output-on-failure
+        run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
 
   test-arm:
     name: test (arm64, py3.12)
@@ -111,13 +105,7 @@ jobs:
           cmake --build build-cpp
           ctest --test-dir build-cpp --output-on-failure
       - name: CMake package (install the core, build and run the consumer)
-        run: |
-          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-install --config Release --parallel
-          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
-          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
-          cmake --build build-consumer --config Release
-          ctest --test-dir build-consumer -C Release --output-on-failure
+        run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
 
   test-platform:
     name: test (${{ matrix.name }})
@@ -188,13 +176,7 @@ jobs:
           cmake --build build-cpp --config Release --parallel
           ctest --test-dir build-cpp -C Release --output-on-failure
       - name: CMake package (install the core, build and run the consumer)
-        run: |
-          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-install --config Release --parallel
-          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
-          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
-          cmake --build build-consumer --config Release
-          ctest --test-dir build-consumer -C Release --output-on-failure
+        run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
       - name: SIMD speed (GitHub runner, single machine; not a result)
         if: runner.os == 'Windows' && matrix.python == '3.12'
         run: python benchmarks/python/bench_simd.py
@@ -205,6 +187,7 @@ jobs:
     timeout-minutes: 60
     env:
       CIBW_BUILD: cp312-*
+      CIBW_BUILD_VERBOSITY: "1"  # shows which build tool versions pip installed (the pins of requirements-build.txt)
       PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
     strategy:
       fail-fast: false

@@ -75,7 +75,7 @@ fastpipo/
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
-│   ├── cmake/consumer/         # v0.11: a CMake project that builds against the installed package (find_package, exported FP flag)
+│   ├── cmake/                  # v0.11: run_consumer.sh installs Release and Debug and builds consumer/ (a CMake project that builds against the installed package (find_package, exported FP flag)
 │   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks)
 │   └── python/
 │       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_require_references.py   # no reference library

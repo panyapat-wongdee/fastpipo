@@ -61,6 +61,7 @@ jobs:
     env:
       # Linux builds run in a container and set this in pyproject.toml; macOS and Windows read the host environment.
       PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
+      CIBW_BUILD_VERBOSITY: "1"  # the log shows which build tool versions pip installed
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

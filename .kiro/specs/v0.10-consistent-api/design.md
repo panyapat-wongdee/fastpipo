@@ -68,12 +68,16 @@ by the plan.
 2. **`class_ids` is `None` in every result when the input had no class ids.** `MergeResult.class_ids` returns `None`
    instead of an int64 zero array, as `FusionResult` already does.
 3. **Row order has one rule per result class, written on the class.**
-   - `MergeResult` rows (and `keep`) follow today's order of `greedy_nmm` and `nmm`, which is now written down as the
-     rule: with class ids and `class_agnostic=False`, one bucket per class in ascending class id; within a bucket,
-     the tie-break order of `docs/semantics.md` ("Ordering (all modes)": descending score, then x1, y1, x2, y2, then
-     input index). Agent's call (builder check): the rule documents the order that SAHI's and supervision's per-class
-     loops give, so no keeper changes on tied scores. The only function that does not follow it today is
-     `nms(semantics="supervision")`, which returns input order and moves to this rule.
+   - `MergeResult` rows (and `keep`) follow today's orders, which are now written down as the rules. Agent's call
+     (builder check): the rules document the orders the references give, so no keeper changes on tied scores.
+     - `greedy_nmm` and `nmm`: with class ids and `class_agnostic=False`, one bucket per class in ascending class id;
+       within a bucket, the tie-break order of `docs/semantics.md` ("Ordering (all modes)": descending score, then
+       x1, y1, x2, y2, then input index).
+     - `nms`: SAHI's `batched_nms` order, descending score over all classes, equal scores by ascending class id and
+       then the tie-break order (class-agnostic: the tie-break order). Corrected while writing the plan: SAHI's NMS
+       re-sorts keepers across classes, so it does not follow the bucket rule of greedy NMM.
+     The only case that follows neither rule today is `nms` with supervision semantics (axis-aligned, oriented and
+     `masks=`), which returns ascending input order and moves to the `nms` rule.
      `merge_tiles(method="nms", semantics="supervision")` follows.
    - `SoftNmsResult.keep` is in ascending input order, matching `scores`, which are in input order. This is already
      true for supervision semantics; `semantics="ensemble_boxes"` moves from the reference loop's layout to input order.

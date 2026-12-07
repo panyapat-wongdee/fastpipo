@@ -326,3 +326,24 @@ def test_paste_masks_image_shape_forms():
         fpp.paste_masks(m, bx, (20, 30, 3), threshold=0.5)
     with pytest.raises(ValueError):
         fpp.paste_masks(m, bx, (0, 30), threshold=0.5)
+
+
+def test_obb_benchmark_core_result_uses_the_public_groups_layout():
+    """benchmarks/python/bench_obb.py times `_obb.merge_groups` on the core result; it must match `greedy_nmm`."""
+    sv = pytest.importorskip("supervision")
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "python"))
+    import bench_obb
+    from fastpipo import _obb
+
+    base = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], np.float64)
+    corners = np.stack([base, base + [1, 1], base + [100, 100]])
+    env = np.concatenate([corners.min(1), corners.max(1)], axis=1)
+    det = sv.Detections(xyxy=env, confidence=np.array([0.9, 0.8, 0.7]), class_id=np.zeros(3, int),
+                        data={"xyxyxyxy": corners})
+    core = bench_obb.core_result(det, "greedy_nmm")
+    merged = _obb.merge_groups(corners, env, det.confidence, core)
+    want = fpp.greedy_nmm(corners, det.confidence, det.class_id, threshold=bench_obb.THRESHOLD, metric="iou")
+    assert np.array_equal(merged.boxes, want.boxes) and len(merged.boxes) == 2

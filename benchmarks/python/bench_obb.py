@@ -39,7 +39,7 @@ import fastpipo.supervision as fsv  # noqa: E402
 from bench_common import cuda_sync, interleaved, start_report, summarize, write_report  # noqa: E402
 from fastpipo import _core, _obb  # noqa: E402
 from fastpipo._api import _METHODS  # noqa: E402
-from fastpipo._result import Groups, MergeResult  # noqa: E402
+from fastpipo._result import MergeResult, with_keeper  # noqa: E402
 from obb_step0 import build_inputs, load_images  # noqa: E402
 
 THRESHOLD = 0.5
@@ -134,7 +134,7 @@ def core_result(det, method):
         _METHODS[method], 1, corners, scores, det.class_id, 0, THRESHOLD, False, 0
     )
     return MergeResult(boxes=ob, scores=os_, class_ids=oc, keep=keep,
-                       groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)))
+                       groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)))
 
 
 def make_slicers(model, args):

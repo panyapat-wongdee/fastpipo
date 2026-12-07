@@ -5,8 +5,10 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 ## 0.10.0 - unreleased
 
 A consistent API before the freeze: names, result layout, defaults, validation and typing. These are breaking changes
-without deprecation aliases (decision log, 6 Dec 2026). No golden or bit-exact value changed: the rows, boxes, scores
-and class ids of every result are the same; only their layout and, in the cases below, order and dtype differ.
+without deprecation aliases (decision log, 6 Dec 2026). No golden or bit-exact value changed for explicit arguments: the
+rows, boxes, scores and class ids of every result are the same; only their layout and, in the cases below, order and
+dtype differ. The one exception is the default of `metric` (below): a call that leaves `metric` out can merge different
+groups than in 0.9.
 
 ### Changed
 
@@ -29,8 +31,8 @@ and class ids of every result are the same; only their layout and, in the cases 
 - **Defaults follow the semantics.** `metric=None` is IoS for `greedy_nmm` and `nmm` with SAHI semantics and IoU
   otherwise (it was IoS also with supervision semantics and for `merge_tiles(masks=)`). `soft_nms(semantics=None)` is
   `"supervision"`.
-- **supervision-semantics `weighted_boxes_fusion`** converts integer and float16 boxes to float32 first (int boxes gave
-  float64).
+- **supervision-semantics `weighted_boxes_fusion`** converts integer and float16 boxes to float32 first (int boxes
+  with float32 scores gave float64; with float64 scores the result is float64 as before).
 - `paste_masks(image_shape=)` also takes a NumPy array or an `ImageMeta`. The mask decoders document one batch rule.
 - Helpers that leaked into public modules are private (`_sv_decayed`, `_sv_decayed_obb`, `_eb_soft_arrays`,
   `_fuse_rows`); `fastpipo.sahi` and `fastpipo.supervision` have an `__all__`.
@@ -59,8 +61,9 @@ and class ids of every result are the same; only their layout and, in the cases 
 | `fpp.tile_grid((h, w), (th, tw), overlap_px=(oh, ow))` | add `order="hw"` (or pass `(tw, th)`, `(ow, oh)` with `order="wh"`) |
 | `fpp.nms(b, s, threshold=1.5)` (SAHI semantics) | `fpp.sahi.nms(arr, threshold=1.5)`, or a threshold in `[0, 1]` |
 | `fpp.greedy_nmm(b, s, semantics="supervision")` with the old IoS default | pass `metric="ios"` to keep IoS |
+| `fpp.merge_tiles(..., semantics="supervision")` or `masks=` with `method="greedy_nmm"` and no `metric` (also a `Tiles` from `tile_grid(..., semantics="supervision")`) | pass `metric="ios"` to keep IoS; the default is now IoU |
 | `fpp.soft_nms(...)` with `semantics` left out | unchanged (`"supervision"`); pass `semantics="ensemble_boxes"` for the other rule |
-| `fpp.weighted_boxes_fusion(int_boxes, ...)` returned float64 boxes | float32 boxes |
+| `fpp.weighted_boxes_fusion(int_boxes, float32_scores, ...)` returned float64 boxes | float32 boxes |
 | `r1 == r2` on results | compare the arrays (the comparison raised `ValueError` before) |
 
 ## 0.9.0 - unreleased

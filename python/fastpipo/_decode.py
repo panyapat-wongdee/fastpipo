@@ -11,7 +11,7 @@ import numpy.typing as npt
 
 from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_option, check_real
+from ._checks import check_bool, check_int, check_option, check_real
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 
@@ -39,30 +39,58 @@ def _check_mode(mode: str) -> int:
     return _MODES[check_option(mode, "mode", tuple(_MODES))]
 
 
-def _image_meta(meta) -> ImageMeta:
-    """One `ImageMeta`, from an `ImageMeta` or a one-image `BatchMeta`."""
+def _image_meta(meta, outside=None) -> ImageMeta:
+    """One `ImageMeta`, from an `ImageMeta` or a one-image `BatchMeta`.
+
+    A `ResizeCrop` meta (`crop != (0, 0)`) is accepted only with `outside=`, which fills the part of the
+    image the crop cut off.
+    """
     if isinstance(meta, BatchMeta):
         if len(meta) != 1:
             raise ValueError(f"expected the meta of one image, got a batch of {len(meta)}")
         meta = meta[0]
     if not isinstance(meta, ImageMeta):
         raise TypeError(f"meta must be an ImageMeta or BatchMeta, got {type(meta).__name__}")
-    if tuple(meta.crop) != (0, 0):
+    if tuple(meta.crop) != (0, 0) and outside is None:
         raise ValueError(
-            "mask decoding does not support ResizeCrop: the pixels cut off by the crop are unknown, "
-            "so the mask outside the visible part cannot be filled (meta.crop is not (0, 0))"
+            "mask decoding of a ResizeCrop meta (meta.crop is not (0, 0)) needs outside=: the pixels the crop "
+            "cut off are unknown, so pass outside=True or outside=False (a label for multi-class "
+            "semantic_masks) to fill the part of the image that is not visible"
         )
     return meta
 
 
 def _valid_region(meta: ImageMeta) -> tuple[int, int, int, int]:
-    """`(top, left, h, w)` of the resized image inside the model input, in model-input pixels."""
+    """`(top, left, h, w)` of the visible image inside the model input, in model-input pixels.
+
+    Without a crop this is the resized image. With a crop it is the model input without its padding, which
+    must lie inside the resized image at the crop offset.
+    """
     top, left = int(meta.pad[1]), int(meta.pad[0])
-    h, w = (int(v) for v in meta.resized_shape)
     oh, ow = (int(v) for v in meta.output_shape)
+    if tuple(meta.crop) != (0, 0):
+        h, w = oh - top - int(meta.pad[3]), ow - left - int(meta.pad[2])
+        rh, rw = (int(v) for v in meta.resized_shape)
+        cx, cy = (int(v) for v in meta.crop)
+        if top < 0 or left < 0 or h < 1 or w < 1 or cx < 0 or cy < 0 or cx + w > rw or cy + h > rh:
+            raise ValueError("meta describes a crop that does not fit the resized image and the model input")
+        return top, left, h, w
+    h, w = (int(v) for v in meta.resized_shape)
     if top < 0 or left < 0 or top + h > oh or left + w > ow or h < 1 or w < 1:
         raise ValueError("meta describes a resized image that does not fit the model input")
     return top, left, h, w
+
+
+def _visible_rect(meta: ImageMeta) -> tuple[int, int, int, int]:
+    """`(y0, x0, h, w)` of the visible part of the original image, for a meta with a crop.
+
+    The visible model-input window goes through `meta.to_original(clip=True)` and each edge is rounded
+    with `np.rint` (ties to even). The size can be 0.
+    """
+    top, left, h, w = _valid_region(meta)
+    box = np.array([[left, top, left + w, top + h]], np.float64)
+    x0, y0, x1, y1 = (int(v) for v in np.rint(meta.to_original(box, clip=True)[0]))
+    return y0, x0, y1 - y0, x1 - x0
 
 
 def _float_maps(a, name: str) -> np.ndarray:
@@ -78,44 +106,83 @@ def _float_maps(a, name: str) -> np.ndarray:
     return x
 
 
-def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple:
-    """`(mid_h, mid_w, top, left, win_h, win_w, out_h, out_w)` for one image."""
+_NO_PLACEMENT = (0, 0, -1, -1)
+
+
+def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[tuple, tuple]:
+    """`((mid_h, mid_w, top, left, win_h, win_w, out_h, out_w), (place_top, place_left, canvas_h, canvas_w))`.
+
+    Without a crop the result is the original image (no placement). With a crop the window is decoded to the
+    visible rectangle and placed in the original image.
+    """
     out_h, out_w = (int(v) for v in meta.orig_shape)
     if out_h < 1 or out_w < 1:
         raise ValueError("meta.orig_shape must be positive")
+    cropped = tuple(meta.crop) != (0, 0)
     if chain == "direct":
+        if cropped:
+            raise ValueError(
+                "chain='direct' has no crop rule (Hugging Face post-processing does not know the crop); "
+                "use chain='two_step' for a ResizeCrop meta"
+            )
         if any(meta.pad) or any(meta.batch_pad):
             raise ValueError(
                 "chain='direct' has no padding rule (Hugging Face post-processing does not remove "
                 "padding); use chain='two_step' for letterboxed or padded input"
             )
-        return map_hw[0], map_hw[1], 0, 0, map_hw[0], map_hw[1], out_h, out_w
+        return (map_hw[0], map_hw[1], 0, 0, map_hw[0], map_hw[1], out_h, out_w), _NO_PLACEMENT
     top, left, h, w = _valid_region(meta)
     oh, ow = (int(v) for v in meta.output_shape)
-    return oh, ow, top, left, h, w, out_h, out_w
+    if not cropped:
+        return (oh, ow, top, left, h, w, out_h, out_w), _NO_PLACEMENT
+    y0, x0, rect_h, rect_w = _visible_rect(meta)
+    return (oh, ow, top, left, h, w, rect_h, rect_w), (y0, x0, out_h, out_w)
 
 
-def _semantic_one(maps: np.ndarray, meta, threshold, chain: str, mode: int) -> np.ndarray:
-    m = _image_meta(meta)
+def _check_outside_bool(outside) -> bool | None:
+    return None if outside is None else check_bool(outside, "outside")
+
+
+def _check_outside_label(outside) -> int | None:
+    """A class label for the fill of a multi-class `semantic_masks` (an int32; not a bool)."""
+    if outside is None:
+        return None
+    label = check_int(outside, "outside")
+    if not -(2**31) <= label < 2**31:
+        raise ValueError(f"outside must fit in int32, got {outside!r}")
+    return label
+
+
+def _semantic_one(maps: np.ndarray, meta, threshold, chain: str, mode: int, outside) -> np.ndarray:
     c, h, w = maps.shape
     if c == 1:
+        fill = _check_outside_bool(outside)
+        m = _image_meta(meta, fill)
         if threshold is None:
             raise ValueError("a single-channel map needs `threshold` (class labels need C >= 2)")
         thr = _finite(threshold)
-        g = _geometry(m, chain, (h, w))
-        return _core.decode_threshold(maps, *g, thr, 0, 1, None, mode)[0].view(np.bool_)
+        g, place = _geometry(m, chain, (h, w))
+        return _core.decode_threshold(maps, *g, thr, 0, 1, None, mode, *place, bool(fill))[0].view(np.bool_)
+    label = _check_outside_label(outside)
+    m = _image_meta(meta, label)
     if threshold is not None:
         raise ValueError("`threshold` is only for single-channel maps; C >= 2 returns class labels")
-    return _core.decode_argmax(maps, *_geometry(m, chain, (h, w)), mode)
+    g, place = _geometry(m, chain, (h, w))
+    return _core.decode_argmax(maps, *g, mode, *place, label or 0)
 
 
-def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step", mode: _types.ResizeMode = "bilinear") -> np.ndarray | list[np.ndarray]:
+def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step", mode: _types.ResizeMode = "bilinear", outside: bool | int | None = None) -> np.ndarray | list[np.ndarray]:
     """Class labels (or a boolean mask for one channel) in the original image.
 
     `logits` is `(C, h, w)` for one image or `(B, C, h, w)` with one meta per image. `C >= 2` gives
     an int32 label map, `C == 1` needs `threshold` and gives `value > threshold`. `mode` is the resize rule
     of every resize in the chain: `"bilinear"` (torch, default), `"nearest"` (torch `interpolate(mode="nearest")`)
     or `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`).
+
+    `outside` is for a `ResizeCrop` meta (`meta.crop != (0, 0)`): the value of every pixel of the original image
+    that the crop cut off (a `bool` for one channel, an int32 label for `C >= 2`). `None` raises for such a meta.
+    The visible part is the crop window mapped through the meta (see `docs/semantics.md`); a meta without a crop
+    ignores `outside`. `chain="direct"` has no crop rule and raises.
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
@@ -130,17 +197,18 @@ def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, thresh
         raise ValueError("logits must not be empty")
     x = _float_maps(x, "logits")
     if x.ndim == 3:
-        return _semantic_one(x, meta, threshold, chain, code)
+        return _semantic_one(x, meta, threshold, chain, code, outside)
     metas = list(meta) if isinstance(meta, BatchMeta) else [meta]
     if len(metas) != x.shape[0]:
         raise ValueError(f"{x.shape[0]} images but {len(metas)} metas")
-    return [_semantic_one(x[i], metas[i], threshold, chain, code) for i in range(x.shape[0])]
+    return [_semantic_one(x[i], metas[i], threshold, chain, code, outside) for i in range(x.shape[0])]
 
 
-def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense", mode: _types.ResizeMode = "bilinear") -> np.ndarray | CropMasks:
+def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense", mode: _types.ResizeMode = "bilinear", outside: bool | None = None) -> np.ndarray | CropMasks:
     """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`.
 
-    `mode` is the resize rule of every resize in the chain (see `semantic_masks`).
+    `mode` is the resize rule of every resize in the chain and `outside` the value of the part of the image a
+    `ResizeCrop` meta cut off (see `semantic_masks`).
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
@@ -153,7 +221,8 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
     if x.ndim != 3:
         raise ValueError(f"masks must have shape (N, h, w), got {x.shape}")
     thr = _finite(threshold)
-    m = _image_meta(meta)
+    fill = _check_outside_bool(outside)
+    m = _image_meta(meta, fill)
     n, h, w = x.shape
     out_h, out_w = (int(v) for v in m.orig_shape)
     if n == 0:
@@ -164,13 +233,13 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
     if h < 1 or w < 1:
         raise ValueError("masks must not be empty")
     x = _float_maps(x, "masks")
-    g = _geometry(m, chain, (h, w))
+    g, place = _geometry(m, chain, (h, w))
     if output == "dense":
-        return _core.decode_threshold(x, *g, thr, 0, n, None, code).view(np.bool_)
+        return _core.decode_threshold(x, *g, thr, 0, n, None, code, *place, bool(fill)).view(np.bool_)
     step = max(1, _CHUNK_PIXELS // (out_h * out_w))
     parts = []
     for i0 in range(0, n, step):
-        d = _core.decode_threshold(x, *g, thr, i0, min(n, i0 + step), None, code).view(np.bool_)
+        d = _core.decode_threshold(x, *g, thr, i0, min(n, i0 + step), None, code, *place, bool(fill)).view(np.bool_)
         parts.append(CropMasks.from_dense(d))
     return _concat_crops(parts, (out_h, out_w))
 
@@ -208,17 +277,21 @@ def _proto_plan(meta: ImageMeta, mh: int, mw: int) -> tuple[int, int, int]:
     return s, s // g, g
 
 
-def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, boxes: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
+def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, boxes: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, output: _types.MaskOutput = "dense", outside: bool | None = None) -> np.ndarray | CropMasks:
     """YOLO-seg masks in the original image (Ultralytics `process_mask_native` rule).
 
     `protos` `(P, mh, mw)`, `coefficients` `(N, P)`, `boxes` `(N, 4)` xyxy in the original image.
+
+    `outside` is for a `ResizeCrop` meta: the value, inside each box, of the pixels the crop cut off (pixels
+    outside the box stay `False`). `None` raises for a meta with a crop.
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
     image; for the others, call once per image.
     """
     check_option(output, "output", ("dense", "crop"))
-    m = _image_meta(meta)
+    fill = _check_outside_bool(outside)
+    m = _image_meta(meta, fill)
     pr = np.asarray(protos)
     co = np.asarray(coefficients)
     bx = np.asarray(boxes)
@@ -257,13 +330,20 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
     bounds[:, 1] = np.clip(np.ceil(b[:, 1]), 0, H)
     bounds[:, 2] = np.clip(np.ceil(b[:, 2]), 0, W)
     bounds[:, 3] = np.clip(np.ceil(b[:, 3]), 0, H)
-    geo = (mh * f, mw * f, top // g, left // g, rh // g, rw // g, H, W)
+    if tuple(m.crop) != (0, 0):
+        y0, x0, rect_h, rect_w = _visible_rect(m)
+        geo = (mh * f, mw * f, top // g, left // g, rh // g, rw // g, rect_h, rect_w)
+        place = (y0, x0, H, W)
+    else:
+        geo = (mh * f, mw * f, top // g, left // g, rh // g, rw // g, H, W)
+        place = _NO_PLACEMENT
+    fill_px = bool(fill)
     if output == "dense":
-        return _core.decode_threshold(logits, *geo, 0.0, 0, n, bounds).view(np.bool_)
+        return _core.decode_threshold(logits, *geo, 0.0, 0, n, bounds, 0, *place, fill_px).view(np.bool_)
     step = max(1, _CHUNK_PIXELS // (H * W))
     parts = [
         CropMasks.from_dense(
-            _core.decode_threshold(logits, *geo, 0.0, i0, min(n, i0 + step), bounds).view(np.bool_)
+            _core.decode_threshold(logits, *geo, 0.0, i0, min(n, i0 + step), bounds, 0, *place, fill_px).view(np.bool_)
         )
         for i0 in range(0, n, step)
     ]

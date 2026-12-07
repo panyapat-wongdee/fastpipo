@@ -11,23 +11,36 @@ namespace fastpipo::masks {
 // the sizes are equal), then the window [top, top + win_h) x [left, left + win_w) of the result is
 // resized to (out_h, out_w). All resizing uses `bilinear` with the axes of `mode`; nothing at the
 // output size is stored in float.
+//
+// The decoded (out_h, out_w) result may be placed inside a larger (canvas_h, canvas_w) output at
+// (place_top, place_left); every canvas pixel outside it is `fill` (the `outside=` rule of a
+// ResizeCrop meta). canvas_h / canvas_w of -1 mean the canvas is (out_h, out_w). out_h or out_w of
+// 0 means the placed rectangle is empty and the whole canvas is `fill`.
 struct DecodeGeometry {
     std::int32_t map_h, map_w;
     std::int32_t mid_h, mid_w;
     std::int32_t top, left, win_h, win_w;
     std::int32_t out_h, out_w;
     Interp mode = Interp::Bilinear;
+    std::int32_t place_top = 0, place_left = 0, canvas_h = -1, canvas_w = -1;
+    std::int32_t cvs_h() const { return canvas_h < 0 ? out_h : canvas_h; }
+    std::int32_t cvs_w() const { return canvas_w < 0 ? out_w : canvas_w; }
 };
 
 // `maps`: n maps, row-major (n, map_h, map_w). Writes the index of the first maximum over the maps
-// for every output pixel, `out` (out_h * out_w) int32.
-void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out);
+// for every output pixel, `out` (canvas_h * canvas_w) int32; canvas pixels outside the placed
+// result are `fill`.
+void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out,
+                   std::int32_t fill = 0);
 
-// Writes `value > threshold` (0 or 1) for maps [i0, i1), `out` (i1 - i0, out_h, out_w) uint8.
-// `bounds` (nullable, 4 ints per map indexed from 0: c0, r0, c1, r1, already clipped to the output)
-// limits map i to columns [c0, c1) and rows [r0, r1); everything else is 0 and is not computed.
+// Writes `value > threshold` (0 or 1) for maps [i0, i1), `out` (i1 - i0, canvas_h, canvas_w) uint8.
+// Canvas pixels outside the placed result are `fill` (0 or 1). `bounds` (nullable, 4 ints per map
+// indexed from 0: c0, r0, c1, r1, canvas coordinates already clipped to the canvas) limits map i to
+// columns [c0, c1) and rows [r0, r1); everything else is 0 (also where `fill` is 1) and is not
+// computed.
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
-                      float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr);
+                      float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr,
+                      std::uint8_t fill = 0);
 
 // torchvision `paste_masks_in_image` after the box expansion. `padded` holds n maps of
 // (size, size) floats (the probability map with one zero pixel on each side), `boxes` the expanded

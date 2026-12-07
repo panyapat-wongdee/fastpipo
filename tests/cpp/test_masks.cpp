@@ -341,3 +341,53 @@ TEST_CASE("decode_threshold with a nearest mode gathers source pixels") {
     }
     masks_simd_enabled() = true;
 }
+
+TEST_CASE("decode_threshold and decode_argmax place the result inside a canvas with a fill") {
+    // a 3x3 result (identity resize of a ramp) placed at (1, 2) inside a 5x6 canvas
+    std::vector<float> map(9);
+    for (int k = 0; k < 9; ++k) map[k] = static_cast<float>(k);  // 0..8
+    DecodeGeometry g{3, 3, 3, 3, 0, 0, 3, 3, 3, 3};
+    g.place_top = 1;
+    g.place_left = 2;
+    g.canvas_h = 5;
+    g.canvas_w = 6;
+    for (std::uint8_t fill : {std::uint8_t{0}, std::uint8_t{1}}) {
+        std::vector<std::uint8_t> out(30, 7);
+        decode_threshold(map.data(), 0, 1, g, 4.5f, out.data(), nullptr, fill);
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < 6; ++x) {
+                const bool in = y >= 1 && y < 4 && x >= 2 && x < 5;
+                const std::uint8_t want = in ? (map[(y - 1) * 3 + (x - 2)] > 4.5f ? 1 : 0) : fill;
+                CHECK(out[y * 6 + x] == want);
+            }
+        // bounds [1, 5) x [0, 3) in canvas coordinates: the fill stays inside, 0 elsewhere
+        const std::int32_t bounds[4] = {1, 0, 5, 3};
+        std::vector<std::uint8_t> cut(30, 7);
+        decode_threshold(map.data(), 0, 1, g, 4.5f, cut.data(), bounds, fill);
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < 6; ++x) {
+                const bool inb = x >= 1 && x < 5 && y < 3;
+                const bool in = y >= 1 && y < 4 && x >= 2 && x < 5;
+                std::uint8_t want = 0;
+                if (inb) want = in ? (map[(y - 1) * 3 + (x - 2)] > 4.5f ? 1 : 0) : fill;
+                CHECK(cut[y * 6 + x] == want);
+            }
+    }
+    // argmax: two classes, class 1 wins on the right column; the fill is the label 7
+    std::vector<float> two(18, 0.0f);
+    for (int y = 0; y < 3; ++y) two[9 + y * 3 + 2] = 1.0f;
+    std::vector<std::int32_t> lab(30, -5);
+    decode_argmax(two.data(), 2, g, lab.data(), 7);
+    for (int y = 0; y < 5; ++y)
+        for (int x = 0; x < 6; ++x) {
+            const bool in = y >= 1 && y < 4 && x >= 2 && x < 5;
+            CHECK(lab[y * 6 + x] == (in ? (x == 4 ? 1 : 0) : 7));
+        }
+    // an empty placed rectangle gives an all-fill canvas
+    DecodeGeometry e{3, 3, 3, 3, 0, 0, 3, 3, 0, 0};
+    e.canvas_h = 2;
+    e.canvas_w = 2;
+    std::vector<std::uint8_t> all(4, 0);
+    decode_threshold(map.data(), 0, 1, e, 4.5f, all.data(), nullptr, 1);
+    CHECK(all == std::vector<std::uint8_t>(4, 1));
+}

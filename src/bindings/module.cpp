@@ -749,6 +749,29 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     return wrap(std::move(out), {n, ch, cw});
 }
 
+// Tight crops of every map's `value > threshold` mask -> (data u8, indptr i64, offsets i32 (N, 2),
+// shapes i32 (N, 2)), as `dense_to_crops` of the dense result (the canvas is the image).
+nb::tuple decode_threshold_crops_py(FloatCube maps, std::int64_t mid_h, std::int64_t mid_w,
+                                    std::int64_t top, std::int64_t left, std::int64_t win_h,
+                                    std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
+                                    double threshold, std::int64_t mode, std::int64_t place_top,
+                                    std::int64_t place_left, std::int64_t canvas_h,
+                                    std::int64_t canvas_w, bool fill) {
+    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w, mode,
+                                 place_top, place_left, canvas_h, canvas_w);
+    const std::size_t n = maps.shape(0);
+    const std::int32_t cn = checked_i32(static_cast<std::int64_t>(n), "map count");
+    masks::OwnedCrops oc;
+    {
+        nb::gil_scoped_release release;
+        oc = masks::decode_threshold_crops(maps.data(), cn, g, static_cast<float>(threshold),
+                                           fill ? 1 : 0);
+    }
+    const std::size_t nd = oc.data.size();
+    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
+                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
+}
+
 nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     FloatCube padded,
     nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu> boxes,
@@ -971,6 +994,11 @@ NB_MODULE(_core, m) {
           nb::arg("bounds").none() = nb::none(), nb::arg("mode") = 0, nb::arg("place_top") = 0,
           nb::arg("place_left") = 0, nb::arg("canvas_h") = -1, nb::arg("canvas_w") = -1,
           nb::arg("fill") = false);
+    m.def("decode_threshold_crops", &decode_threshold_crops_py, nb::arg("maps"), nb::arg("mid_h"),
+          nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
+          nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("mode") = 0,
+          nb::arg("place_top") = 0, nb::arg("place_left") = 0, nb::arg("canvas_h") = -1,
+          nb::arg("canvas_w") = -1, nb::arg("fill") = false);
     m.def("paste_threshold", &paste_threshold_py, nb::arg("padded"), nb::arg("boxes"), nb::arg("h"),
           nb::arg("w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),

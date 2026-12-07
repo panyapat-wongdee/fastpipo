@@ -391,3 +391,93 @@ TEST_CASE("decode_threshold and decode_argmax place the result inside a canvas w
     decode_threshold(map.data(), 0, 1, e, 4.5f, all.data(), nullptr, 1);
     CHECK(all == std::vector<std::uint8_t>(4, 1));
 }
+
+namespace {
+
+// The crops that `decode_threshold_crops` must return: the tight crops of the dense result.
+OwnedCrops dense_crops(const std::vector<float>& maps, std::int32_t n, const DecodeGeometry& g,
+                       float thr, std::uint8_t fill) {
+    std::vector<std::uint8_t> dense(static_cast<std::size_t>(n) * g.cvs_h() * g.cvs_w());
+    decode_threshold(maps.data(), 0, n, g, thr, dense.data(), nullptr, fill);
+    return dense_to_crops(dense.data(), static_cast<std::size_t>(n), g.cvs_h(), g.cvs_w());
+}
+
+void check_crops_equal(const OwnedCrops& got, const OwnedCrops& want) {
+    CHECK(got.data == want.data);
+    CHECK(got.indptr == want.indptr);
+    CHECK(got.offsets == want.offsets);
+    CHECK(got.shapes == want.shapes);
+}
+
+}  // namespace
+
+TEST_CASE("decode_threshold_crops equals the tight crops of the dense result") {
+    std::mt19937 rng(7);
+    std::normal_distribution<float> dist(0.0f, 1.0f);
+    struct Case {
+        int map_h, map_w, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w;
+    };
+    const Case cases[] = {
+        {5, 7, 5, 7, 0, 0, 5, 7, 23, 31},     // upscale, one stage
+        {5, 7, 12, 16, 2, 3, 8, 10, 40, 37},  // two stages with a window
+        {9, 9, 9, 9, 1, 1, 7, 7, 4, 5},       // downscale
+        {6, 6, 6, 6, 0, 0, 6, 6, 6, 6},       // same size
+        {1, 1, 1, 1, 0, 0, 1, 1, 9, 9},       // one pixel
+    };
+    for (const Case& c : cases)
+        for (Interp mode : {Interp::Bilinear, Interp::Nearest, Interp::NearestCv2})
+            for (float thr : {0.0f, 0.7f, -1.5f, 1e30f, -1e30f}) {
+                std::vector<float> maps(static_cast<std::size_t>(4) * c.map_h * c.map_w);
+                for (float& v : maps) v = dist(rng);
+                DecodeGeometry g{c.map_h, c.map_w, c.mid_h, c.mid_w, c.top, c.left,
+                                 c.win_h, c.win_w, c.out_h, c.out_w, mode};
+                check_crops_equal(decode_threshold_crops(maps.data(), 4, g, thr, 0),
+                                  dense_crops(maps, 4, g, thr, 0));
+                // a placement inside a larger canvas, with both fills
+                DecodeGeometry p = g;
+                p.place_top = 3;
+                p.place_left = 2;
+                p.canvas_h = c.out_h + 7;
+                p.canvas_w = c.out_w + 5;
+                for (std::uint8_t fill : {std::uint8_t{0}, std::uint8_t{1}})
+                    check_crops_equal(decode_threshold_crops(maps.data(), 4, p, thr, fill),
+                                      dense_crops(maps, 4, p, thr, fill));
+            }
+}
+
+TEST_CASE(
+    "test_window_threshold_plateau: values at or just below the threshold keep the window safe") {
+    // Maps made of the threshold and values one ulp or a small step below it: no source exceeds the
+    // threshold, but the rounding of the kernel can push a bilinear output above it (found by
+    // search for thresholds 0.1 and -3.3 on 9 x 9 maps resized to 66 and 59 pixels).
+    std::mt19937 rng(11);
+    int rounded_up = 0;
+    for (int trial = 0; trial < 1500; ++trial) {
+        const float thrs[] = {0.1f, 0.3f, -3.3f, 0.0f, -0.1f, 1e5f, 12.7f};
+        const float thr = thrs[rng() % 7];
+        const float below = std::nextafter(thr, -INFINITY);
+        const float step = thr == 0.0f ? -1e-3f : thr - std::fabs(thr) * 1e-3f;
+        const float vals[4] = {thr, below, std::nextafter(below, -INFINITY), step};
+        const int n = 2 + static_cast<int>(rng() % 8);
+        const int out = static_cast<int>(n * (1.1 + (rng() % 800) / 100.0));
+        std::vector<float> map(static_cast<std::size_t>(n) * n);
+        for (float& v : map) v = vals[rng() % 4];
+        if (trial % 5 == 0) map[rng() % map.size()] = std::nextafter(thr, INFINITY);
+        DecodeGeometry g{n, n, n, n, 0, 0, n, n, out, out};
+        const OwnedCrops want = dense_crops(map, 1, g, thr, 0);
+        rounded_up += !want.data.empty();
+        check_crops_equal(decode_threshold_crops(map.data(), 1, g, thr, 0), want);
+    }
+    CHECK(rounded_up > 0);  // the search above must have found cases where rounding goes up
+}
+
+TEST_CASE(
+    "decode_threshold_crops gives the empty crop for a map with nothing above the threshold") {
+    const std::vector<float> map(4 * 4, -1.0f);
+    DecodeGeometry g{4, 4, 4, 4, 0, 0, 4, 4, 9, 9};
+    const OwnedCrops oc = decode_threshold_crops(map.data(), 1, g, 0.0f, 0);
+    CHECK(oc.data.empty());
+    CHECK(oc.shapes == std::vector<std::int32_t>{0, 0});
+    CHECK(oc.offsets == std::vector<std::int32_t>{0, 0});
+    CHECK(oc.indptr == std::vector<std::int64_t>{0, 0});
+}

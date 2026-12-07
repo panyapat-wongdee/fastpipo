@@ -236,12 +236,8 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
     g, place = _geometry(m, chain, (h, w))
     if output == "dense":
         return _core.decode_threshold(x, *g, thr, 0, n, None, code, *place, bool(fill)).view(np.bool_)
-    step = max(1, _CHUNK_PIXELS // (out_h * out_w))
-    parts = []
-    for i0 in range(0, n, step):
-        d = _core.decode_threshold(x, *g, thr, i0, min(n, i0 + step), None, code, *place, bool(fill)).view(np.bool_)
-        parts.append(CropMasks.from_dense(d))
-    return _concat_crops(parts, (out_h, out_w))
+    data, indptr, offsets, shapes = _core.decode_threshold_crops(x, *g, thr, code, *place, bool(fill))
+    return CropMasks(data.view(np.bool_), indptr, offsets, shapes, (out_h, out_w))
 
 
 def _concat_crops(parts: list[CropMasks], image_shape: tuple[int, int]) -> CropMasks:

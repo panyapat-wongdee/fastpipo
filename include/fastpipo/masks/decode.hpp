@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "fastpipo/masks/bilinear.hpp"
+#include "fastpipo/masks/crops.hpp"
 
 namespace fastpipo::masks {
 
@@ -41,6 +42,14 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
                       float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr,
                       std::uint8_t fill = 0);
+
+// The tight crops (as `dense_to_crops`) of the `value > threshold` masks of `n` maps, with the
+// canvas of `g` as the image; equal to `dense_to_crops(decode_threshold(...))` field for field.
+// Only a conservative window of each mask is decoded: the part of the canvas whose source pixels
+// can exceed the threshold (see `threshold_window` in masks.cpp). With `fill == 1` and a placed
+// rectangle smaller than the canvas, the canvas is decoded in full.
+OwnedCrops decode_threshold_crops(const float* maps, std::int32_t n, const DecodeGeometry& g,
+                                  float threshold, std::uint8_t fill = 0);
 
 // torchvision `paste_masks_in_image` after the box expansion. `padded` holds n maps of
 // (size, size) floats (the probability map with one zero pixel on each side), `boxes` the expanded

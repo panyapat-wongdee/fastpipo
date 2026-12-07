@@ -54,42 +54,51 @@ std::int32_t last_nonzero(const std::uint8_t* row, std::int32_t w) {
 
 }  // namespace
 
+namespace {
+
+// Appends the tight crop of the h x w mask `m` to `out`, moved by (ox, oy); an empty mask gets a
+// crop of shape {0, 0} at offset {0, 0}. `out.indptr` must hold the start of the first crop.
+void append_tight(OwnedCrops& out, const std::uint8_t* m, std::int32_t h, std::int32_t w,
+                  std::int32_t ox, std::int32_t oy) {
+    std::int32_t y0 = h, y1 = -1, x0 = w, x1 = -1;
+    for (std::int32_t y = 0; y < h; ++y) {
+        const std::uint8_t* row = m + static_cast<std::size_t>(y) * w;
+        std::int32_t first = first_nonzero(row, w);
+        if (first < 0) continue;
+        std::int32_t last = last_nonzero(row, w);
+        y0 = std::min(y0, y);
+        y1 = y;
+        x0 = std::min(x0, first);
+        x1 = std::max(x1, last);
+    }
+    if (y1 < 0) {
+        out.offsets.insert(out.offsets.end(), {0, 0});
+        out.shapes.insert(out.shapes.end(), {0, 0});
+    } else {
+        const std::int32_t ch = y1 - y0 + 1, cw = x1 - x0 + 1;
+        out.offsets.insert(out.offsets.end(), {ox + x0, oy + y0});
+        out.shapes.insert(out.shapes.end(), {ch, cw});
+        const std::size_t base = out.data.size();
+        out.data.resize(base + static_cast<std::size_t>(ch) * cw);
+        for (std::int32_t y = 0; y < ch; ++y) {
+            const std::uint8_t* src = m + static_cast<std::size_t>(y0 + y) * w + x0;
+            std::uint8_t* dst = out.data.data() + base + static_cast<std::size_t>(y) * cw;
+            for (std::int32_t x = 0; x < cw; ++x) dst[x] = src[x] != 0;
+        }
+    }
+    out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
+}
+
+}  // namespace
+
 OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t h,
                           std::int32_t w) {
     OwnedCrops out;
-    out.indptr.assign(n + 1, 0);
-    out.offsets.assign(n * 2, 0);
-    out.shapes.assign(n * 2, 0);
+    out.indptr.assign(1, 0);
+    out.offsets.reserve(n * 2);
+    out.shapes.reserve(n * 2);
     const std::size_t plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
-    for (std::size_t i = 0; i < n; ++i) {
-        const std::uint8_t* m = dense + i * plane;
-        std::int32_t y0 = h, y1 = -1, x0 = w, x1 = -1;
-        for (std::int32_t y = 0; y < h; ++y) {
-            const std::uint8_t* row = m + static_cast<std::size_t>(y) * w;
-            std::int32_t first = first_nonzero(row, w);
-            if (first < 0) continue;
-            std::int32_t last = last_nonzero(row, w);
-            y0 = std::min(y0, y);
-            y1 = y;
-            x0 = std::min(x0, first);
-            x1 = std::max(x1, last);
-        }
-        if (y1 >= 0) {
-            const std::int32_t ch = y1 - y0 + 1, cw = x1 - x0 + 1;
-            out.offsets[2 * i] = x0;
-            out.offsets[2 * i + 1] = y0;
-            out.shapes[2 * i] = ch;
-            out.shapes[2 * i + 1] = cw;
-            const std::size_t base = out.data.size();
-            out.data.resize(base + static_cast<std::size_t>(ch) * cw);
-            for (std::int32_t y = 0; y < ch; ++y) {
-                const std::uint8_t* src = m + static_cast<std::size_t>(y0 + y) * w + x0;
-                std::uint8_t* dst = out.data.data() + base + static_cast<std::size_t>(y) * cw;
-                for (std::int32_t x = 0; x < cw; ++x) dst[x] = src[x] != 0;
-            }
-        }
-        out.indptr[i + 1] = static_cast<std::int64_t>(out.data.size());
-    }
+    for (std::size_t i = 0; i < n; ++i) append_tight(out, dense + i * plane, h, w, 0, 0);
     return out;
 }
 
@@ -400,6 +409,128 @@ void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const
             for (std::int32_t k = dc0; k < dc1; ++k) d[k] = row[k - dc0] > threshold;
         }
     }
+}
+
+namespace {
+
+// Conservative window of the placed result where `value > threshold` can hold, as output rows
+// [r0, r1) and columns [c0, c1) of the (out_h, out_w) result; r1 <= r0 means nothing can.
+//
+// The result at (r, c) reads the source window pixels (y.i0[r] | y.i1[r], x.i0[c] | x.i1[c]) of the
+// mid map `src`. If all four are <= s the output is <= threshold, provided s = threshold - margin
+// covers the rounding of the kernel fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d)):
+// with R the largest |source| and u = 2^-24, the weights satisfy w0 + w1 and h0 + h1 in [1 - u, 1 +
+// u] (each is a float32 rounding of a value in [0, 1]), so the exact weighted sum of values <= s is
+// at most s + u R. The roundings of w1 * b, of the first fma, of h1 * bot and of the last fma are
+// four relative errors of at most u on magnitudes of at most (1 + 2u) R, so they add at most 4 u R
+// plus u R for the weights of the second level and u R for the first. The computed value is
+// therefore below s + 8 u R. margin = 2^-20 R = 16 u R leaves a factor 2. Nearest copies a source
+// value (a + (+-0)), so its margin is 0 and a pixel is active exactly when `value > threshold`. The
+// window of each axis is the output indices whose source range meets the active source bounding box
+// (the source indices of an axis are non-decreasing, so they form one range).
+struct Window {
+    std::int32_t r0, r1, c0, c1;
+};
+
+Window threshold_window(const float* src, std::ptrdiff_t stride, const DecodeGeometry& g,
+                        const Axis& y, const Axis& x, float threshold) {
+    double margin = 0.0;
+    if (g.mode == Interp::Bilinear) {
+        float big = 0.0f;
+        for (std::int32_t r = 0; r < g.win_h; ++r) {
+            const float* row = src + static_cast<std::ptrdiff_t>(r) * stride;
+            for (std::int32_t c = 0; c < g.win_w; ++c) big = std::max(big, std::fabs(row[c]));
+        }
+        margin = std::ldexp(static_cast<double>(big), -20);
+    }
+    const double s = static_cast<double>(threshold) - margin;
+    std::int32_t ya0 = g.win_h, ya1 = -1, xa0 = g.win_w, xa1 = -1;
+    for (std::int32_t r = 0; r < g.win_h; ++r) {
+        const float* row = src + static_cast<std::ptrdiff_t>(r) * stride;
+        std::int32_t first = -1, last = -1;
+        for (std::int32_t c = 0; c < g.win_w; ++c)
+            if (static_cast<double>(row[c]) > s) {
+                if (first < 0) first = c;
+                last = c;
+            }
+        if (first < 0) continue;
+        ya0 = std::min(ya0, r);
+        ya1 = r;
+        xa0 = std::min(xa0, first);
+        xa1 = std::max(xa1, last);
+    }
+    Window w{0, 0, 0, 0};
+    if (ya1 < 0) return w;
+    auto range = [](const Axis& a, std::int32_t n, std::int32_t lo, std::int32_t hi,
+                    std::int32_t& first, std::int32_t& last) {
+        first = n;
+        last = -1;
+        for (std::int32_t j = 0; j < n; ++j)
+            if (a.i1[j] >= lo && a.i0[j] <= hi) {
+                first = std::min(first, j);
+                last = j;
+            }
+    };
+    std::int32_t rl, cl;
+    range(y, g.out_h, ya0, ya1, w.r0, rl);
+    range(x, g.out_w, xa0, xa1, w.c0, cl);
+    w.r1 = rl + 1;
+    w.c1 = cl + 1;
+    return w;
+}
+
+}  // namespace
+
+OwnedCrops decode_threshold_crops(const float* maps, std::int32_t n, const DecodeGeometry& g,
+                                  float threshold, std::uint8_t fill) {
+    const std::int32_t cvs_h = g.cvs_h(), cvs_w = g.cvs_w();
+    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+    OwnedCrops out;
+    out.indptr.assign(1, 0);
+    out.offsets.reserve(static_cast<std::size_t>(n) * 2);
+    out.shapes.reserve(static_cast<std::size_t>(n) * 2);
+    const bool empty = g.out_h == 0 || g.out_w == 0;
+    const bool whole = !empty && g.out_h == cvs_h && g.out_w == cvs_w;
+    std::vector<std::uint8_t> plane;
+    if (fill && !whole) {
+        // Everything outside the placed rectangle is set: decode the canvas in full.
+        plane.resize(static_cast<std::size_t>(cvs_h) * cvs_w);
+        for (std::int32_t i = 0; i < n; ++i) {
+            decode_threshold(maps, i, i + 1, g, threshold, plane.data(), nullptr, fill);
+            append_tight(out, plane.data(), cvs_h, cvs_w, 0, 0);
+        }
+        return out;
+    }
+    Axis y, x;
+    if (!empty) {
+        y = resize_axis(g.win_h, g.out_h, g.mode);
+        x = resize_axis(g.win_w, g.out_w, g.mode);
+    }
+    std::vector<float> scratch, row(static_cast<std::size_t>(g.out_w));
+    for (std::int32_t i = 0; i < n; ++i) {
+        Window w{0, 0, 0, 0};
+        std::ptrdiff_t stride = 0;
+        const float* src = nullptr;
+        if (!empty) {
+            const float* m = stage_one(maps + i * map_px, g, scratch, stride);
+            src = m + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+            w = threshold_window(src, stride, g, y, x, threshold);
+        }
+        if (w.r1 <= w.r0 || w.c1 <= w.c0) {
+            append_tight(out, nullptr, 0, 0, 0, 0);
+            continue;
+        }
+        const std::int32_t wh = w.r1 - w.r0, ww = w.c1 - w.c0;
+        plane.resize(static_cast<std::size_t>(wh) * ww);
+        for (std::int32_t r = w.r0; r < w.r1; ++r) {
+            bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, w.c0, w.c1, row.data(),
+                     g.out_w);
+            std::uint8_t* d = plane.data() + static_cast<std::size_t>(r - w.r0) * ww;
+            for (std::int32_t k = 0; k < ww; ++k) d[k] = row[k] > threshold;
+        }
+        append_tight(out, plane.data(), wh, ww, g.place_left + w.c0, g.place_top + w.r0);
+    }
+    return out;
 }
 
 void paste_threshold(const float* padded, std::int32_t size, const std::int64_t* boxes,

@@ -579,3 +579,13 @@ There is no reference for decoding masks of a cropped input, so this rule is Fas
 - **Decoding.** The model-input window is resized to the rectangle's size with the chosen `mode` (as an image of its own) and placed at `(y0, x0)` of the original image; every other pixel is `outside`. `output="crop"` equals the crop of the dense result.
 - `chain="direct"` with a crop raises (Hugging Face post-processing has no crop rule).
 - **Prototypes.** Boxes stay in original-image pixels. The fill stays inside each box: a pixel inside the box and outside the rectangle is `outside`, a pixel inside both follows the `process_mask_native` rule on the visible part, a pixel outside the box is `False`.
+
+## Crop windows for `resize_masks(output="crop")` (v0.12)
+
+`resize_masks(output="crop")` returns the same `CropMasks` as `CropMasks.from_dense(resize_masks(...))`, field for field, but decodes only a window of each mask instead of the whole image. The first resize (map to model input) is computed exactly as in the dense path. For the last resize, the active source pixels are those with `value > threshold - margin`; the window is the output rows and columns whose source indices meet the bounding box of the active pixels, and the decoded window is tightened to its set pixels.
+
+- `"bilinear"`: `margin = 2^-20 * R`, with `R` the largest absolute value in the source window. Four sources that are all at most `threshold - margin` cannot give an output above the threshold: the two weights of an axis sum to 1 within `u = 2^-24`, and the four roundings of the kernel `fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d))` add at most `8 u R` in total, so the computed value stays below `threshold - 2^-21 R`. This matters because the kernel can round a map of values equal to or just below the threshold up above it (found by search: threshold 0.1 or -3.3 on small maps); `tests/cpp/test_masks.cpp` (`test_window_threshold_plateau`) fails without the margin.
+- `"nearest"` and `"nearest_cv2"`: the output copies a source value, so the margin is 0.
+- A mask with no active source gets the empty crop `{0, 0}` at offset `{0, 0}`, as in the dense path.
+- With `outside=True` and a ResizeCrop meta, everything outside the visible rectangle is set, so the canvas is decoded in full; with `outside=False` the window stays inside the rectangle.
+- `masks_from_prototypes` and `paste_masks` still decode in chunks (their crop output is unchanged).

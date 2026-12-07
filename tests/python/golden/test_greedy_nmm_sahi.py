@@ -31,7 +31,7 @@ def compare(arr, metric, threshold, agnostic, record_property=None, check_ambigu
     # members per keeper: exact ordered lists
     indptr, indices = r.groups.indptr, r.groups.indices
     for t, keeper in enumerate(groups):
-        assert indices[indptr[t] : indptr[t + 1]].tolist() == list(groups[keeper]), f"keeper {keeper}"
+        assert indices[indptr[t] : indptr[t + 1]].tolist() == [keeper, *groups[keeper]], f"keeper {keeper}"
     assert r.boxes.shape == ref_boxes.shape
 
     ok = np.array([k not in flagged for k in r.keep.tolist()], dtype=bool)
@@ -41,7 +41,7 @@ def compare(arr, metric, threshold, agnostic, record_property=None, check_ambigu
     exact = bool(np.array_equal(r.boxes[ok], ref_boxes[ok].astype(np.float32)))
     if record_property:
         record_property("keepers", len(r.keep))
-        record_property("members", int(indices.size))
+        record_property("members", int(indices.size) - len(r.keep))
         record_property("boxes_bit_exact", exact)
         record_property("ambiguous_phase2_keepers", len(flagged))
     return exact

@@ -348,7 +348,7 @@ def equivalence_report(arr, preds, keep, indptr, indices, boxes, scores, class_i
                        metric, threshold, agnostic, sahi_backend):
     """Compare a FastPiPo result with SAHI's greedy NMM on the same input.
 
-    ``keep`` and ``indices`` must index into ``arr``. Runs SAHI with whatever backend is
+    ``keep`` and ``indices`` must index into ``arr``; each row of ``indices`` starts with its keeper. Runs SAHI with whatever backend is
     currently selected (``sahi_backend`` only labels it). Returns a dict. ``ok`` is True when
     keepers, order, members, classes, scores (bit-exact) and boxes (1e-5 rel / 1e-3 abs)
     match for every keeper not flagged as near the threshold in phase 2, and ``boxes_bit_exact``
@@ -374,7 +374,7 @@ def equivalence_report(arr, preds, keep, indptr, indices, boxes, scores, class_i
     if list(keep) == list(groups):
         rep["keepers_equal"] = True
         rep["members_equal"] = all(
-            list(indices[indptr[t] : indptr[t + 1]]) == list(groups[k]) for t, k in enumerate(groups)
+            list(indices[indptr[t] : indptr[t + 1]]) == [k, *groups[k]] for t, k in enumerate(groups)
         )
         ok = np.array([k not in flagged for k in groups], dtype=bool)
         rep["classes_equal"] = bool(np.array_equal(class_ids[ok], ref_classes[ok]))

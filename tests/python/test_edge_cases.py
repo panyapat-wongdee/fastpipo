@@ -14,6 +14,9 @@ CASES = [("nms", "sahi"), ("greedy_nmm", "sahi"), ("nmm", "sahi"), ("nms", "supe
 
 def same(a, b):
     for f in ("boxes", "scores", "class_ids", "keep"):
+        if getattr(a, f) is None:
+            assert getattr(b, f) is None, f
+            continue
         assert np.array_equal(getattr(a, f), getattr(b, f), equal_nan=True), f
     for f in ("indptr", "indices", "merged"):
         assert np.array_equal(getattr(a.groups, f), getattr(b.groups, f)), f
@@ -75,10 +78,10 @@ def test_nmm_threshold_zero_follows_sahi_match_all():
     for thr in (0.0, -1.0):
         r = fpp.nmm(boxes, scores, threshold=thr, metric="iou")
         assert r.keep.tolist() == [0, 1, 2]  # tied duplicates 1 and 2 stay separate keepers
-        assert r.groups.indptr.tolist() == [0, 1, 1, 1] and r.groups.indices.tolist() == [3]
+        assert r.groups.indptr.tolist() == [0, 2, 3, 4] and r.groups.indices.tolist() == [0, 3, 1, 2]
     r = fpp.nmm(boxes, scores, threshold=1e-3, metric="iou")  # general loop: 1 claims its duplicate 2
     assert r.keep.tolist() == [0, 1]
-    assert r.groups.indptr.tolist() == [0, 1, 2] and r.groups.indices.tolist() == [3, 2]
+    assert r.groups.indptr.tolist() == [0, 2, 4] and r.groups.indices.tolist() == [0, 3, 1, 2]
 
 
 @pytest.mark.parametrize("bad", [[1e19, 0.0], [-1e19, 0.0], [2.0**63, 0.0]])

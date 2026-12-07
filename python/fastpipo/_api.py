@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from . import _core, _obb
-from ._result import Groups, MergeResult
+from ._result import Groups, MergeResult, with_keeper
 
 _log = logging.getLogger("fastpipo")
 
@@ -200,12 +200,12 @@ def _run_core_obb(
         scores=os_,
         class_ids=oc,
         keep=keep,
-        groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
+        groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)),
     )
     weight = weight_xyxy if weight_xyxy is not None else _obb.corner_envelope(b)
     if method == "greedy_nmm":
         merged = _obb.merge_groups(b, weight, s, result)
-        sizes = np.diff(merged.groups.indptr)
+        sizes = np.diff(merged.groups.indptr) - 1
         out_dtype = np.dtype(np.float32) if np.all(sizes > 0) else np.result_type(np.float32, score_dtype)
         return dataclasses.replace(merged, scores=merged.scores.astype(out_dtype, copy=False))
     return MergeResult(
@@ -278,11 +278,22 @@ def _run_core(
         scores=os_,
         class_ids=oc,
         keep=keep,
-        groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
+        groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)),
     )
 
 
-def _merge_impl(
+def _merge_impl(*args, **kw) -> MergeResult:
+    """`_merge_raw`, then `class_ids=None` in the result when the caller gave no class ids."""
+    r = _merge_raw(*args, **kw)
+    return without_classes(r, args[3] if len(args) > 3 else kw.get("class_ids"))
+
+
+def without_classes(r: MergeResult, class_ids) -> MergeResult:
+    """`r` with `class_ids=None` when the call had none (the core numbers such rows 0)."""
+    return r if class_ids is not None else dataclasses.replace(r, class_ids=None)
+
+
+def _merge_raw(
     method,
     boxes,
     scores,

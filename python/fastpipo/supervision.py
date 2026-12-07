@@ -178,7 +178,7 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
     out = _select(detections, r.keep, with_mask=r.masks is None)  # copies, so the winners' columns are safe to edit
     if r.masks is not None:
         out.mask = to_compact_mask(r.masks) if _is_compact(detections.mask) else r.masks.to_dense()
-    merged = np.diff(r.groups.indptr) > 0
+    merged = np.diff(r.groups.indptr) > 1  # the keeper is the first member
     if corners is None:
         out.xyxy = r.boxes  # singletons are unchanged; merged groups get promote_types(input, float32)
     else:

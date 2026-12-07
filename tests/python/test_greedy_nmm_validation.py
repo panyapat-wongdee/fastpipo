@@ -19,7 +19,7 @@ def test_empty_input(dtype):
     r = fpp.greedy_nmm(np.zeros((0, 4), dtype=dtype), np.zeros(0, dtype=dtype))
     assert r.boxes.shape == (0, 4) and r.boxes.dtype == dtype
     assert r.scores.shape == (0,) and r.scores.dtype == dtype
-    assert r.class_ids.shape == (0,) and r.class_ids.dtype == np.int64
+    assert r.class_ids is None
     assert r.keep.shape == (0,) and r.keep.dtype == np.int64
     assert r.groups.indptr.tolist() == [0] and r.groups.indptr.dtype == np.int64
     assert r.groups.indices.shape == (0,) and r.groups.merged.dtype == np.bool_
@@ -106,10 +106,10 @@ def test_class_ids_handling():
         fpp.greedy_nmm(boxes, scores, np.array([0, 1, 2]))
 
 
-def test_no_class_ids_gives_zero_classes():
+def test_no_class_ids_gives_no_classes():
     boxes = np.array([[0, 0, 10, 10], [50, 50, 60, 60]], dtype=np.float32)
     r = fpp.greedy_nmm(boxes, np.array([0.9, 0.8], dtype=np.float32))
-    assert r.class_ids.tolist() == [0, 0]
+    assert r.class_ids is None
 
 
 def test_inverted_boxes_never_match():

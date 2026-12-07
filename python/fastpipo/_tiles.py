@@ -7,6 +7,7 @@ import logging
 import numpy as np
 
 from ._api import (
+    without_classes,
     _as_numeric,
     _check_bool,
     _check_finite,
@@ -70,7 +71,7 @@ def _validate_offsets(tile_offsets, t):
     return off
 
 
-def merge_tiles(
+def _merge_tiles_raw(
     boxes,
     scores,
     class_ids,
@@ -287,6 +288,15 @@ def merge_tiles(
         keep=idx[r.keep],
         groups=Groups(indptr=r.groups.indptr, indices=idx[r.groups.indices], merged=r.groups.merged),
     )
+
+
+def merge_tiles(*args, **kw):
+    r = _merge_tiles_raw(*args, **kw)
+    class_ids = args[2] if len(args) > 2 else kw.get("class_ids")
+    return without_classes(r, class_ids) if isinstance(r, MergeResult) else r
+
+
+merge_tiles.__doc__ = _merge_tiles_raw.__doc__
 
 
 def _merge_soft_wbf(

@@ -24,7 +24,7 @@ def test_obb_x_shape_not_suppressed():
     assert fpp.nms(obb, scores, threshold=0.5).tolist() == [0, 1]
     assert fpp.nms(envelope(obb), scores, threshold=0.5, semantics="supervision").tolist() == [0]
     r = fpp.greedy_nmm(obb, scores, metric="iou", threshold=0.5)
-    assert np.diff(r.groups.indptr).tolist() == [0, 0]
+    assert np.diff(r.groups.indptr).tolist() == [1, 1]
     assert r.keep.tolist() == [0, 1]
 
 
@@ -36,7 +36,7 @@ def test_obb_degenerate_quads():
     scores = np.array([0.9, 0.85, 0.84, 0.8, 0.7])
     r = fpp.greedy_nmm(obb, scores, metric="iou", threshold=0.3)
     assert r.keep.tolist() == [0, 1, 2, 4]
-    assert r.groups.indices.tolist() == [3]  # only the real near-duplicate is a member
+    assert r.groups.indices.tolist() == [0, 3, 1, 2, 4]  # only the real near-duplicate joins keeper 0
     assert np.array_equal(r.boxes[1], point) and np.array_equal(r.boxes[2], line)
     assert fpp.nms(obb, scores, threshold=0.3).tolist() == [0, 1, 2, 4]
 
@@ -56,7 +56,7 @@ def test_obb_result_shapes():
     s = np.array([0.9, 0.8, 0.7])
     r = fpp.greedy_nmm(obb, s, metric="iou", threshold=0.5)
     assert r.boxes.shape == (2, 4, 2) and r.xyxy.shape == (2, 4)
-    assert r.groups.indices.tolist() == [1]  # the first two merge
+    assert r.groups.indices.tolist() == [0, 1, 2]  # the first two merge
     assert np.array_equal(r.xyxy, envelope(r.boxes))
     n = fpp.nms_result(obb, s, threshold=0.5)
     assert n.xyxy.shape == (n.boxes.shape[0], 4)

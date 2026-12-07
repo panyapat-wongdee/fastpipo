@@ -21,7 +21,7 @@ K = 2**20  # coordinates up to 3 * 2^20 stay exact in float32
 
 def members_of(result):
     g = result.groups
-    return {int(k): g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() for t, k in enumerate(result.keep)}
+    return {int(k): g.indices[g.indptr[t] + 1 : g.indptr[t + 1]].tolist() for t, k in enumerate(result.keep)}
 
 
 # ---------------------------------------------------------------- exact boundary
@@ -63,7 +63,7 @@ def test_phase2_equality_on_grown_box(backend):
     arr = _case([[0, 0, 10, 10], [0, 0, 20, 10], [0, 0, 10, 10]], [0.9, 0.8, 0.7])
     compare(arr, "iou", 0.5, False, check_ambiguity=False)
     r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou")
-    assert r.groups.merged.tolist() == [True, True]
+    assert r.groups.merged.tolist() == [True, True, True]
     assert r.boxes.tolist() == [[0, 0, 20, 10]]
 
 
@@ -72,7 +72,7 @@ def test_phase2_member_dropped_just_below_grown_threshold(backend):
     arr = _case([[0, 0, 10, 10], [0, 0, 20, 10], [0, 0, 9, 10]], [0.9, 0.8, 0.7])
     compare(arr, "iou", 0.5, False, check_ambiguity=False)
     r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou")
-    assert r.groups.merged.tolist() == [True, False]
+    assert r.groups.merged.tolist() == [True, True, False]
 
 
 # ------------------------------------------------------------ exact-tie stress

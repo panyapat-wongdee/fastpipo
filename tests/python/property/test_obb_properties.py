@@ -35,7 +35,7 @@ def test_nms_is_a_subset_of_the_input(case):
 def test_greedy_nmm_groups_are_disjoint_and_complete(case):
     corners, scores, classes, thr, metric = case
     r = fpp.greedy_nmm(corners, scores, classes, threshold=thr, metric=metric)
-    seen = np.concatenate([r.keep, r.groups.indices])
+    seen = r.groups.indices  # keepers included
     assert sorted(seen.tolist()) == list(range(len(scores)))
 
 

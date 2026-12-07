@@ -74,7 +74,7 @@ def compare_tiles(raw, counts, offsets, metric, threshold, agnostic, record_prop
     assert r.keep.tolist() == [int(kept[k]) for k in groups]
     g = r.groups
     for t, keeper in enumerate(groups):
-        assert g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() == [int(kept[j]) for j in groups[keeper]]
+        assert g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() == [int(kept[j]) for j in (keeper, *groups[keeper])]
     assert r.boxes.shape == ref_boxes.shape
 
     ok = np.array([k not in flagged for k in groups], dtype=bool)

@@ -16,9 +16,9 @@ def test_abc_example():
     assert r.boxes.tolist() == [[0, 0, 20, 10]]
     assert r.scores.tolist() == [np.float32(0.9)]
     assert r.keep.tolist() == [0]
-    assert r.groups.indptr.tolist() == [0, 2]
-    assert r.groups.indices.tolist() == [1, 2]
-    assert r.groups.merged.tolist() == [True, False]  # C is dropped, not merged
+    assert r.groups.indptr.tolist() == [0, 3]
+    assert r.groups.indices.tolist() == [0, 1, 2]
+    assert r.groups.merged.tolist() == [True, True, False]  # C is dropped, not merged
 
 
 def test_equal_scores_ordered_by_coordinates():
@@ -35,8 +35,8 @@ def test_exact_duplicates_ordered_by_index():
     scores = f32([0.5, 0.5, 0.5])
     r = fpp.greedy_nmm(boxes, scores, threshold=0.5, metric="iou")
     assert r.keep.tolist() == [0]
-    assert r.groups.indices.tolist() == [1, 2]
-    assert r.groups.merged.tolist() == [True, True]
+    assert r.groups.indices.tolist() == [0, 1, 2]
+    assert r.groups.merged.tolist() == [True, True, True]
 
 
 def test_zero_area_boxes_never_match():
@@ -45,7 +45,7 @@ def test_zero_area_boxes_never_match():
     for metric in ("iou", "ios"):
         r = fpp.greedy_nmm(boxes, scores, threshold=0.5, metric=metric)
         assert r.keep.tolist() == [0, 1, 2]
-        assert r.groups.indices.size == 0
+        assert r.groups.indices.tolist() == [0, 1, 2]  # three keepers, no other members
 
 
 def test_threshold_one_requires_identical_boxes():
@@ -53,7 +53,7 @@ def test_threshold_one_requires_identical_boxes():
     scores = f32([0.9, 0.8, 0.7])
     r = fpp.greedy_nmm(boxes, scores, threshold=1.0, metric="iou")
     assert r.keep.tolist() == [0, 2]
-    assert r.groups.indices.tolist() == [1]
+    assert r.groups.indices.tolist() == [0, 1, 2]
 
 
 def test_threshold_zero_matches_everything_in_class():
@@ -63,8 +63,8 @@ def test_threshold_zero_matches_everything_in_class():
     r = fpp.greedy_nmm(boxes, scores, classes, threshold=0.0, metric="iou")
     assert r.keep.tolist() == [0, 3]
     assert r.boxes.tolist() == [[0, 0, 210, 110], [0, 0, 1, 1]]
-    assert r.groups.indices.tolist() == [1, 2]
-    assert r.groups.merged.tolist() == [True, True]
+    assert r.groups.indices.tolist() == [0, 1, 2, 3]
+    assert r.groups.merged.tolist() == [True, True, True, True]
     assert r.scores.tolist() == [np.float32(0.9), np.float32(0.6)]
     # Same result without the grid being involved at all.
     r2 = fpp._api._greedy_nmm_impl(

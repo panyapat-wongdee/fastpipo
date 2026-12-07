@@ -56,8 +56,8 @@ def test_greedy_nmm_groups_match_supervision(dataset, dtype, threshold, metric, 
         semantics="supervision",
     )
     ours = [
-        [int(k)] + r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist()
-        for t, k in enumerate(r.keep)
+        r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist()
+        for t in range(len(r.keep))
     ]
     assert ours == groups
     assert r.groups.merged.all()

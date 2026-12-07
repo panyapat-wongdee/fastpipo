@@ -249,7 +249,7 @@ def check_nmm(case, adapter_cls):
     r = fpp.sahi.nmm(arr, threshold=THRESHOLD, metric="ios")
     split = int(bc.ambiguous_pairs(arr, "ios", THRESHOLD, False, near=False).shape[0])
     members_equal = list(r.keep) == list(groups) and all(
-        list(r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]]) == list(groups[k])
+        list(r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]]) == [k, *groups[k]]
         for t, k in enumerate(groups)
     )
     out = adapter_cls(match_threshold=THRESHOLD, match_metric="IOS", class_agnostic=False)(list(preds))

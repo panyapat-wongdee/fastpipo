@@ -139,7 +139,7 @@ class _FastMergePostprocess(_FastPostprocess):
         phase2 = (np.ascontiguousarray(arr64[:, :4]), np.ascontiguousarray(arr64[:, 4]))
         r = self._run(arr, phase2)
         merged_cum = np.concatenate(([0], np.cumsum(r.groups.merged, dtype=np.int64)))
-        has_merge = (merged_cum[r.groups.indptr[1:]] - merged_cum[r.groups.indptr[:-1]]) > 0
+        has_merge = (merged_cum[r.groups.indptr[1:]] - merged_cum[r.groups.indptr[:-1]]) > 1  # the keeper counts as merged
         keep = r.keep.tolist()
         if not has_merge.any():
             return [preds[k] for k in keep]
@@ -182,7 +182,7 @@ class _FastMergePostprocess(_FastPostprocess):
         out = []
         for t, k in enumerate(keep):
             pred = preds[k]
-            for pos in range(indptr[t], indptr[t + 1]):
+            for pos in range(indptr[t] + 1, indptr[t + 1]):  # the first member is the keeper
                 if merged[pos]:
                     pred = merge_object_prediction_pair(pred, preds[int(indices[pos])])
             out.append(pred)

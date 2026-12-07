@@ -31,7 +31,7 @@ def compare_pr(arr, metric, threshold, agnostic):
     )
     assert r.keep.tolist() == list(groups)
     for t, keeper in enumerate(groups):
-        assert r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist() == list(groups[keeper])
+        assert r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist() == [keeper, *groups[keeper]]
     assert r.groups.merged.all()
     expected = ref.sahi_nmm_pr1524(ref.to_object_predictions(arr), metric, threshold, agnostic)
     boxes, scores, classes, _ = as_arrays(expected)
@@ -68,7 +68,7 @@ def test_pr_example(agnostic, backend):
     assert r.boxes.tolist() == [[0, 0, 20, 10]]
     old = fpp.nmm(PR_EXAMPLE[:, :4], PR_EXAMPLE[:, 4], threshold=0.3, metric="iou")
     assert old.boxes.tolist() == [[0, 0, 15, 10]]  # SAHI 0.14.1 drops the third box
-    assert old.groups.merged.tolist() == [True, False]
+    assert old.groups.merged.tolist() == [True, True, False]
     released = ref.sahi_post("nmm", ref.to_object_predictions(PR_EXAMPLE), "iou", 0.3, agnostic)
     assert [p.bbox.to_xyxy() for p in released] == [[0, 0, 15, 10]]
 

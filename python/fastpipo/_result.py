@@ -27,6 +27,25 @@ class Groups:
     merged: np.ndarray
 
 
+def with_keeper(keep: np.ndarray, indptr: np.ndarray, indices: np.ndarray, merged: np.ndarray) -> Groups:
+    """Public `Groups` from the core layout, which lists only the members other than the keeper.
+
+    Each row gets its keeper (`keep[k]`) first, flagged as merged.
+    """
+    k = keep.shape[0]
+    new_indptr = indptr + np.arange(k + 1, dtype=np.int64)
+    first = new_indptr[:-1]
+    out_idx = np.empty(indices.shape[0] + k, dtype=np.int64)
+    out_merged = np.empty(indices.shape[0] + k, dtype=np.bool_)
+    rest = np.ones(out_idx.shape[0], dtype=np.bool_)
+    rest[first] = False
+    out_idx[first] = keep
+    out_idx[rest] = indices
+    out_merged[first] = True
+    out_merged[rest] = merged
+    return Groups(indptr=new_indptr, indices=out_idx, merged=out_merged)
+
+
 @dataclass(frozen=True, eq=False)
 class MergeResult:
     """Result of `nms`, `greedy_nmm`, `nmm` and `merge_tiles` (box methods other than soft NMS and WBF).

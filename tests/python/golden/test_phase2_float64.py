@@ -40,7 +40,7 @@ def sahi_inputs():
 
 def float32_phase2_would_drop_the_third_box(arr):
     r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=THRESHOLD, metric="iou")
-    return r.groups.merged.tolist() == [True, False]
+    return r.groups.merged.tolist() == [True, True, False]
 
 
 def test_the_case_separates_float32_and_float64_phase2(backend):
@@ -59,7 +59,7 @@ def test_merge_tiles_is_bit_exact(method, backend):
         metric="iou", class_agnostic=True,
     )
     b, s, _, _ = as_arrays(expected)
-    assert r.groups.merged.tolist() == [True, True]
+    assert r.groups.merged.tolist() == [True, True, True]
     assert np.array_equal(r.boxes, b) and np.array_equal(r.scores, s)
 
 

@@ -64,7 +64,7 @@ def case(boxes, scores, classes=None):
 
 def members_of(result):
     g = result.groups
-    return {int(k): g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() for t, k in enumerate(result.keep)}
+    return {int(k): g.indices[g.indptr[t] + 1 : g.indptr[t + 1]].tolist() for t, k in enumerate(result.keep)}
 
 
 def ours(method, arr, metric, threshold, agnostic, **kw):
@@ -91,7 +91,7 @@ def compare(method, arr, metric, threshold, agnostic, record_property=None, chec
         assert np.array_equal(r.boxes.astype(np.float64), ref_boxes)
         assert np.array_equal(r.scores.astype(np.float64), ref_scores)
         assert np.array_equal(r.class_ids, ref_classes)
-        assert not r.groups.merged.any()
+        assert int(r.groups.merged.sum()) == len(r.keep)  # only the keepers count as merged
         if record_property:
             record_property("keepers", len(r.keep))
         return True
@@ -103,7 +103,7 @@ def compare(method, arr, metric, threshold, agnostic, record_property=None, chec
     assert r.keep.tolist() == list(groups)
     indptr, indices = r.groups.indptr, r.groups.indices
     for t, keeper in enumerate(groups):
-        assert indices[indptr[t] : indptr[t + 1]].tolist() == list(groups[keeper]), f"keeper {keeper}"
+        assert indices[indptr[t] : indptr[t + 1]].tolist() == [keeper, *groups[keeper]], f"keeper {keeper}"
     assert r.boxes.shape == ref_boxes.shape
     ok = np.array([k not in flagged for k in r.keep.tolist()], dtype=bool)
     assert np.array_equal(r.class_ids[ok], ref_classes[ok])
@@ -112,7 +112,7 @@ def compare(method, arr, metric, threshold, agnostic, record_property=None, chec
     exact = bool(np.array_equal(r.boxes[ok], ref_boxes[ok].astype(np.float32)))
     if record_property:
         record_property("keepers", len(r.keep))
-        record_property("members", int(indices.size))
+        record_property("members", int(indices.size) - len(r.keep))
         record_property("boxes_bit_exact", exact)
         record_property("ambiguous_phase2_keepers", len(flagged))
     return exact

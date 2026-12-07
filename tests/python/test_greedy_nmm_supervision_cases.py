@@ -16,7 +16,7 @@ def run(boxes, scores, classes=None, dtype=np.float32, **kw):
 
 
 def members(r, t):
-    return r.groups.indices[r.groups.indptr[t] : r.groups.indptr[t + 1]].tolist()
+    return r.groups.indices[r.groups.indptr[t] + 1 : r.groups.indptr[t + 1]].tolist()  # without the keeper
 
 
 def test_area_weighted_score():
@@ -27,7 +27,7 @@ def test_area_weighted_score():
     assert r.scores.dtype == np.float32 and r.scores[0] == expected
     assert r.scores[0] == pytest.approx(0.8, abs=1e-6)
     assert r.boxes.tolist() == [A]
-    assert members(r, 0) == [1] and r.groups.merged.tolist() == [True]
+    assert members(r, 0) == [1] and r.groups.merged.tolist() == [True, True]
 
 
 def test_union_box_and_keeper_class():
@@ -55,11 +55,11 @@ def test_every_member_merges_without_recheck():
     boxes, scores = [A, [0, 0, 20, 10], [0, 0, 10, 5]], [0.9, 0.8, 0.7]
     r = run(boxes, scores, threshold=0.5)
     assert r.keep.tolist() == [0]
-    assert members(r, 0) == [1, 2] and r.groups.merged.tolist() == [True, True]
+    assert members(r, 0) == [1, 2] and r.groups.merged.tolist() == [True, True, True]
     s = fpp.greedy_nmm(
         np.array(boxes, np.float32), np.array(scores, np.float32), threshold=0.5, metric="iou"
     )
-    assert s.groups.merged.tolist() == [True, False]
+    assert s.groups.merged.tolist() == [True, True, False]
 
 
 def test_threshold_zero_requires_positive_overlap():

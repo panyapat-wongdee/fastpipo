@@ -34,7 +34,7 @@ def test_empty_masks_never_suppress_or_merge():
     assert keep.tolist() == [0, 1]  # the empty mask (best score) suppressed nothing; 2 duplicates 1
     r = fpp.greedy_nmm(b, [0.99, 0.9, 0.8], masks=m, threshold=0.0, metric="iou")
     assert r.keep.tolist() == [0, 1]
-    assert r.groups.indices.tolist() == [2]
+    assert r.groups.indices.tolist() == [0, 1, 2]
     d = r.masks
     assert not d[0].any() and d[1].sum() == 10
 
@@ -57,8 +57,8 @@ def test_greedy_nmm_merged_row():
     r = fpp.greedy_nmm(b, s, c, masks=m, threshold=0.3, metric="iou")
     # IoU(0,1) = 6/14 merges; the union [0,14) vs mask 2 [8,18): 6/18 >= 0.3 merges too (transitive)
     assert r.keep.tolist() == [0, 3]
-    assert r.groups.indptr.tolist() == [0, 2, 2]
-    assert r.groups.indices.tolist() == [1, 2]
+    assert r.groups.indptr.tolist() == [0, 3, 4]
+    assert r.groups.indices.tolist() == [0, 1, 2, 3]
     members = [0, 1, 2]
     areas = np.array([(b[i, 2] - b[i, 0]) * (b[i, 3] - b[i, 1]) for i in members], np.float64)
     conf = s[members].astype(np.float64)

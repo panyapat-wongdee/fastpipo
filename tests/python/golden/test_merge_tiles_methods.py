@@ -61,7 +61,7 @@ def test_merge_tiles_matches_sahi(dataset, metric, agnostic, size, method, backe
     assert r.keep.tolist() == [int(kept[k]) for k in groups]
     g = r.groups
     for t, keeper in enumerate(groups):
-        assert g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() == [int(kept[j]) for j in groups[keeper]]
+        assert g.indices[g.indptr[t] : g.indptr[t + 1]].tolist() == [int(kept[j]) for j in (keeper, *groups[keeper])]
     ok = np.array([k not in flagged for k in groups], dtype=bool)
     assert np.array_equal(r.class_ids[ok], ref_classes[ok])
     assert np.array_equal(r.scores[ok].astype(np.float64), ref_scores[ok])

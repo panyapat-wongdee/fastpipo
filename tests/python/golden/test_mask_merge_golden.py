@@ -95,7 +95,7 @@ def test_greedy_nmm_matches_supervision(n, seed, metric, agnostic, thr, compact)
     got_in = fpp.CropMasks.from_dense(dense) if compact else m
     r = fpp.greedy_nmm(b, s, c, masks=got_in, threshold=thr, metric=metric, class_agnostic=agnostic)
     want_groups = ian.mask_non_max_merge(predictions(b, s, c, agnostic), dense, thr, overlap_metric=METRICS[metric])
-    got_groups = [[int(k)] + r.groups.indices[r.groups.indptr[i] : r.groups.indptr[i + 1]].tolist() for i, k in enumerate(_leaders(r, want_groups))]
+    got_groups = [r.groups.indices[r.groups.indptr[i] : r.groups.indptr[i + 1]].tolist() for i in range(len(r.keep))]
     assert got_groups == want_groups
     assert np.array_equal(r.boxes, want.xyxy) and r.boxes.dtype == want.xyxy.dtype
     assert np.array_equal(r.scores, want.confidence) and r.scores.dtype == want.confidence.dtype
@@ -108,10 +108,6 @@ def test_greedy_nmm_matches_supervision(n, seed, metric, agnostic, thr, compact)
         assert np.array_equal(gm, wm)
     else:
         assert np.array_equal(gm, wm)
-
-
-def _leaders(r, want_groups):
-    return [g[0] for g in want_groups]
 
 
 @pytest.mark.parametrize("n,seed", CASES)

@@ -65,7 +65,7 @@ def merge_groups(corners, weight_xyxy, scores, result: MergeResult) -> MergeResu
     """Fill the merged rows of an OBB greedy-NMM core result.
 
     ``corners`` (N, 4, 2), ``weight_xyxy`` (N, 4) and ``scores`` (N,) are the validated inputs.
-    ``result`` holds each keeper's own corners and score. Groups with members become the merged
+    ``result`` holds each keeper's own corners and score. Groups with more than one member become the merged
     corners, envelope and weighted score; singletons are returned unchanged. The winner is the
     keeper: it has the highest score of its group and comes first, as in supervision.
     """
@@ -76,8 +76,8 @@ def merge_groups(corners, weight_xyxy, scores, result: MergeResult) -> MergeResu
     xyxy_dtype = np.result_type(weight_xyxy.dtype, corners.dtype)
     xyxy = np.ascontiguousarray(weight_xyxy[keep], dtype=xyxy_dtype)
     sizes = np.diff(indptr)
-    for k in np.nonzero(sizes > 0)[0]:
-        members = np.concatenate(([keep[k]], indices[indptr[k] : indptr[k + 1]]))
+    for k in np.nonzero(sizes > 1)[0]:
+        members = indices[indptr[k] : indptr[k + 1]]
         confidences = scores[members].astype(np.float64)
         out_scores[k] = _merged_score(weight_xyxy[members], confidences, out_scores[k])
         merged = _merge_corners(corners[members])

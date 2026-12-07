@@ -79,9 +79,9 @@ def test_groups_list_suppressed_boxes():
         np.array([A, A, FAR, A], np.float32), np.array([0.9, 0.8, 0.7, 0.6], np.float32), threshold=0.5
     )
     assert r.keep.tolist() == [0, 2]
-    assert r.groups.indptr.tolist() == [0, 2, 2]
-    assert r.groups.indices.tolist() == [1, 3]
-    assert not r.groups.merged.any()
+    assert r.groups.indptr.tolist() == [0, 3, 4]
+    assert r.groups.indices.tolist() == [0, 1, 3, 2]  # the keeper first, then the boxes it suppressed
+    assert r.groups.merged.tolist() == [True, False, False, True]
     assert np.array_equal(r.boxes, np.array([A, FAR], np.float32))
     assert r.scores.tolist() == pytest.approx([0.9, 0.7])
 
@@ -131,5 +131,5 @@ def test_merge_tiles_nms():
     )
     assert r.keep.tolist() == [0]
     assert r.boxes.tolist() == [[5, 0, 15, 10]]
-    assert r.groups.indices.tolist() == [1]
-    assert not r.groups.merged.any()
+    assert r.groups.indices.tolist() == [0, 1]
+    assert r.groups.merged.tolist() == [True, False]

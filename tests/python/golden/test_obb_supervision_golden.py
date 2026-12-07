@@ -79,8 +79,8 @@ def test_obb_greedy_nmm_matches_supervision(n, dtype, shift, thr, metric, agnost
         corners, scores, classes, threshold=thr, metric=metric, class_agnostic=agnostic, xyxy=env
     )
     # Groups: keeper first, then members by descending score, in supervision's output order.
-    mine = [[int(k), *got.groups.indices[got.groups.indptr[i] : got.groups.indptr[i + 1]].tolist()]
-            for i, k in enumerate(got.keep)]
+    mine = [got.groups.indices[got.groups.indptr[i] : got.groups.indptr[i + 1]].tolist()
+            for i in range(len(got.keep))]
     assert mine == [list(map(int, g)) for g in ref_groups]
     assert np.array_equal(got.boxes, ref.data["xyxyxyxy"])
     assert got.boxes.dtype == ref.data["xyxyxyxy"].dtype

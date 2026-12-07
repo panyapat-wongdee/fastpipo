@@ -53,18 +53,13 @@ def test_nms_is_a_subset_and_dense_equals_crop(p):
 def test_nmm_groups_partition_and_union_is_or(p):
     masks, boxes, scores, classes, thr, metric, agnostic = p
     r = fpp.greedy_nmm(boxes, scores, classes, masks=masks, threshold=thr, metric=metric, class_agnostic=agnostic)
-    members = np.concatenate([_leaders(r), r.groups.indices])
+    members = r.groups.indices  # keepers included
     assert sorted(members.tolist()) == list(range(len(boxes)))  # disjoint and covering
     for g in range(len(r.keep)):
-        group = np.concatenate([[_leaders(r)[g]], r.groups.indices[r.groups.indptr[g] : r.groups.indptr[g + 1]]]).astype(int)
+        group = r.groups.indices[r.groups.indptr[g] : r.groups.indptr[g + 1]].astype(int)
         assert np.array_equal(r.masks[g], np.logical_or.reduce(masks[group]))
     c = fpp.greedy_nmm(boxes, scores, classes, masks=fpp.CropMasks.from_dense(masks), threshold=thr, metric=metric, class_agnostic=agnostic)
     assert np.array_equal(c.masks.to_dense(), r.masks) and np.array_equal(c.scores, r.scores) and np.array_equal(c.boxes, r.boxes)
-
-
-def _leaders(r):
-    # `keep` holds the winner of each group, which is the leader (the best score of the group)
-    return r.keep
 
 
 @settings(max_examples=120, deadline=None)

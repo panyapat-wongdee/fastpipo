@@ -119,12 +119,12 @@ def test_nms_keeps_a_subset_without_matching_pairs(semantics, data, opt):
 def test_groups_partition_the_input(method, semantics, data, opt):
     r = run(method, semantics, data, opt)
     n = len(data[0])
-    everyone = np.concatenate([r.keep, r.groups.indices])
+    everyone = r.groups.indices  # keepers included
     assert sorted(everyone.tolist()) == list(range(n))
     assert r.groups.indptr[0] == 0 and r.groups.indptr[-1] == r.groups.indices.size
     assert np.all(np.diff(r.groups.indptr) >= 0)
     if method == "nms":
-        assert not r.groups.merged.any()
+        assert int(r.groups.merged.sum()) == len(r.keep)
 
 
 def by_keeper(r, relabel):
@@ -133,7 +133,7 @@ def by_keeper(r, relabel):
     out = {}
     for t, k in enumerate(r.keep.tolist()):
         members = relabel[g.indices[g.indptr[t] : g.indptr[t + 1]]].tolist()
-        out[int(relabel[k])] = (members, r.boxes[t].tolist(), float(r.scores[t]), int(r.class_ids[t]))
+        out[int(relabel[k])] = (members, r.boxes[t].tolist(), float(r.scores[t]), None if r.class_ids is None else int(r.class_ids[t]))
     return out
 
 

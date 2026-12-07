@@ -21,7 +21,7 @@ from ._api import (
     _prepare_scores,
 )
 from ._masks import CropMasks, _as_crops, _like_input
-from ._result import Groups, MergeResult, SoftNmsResult
+from ._result import Groups, MergeResult, SoftNmsResult, with_keeper
 
 _DROP_IN = "fpp.sahi.FastNMSPostprocess / FastNMMPostprocess / FastGreedyNMMPostprocess"
 
@@ -121,7 +121,7 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
         scores=np.ascontiguousarray(s[keep]),
         class_ids=np.zeros(len(keep), dtype=np.int64) if c is None else np.ascontiguousarray(c[keep]),
         keep=keep,
-        groups=Groups(indptr=indptr, indices=indices.astype(np.int64), merged=np.zeros(indices.shape[0], dtype=np.bool_)),
+        groups=with_keeper(keep, indptr, indices.astype(np.int64), np.zeros(indices.shape[0], dtype=np.bool_)),
         masks=out_masks,
     )
 
@@ -159,17 +159,13 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
             out_classes[g] = c[mem[winner]]
     score_dtype = np.float32 if np.all(sizes > 1) else np.result_type(np.float32, s.dtype)
     out_scores = out_scores.astype(score_dtype, copy=False)
-    rest = np.ones(len(members_all), dtype=bool)
-    rest[indptr_all[:-1]] = False
-    g_indptr = np.zeros(k + 1, dtype=np.int64)
-    np.cumsum(sizes - 1, out=g_indptr[1:])
     union = CropMasks(u_data.view(np.bool_), u_indptr, u_offsets, u_shapes, crops.image_shape)
     return MergeResult(
         boxes=out_boxes,
         scores=out_scores,
         class_ids=out_classes,
         keep=keep,
-        groups=Groups(indptr=g_indptr, indices=np.ascontiguousarray(members_all[rest]), merged=np.ones(int(rest.sum()), dtype=np.bool_)),
+        groups=Groups(indptr=indptr_all, indices=np.ascontiguousarray(members_all, dtype=np.int64), merged=np.ones(len(members_all), dtype=np.bool_)),
         masks=_like_input(union, was_dense),
     )
 

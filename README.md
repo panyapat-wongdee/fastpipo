@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.9.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.10.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -86,12 +86,12 @@ tile_counts = [1, 2]                  # rows per tile
 tile_offsets = [[0, 0], [5, 0]]       # (x, y) of each tile in the full image
 
 result = fpp.merge_tiles(
-    boxes, scores, class_ids, tile_counts, tile_offsets,
-    full_shape=(3000, 4000), method="greedy_nmm", threshold=0.5, metric="ios",
+    boxes, scores, class_ids, tile_counts=tile_counts, tiles=tile_offsets,
+    image_shape=(3000, 4000), method="greedy_nmm", threshold=0.5, metric="ios",
 )
-result.boxes, result.scores, result.class_ids   # merged detections
+result.boxes, result.scores, result.class_ids   # merged detections (class_ids is None without class ids)
 result.keep                                      # input row of each kept box
-result.groups                                    # phase 1 members per kept box (CSR arrays)
+result.groups                                    # members per kept box, the keeper first (CSR arrays)
 ```
 
 `merge_tiles` applies SAHI's clamp, filter and offset steps, then merges; with SAHI semantics the
@@ -101,7 +101,7 @@ filter, NumPy type promotion). If your boxes are already in full-image coordinat
 functions directly:
 
 ```python
-fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # indices of kept boxes
+fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # a MergeResult; .keep are the kept indices
 fpp.greedy_nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")
 fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM (SAHI's NMM)
 fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as in SAHI 0.14.2 (PR #1524)
@@ -124,7 +124,7 @@ scores = np.array([0.9, 0.8], dtype=np.float32)
 r = fpp.greedy_nmm(corners, scores, class_ids=None, threshold=0.5, metric="iou")
 r.boxes   # (K, 4, 2) merged corners
 r.xyxy    # (K, 4) envelopes of the merged corners
-fpp.nms(corners, scores, threshold=0.5)          # indices of kept boxes
+fpp.nms(corners, scores, threshold=0.5).keep    # indices of kept boxes
 ```
 
 `fpp.soft_nms(corners, scores, class_ids, sigma=0.5)` reproduces supervision's oriented soft-NMS and returns
@@ -148,9 +148,11 @@ come from it):
 tiles = fpp.tile_grid(image.shape[:2], 512, overlap_ratio=0.2).with_full_image()
 crops = fpp.crop_tiles(image, tiles)          # views, no copy; the last one is the whole image
 # ... run your model on each crop; concatenate boxes, scores, class_ids; count rows per crop ...
-result = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles)
+result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles)
 
 tiles = fpp.tile_grid(image.shape[:2], 512, overlap_px=100, semantics="supervision")
+# a pair (tile size or overlap) needs order="hw" or order="wh"; scalars do not
+tiles = fpp.tile_grid(image.shape[:2], (512, 384), overlap_px=(100, 80), order="wh", semantics="supervision")
 ```
 
 Call `with_full_image()` only for more than one tile: SAHI skips its full-image pass when there is a
@@ -248,7 +250,7 @@ without clamping to [0, 1]:
 ```python
 result = fpp.weighted_boxes_fusion(
     boxes,                       # (N, 2, 3) float, or (N, 2) for line segments
-    scores, class_ids, iou_threshold=0.3, model_ids=model_ids, model_weights=[1.0, 1.0, 1.0],
+    scores, class_ids, threshold=0.3, model_ids=model_ids, model_weights=[1.0, 1.0, 1.0],
 )
 result.boxes, result.scores, result.class_ids   # (K, 2, 3), (K,), (K,) int64; result.groups lists the members
 ```
@@ -332,9 +334,9 @@ masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Ma
 # the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool
 
 # NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit with distinct scores)
-keep = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)
+r = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)   # r.keep, r.masks
 r = fpp.greedy_nmm(boxes, scores, class_ids, masks=masks, threshold=0.5, metric="ios")   # r.masks: merged masks
-r = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles, masks=tile_masks, method="greedy_nmm")
+r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, masks=tile_masks, method="greedy_nmm")
 # tiles is an fpp.Tiles (its image_shape is used); with an array of offsets pass image_shape=(H, W) instead
 ```
 
@@ -372,7 +374,8 @@ reproduced. They differ, on purpose:
 | NMS match | `metric >= threshold` | `metric > threshold` |
 | Greedy NMM | phase 2 re-checks each member against the grown box and can drop it | every member merges; score is the area-weighted mean |
 | Transitive NMM | `fpp.nmm`, as in SAHI 0.14.1 | not available |
-| Threshold | any | must be in [0, 1] |
+| Threshold (drop-in classes and `fpp.sahi.*`) | any finite value | must be in [0, 1] |
+| Threshold (`fpp.*`, `merge_tiles`) | in [0, 1] | in [0, 1] |
 
 Ties between equal scores follow SAHI's rule (then x1, y1, x2, y2, input index) in both modes;
 supervision itself orders them with an unstable sort, so results agree with supervision when scores
@@ -497,6 +500,21 @@ list means no detections, NaN or inf raises `ValueError`, and boolean options su
 `False` (`TypeError` otherwise). The drop-ins for SAHI, supervision and ensemble-boxes keep the library's own handling. Details:
 [docs/semantics.md](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/semantics.md).
 
+## API conventions (0.10)
+
+- Every merge function returns a result with `boxes`, `scores`, `class_ids` (`None` when you gave none), `keep` and
+  `groups`. In `groups` the keeper is always the first member of its row. `nms` returns a `MergeResult` too (`.keep` is
+  the index array). Results compare by identity, not by value.
+- Rows: `greedy_nmm` and `nmm` list class buckets by ascending class id, `nms` follows SAHI's `batched_nms` (score
+  descending across classes), `soft_nms.keep` is in input order, fusion results are sorted by score.
+- One threshold name (`threshold`), always in [0, 1]. `metric=None` and `semantics=None` pick the default of the function
+  and of the box shape (greedy NMM and NMM merge on IoS with SAHI semantics, everything else on IoU).
+- A wrong Python type raises `TypeError` (`threshold="0.5"`, `metric=3`); a right type with a wrong value raises
+  `ValueError`.
+- `merge_tiles` takes `tile_counts=` and `tiles=` as keywords; a parameter the method does not use raises `TypeError`.
+  `tile_grid` pairs need `order="hw"` or `order="wh"`.
+- The package ships `py.typed` and a stub for the extension. The migration table from 0.9 is in `CHANGELOG.md`.
+
 ## Testing
 
 ```bash
@@ -514,7 +532,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen (typing included), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.11), 0.12 remaining mask work and public pairwise IoU/IoS, 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.11), 0.12 remaining mask work and public pairwise IoU/IoS, 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

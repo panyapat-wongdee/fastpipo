@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.8)
+# FastPiPo architecture (v0.10)
 
 FastPiPo is a C++17 library with Python bindings for pre- and post-processing of deployed vision models:
 merging of tiled detections (NMS, NMM, greedy NMM, soft-NMS, weighted box fusion on HBB, OBB, 1D and 3D boxes),
@@ -15,6 +15,7 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
                                  python/fastpipo/_mask_merge.py, _masks.py, _decode.py   masks: merge, resize, decode, paste
                                  python/fastpipo/_resize.py, _normalize.py, _preprocess.py, _meta.py   preprocessing, ImageMeta
                                  python/fastpipo/_classify.py    classification post-processing
+                                 python/fastpipo/_checks.py, _types.py   shared validators (TypeError / ValueError rule), Literal aliases
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.*: argument checks, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
  C++ core (no Python types)      src/core/merge.cpp              the shared driver for NMS, NMM and greedy NMM
                                  src/core/soft_nms.cpp, fusion*.cpp, oriented_fusion.cpp   soft-NMS and fusion
@@ -42,6 +43,11 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
   shapes as supervision's `_merge_detection_group`, because `np.arctan2` and small matmuls differ
   from libm and from hand-written multiply-adds in the last bits. The loop runs once per group with
   members.
+- **Result layout** (`_result.py`, `_api.py`). The core lists, for each keeper, only the other members of its group.
+  `with_keeper` builds the public `Groups` (keeper first, flagged merged) where results are created (`_run_core`,
+  `_run_core_obb`, `_mask_merge`); every consumer (`_obb.merge_groups`, `sahi.py`, `supervision.py`, `_tiles.py`) reads that
+  layout. `nms` rows are ordered by `_nms_order` for both semantics. Typing: `py.typed` and the `_core.pyi` stub that
+  `nanobind_add_stub` generates at build time ship in the wheel.
 - **Python API** (`_api.py`, `_tiles.py`). Validates shapes, dtypes and options, converts inputs
   only when needed (float32/float64 C-contiguous arrays are used as they are), and maps option names
   to codes. `merge_tiles` does the SAHI preprocessing (clamp, drop empty boxes, add tile offsets)
@@ -49,7 +55,7 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
 - **Tiling** (`_tiling.py`). Pure Python and NumPy, no C++. `tile_grid` ports SAHI's `get_slice_bboxes`
   (with its automatic resolution rule) and supervision's `_generate_offset` and returns a frozen
   `Tiles`; `crop_tiles` slices views; `merge_tiles` accepts a `Tiles` and takes offsets, semantics
-  and `full_shape` from it. Imports neither SAHI nor supervision.
+  and `image_shape` from it. Imports neither SAHI nor supervision.
 - **Adapters** (`sahi.py`, `supervision.py`). They import SAHI and supervision only when called.
   The SAHI classes build `ObjectPrediction` objects for output boxes only. The supervision
   functions delegate to supervision whenever the input is outside what the core reproduces.

@@ -5,7 +5,7 @@ v0.1 to v0.9 are implemented. Follow this layout when creating files, and update
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.9.0)
+├── pyproject.toml              # scikit-build-core config (version 0.10.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-ml.txt         # CPU torch, torchvision, ultralytics, transformers for the golden tests that need a model runtime
@@ -46,7 +46,10 @@ fastpipo/
 │   ├── __init__.py
 │   ├── _api.py                 # validation, dtype policy, nms / greedy_nmm / nmm, dispatch to _core
 │   ├── _obb.py                 # OBB corner merge, envelope and score of groups in NumPy (bit-exact with supervision)
-│   ├── _result.py              # MergeResult (alias GreedyNmmResult), Groups
+│   ├── _result.py              # MergeResult, SoftNmsResult, FusionResult, Groups (keeper first), with_keeper, permute_rows
+│   ├── _checks.py              # validators: check_real / check_threshold / check_int / check_option / check_bool (TypeError vs ValueError)
+│   ├── _types.py               # Literal aliases of the option strings (Metric, Semantics, Decay, Order, ...)
+│   ├── py.typed                # marks the package as typed; the wheel also ships _core.pyi (nanobind_add_stub)
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)
 │   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy
 │   ├── _fusion.py              # fpp.weighted_boxes_fusion, non_maximum_weighted, ensemble-boxes rescale and experimental WBF
@@ -68,7 +71,7 @@ fastpipo/
 ├── tests/
 │   ├── cpp/                    # Catch2 tests (test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_require_references.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_require_references.py   # no reference library
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,

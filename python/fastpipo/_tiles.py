@@ -58,21 +58,21 @@ def _prepare_offsets(tile_offsets, t, dtype):
     off = _validate_offsets(tile_offsets, t)
     limit = 2**53  # integer offsets stay exact in float64, where the shift is computed
     if off.size and np.abs(off.astype(np.float64)).max() > limit:
-        raise ValueError(f"tile_offsets magnitude must be at most {limit}")
+        raise ValueError(f"tiles magnitude must be at most {limit}")
     return off.astype(dtype)
 
 
 def _validate_offsets(tile_offsets, t):
     off = np.asarray(tile_offsets)
     if off.ndim != 2 or off.shape[1] != 2:
-        raise ValueError(f"tile_offsets must have shape (T, 2), got {off.shape}")
+        raise ValueError(f"tiles must have shape (T, 2), got {off.shape}")
     if off.shape[0] != t:
-        raise ValueError(f"tile_offsets has {off.shape[0]} rows, tile_counts has {t} entries")
+        raise ValueError(f"tiles has {off.shape[0]} rows, tile_counts has {t} entries")
     if off.dtype.kind not in "iuf":
-        raise ValueError(f"tile_offsets must be numeric, got {off.dtype}")
+        raise ValueError(f"tiles must be numeric, got {off.dtype}")
     if off.dtype.kind == "f":
         if not np.all(np.isfinite(off)) or not np.all(off == np.round(off)):
-            raise ValueError("tile_offsets must be finite and integer-valued")
+            raise ValueError("tiles must be finite and integer-valued")
     return off
 
 
@@ -459,7 +459,7 @@ def _merge_tiles_masks(
     counts = _prepare_counts(tile_counts, n)
     raw = _validate_offsets(tile_offsets, counts.shape[0])
     if raw.size and np.abs(raw.astype(np.float64)).max() > 2**30:
-        raise ValueError("tile_offsets magnitude must be at most 2**30 with masks=")
+        raise ValueError("tiles magnitude must be at most 2**30 with masks=")
     dtype = np.result_type(b.dtype, raw.dtype)
     if dtype not in (np.float32, np.float64):
         dtype = np.dtype(np.float64)

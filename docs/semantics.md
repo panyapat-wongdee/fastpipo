@@ -94,7 +94,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 ## `semantics="sahi"` NMS
 
 - Same buckets and rank order as greedy NMM. For each unsuppressed box in rank order, keep it and suppress every later box with metric >= thr.
-- Output order: `batched_nms` re-sorts all keepers by score descending with a stable sort over (class ascending, rank). Class-agnostic `nms` returns rank order.
+- Output order: `batched_nms` re-sorts all keepers by score descending with a stable sort over (class ascending, rank). Class-agnostic `nms` returns rank order. Since v0.10 `semantics="supervision"` uses the same order (see "API conventions").
 - threshold <= 0 keeps only the first box of each bucket (SAHI's `nms_match_all`; the general loop gives the same).
 - torchvision `nms` / `batched_nms` give the same keep set except at the threshold: torchvision suppresses when IoU > thr, SAHI and FastPiPo when IoU >= thr. Two boxes whose IoU equals the threshold exactly (for example `[0, 0, 10, 10]` and `[0, 0, 10, 5]` at 0.5) are both kept by torchvision and one is kept here. `tests/python/golden/test_nms_torchvision.py` compares the keep sets on synthetic datasets after removing pairs within 1e-6 of the threshold, and pins the tie case.
 
@@ -111,19 +111,19 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 
 - Metric: computed in float64 from the input values, rounded to float32. Areas are `(x2 - x1) * (y2 - y1)` without clamping; the metric is 0 where the denominator is <= 0.
 - Threshold must be in `[0, 1]`, otherwise `ValueError`.
-- NMS: suppress later boxes of the same class with `float64(m32) > thr` (strictly greater). Output is a boolean mask in input order.
+- NMS: suppress later boxes of the same class with `float64(m32) > thr` (strictly greater). supervision returns a boolean mask in input order. `fpp.nms` returns the kept rows in the `nms` order (see "API conventions"); `fastpipo.supervision.with_nms` restores input order.
 - Greedy NMM (supervision calls it NMM): the highest-scoring remaining box takes every remaining box of its bucket with `m32 >= float32(thr)` and `m32 > 0`. No chaining and no re-check against the grown box: the whole group merges from original boxes. Group order: highest score first, members by descending score.
 - Merge: box is the union (dtype `promote_types(input, float32)`); score is `dot(areas, scores) / sum(areas)` in float64 cast to float32, or the keeper's score when the total area is <= 0; class, tracker id and data come from the keeper (the first maximum score). Singleton groups are returned unchanged.
 - Output order: classes in `np.unique` order (or one bucket when class-agnostic), groups in creation order.
 - supervision has no transitive NMM.
 - Inverted boxes: FastPiPo clamps every area at 0, in the matching metric and in the weighted score. supervision does not clamp (a doubly inverted box has a positive area there). This is the one documented difference besides tie order.
 - A group whose total area is 0 cannot occur: members need a positive metric, so every member has positive area. The `total area <= 0` fallback in supervision is therefore unreachable here.
-- Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `full_shape`.
+- Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `image_shape`.
 - supervision orders equal scores with an unstable `argsort`. FastPiPo uses the SAHI tie rule instead, so golden tests use distinct scores per bucket.
 
 ## `semantics="supervision"` on OBB (verified on supervision 0.32.3)
 
-`(N, 4, 2)` corner arrays are supported by `nms`, `nms_result` and `greedy_nmm` with `semantics="supervision"` (the default for that shape). Corners are `(x0, y0, ..., x3, y3)` in either winding order. They must form convex quadrilaterals; supervision calls other shapes undefined, and FastPiPo does not check convexity. `semantics="sahi"` raises `ValueError` (SAHI has no oriented-box geometry: it merges the axis-aligned envelopes, which the SAHI adapter already reproduces). `nmm` raises, because supervision has no transitive NMM. The flat `(N, 8)` layout is not accepted: use `corners.reshape(-1, 4, 2)`.
+`(N, 4, 2)` corner arrays are supported by `nms` and `greedy_nmm` with `semantics="supervision"` (the default for that shape). Corners are `(x0, y0, ..., x3, y3)` in either winding order. They must form convex quadrilaterals; supervision calls other shapes undefined, and FastPiPo does not check convexity. `semantics="sahi"` raises `ValueError` (SAHI has no oriented-box geometry: it merges the axis-aligned envelopes, which the SAHI adapter already reproduces). `nmm` raises, because supervision has no transitive NMM. The flat `(N, 8)` layout is not accepted: use `corners.reshape(-1, 4, 2)`.
 
 ### Overlap (`oriented_box_iou_batch`)
 
@@ -136,7 +136,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 
 ### NMS and greedy NMM
 
-- Threshold in `[0, 1]`. NMS suppresses later boxes of the same class with `overlap > thr` (strict). Greedy NMM takes every remaining box of the bucket with `overlap >= thr` and `overlap > 0`. There is no re-check against the grown box. Output order is as for HBB supervision: NMS returns the kept indices in ascending input order, greedy NMM lists groups in creation order per class in `np.unique` order.
+- Threshold in `[0, 1]`. NMS suppresses later boxes of the same class with `overlap > thr` (strict). Greedy NMM takes every remaining box of the bucket with `overlap >= thr` and `overlap > 0`. There is no re-check against the grown box. Output order: `nms` rows follow the `nms` order of "API conventions" (supervision's mask is in input order; `with_nms` restores it), greedy NMM lists groups in creation order per class in `np.unique` order.
 - Merge of a group with more than one member (`_merge_detection_group`, `_merge_obb_corners`): the winner is the keeper (class comes from it). The score is `float32(dot(areas, confidences) / sum(areas))`, with float64 areas `w * h` of the weight boxes (`xyxy=`, the corner envelopes by default), or the keeper's score when the total is <= 0. The corners are the winner-angle projection: translate all corners by the winner's first corner, take `angle = arctan2(e_y, e_x)` of its first edge, rotate into that frame, take the bounding rectangle, rotate back, add the origin and cast to the input dtype. `xyxy` of the merged row is the min/max of the merged corners. A singleton group is returned unchanged (`xyxy` is its weight box).
 - **The corner merge, the envelope and the score run in NumPy** (`python/fastpipo/_obb.py`), once per multi-member group, with the same calls and shapes as supervision. `np.arctan2` differs from libm `atan2`, and a small `@` matmul differs from `a*c + b*d`, in the last bits (measured on NumPy 2.5.4), so a C++ port would not be bit-exact across NumPy builds. The core returns only the groups.
 - **Score dtype**: a merged group has a float32 score and a singleton keeps the input dtype, so the output is float32 when every group merged and the promotion of float32 with the input dtype otherwise (what `Detections.merge` gives). `nms` returns the input dtype. This holds for OBB `greedy_nmm` and `merge_tiles`; `merge_tiles` takes the dtype of the scores it was given, not the promoted dtype of the shifted corners.
@@ -387,7 +387,7 @@ A cluster with `conf == 0` makes `box[2:] /= conf` produce NaN or inf with a `Ru
 - `fastpipo.ensemble_boxes.weighted_boxes_fusion_1d` and `weighted_boxes_fusion_3d` follow the reference's input handling (per-box swap, clamp to [0, 1], zero-size skip, `warnings.warn` text and order, weights in their own dtype) in `python/fastpipo/ensemble_boxes.py`, then call `_fusion_nd._fuse_rows`. C++ (`eb_fuse_1d`, `eb_fuse_3d`) runs the cluster search, the member sums and the float32 rounding of joined rows; Python runs the visit order, the confidence rescale with the reference's own NumPy expressions, the replay of the divide warnings, and the final sort.
 - `fpp.weighted_boxes_fusion` accepts `(N, 2)` line segments (rule of `weighted_boxes_fusion_1d`) and `(N, 2, 3)` boxes, a min corner and a max corner each `x, y, z` (rule of `weighted_boxes_fusion_3d`; `boxes.reshape(-1, 2, 3)` of the reference's `x1, y1, z1, x2, y2, z2` rows). `semantics=None` (the default) resolves to `"supervision"` for `(N, 4)` and `"ensemble_boxes"` for these shapes; `"supervision"` with them raises `ValueError`. `(N, 6)` keeps raising `ValueError`, with a hint to reshape.
 - The native call uses its input as given: no clamp to [0, 1], no swap, no zero-size skip (float64 computation; NaN or inf raises `ValueError`). `conf_type` is `avg` or `max` for 3D and all four types for 1D; `metric` must be `"iou"`; `num_models` and `clustering="seed"` raise `ValueError`. The result has float64 boxes `(K, 2, 3)` or `(K, 2)`, float64 scores and exact int64 class ids. Boxes are grouped by the exact integer label: the float32 label of a joined cluster, which stops labels above 2**24 from matching in the reference (and in the drop-in), is not reproduced, as in the native HBB fusion of v0.4.
-- `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and `merge_tiles` raise `NotImplementedError` on these shapes: neither reference defines another function for them. (Before v0.6 they raised `ValueError` from the shape check.)
+- `fpp.nms`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and `merge_tiles` raise `NotImplementedError` on these shapes: neither reference defines another function for them. (Before v0.6 they raised `ValueError` from the shape check.)
 
 ### Documented differences from the references (v0.6)
 
@@ -490,7 +490,7 @@ torch `F.interpolate(mode="bilinear", align_corners=False, antialias=False)` on 
 
 - `masks=` is `(N, H, W)` bool or `CropMasks`; `semantics=None` means `"supervision"`. `"sahi"` and `"ensemble_boxes"` raise: SAHI merges masks as polygons (`cv2.findContours`, shapely `buffer(0)` and `union`, rasterize), which fills holes and drops 1-pixel lines (measured on SAHI 0.14.1, 40×40 image: two squares give `a | b`, a hole is filled, +25 px; a 1-pixel line is dropped, -25 px). The SAHI drop-in classes apply SAHI's own `merge_object_prediction_pair` to the groups FastPiPo finds, so their output equals SAHI's.
 - Overlap per pair: pixel counts in float32 when `H * W <= 2**24` (exactly `2**24` stays float32), else float64. IoU `inter / ((area_a + area_b) - inter)`, IoS `inter / min(area_a, area_b)` in that dtype, zero denominator gives 0, the float32 quotient is widened to float64. Compared with the threshold as float64.
-- NMS: score descending, suppress later same-class masks with overlap `> thr` (strict). The result is the kept indices in ascending input order.
+- NMS: score descending, suppress later same-class masks with overlap `> thr` (strict). `fpp.nms` lists the kept rows in the `nms` order of "API conventions"; `with_nms` returns them in ascending input order.
 - Greedy NMM (`mask_non_max_merge`, transitive): per class in ascending class id (one pass when class-agnostic), the best remaining mask leads a group. In each round every remaining mask is tested against the OR of the group so far and those with `overlap >= thr` and `overlap > 0` join, best rank first; the union is updated after the round and rounds repeat until nobody joins. A mask can therefore join through the union although it does not overlap the leader. Merged row: box = envelope of the member boxes (`min x1, min y1, max x2, max y2`), score `float32(dot(box_areas, scores) / sum(box_areas))` in float64 (the winner's score when the area sum is <= 0; areas without `+1`), class and data of the winner (first maximum score), mask = OR of the members (a tight crop for `CropMasks` and `CompactMask`, as `_compact_mask_union`), a singleton unchanged. Score dtype follows `Detections.merge`.
 - Soft-NMS: `decayed_j = s_j * exp(-(sum over same-class i ranked before j of overlap_ij ** 2) / sigma)` from the original sorted scores in one pass; float64. Masks are not changed.
 - Cost: each greedy-NMM round tests every remaining mask whose crop rectangle meets the group's union, so the worst case is quadratic in the number of masks; NMS and soft-NMS use candidate pairs from the crop rectangles, and NMS evaluates an overlap only when the earlier mask is still kept. Measured at 1080p: 5,000 masks spread over the image take 0.08 s (NMS) and 0.15 to 0.26 s (grouping); packed into 300×300 pixels, 0.46 s and up to 1.9 s.
@@ -502,3 +502,58 @@ torch `F.interpolate(mode="bilinear", align_corners=False, antialias=False)` on 
 ### Classification
 
 `classify(logits, activation=, top_k=)`: `softmax` is `exp(x - max) / sum` in the input dtype, `sigmoid` `1 / (1 + exp(-x))`, `none` leaves the values. Ranking is a stable sort by descending probability (ties by ascending class index); `top_k` is clamped to K; `above(threshold)` uses `>=`. NaN or inf logits raise.
+
+## API conventions (v0.10)
+
+These rules apply to the native API (`fpp.*`, `merge_tiles`). The drop-ins keep the reference library's names, defaults,
+row order, dtypes and errors.
+
+### Defaults that follow the semantics
+
+| Parameter | Value | Resolves to |
+| --- | --- | --- |
+| `semantics=None` | `(N, 4)` boxes | `"sahi"` for `nms`, `greedy_nmm`, `nmm`, `merge_tiles`; `"supervision"` for `soft_nms`; `"supervision"` for `(N, 4)` `weighted_boxes_fusion`, `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)` |
+| `semantics=None` | `(N, 4, 2)` boxes, `masks=` | `"supervision"` (the only rule that exists) |
+| `metric=None` | `greedy_nmm`, `nmm` with `"sahi"` | `"ios"` |
+| `metric=None` | `greedy_nmm` with `"supervision"`, `nms`, `soft_nms`, `weighted_boxes_fusion`, `merge_tiles` methods other than `greedy_nmm` and `nmm` | `"iou"` |
+| `threshold` | `soft_nms` | used only by `semantics="ensemble_boxes"` with `decay="linear"` (its `Nt`, default 0.5); any other use raises `TypeError` |
+
+### Result layout
+
+- `Groups`: row `k` of `indptr` and `indices` lists the members of output row `k`; **the first member is the keeper**
+  (`indices[indptr[k]] == keep[k]`) and `merged` is True for it. Other members follow in rank order (NMS, greedy NMM)
+  or claim order (NMM). NMS marks the boxes it suppressed with `merged == False`.
+- `class_ids` is `None` in a `MergeResult` or `FusionResult` when the call had no class ids, also for empty input
+  (with class ids the empty array is int64).
+- Row order of `MergeResult`: `greedy_nmm` and `nmm` list class buckets by ascending class id (one bucket when
+  class-agnostic), each by score descending with ties by x1, y1, x2, y2 and input index. `nms` lists rows in the order
+  of SAHI's `batched_nms` for both semantics: score descending across classes, ties by class id (class-aware only),
+  x1, y1, x2, y2 (the envelope for oriented boxes) and input index. `SoftNmsResult.keep` is in ascending input order for
+  both rules. `FusionResult` is sorted by score descending. `fastpipo.supervision.with_nms` and `with_nmm` return the
+  detections in supervision's own order.
+- Results compare by identity (`eq=False`); compare the arrays you need.
+
+### Validation
+
+- A wrong Python type raises `TypeError`, a right type with a wrong value, shape or option name raises `ValueError`.
+  Numbers are `int`, `float` or NumPy real scalars (not `bool`); options are `str`.
+- `threshold` is in `[0, 1]` in every native function. `fpp.sahi.*` and the `Fast*Postprocess` classes accept any finite
+  value, as SAHI does. Decoder thresholds (`resize_masks`, `paste_masks`, `semantic_masks`) are finite real cuts, not limited
+  to `[0, 1]`.
+- `merge_tiles(method=...)`: `recheck_match` is for `"nmm"`, `sigma` for `"soft_nms"`, `num_models` for `"wbf"`, and
+  `threshold` for every method except `"soft_nms"`; passing one to another method raises `TypeError`.
+- `tile_grid(tile_size, overlap_ratio, overlap_px)`: a pair needs `order="hw"` or `order="wh"`; scalars do not.
+
+### Dtypes
+
+- Boxes of an integer or float16 dtype are converted to float32 first (dtype policy). The one exception to "the output
+  dtype follows the reference" is supervision-semantics `weighted_boxes_fusion`, which used to return float64 for
+  int32 and int64 boxes (`result_type(int, float32)`); it now returns float32. `semantics="ensemble_boxes"` and
+  `non_maximum_weighted` keep the reference dtypes (float64 and float32).
+- Integer coordinates above 2**24 lose precision in float32. Pass float64 boxes for pixel coordinates beyond that.
+
+### Mask decoders
+
+`semantic_masks`, `resize_masks`, `masks_from_prototypes` and `paste_masks` work on one image and its meta. Only
+`semantic_masks` also takes a batch with a `BatchMeta`. `paste_masks(image_shape=)` takes a length-2 sequence or array of
+positive integers, or an `ImageMeta`.

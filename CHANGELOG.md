@@ -2,6 +2,67 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.10.0 - unreleased
+
+A consistent API before the freeze: names, result layout, defaults, validation and typing. These are breaking changes
+without deprecation aliases (decision log, 6 Dec 2026). No golden or bit-exact value changed: the rows, boxes, scores
+and class ids of every result are the same; only their layout and, in the cases below, order and dtype differ.
+
+### Changed
+
+- **`Groups` lists the keeper first.** Row `k` of `groups` starts with `keep[k]`, flagged `merged`; NMS marks the boxes
+  it suppressed with `merged == False`. `class_ids` is `None` when the call had no class ids.
+- **`fpp.nms` returns a `MergeResult`** (`nms_result` is removed; `.keep` is the index array). `fastpipo.sahi.nms` still
+  returns indices.
+- **Row order is one rule per result class.** `nms` lists rows in SAHI's `batched_nms` order for both semantics
+  (supervision's NMS used input order; `fastpipo.supervision.with_nms` still returns input order). `soft_nms.keep`
+  is in ascending input order (the ensemble_boxes rule used the reference's bucket layout). `FusionResult` is sorted
+  by score.
+- **Results compare by identity** (`eq=False`) and `ClassifyResult` hides its ranking. `GreedyNmmResult` is removed;
+  use `MergeResult`.
+- **`merge_tiles`**: `tile_counts=` and `tiles=` are keyword-only, `class_ids` is optional, `full_shape` is
+  `image_shape`, and a parameter the method does not use raises `TypeError` (`recheck_match` is for `nmm`, `sigma` for
+  `soft_nms`, `num_models` for `wbf`, `threshold` for the others). An unknown method lists all five.
+- **`tile_grid`**: a pair for `tile_size`, `overlap_ratio` or `overlap_px` needs `order="hw"` or `order="wh"`.
+- **Thresholds** of the native API are in `[0, 1]` (`fpp.sahi.*` and the SAHI classes accept any finite value). A wrong
+  Python type raises `TypeError` (`threshold="0.5"`, `metric=3`, `top_k=None`); a wrong value raises `ValueError`.
+- **Defaults follow the semantics.** `metric=None` is IoS for `greedy_nmm` and `nmm` with SAHI semantics and IoU
+  otherwise (it was IoS also with supervision semantics and for `merge_tiles(masks=)`). `soft_nms(semantics=None)` is
+  `"supervision"`.
+- **supervision-semantics `weighted_boxes_fusion`** converts integer and float16 boxes to float32 first (int boxes gave
+  float64).
+- `paste_masks(image_shape=)` also takes a NumPy array or an `ImageMeta`. The mask decoders document one batch rule.
+- Helpers that leaked into public modules are private (`_sv_decayed`, `_sv_decayed_obb`, `_eb_soft_arrays`,
+  `_fuse_rows`); `fastpipo.sahi` and `fastpipo.supervision` have an `__all__`.
+
+### Added
+
+- `py.typed`, annotations on every public function and class, and the stub `_core.pyi` for the extension (generated at
+  build time). `check_dist.py` fails when a wheel lacks `py.typed` or the stub.
+- Docstrings on the result classes (the fields were comments); the note that float32 coordinates above 2**24 lose
+  precision.
+
+### Migration from 0.9
+
+| 0.9 | 0.10 |
+| --- | --- |
+| `keep = fpp.nms(b, s, c)` | `keep = fpp.nms(b, s, c).keep` |
+| `fpp.nms_result(...)` | `fpp.nms(...)` |
+| `fpp.GreedyNmmResult` | `fpp.MergeResult` |
+| `r.groups.indices[r.groups.indptr[k]:r.groups.indptr[k + 1]]` (members without the keeper) | the same slice now starts with `r.keep[k]`; use `[indptr[k] + 1 : indptr[k + 1]]` for the others |
+| `r.class_ids` of zeros when none were given | `None`; pass `class_ids` to get an array |
+| `fpp.soft_nms(..., method="linear", iou_threshold=0.3)` | `fpp.soft_nms(..., decay="linear", threshold=0.3)` (`semantics="ensemble_boxes"`) |
+| `fpp.weighted_boxes_fusion(..., iou_threshold=0.5)`, `fpp.non_maximum_weighted(..., iou_threshold=0.5)` | `threshold=0.5` |
+| `fpp.greedy_nmm(corners, s, xyxy=env)` | `fpp.greedy_nmm(corners, s, weight_boxes=env)` |
+| `fpp.merge_tiles(b, s, c, counts, offsets, full_shape=(h, w))` | `fpp.merge_tiles(b, s, c, tile_counts=counts, tiles=offsets, image_shape=(h, w))` |
+| `fpp.merge_tiles(..., method="nms", sigma=0.5)` | remove `sigma` (`TypeError`) |
+| `fpp.tile_grid((h, w), (th, tw), overlap_px=(oh, ow))` | add `order="hw"` (or pass `(tw, th)`, `(ow, oh)` with `order="wh"`) |
+| `fpp.nms(b, s, threshold=1.5)` (SAHI semantics) | `fpp.sahi.nms(arr, threshold=1.5)`, or a threshold in `[0, 1]` |
+| `fpp.greedy_nmm(b, s, semantics="supervision")` with the old IoS default | pass `metric="ios"` to keep IoS |
+| `fpp.soft_nms(...)` with `semantics` left out | unchanged (`"supervision"`); pass `semantics="ensemble_boxes"` for the other rule |
+| `fpp.weighted_boxes_fusion(int_boxes, ...)` returned float64 boxes | float32 boxes |
+| `r1 == r2` on results | compare the arrays (the comparison raised `ValueError` before) |
+
 ## 0.9.0 - unreleased
 
 Hardening before the API freeze: correctness fixes, CI that cannot pass with a reference library missing, and a safer

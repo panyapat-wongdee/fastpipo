@@ -36,6 +36,10 @@ Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensem
   - Compute metrics in the input dtype (float32 stays float32) to match SAHI phase 1.
 - Validation: N=0 returns an empty result (an empty list or a `(0,)` array counts as N=0). NaN/inf in boxes or scores raises `ValueError`. Inverted boxes (x2 < x1) count as zero area. Boxes and scores must be integer, unsigned or float arrays or lists of numbers (`TypeError` for complex, bool, string and object arrays); boolean options accept `bool` and `np.bool_` only (`TypeError`). This applies to the native API (`fpp.*`, `merge_tiles`, `Preprocessor`, `ImageMeta`); the drop-ins in `fastpipo.ensemble_boxes`, `fastpipo.sahi` and `fastpipo.supervision` keep their reference library's handling of truthy options. The C++ core checks its own preconditions (`src/core/checks.hpp`) and throws `std::invalid_argument`.
 - `fpp.sahi.greedy_nmm(predictions, ...)` accepts SAHI's `(N, 6)` float32 array directly.
+- Names (v0.10): the overlap threshold is `threshold` in every native function (the drop-ins keep `iou_threshold` / `iou_thr`); `soft_nms(decay=)`, `greedy_nmm(weight_boxes=)`, `merge_tiles(tile_counts=, tiles=, image_shape=)`; `tile_grid` pairs need `order="hw"|"wh"`. `metric=None` and `semantics=None` resolve from the function and box shape (`docs/semantics.md`, "API conventions").
+- Results: `Groups` lists the keeper first; `class_ids` is `None` when none were given; `nms` returns a `MergeResult`; result dataclasses use `eq=False`.
+- Errors: a wrong Python type raises `TypeError`, a right type with a wrong value raises `ValueError` (validators in `_checks.py`). Thresholds of the native API are in `[0, 1]`; `fpp.sahi.*` and the SAHI classes accept any finite value.
+- Typing: every public function is annotated (`numpy.typing.ArrayLike`, `Literal` aliases in `_types.py`); adapter annotations name reference types as strings; `py.typed` and `_core.pyi` ship in the wheel (`check_dist.py` checks both).
 
 ## Testing and benchmarks
 

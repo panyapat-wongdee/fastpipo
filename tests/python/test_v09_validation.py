@@ -131,6 +131,8 @@ BOOL_CALLS = {
         BOXES / 100.0, SCORES, CLASSES, semantics="ensemble_boxes", allows_overflow=v
     ),
     "to_original": lambda v: _meta().to_original(BOXES, clip=v),
+    "per_image": lambda v: fpp.Normalize.per_image(per_channel=v),
+    "tiles": lambda v: fpp.Tiles(np.array([[0, 0, 10, 10]]), (10, 10), "sahi", has_full_image=v),
     "letterbox": lambda v: fpp.Letterbox(64, square=v),
 }
 

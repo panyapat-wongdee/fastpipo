@@ -11,6 +11,8 @@ from typing import Any
 
 import numpy as np
 
+from ._api import _check_bool
+
 # name -> (divisor, mean (R, G, B), std (R, G, B)). Values only: presets never bind the channel order.
 PRESETS: dict[str, tuple[float, dict[str, float], dict[str, float]]] = {
     "none": (1.0, {"r": 0.0, "g": 0.0, "b": 0.0}, {"r": 1.0, "g": 1.0, "b": 1.0}),
@@ -121,7 +123,7 @@ class Normalize:
             raise ValueError("eps must be a single number")
         n = cls()
         n._per_image = True
-        n._per_channel = bool(per_channel)
+        n._per_channel = _check_bool(per_channel, "per_channel")
         n._eps = e
         return n
 

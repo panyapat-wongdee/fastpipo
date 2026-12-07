@@ -12,6 +12,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from ._api import _check_bool
+
 _SEMANTICS = ("sahi", "supervision")
 _DEFAULT_RATIO = 0.2
 _DEFAULT_PX = 100
@@ -97,7 +99,7 @@ class Tiles:
         # A view of a read-only base cannot be made writable again.
         object.__setattr__(self, "xyxy", base.view())
         object.__setattr__(self, "image_shape", _check_image_shape(self.image_shape))
-        object.__setattr__(self, "has_full_image", bool(self.has_full_image))
+        object.__setattr__(self, "has_full_image", _check_bool(self.has_full_image, "has_full_image"))
 
     def __eq__(self, other):
         if not isinstance(other, Tiles):

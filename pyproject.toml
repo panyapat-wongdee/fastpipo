@@ -52,12 +52,13 @@ sdist.exclude = [".kiro", ".github", "benchmarks/results"]
 build = ["cp310-*", "cp311-*", "cp312-*", "cp313-*", "cp314-*"]
 skip = ["cp31?t-*"]
 test-requires = ["pytest", "hypothesis"]
-environment = { PIP_CONSTRAINT = "{project}/requirements-build.txt" }
 test-sources = ["tests", "benchmarks"]
 # Golden tests need SAHI and supervision (heavy dependencies); they run in ci.yml instead.
 test-command = "pytest tests/python -q -p no:cacheprovider --ignore=tests/python/golden"
 
 [tool.cibuildwheel.linux]
+# The project is mounted at /project in the build container.
+environment = { PIP_CONSTRAINT = "/project/requirements-build.txt" }
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 

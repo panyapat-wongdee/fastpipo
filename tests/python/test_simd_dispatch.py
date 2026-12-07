@@ -26,7 +26,10 @@ def test_switch_turns_the_loop_off_and_restores_it(key):
     assert _core._simd_info()[key] is before
 
 
-def test_avx2_is_used_where_the_ci_expects_it():
-    if os.environ.get("FASTPIPO_EXPECT_AVX2") != "1":
+def test_avx2_matches_what_the_ci_expects():
+    expected = os.environ.get("FASTPIPO_EXPECT_AVX2")
+    if expected not in ("0", "1"):
         pytest.skip("FASTPIPO_EXPECT_AVX2 is not set")
-    assert _core._simd_info() == {"pack_avx2": True, "masks_avx2": True}
+    # "0": a platform without the x86 dispatch (macOS arm64) must report both loops off.
+    want = expected == "1"
+    assert _core._simd_info() == {"pack_avx2": want, "masks_avx2": want}

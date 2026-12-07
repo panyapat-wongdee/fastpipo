@@ -17,9 +17,14 @@
 #include <intrin.h>
 // MSVC has no per-function target attribute; its intrinsics need no compiler flag.
 #define FASTPIPO_TARGET(isa)
+// Without a target attribute the compiler could inline an AVX2 function into its caller and emit
+// AVX instructions before the CPU check; GCC and clang cannot (the target differs), MSVC needs
+// this.
+#define FASTPIPO_NOINLINE __declspec(noinline)
 #else
 #include <cpuid.h>
 #define FASTPIPO_TARGET(isa) __attribute__((target(isa)))
+#define FASTPIPO_NOINLINE
 #endif
 #include <immintrin.h>
 #endif

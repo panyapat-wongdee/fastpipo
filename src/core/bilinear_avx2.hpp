@@ -15,8 +15,9 @@ namespace fastpipo::masks {
 // The products stay separate multiplies (never contracted). Call it only when cpu_features()
 // reports avx2 and fma.
 FASTPIPO_TARGET("avx2,fma")
-inline void bilinear_row_avx2_intrin(const float* p0, const float* p1, float h0, float h1,
-                                     const Axis& x, std::int32_t c0, std::int32_t c1, float* o) {
+FASTPIPO_NOINLINE inline void bilinear_row_avx2_intrin(const float* p0, const float* p1, float h0,
+                                                       float h1, const Axis& x, std::int32_t c0,
+                                                       std::int32_t c1, float* o) {
     const std::int32_t* xi0 = x.i0.data();
     const std::int32_t* xi1 = x.i1.data();
     const float* xl0 = x.l0.data();

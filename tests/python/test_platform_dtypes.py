@@ -78,7 +78,7 @@ def _boxes_3d():
 def test_result_integers_are_int64(name, with_classes):
     result = CALLS[name](CLASSES if with_classes else None)
     found = list(_integer_arrays(result))
-    assert found or name.startswith(("soft", "merge_tiles_soft")), "no integer arrays were checked"
+    assert found, "no integer arrays were checked"
     for path, array in found:
         assert array.dtype == np.int64, f"{name}: {path} is {array.dtype}"
 

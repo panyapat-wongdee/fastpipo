@@ -199,8 +199,9 @@ void bilinear_row_base(const float* p0, const float* p1, float h0, float h1, con
 
 #ifdef FASTPIPO_X86_DISPATCH
 #if defined(_MSC_VER) && !defined(__clang__)
-void bilinear_row_avx2(const float* p0, const float* p1, float h0, float h1, const Axis& x,
-                       std::int32_t c0, std::int32_t c1, float* o) {
+FASTPIPO_NOINLINE void bilinear_row_avx2(const float* p0, const float* p1, float h0, float h1,
+                                         const Axis& x, std::int32_t c0, std::int32_t c1,
+                                         float* o) {
     bilinear_row_avx2_intrin(p0, p1, h0, h1, x, c0, c1, o);
 }
 #else
@@ -550,7 +551,7 @@ struct Candidate {
             const std::uint8_t* src = r.data + static_cast<std::size_t>(r0) * r.w;
             for (std::int32_t k = 0; k < r.w; ++k) {
                 if (src[k] && !dst[k]) ++area;
-                dst[k] |= src[k] != 0;
+                dst[k] = static_cast<std::uint8_t>(dst[k] | (src[k] != 0));
             }
         }
     }

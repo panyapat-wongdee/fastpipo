@@ -127,8 +127,8 @@ inline std::atomic<bool>& simd_enabled() {
 // Returns false when there is nothing to do faster (float output, unquantized integer output).
 template <class Out>
 FASTPIPO_TARGET("avx2,f16c")
-bool store_avx2(const float* buf, int n, [[maybe_unused]] Out* dp,
-                [[maybe_unused]] const Quant& q) {
+FASTPIPO_NOINLINE bool store_avx2(const float* buf, int n, [[maybe_unused]] Out* dp,
+                                  [[maybe_unused]] const Quant& q) {
     int i = 0;
     if constexpr (std::is_same_v<Out, std::uint16_t>) {
         for (; i + 8 <= n; i += 8) {
@@ -234,8 +234,9 @@ void chunk_base(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff
 #ifdef FASTPIPO_X86_DISPATCH
 template <class In, class Out, int SC>
 FASTPIPO_TARGET("avx2,f16c")
-void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step, float d,
-                float m, float s, const Quant q, float* buf) {
+FASTPIPO_NOINLINE
+    void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step,
+                    float d, float m, float s, const Quant q, float* buf) {
     chunk_impl<In, Out, SC, true>(sp, s_col, n, dp, step, d, m, s, q, buf);
 }
 

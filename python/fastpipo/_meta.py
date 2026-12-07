@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Iterator
 
 import numpy as np
+import numpy.typing as npt
 
 from ._api import _as_numeric
 from ._checks import check_bool
@@ -100,7 +101,7 @@ class ImageMeta:
     def _offsets(self) -> tuple[float, float]:
         return self.pad[0] - self.crop[0], self.pad[1] - self.crop[1]
 
-    def to_original(self, boxes, *, clip: bool = False) -> np.ndarray:
+    def to_original(self, boxes: npt.ArrayLike, *, clip: bool = False) -> np.ndarray:
         """Map HBB ``(N, 4)`` or OBB ``(N, 4, 2)`` boxes from the model input to the original image."""
         clip = check_bool(clip, "clip")
         a = _prepare(boxes)
@@ -110,7 +111,7 @@ class ImageMeta:
         out = _map(a, ox, oy, self.scale[0], self.scale[1], to_original=True)
         return _clip(out, self.orig_shape) if clip else out
 
-    def to_input(self, boxes) -> np.ndarray:
+    def to_input(self, boxes: npt.ArrayLike) -> np.ndarray:
         """Inverse of :meth:`to_original`."""
         a = _prepare(boxes)
         ox, oy = self._offsets()
@@ -146,7 +147,7 @@ class ImageMeta:
 class BatchMeta(Sequence):
     """One :class:`ImageMeta` per image of a batch."""
 
-    def __init__(self, images):
+    def __init__(self, images: Sequence[ImageMeta]) -> None:
         items = list(images)
         for i, m in enumerate(items):
             if not isinstance(m, ImageMeta):
@@ -192,7 +193,7 @@ class BatchMeta(Sequence):
         scl = np.array([m.scale for m in self._images], dtype=np.float64).reshape(-1, 2)
         return None, offs[idx, 0], offs[idx, 1], scl[idx, 0], scl[idx, 1]
 
-    def to_original(self, boxes, *, image_index=None, clip: bool = False) -> np.ndarray:
+    def to_original(self, boxes: npt.ArrayLike, *, image_index: int | None = None, clip: bool = False) -> np.ndarray:
         clip = check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
@@ -213,7 +214,7 @@ class BatchMeta(Sequence):
         out[:, [1, 3]] = np.clip(out[:, [1, 3]], 0, hh)
         return out
 
-    def to_input(self, boxes, *, image_index=None) -> np.ndarray:
+    def to_input(self, boxes: npt.ArrayLike, *, image_index: int | None = None) -> np.ndarray:
         a = _prepare(boxes)
         _, ox, oy, sx, sy = self._gather(a, image_index)
         return _map(a, ox, oy, sx, sy, to_original=False)

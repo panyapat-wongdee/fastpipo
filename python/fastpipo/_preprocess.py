@@ -11,7 +11,7 @@ from . import _core
 from ._checks import check_bool, check_int, check_option
 from ._meta import BatchMeta, ImageMeta
 from ._normalize import Normalize, Quantize, resolve_normalize
-from ._resize import NoResize, _Mode, resize_from_dict
+from ._resize import Letterbox, NoResize, Resize, ResizeCrop, ResizeShorter, _Mode, resize_from_dict
 
 _log = logging.getLogger("fastpipo")
 
@@ -59,9 +59,9 @@ class Preprocessor:
     default: the channel order of the input and of the model are never guessed.
     """
 
-    def __init__(self, *, resize, normalize, input_order: str, output_order: str, gray_to_3ch: bool = False,
+    def __init__(self, *, resize: Letterbox | Resize | ResizeShorter | ResizeCrop | NoResize | None, normalize: str | Normalize, input_order: str, output_order: str, gray_to_3ch: bool = False,
                  layout: str = "nchw", dtype: str = "float32", quantize: Quantize | None = None,
-                 workers: int = 1):
+                 workers: int = 1) -> None:
         gray_to_3ch = check_bool(gray_to_3ch, "gray_to_3ch")
         input_order = check_option(input_order, "input_order", tuple(_IN_CHANNELS))
         output_order = check_option(output_order, "output_order", tuple(_OUT_CHANNELS))
@@ -230,7 +230,7 @@ class Preprocessor:
         c, (h, w) = self._channels, hw
         return (n, c, h, w) if self.layout == "nchw" else (n, h, w, c)
 
-    def output_shape(self, images) -> tuple[int, ...]:
+    def output_shape(self, images: Any) -> tuple[int, ...]:
         """The shape of the batch for these images, for allocating ``out=``."""
         arrays, _ = self._inspect(images)
         geoms = [self.resize.geometry(a.shape[0], a.shape[1]) for a in arrays]
@@ -238,7 +238,7 @@ class Preprocessor:
 
     # ---- call ---------------------------------------------------------------------------
 
-    def __call__(self, images, *, out: np.ndarray | None = None) -> tuple[np.ndarray, BatchMeta]:
+    def __call__(self, images: Any, *, out: np.ndarray | None = None) -> tuple[np.ndarray, BatchMeta]:
         arrays, labels = self._inspect(images)
         geoms = [self.resize.geometry(a.shape[0], a.shape[1]) for a in arrays]
         H, W = self._batch_size(geoms)

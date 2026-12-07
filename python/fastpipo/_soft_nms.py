@@ -9,7 +9,10 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+import numpy.typing as npt
 
+from ._masks import CropMasks
+from . import _types
 from . import _core, _obb
 from ._api import (
     _METRICS,
@@ -43,18 +46,18 @@ def _prepare_soft_scores(scores, n):
 
 
 def soft_nms(
-    boxes,
-    scores,
-    class_ids=None,
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
     *,
-    sigma=0.5,
-    decay="gaussian",
-    threshold=None,
-    score_threshold=None,
-    metric=None,
-    class_agnostic=False,
-    semantics=None,
-    masks=None,
+    sigma: float = 0.5,
+    decay: _types.Decay = "gaussian",
+    threshold: float | None = None,
+    score_threshold: float | None = None,
+    metric: _types.Metric | None = None,
+    class_agnostic: bool = False,
+    semantics: _types.SoftSemantics | None = None,
+    masks: npt.ArrayLike | CropMasks | None = None,
 ) -> SoftNmsResult:
     """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
@@ -125,7 +128,7 @@ def soft_nms(
         # supervision's oriented IoU matrix is float64, so the decayed scores are float64 whatever the inputs are
         if n == 0:
             return SoftNmsResult(scores=np.zeros(0, dtype=np.float64), keep=np.zeros(0, dtype=np.int64))
-        decayed = sv_decayed_obb(b, s, c, metric_code, sigma)
+        decayed = _sv_decayed_obb(b, s, c, metric_code, sigma)
         keep = np.arange(n, dtype=np.int64) if score_threshold is None else np.flatnonzero(decayed > score_threshold)
         return SoftNmsResult(scores=decayed, keep=np.ascontiguousarray(keep, dtype=np.int64))
     if semantics == "supervision":
@@ -136,7 +139,7 @@ def soft_nms(
         )
         if n == 0:
             return SoftNmsResult(scores=np.zeros(0, dtype=score_dtype), keep=np.zeros(0, dtype=np.int64))
-        decayed = sv_decayed(b, s, c, metric_code, sigma, score_dtype)
+        decayed = _sv_decayed(b, s, c, metric_code, sigma, score_dtype)
         if score_threshold is None:
             keep = np.arange(n, dtype=np.int64)
         else:
@@ -146,11 +149,11 @@ def soft_nms(
     # ensemble-boxes
     if n == 0:
         return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
-    out_scores, keep = eb_soft_arrays(b, s, c, decay, threshold, sigma, score_threshold)
+    out_scores, keep = _eb_soft_arrays(b, s, c, decay, threshold, sigma, score_threshold)
     return SoftNmsResult(scores=out_scores, keep=np.sort(keep))
 
 
-def sv_decayed(b, s, c, metric_code, sigma, score_dtype):
+def _sv_decayed(b, s, c, metric_code, sigma, score_dtype):
     """supervision's decayed scores (input order) for prepared arrays: float32/float64 boxes `(n, 4)` and
     scores, int64 classes or None, `n >= 1`. `sigma` is used as given (its type matters to NumPy)."""
     n = len(b)
@@ -163,7 +166,7 @@ def sv_decayed(b, s, c, metric_code, sigma, score_dtype):
     return s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
 
 
-def sv_decayed_obb(b, s, c, metric_code, sigma):
+def _sv_decayed_obb(b, s, c, metric_code, sigma):
     """supervision's oriented soft-NMS scores (input order, float64) for prepared arrays: float32/float64 corners
     `(n, 4, 2)`, scores, int64 classes or None, `n >= 1`."""
     n = len(b)
@@ -177,7 +180,7 @@ def sv_decayed_obb(b, s, c, metric_code, sigma):
     return s.astype(np.float64, copy=False) * np.exp(-decay_sum / sigma)
 
 
-def eb_soft_arrays(b, s, c, rule, iou_threshold, sigma, score_threshold):
+def _eb_soft_arrays(b, s, c, rule, iou_threshold, sigma, score_threshold):
     """ensemble-boxes `cpu_soft_nms_float` on prepared arrays (float32/float64 boxes and scores, int64
     classes or None). `rule` is "gaussian", "linear" or "hard" (the reference's branch for any method
     other than 1 and 2: weight 0 where the IoU exceeds `iou_threshold`). Returns (scores, keep)."""

@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 
 from . import _core
 
@@ -70,7 +71,7 @@ class CropMasks:
         return self.indptr.shape[0] - 1
 
     @classmethod
-    def from_dense(cls, masks) -> "CropMasks":
+    def from_dense(cls, masks: npt.ArrayLike) -> "CropMasks":
         m = np.asarray(masks)
         if m.dtype != np.bool_ or m.ndim != 3:
             raise ValueError("from_dense needs a bool array of shape (N, H, W); use .astype(bool)")
@@ -91,7 +92,7 @@ class CropMasks:
         h, w = (int(v) for v in self.shapes[i])
         return self.data[self.indptr[i] : self.indptr[i + 1]].reshape(h, w)
 
-    def select(self, indices) -> "CropMasks":
+    def select(self, indices: npt.ArrayLike) -> "CropMasks":
         idx = np.asarray(indices)
         if idx.dtype == np.bool_:
             idx = np.flatnonzero(idx)

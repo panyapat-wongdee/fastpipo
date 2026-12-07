@@ -11,6 +11,8 @@ from pathlib import Path
 
 REQUIRED_LICENSES = ("LICENSE", "LICENSES/nanobind.txt", "LICENSES/robin-map.txt",
                      "LICENSES/supervision.txt", "LICENSES/ensemble-boxes.txt")
+WHEEL_REQUIRED = ("fastpipo/py.typed", "fastpipo/_core.pyi")  # the package is typed and ships the extension stub
+SDIST_REQUIRED = ("python/fastpipo/py.typed",)
 WHEEL_FORBIDDEN_PREFIXES = ("tests/", "benchmarks/", "docs/", ".kiro/", ".github/")
 
 
@@ -38,6 +40,9 @@ def main(paths):
         for lic in REQUIRED_LICENSES:
             if not has(names, lic):
                 problems.append(f"{path.name}: missing {lic}")
+        for wanted in WHEEL_REQUIRED if path.suffix == ".whl" else SDIST_REQUIRED:
+            if not has(names, wanted):
+                problems.append(f"{path.name}: missing {wanted}")
         if path.suffix == ".whl":
             for n in names:
                 if n.startswith(WHEEL_FORBIDDEN_PREFIXES):

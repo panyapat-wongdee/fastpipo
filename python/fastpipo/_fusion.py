@@ -6,7 +6,9 @@ import math
 import warnings
 
 import numpy as np
+import numpy.typing as npt
 
+from . import _types
 from . import _core
 from ._api import (
     _METRICS,
@@ -80,19 +82,19 @@ def _nd_dim(boxes):
 
 
 def weighted_boxes_fusion(
-    boxes,
-    scores,
-    class_ids=None,
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
     *,
-    threshold=0.5,
-    metric=None,
-    semantics=None,
-    num_models=None,
-    conf_type="avg",
-    model_ids=None,
-    model_weights=None,
-    allows_overflow=False,
-    clustering="sequential",
+    threshold: float = 0.5,
+    metric: _types.Metric | None = None,
+    semantics: _types.FusionSemantics | None = None,
+    num_models: int | None = None,
+    conf_type: str = "avg",
+    model_ids: npt.ArrayLike | None = None,
+    model_weights: npt.ArrayLike | None = None,
+    allows_overflow: bool = False,
+    clustering: _types.Clustering = "sequential",
 ) -> FusionResult:
     """Weighted box fusion of ``(N, 4)`` boxes (also ``(N, 2)`` line segments and ``(N, 2, 3)`` boxes).
 
@@ -434,7 +436,7 @@ def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overfl
 
 
 def non_maximum_weighted(
-    boxes, scores, class_ids=None, *, threshold=0.55, model_ids=None, model_weights=None
+    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *, threshold: float = 0.55, model_ids: npt.ArrayLike | None = None, model_weights: npt.ArrayLike | None = None
 ) -> FusionResult:
     """Non-maximum weighted fusion (ensemble-boxes 1.0.11 rule) of ``(N, 4)`` boxes.
 

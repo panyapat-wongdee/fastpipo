@@ -61,8 +61,8 @@ These do not use `merge()`. Each has a C++ part for pair search and sequential l
 | Piece | Where |
 | --- | --- |
 | Pair lists: supervision metric rounded to float32, ensemble-boxes IoU in float64 (`sv_overlap_pairs`, `eb_overlap_pairs`) | `src/core/soft_nms.cpp` |
-| supervision decay sum `S_j` in rank order (`sv_decay_sum`); `exp` and the product in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`sv_decayed`) |
-| ensemble-boxes selection loop (`soft_select`: indexed heap, swap layout, scan fallback); pair weights in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`eb_soft_arrays`) |
+| supervision decay sum `S_j` in rank order (`sv_decay_sum`); `exp` and the product in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_sv_decayed`) |
+| ensemble-boxes selection loop (`soft_select`: indexed heap, swap layout, scan fallback); pair weights in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_eb_soft_arrays`) |
 | ensemble-boxes NMS typing (`eb_nms`, float32 areas and differences widened to float64) | `soft_nms.cpp` |
 | supervision WBF (`sv_wbf`: stable visit order, `frexp`/`ldexp` weights, offsets from the cluster origin) | `src/core/fusion.cpp`; the exact path in `_fusion_exact.py` |
 | ensemble-boxes WBF and NMW clustering and float32 fused rows (`eb_fuse`) | `fusion.cpp` |
@@ -79,7 +79,7 @@ Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.
 
 | Piece | Where |
 | --- | --- |
-| Oriented soft-NMS: pair list with `ObbGeometry::metric_sv` in float64 (`sv_obb_overlap_pairs`, the earlier-ranked box is the clipping subject), decay sum in float64 (`sv_decay_sum<double>`); `exp` in NumPy | `src/core/soft_nms.cpp`, `_soft_nms.py` (`sv_decayed_obb`) |
+| Oriented soft-NMS: pair list with `ObbGeometry::metric_sv` in float64 (`sv_obb_overlap_pairs`, the earlier-ranked box is the clipping subject), decay sum in float64 (`sv_decay_sum<double>`); `exp` in NumPy | `src/core/soft_nms.cpp`, `_soft_nms.py` (`_sv_decayed_obb`) |
 | ensemble-boxes polygon rule: determinant-form Sutherland-Hodgman, shoelace area, rotated and quadrangle IoU (not `ObbGeometry`: another arithmetic) | `include/fastpipo/geometry/eb_polygon.hpp` |
 | Stepwise fusion state: reference prefilter, candidate search (`EnvelopeIndex` over circle or box envelopes), IoU, member sums, float32 rounding of fused rows, cyclic shift of quadrangles | `include/fastpipo/algorithms/oriented_fusion.hpp`, `src/core/oriented_fusion.cpp` |
 | The per-box loop and every NumPy call between the C++ steps (alignment, `rotated_box_corners`, `order_quadrangle`, `np.hypot`), batched per-input precompute with a first-use equality check | `python/fastpipo/_oriented_fusion.py` |

@@ -240,8 +240,8 @@ def test_array_functions_delegate_when_supervision_renamed_its_private_helpers(m
     expected = oriented_box_soft_non_max_suppression(preds, corners)
     wbf_expected = box_weighted_box_fusion(np.abs(preds))
     calls = []
-    real = fsv.sv_decayed_obb
-    monkeypatch.setattr(fsv, "sv_decayed_obb", lambda *a, **k: calls.append(1) or real(*a, **k))
+    real = fsv._sv_decayed_obb
+    monkeypatch.setattr(fsv, "_sv_decayed_obb", lambda *a, **k: calls.append(1) or real(*a, **k))
     monkeypatch.setattr(fsv, "_sv_private", lambda *names: None)
     assert np.array_equal(fsv.oriented_box_soft_non_max_suppression(preds, corners), expected)
     assert np.array_equal(fsv.box_weighted_box_fusion(np.abs(preds)), wbf_expected)

@@ -7,7 +7,10 @@ import logging
 import math
 
 import numpy as np
+import numpy.typing as npt
 
+from ._masks import CropMasks
+from . import _types
 from . import _core, _obb
 from ._checks import check_bool, check_option, check_real, check_threshold
 from ._result import Groups, MergeResult, permute_rows, with_keeper
@@ -375,16 +378,16 @@ def _greedy_nmm_impl(boxes, scores, class_ids=None, **kw) -> MergeResult:
 
 
 def greedy_nmm(
-    boxes,
-    scores,
-    class_ids=None,
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
     *,
-    threshold=0.5,
-    metric=None,
-    class_agnostic=False,
-    semantics=None,
-    weight_boxes=None,
-    masks=None,
+    threshold: float = 0.5,
+    metric: _types.Metric | None = None,
+    class_agnostic: bool = False,
+    semantics: _types.Semantics | None = None,
+    weight_boxes: npt.ArrayLike | None = None,
+    masks: npt.ArrayLike | CropMasks | None = None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
 
@@ -421,15 +424,15 @@ def greedy_nmm(
 
 
 def nmm(
-    boxes,
-    scores,
-    class_ids=None,
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
     *,
-    threshold=0.5,
-    metric=None,
-    class_agnostic=False,
-    semantics=None,
-    recheck_match=True,
+    threshold: float = 0.5,
+    metric: _types.Metric | None = None,
+    class_agnostic: bool = False,
+    semantics: _types.Semantics | None = None,
+    recheck_match: bool = True,
 ) -> MergeResult:
     """Transitive non-maximum merging that matches SAHI's ``NMMPostprocess``.
 
@@ -456,15 +459,15 @@ def nmm(
 
 
 def nms(
-    boxes,
-    scores,
-    class_ids=None,
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
     *,
-    threshold=0.5,
-    metric=None,
-    class_agnostic=False,
-    semantics=None,
-    masks=None,
+    threshold: float = 0.5,
+    metric: _types.Metric | None = None,
+    class_agnostic: bool = False,
+    semantics: _types.Semantics | None = None,
+    masks: npt.ArrayLike | CropMasks | None = None,
 ) -> MergeResult:
     """Non-maximum suppression. Returns the kept rows and, in ``groups``, the boxes each keeper suppressed.
 

@@ -51,14 +51,19 @@ def _both(name, *args, **kwargs):
     return ref
 
 
+def _untyped(fn):
+    """Parameter names, kinds and defaults: the drop-in is annotated, the reference is not."""
+    return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
+
+
 @pytest.mark.parametrize("name", IMPLEMENTED)
 def test_eb_signatures_match(name):
-    assert inspect.signature(getattr(fpp_eb, name)) == inspect.signature(getattr(eb, name))
+    assert _untyped(getattr(fpp_eb, name)) == _untyped(getattr(eb, name))
 
 
 @pytest.mark.parametrize("name", ["weighted_boxes_fusion_rotated", "weighted_boxes_fusion_quadrangle"])
 def test_eb_forwarder_signatures_match(name):
-    assert inspect.signature(getattr(fpp_eb, name)) == inspect.signature(getattr(eb, name))
+    assert _untyped(getattr(fpp_eb, name)) == _untyped(getattr(eb, name))
 
 
 @pytest.mark.parametrize("conf_type", CONF_TYPES)

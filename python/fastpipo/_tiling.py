@@ -6,12 +6,14 @@ SAHI nor supervision.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import math
 import numbers
 from dataclasses import dataclass, replace
 
 import numpy as np
 
+from . import _types
 from ._checks import check_bool, check_option
 
 _SEMANTICS = ("sahi", "supervision")
@@ -227,7 +229,7 @@ def _sv_axis_starts(image_size, slice_size, stride):
 
 
 def tile_grid(
-    image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=None, order=None, semantics="sahi"
+    image_shape: Sequence[int], tile_size: int | Sequence[int] | None = None, *, overlap_ratio: float | Sequence[float] | None = None, overlap_px: int | Sequence[int] | None = None, order: _types.Order | None = None, semantics: _types.Semantics = "sahi"
 ) -> Tiles:
     """Tile layout of an image as SAHI or supervision would cut it.
 
@@ -277,7 +279,7 @@ def tile_grid(
     return Tiles(_freeze(rows), (height, width), "supervision")
 
 
-def crop_tiles(image, tiles: Tiles, *, layout: str = "hwc") -> list:
+def crop_tiles(image: np.ndarray, tiles: Tiles, *, layout: str = "hwc") -> list[np.ndarray]:
     """Views of ``image`` for every tile, in tile order.
 
     ``layout="hwc"`` (also for 2-D images) returns ``image[y1:y2, x1:x2]``; ``layout="chw"``

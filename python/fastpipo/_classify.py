@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+import numpy.typing as npt
 
+from . import _types
 from ._checks import check_int, check_option
 from ._result import ClassifyResult
 
@@ -13,7 +15,7 @@ _log = logging.getLogger("fastpipo")
 _ACTIVATIONS = ("softmax", "sigmoid", "none")
 
 
-def classify(logits, *, activation: str, top_k: int = 5) -> ClassifyResult:
+def classify(logits: npt.ArrayLike, *, activation: _types.Activation, top_k: int = 5) -> ClassifyResult:
     """Apply `activation` to `(K,)` or `(B, K)` logits and rank the classes.
 
     `activation` is required: "softmax", "sigmoid" or "none". `top_k` is clamped to K.

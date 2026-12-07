@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import logging
 import math
 
 import numpy as np
+import numpy.typing as npt
 
+from . import _types
 from . import _core
 from ._checks import check_option, check_real
 from ._masks import CropMasks
@@ -100,7 +103,7 @@ def _semantic_one(maps: np.ndarray, meta, threshold, chain: str) -> np.ndarray:
     return _core.decode_argmax(maps, *_geometry(m, chain, (h, w)))
 
 
-def semantic_masks(logits, meta, *, threshold=None, chain: str = "two_step"):
+def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step") -> np.ndarray | list[np.ndarray]:
     """Class labels (or a boolean mask for one channel) in the original image.
 
     `logits` is `(C, h, w)` for one image or `(B, C, h, w)` with one meta per image. `C >= 2` gives
@@ -125,7 +128,7 @@ def semantic_masks(logits, meta, *, threshold=None, chain: str = "two_step"):
     return [_semantic_one(x[i], metas[i], threshold, chain) for i in range(x.shape[0])]
 
 
-def resize_masks(masks, meta, *, threshold, chain: str = "two_step", output: str = "dense"):
+def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
     """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`.
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
@@ -193,7 +196,7 @@ def _proto_plan(meta: ImageMeta, mh: int, mw: int) -> tuple[int, int, int]:
     return s, s // g, g
 
 
-def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "dense"):
+def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, boxes: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
     """YOLO-seg masks in the original image (Ultralytics `process_mask_native` rule).
 
     `protos` `(P, mh, mw)`, `coefficients` `(N, P)`, `boxes` `(N, 4)` xyxy in the original image.
@@ -284,7 +287,7 @@ def _expand_boxes(boxes: np.ndarray, scale: float) -> np.ndarray:
     return out.astype(np.int64)
 
 
-def paste_masks(masks, boxes, image_shape, *, threshold, output: str = "dense"):
+def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequence[int] | npt.NDArray | ImageMeta, *, threshold: float, output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
     """Mask R-CNN masks pasted into the image (torchvision `paste_masks_in_image`, padding 1).
 
     `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image. `image_shape` is

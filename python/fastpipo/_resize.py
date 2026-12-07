@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import logging
 import math
 import numbers
@@ -166,7 +168,7 @@ class Resize(_Mode):
 
     kind = "resize"
 
-    def __init__(self, size, *, interpolation=None):
+    def __init__(self, size: int | Sequence[int], *, interpolation: str | None = None) -> None:
         self.size = _hw("size", size)
         self.interpolation = _interpolation(interpolation)
         self.stride = 1
@@ -176,7 +178,7 @@ class Resize(_Mode):
         _check_image_size(h, w)
         return Geometry(self.size, (0, 0), self.size, (0, 0, 0, 0), self.size)
 
-    def fixed_output_shape(self):
+    def fixed_output_shape(self) -> tuple[int, int] | None:
         return self.size
 
     def _params(self) -> dict:
@@ -193,8 +195,8 @@ class Letterbox(_Mode):
 
     kind = "letterbox"
 
-    def __init__(self, size, *, square=True, stride=32, pad_value=114, center=True, scaleup=True,
-                 interpolation=None):
+    def __init__(self, size: int | Sequence[int], *, square: bool = True, stride: int = 32, pad_value: float | str = 114, center: bool = True, scaleup: bool = True,
+                 interpolation: str | None = None) -> None:
         self.size = _hw("size", size)
         self.square = check_bool(square, "square")
         self.stride = _positive_int("stride", stride)
@@ -222,7 +224,7 @@ class Letterbox(_Mode):
         pad = (left, top, dw - left, dh - top)
         return Geometry((rh, rw), (0, 0), (rh, rw), pad, self.fixed_output_shape())
 
-    def fixed_output_shape(self):
+    def fixed_output_shape(self) -> tuple[int, int] | None:
         return self.size if self.square else None
 
     def _params(self) -> dict:
@@ -238,7 +240,7 @@ class ResizeShorter(_Mode):
 
     kind = "resize_shorter"
 
-    def __init__(self, short, *, max_size=None, stride=1, pad_value=0, interpolation=None):
+    def __init__(self, short: int, *, max_size: int | None = None, stride: int = 1, pad_value: float | str = 0, interpolation: str | None = None) -> None:
         self.short = _positive_int("short", short)
         self.max_size = None if max_size is None else _positive_int("max_size", max_size)
         if self.max_size is not None and self.max_size < self.short:
@@ -271,7 +273,7 @@ class ResizeCrop(_Mode):
 
     kind = "resize_crop"
 
-    def __init__(self, short, crop, *, interpolation=None):
+    def __init__(self, short: int, crop: int | Sequence[int], *, interpolation: str | None = None) -> None:
         self.short = _positive_int("short", short)
         self.crop = _hw("crop", crop)
         self.interpolation = _interpolation(interpolation)
@@ -291,7 +293,7 @@ class ResizeCrop(_Mode):
         left = _py_round((rw - cw) / 2.0)
         return Geometry((rh, rw), (left, top), (ch, cw), (0, 0, 0, 0), (ch, cw))
 
-    def fixed_output_shape(self):
+    def fixed_output_shape(self) -> tuple[int, int] | None:
         return self.crop
 
     def _params(self) -> dict:
@@ -303,7 +305,7 @@ class NoResize(_Mode):
 
     kind = "no_resize"
 
-    def __init__(self, *, stride=1, pad_value=0):
+    def __init__(self, *, stride: int = 1, pad_value: float | str = 0) -> None:
         self.stride = _positive_int("stride", stride)
         self.pad_value = _pad_value(pad_value)
 

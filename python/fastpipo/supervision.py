@@ -17,11 +17,27 @@ Typical use with ``InferenceSlicer``::
 
 from __future__ import annotations
 
+import typing
+
 import numpy as np
 
-from . import _api
+from . import _api, _masks
 from ._fusion import _sv_fusion_rows
-from ._soft_nms import soft_nms as _soft_nms, sv_decayed, sv_decayed_obb
+from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb
+
+if typing.TYPE_CHECKING:
+    import supervision as sv
+
+__all__ = [
+    "box_soft_non_max_suppression",
+    "box_weighted_box_fusion",
+    "from_compact_mask",
+    "oriented_box_soft_non_max_suppression",
+    "to_compact_mask",
+    "with_nmm",
+    "with_nms",
+    "with_soft_nms",
+]
 
 _FLOATS = (np.dtype(np.float32), np.dtype(np.float64))
 
@@ -53,7 +69,7 @@ def _has_obb(detections) -> bool:
 def _crop_masks(detections):
     """The masks of ``detections`` as `fpp.CropMasks`, or None when FastPiPo does not take them
     (no masks, uint8 or other non-bool dense masks, a mask count that differs from the boxes)."""
-    from ._masks import CropMasks
+    from . import _masks
 
     mask = detections.mask
     if mask is None:
@@ -61,7 +77,7 @@ def _crop_masks(detections):
     if isinstance(mask, np.ndarray):
         if mask.dtype != np.bool_ or mask.ndim != 3 or mask.shape[0] != len(detections):
             return None
-        return CropMasks.from_dense(mask)
+        return _masks.CropMasks.from_dense(mask)
     from supervision.detection.compact_mask import CompactMask
 
     if isinstance(mask, CompactMask) and len(mask) == len(detections):
@@ -134,7 +150,7 @@ def _class_ids(detections, class_agnostic):
     return detections.class_id
 
 
-def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric="IOU"):
+def with_nms(detections: sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | sv.OverlapMetric = "IOU") -> sv.Detections:
     """``detections.with_nms(...)`` computed by FastPiPo (supervision semantics)."""
     if len(detections) == 0:
         return detections
@@ -155,7 +171,7 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
     return _select(detections, np.sort(r.keep))  # supervision keeps the input order
 
 
-def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric="IOU"):
+def with_nmm(detections: sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | sv.OverlapMetric = "IOU") -> sv.Detections:
     """``detections.with_nmm(...)`` computed by FastPiPo (supervision semantics).
 
     Each group becomes one detection: the union box, the area-weighted confidence, and the class
@@ -252,7 +268,7 @@ def _sigma_is_nan(sigma) -> bool:
         return False
 
 
-def with_soft_nms(detections, sigma: float = 0.5, class_agnostic: bool = False, score_threshold=None):
+def with_soft_nms(detections: sv.Detections, sigma: float = 0.5, class_agnostic: bool = False, score_threshold: float | None = None) -> sv.Detections:
     """``detections.with_soft_nms(...)`` computed by FastPiPo (supervision semantics).
 
     Returns a copy with the decayed confidence; with ``score_threshold`` the detections whose decayed
@@ -321,7 +337,7 @@ def _category_codes(categories):
     return np.unique(categories, return_inverse=True)[1].reshape(-1).astype(np.int64)
 
 
-def box_soft_non_max_suppression(predictions, sigma: float = 0.5, overlap_metric="IOU"):
+def box_soft_non_max_suppression(predictions: np.ndarray, sigma: float = 0.5, overlap_metric: str | sv.OverlapMetric = "IOU") -> np.ndarray:
     """``sv.box_soft_non_max_suppression`` computed by FastPiPo: decayed scores in input order.
 
     ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Infinite values
@@ -354,14 +370,14 @@ def box_soft_non_max_suppression(predictions, sigma: float = 0.5, overlap_metric
         raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
     dtype = predictions.dtype
     score_dtype = np.result_type(dtype, dtype, dtype if categories is not None else np.float64)
-    return sv_decayed(
+    return _sv_decayed(
         np.ascontiguousarray(boxes), np.ascontiguousarray(scores),
         None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
         score_dtype,
     )
 
 
-def oriented_box_soft_non_max_suppression(predictions, oriented_boxes, sigma: float = 0.5, overlap_metric="IOU"):
+def oriented_box_soft_non_max_suppression(predictions: np.ndarray, oriented_boxes: np.ndarray, sigma: float = 0.5, overlap_metric: str | sv.OverlapMetric = "IOU") -> np.ndarray:
     """``sv.oriented_box_soft_non_max_suppression`` computed by FastPiPo: float64 decayed scores in input order.
 
     ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])`` and ``oriented_boxes`` is
@@ -398,13 +414,13 @@ def oriented_box_soft_non_max_suppression(predictions, oriented_boxes, sigma: fl
         non_finite = non_finite or not np.all(np.isfinite(categories))
     if non_finite:
         return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
-    return sv_decayed_obb(
+    return _sv_decayed_obb(
         np.ascontiguousarray(oriented_boxes), np.ascontiguousarray(scores),
         None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
     )
 
 
-def box_weighted_box_fusion(predictions, iou_threshold: float = 0.5, overlap_metric="IOU", num_models=None):
+def box_weighted_box_fusion(predictions: np.ndarray, iou_threshold: float = 0.5, overlap_metric: str | sv.OverlapMetric = "IOU", num_models: int | None = None) -> np.ndarray:
     """``sv.box_weighted_box_fusion`` computed by FastPiPo (same validation, same output).
 
     ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Returns the fused
@@ -451,9 +467,9 @@ def box_weighted_box_fusion(predictions, iou_threshold: float = 0.5, overlap_met
     return np.hstack(columns)
 
 
-def from_compact_mask(cm):
+def from_compact_mask(cm: sv.CompactMask) -> _masks.CropMasks:
     """Convert a `supervision.CompactMask` to `fpp.CropMasks`, keeping each crop and offset."""
-    from ._masks import CropMasks
+    from . import _masks
 
     n = len(cm)
     crops = [np.ascontiguousarray(cm.crop(i), dtype=np.bool_) for i in range(n)]
@@ -463,10 +479,10 @@ def from_compact_mask(cm):
     data = np.concatenate([c.ravel() for c in crops]) if n else np.zeros(0, np.bool_)
     offsets = np.ascontiguousarray(cm.offsets, dtype=np.int32).reshape(n, 2)
     h, w = (int(v) for v in cm.image_shape)
-    return CropMasks(data, indptr, offsets, shapes, (h, w))
+    return _masks.CropMasks(data, indptr, offsets, shapes, (h, w))
 
 
-def to_compact_mask(crops):
+def to_compact_mask(crops: _masks.CropMasks) -> sv.CompactMask:
     """Convert `fpp.CropMasks` to a `supervision.CompactMask` with the same crops and offsets."""
     from supervision.detection.compact_mask import CompactMask, _mask_to_rle_counts
 

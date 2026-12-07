@@ -21,16 +21,19 @@ LICENSES/ensemble-boxes.txt, which the wheel and the sdist ship.
 
 from __future__ import annotations
 
+import collections.abc as abc
+
 import logging
 import math
 import warnings
 
 import numpy as np
+import numpy.typing as npt
 
 from . import _oriented_fusion
-from ._fusion_nd import fuse_rows
+from ._fusion_nd import _fuse_rows
 from ._fusion import _F32_DIVISION, _eb_check_conf_type, _eb_nmw_rows, _eb_seed, _eb_wbf_rows
-from ._soft_nms import eb_soft_arrays
+from ._soft_nms import _eb_soft_arrays
 
 _log = logging.getLogger(__name__)
 
@@ -204,15 +207,15 @@ def _round_joined_labels(class_ids, groups):
 
 
 def weighted_boxes_fusion(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Weighted boxes fusion, ensemble-boxes 1.0.11 semantics. Returns ``(boxes, scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
     weights = _checked_weights(weights)
@@ -231,7 +234,7 @@ def weighted_boxes_fusion(
     return result.boxes, result.scores, _round_joined_labels(result.class_ids, result.groups)
 
 
-def non_maximum_weighted(boxes_list, scores_list, labels_list, weights=None, iou_thr=0.55, skip_box_thr=0.0):
+def non_maximum_weighted(boxes_list: abc.Sequence[npt.ArrayLike], scores_list: abc.Sequence[npt.ArrayLike], labels_list: abc.Sequence[npt.ArrayLike], weights: abc.Sequence[float] | None = None, iou_thr: float = 0.55, skip_box_thr: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Non-maximum weighted fusion, ensemble-boxes 1.0.11 semantics. Returns float32 ``(boxes, scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
     weights = _checked_weights(weights)
@@ -278,16 +281,16 @@ def _experimental_prefilter(boxes, scores, labels, weights, thr, skip_checks):
 
 
 def weighted_boxes_fusion_experimental(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-    skip_checks=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+    skip_checks: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Experimental seed-based weighted boxes fusion, ensemble-boxes 1.0.11 semantics (float32 results)."""
     weights = _weights_array(weights, len(boxes_list))
     weights = _checked_weights(weights)
@@ -394,7 +397,7 @@ def _nms_visit_order(scores, codes):
     return np.concatenate(parts).astype(np.int64)
 
 
-def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0.001, weights=None):
+def nms_method(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], method: int = 3, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """NMS (``method=3``), linear (1) or Gaussian (2) soft-NMS, ensemble-boxes 1.0.11 semantics."""
     _not_nan("iou_thr", iou_thr)
     _not_nan("sigma", sigma)
@@ -455,18 +458,18 @@ def nms_method(boxes, scores, labels, method=3, iou_thr=0.5, sigma=0.5, thresh=0
     rule = "linear" if method == 1 else "gaussian" if method == 2 else "hard"
     if rule == "gaussian" and float(sigma) == 0.0:
         raise ValueError("sigma must not be 0 with method=2 (the reference returns NaN scores)")
-    out_scores, keep = eb_soft_arrays(
+    out_scores, keep = _eb_soft_arrays(
         np.ascontiguousarray(work), np.ascontiguousarray(work_scores), codes, rule, iou_thr, sigma, thresh
     )
     return boxes[keep], out_scores[keep], labels[keep]
 
 
-def nms(boxes, scores, labels, iou_thr=0.5, weights=None):
+def nms(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], iou_thr: float = 0.5, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Standard NMS, ensemble-boxes 1.0.11 semantics."""
     return nms_method(boxes, scores, labels, method=3, iou_thr=iou_thr, weights=weights)
 
 
-def soft_nms(boxes, scores, labels, method=2, iou_thr=0.5, sigma=0.5, thresh=0.001, weights=None):
+def soft_nms(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], method: int = 2, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Soft-NMS (``method`` 1 linear, 2 Gaussian), ensemble-boxes 1.0.11 semantics."""
     return nms_method(boxes, scores, labels, method=method, iou_thr=iou_thr, sigma=sigma, thresh=thresh, weights=weights)
 
@@ -608,15 +611,15 @@ def _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, thr, we
 
 
 def weighted_boxes_fusion_rotated(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Weighted boxes fusion of rotated boxes ``(cx, cy, w, h, angle_deg)`` in [0, 1], ensemble-boxes 1.0.11
     semantics. Returns ``(boxes (K, 5), scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
@@ -633,15 +636,15 @@ def weighted_boxes_fusion_rotated(
 
 
 def weighted_boxes_fusion_quadrangle(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Weighted boxes fusion of quadrangles ``(x1, y1, ..., x4, y4)`` in [0, 1], ensemble-boxes 1.0.11 semantics.
     Returns ``(boxes (K, 8), scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
@@ -771,15 +774,15 @@ def _joined_labels(class_ids, joined):
 
 
 def weighted_boxes_fusion_1d(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Weighted fusion of line segments ``(x1, x2)``, ensemble-boxes 1.0.11 semantics. Returns ``(boxes, scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
     weights = _checked_weights(weights)
@@ -793,7 +796,7 @@ def weighted_boxes_fusion_1d(
         return np.zeros((0, 2)), np.zeros((0,)), np.zeros((0,))
     b, s, labels, models, s_eff = rows
     w_eff = weights.astype(np.float64)[models]
-    fused, scores, class_ids, joined, _ = fuse_rows(
+    fused, scores, class_ids, joined, _ = _fuse_rows(
         1, b, s_eff, w_eff, labels, models, weights, float(iou_thr), conf_type,
         allows_overflow, reference_order=True,
     )
@@ -801,15 +804,15 @@ def weighted_boxes_fusion_1d(
 
 
 def weighted_boxes_fusion_3d(
-    boxes_list,
-    scores_list,
-    labels_list,
-    weights=None,
-    iou_thr=0.55,
-    skip_box_thr=0.0,
-    conf_type="avg",
-    allows_overflow=False,
-):
+    boxes_list: abc.Sequence[npt.ArrayLike],
+    scores_list: abc.Sequence[npt.ArrayLike],
+    labels_list: abc.Sequence[npt.ArrayLike],
+    weights: abc.Sequence[float] | None = None,
+    iou_thr: float = 0.55,
+    skip_box_thr: float = 0.0,
+    conf_type: str = "avg",
+    allows_overflow: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Weighted fusion of 3D boxes ``(x1, y1, z1, x2, y2, z2)``, ensemble-boxes 1.0.11 semantics.
 
     Returns ``(boxes, scores, labels)``: float32 when every cluster was joined, float64 otherwise, as the reference
@@ -828,7 +831,7 @@ def weighted_boxes_fusion_3d(
         return np.zeros((0, 6)), np.zeros((0,)), np.zeros((0,))
     b, s, labels, models, s_eff = rows
     w_eff = weights.astype(np.float64)[models]
-    fused, scores, class_ids, joined, _ = fuse_rows(
+    fused, scores, class_ids, joined, _ = _fuse_rows(
         3, b, s_eff, w_eff, labels, models, weights, float(iou_thr), conf_type,
         allows_overflow, reference_order=True,
     )

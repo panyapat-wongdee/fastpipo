@@ -1,0 +1,17 @@
+"""Type aliases shared by the public signatures."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+Metric = Literal["iou", "ios"]
+Semantics = Literal["sahi", "supervision"]
+SoftSemantics = Literal["supervision", "ensemble_boxes"]
+FusionSemantics = Literal["supervision", "ensemble_boxes"]
+TileMethod = Literal["greedy_nmm", "nmm", "nms", "soft_nms", "wbf"]
+Decay = Literal["gaussian", "linear"]
+Order = Literal["hw", "wh"]
+Activation = Literal["softmax", "sigmoid", "none"]
+Chain = Literal["two_step", "direct"]
+MaskOutput = Literal["dense", "crop"]
+Clustering = Literal["sequential", "seed"]

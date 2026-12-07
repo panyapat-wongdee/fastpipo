@@ -115,7 +115,7 @@ def _replay_weighted_box(dim, members, coords, s_eff, w_eff, labels, conf_type):
 # core
 
 
-def fuse_rows(
+def _fuse_rows(
     dim, coords, s_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, pair_search=0,
     float32_labels=True, reference_order=False,
 ):
@@ -257,7 +257,7 @@ def weighted_boxes_fusion_nd(
     _check_finite(coords, s)
     labels = np.zeros(n, dtype=np.int64) if c is None else c
     w_eff = weights[ids]
-    fused, out_scores, out_labels, _, groups = fuse_rows(
+    fused, out_scores, out_labels, _, groups = _fuse_rows(
         dim, coords, s * w_eff, w_eff, labels, ids, weights, thr, conf_type, allows_overflow, float32_labels=False
     )
     return FusionResult(

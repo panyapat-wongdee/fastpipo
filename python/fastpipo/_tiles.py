@@ -7,8 +7,10 @@ from collections.abc import Sequence
 from typing import Literal, overload
 
 import numpy as np
+import numpy.typing as npt
 from numpy.typing import ArrayLike
 
+from . import _types
 from ._api import (
     without_classes,
     _as_numeric,
@@ -273,9 +275,9 @@ def merge_tiles(
 
 
 def merge_tiles(
-    boxes, scores, class_ids=None, *, tile_counts, tiles, method="greedy_nmm", image_shape=None, threshold=None,
-    metric=None, class_agnostic=False, semantics=None, recheck_match=None, sigma=None, num_models=None, masks=None,
-):
+    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *, tile_counts: npt.ArrayLike, tiles: Tiles | npt.ArrayLike, method: _types.TileMethod = "greedy_nmm", image_shape: tuple[int, int] | None = None, threshold: float | None = None,
+    metric: _types.Metric | None = None, class_agnostic: bool = False, semantics: _types.Semantics | _types.SoftSemantics | None = None, recheck_match: bool | None = None, sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
+) -> MergeResult | SoftNmsResult | FusionResult:
     """Shift per-tile detections to full-image coordinates and merge them.
 
     ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision semantics

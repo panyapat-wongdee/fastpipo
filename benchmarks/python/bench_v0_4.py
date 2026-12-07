@@ -45,7 +45,7 @@ from benchmarks.datasets import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402
 from fastpipo import ensemble_boxes as fpp_eb  # noqa: E402
 from fastpipo._fusion import _F32_DIVISION  # noqa: E402
-from fastpipo._soft_nms import eb_soft_arrays  # noqa: E402
+from fastpipo._soft_nms import _eb_soft_arrays  # noqa: E402
 
 IMAGE_WH = (4000.0, 3000.0)
 LIMIT_S = 60.0
@@ -158,7 +158,7 @@ def kernels(lists, n):
     s64 = np.ascontiguousarray(s)
     variants = {
         "kernel_ref_eb_soft": ref_soft,
-        "kernel_fpp_eb_soft": lambda: eb_soft_arrays(b64, s64, codes, "gaussian", 0.5, 0.5, 0.001),
+        "kernel_fpp_eb_soft": lambda: _eb_soft_arrays(b64, s64, codes, "gaussian", 0.5, 0.5, 0.001),
         "kernel_ref_eb_nms": ref_nms,
         "kernel_fpp_eb_nms": lambda: _core.eb_nms_f64(b64, s64, codes, 0.5),
         "kernel_sv_soft": sv_soft,

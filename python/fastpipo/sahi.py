@@ -2,19 +2,34 @@
 
 from __future__ import annotations
 
+from . import _types
+
 import numpy as np
+import numpy.typing as npt
 
 from ._api import _merge_impl
-from ._result import MergeResult
+from . import _result
+
+__all__ = [
+    "FastGreedyNMMPostprocess",
+    "FastNMMPostprocess",
+    "FastNMSPostprocess",
+    "greedy_nmm",
+    "installed_nmm_recheck_match",
+    "nmm",
+    "nms",
+    "register",
+    "unregister",
+]
 
 
 def greedy_nmm(
-    predictions,
+    predictions: npt.ArrayLike,
     *,
     threshold: float = 0.5,
-    metric: str = "ios",
+    metric: _types.Metric = "ios",
     class_agnostic: bool = False,
-) -> MergeResult:
+) -> _result.MergeResult:
     """Greedy NMM on SAHI's ``(N, 6)`` ``[x1, y1, x2, y2, score, class_id]`` array."""
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
@@ -32,13 +47,13 @@ def greedy_nmm(
 
 
 def nmm(
-    predictions,
+    predictions: npt.ArrayLike,
     *,
     threshold: float = 0.5,
-    metric: str = "ios",
+    metric: _types.Metric = "ios",
     class_agnostic: bool = False,
     recheck_match: bool = True,
-) -> MergeResult:
+) -> _result.MergeResult:
     """Transitive NMM on SAHI's ``(N, 6)`` array (``recheck_match``: see :func:`fastpipo.nmm`)."""
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
@@ -68,10 +83,10 @@ def installed_nmm_recheck_match() -> bool:
 
 
 def nms(
-    predictions,
+    predictions: npt.ArrayLike,
     *,
     threshold: float = 0.5,
-    metric: str = "iou",
+    metric: _types.Metric = "iou",
     class_agnostic: bool = False,
 ) -> np.ndarray:
     """NMS on SAHI's ``(N, 6)`` array. Returns kept input indices, in SAHI's output order."""

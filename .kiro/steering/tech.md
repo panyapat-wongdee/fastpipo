@@ -11,8 +11,8 @@
 | NumPy | 1.26 and 2.x from one wheel. Do not link against the NumPy C API |
 | C++ tests / bench | Catch2 v3 (fetched by CMake `FetchContent`, built only with `-DFASTPIPO_BUILD_TESTS=ON`); google/benchmark later |
 | Python tests / bench | pytest, hypothesis; `timeit` / pyperf |
-| Quality | clang-format (`.clang-format` in the repo), ASan/UBSan on the C++ tests in CI; clang-tidy later |
-| CI | GitHub Actions, jobs `test` (Linux x86_64, Python 3.10 and 3.12, NumPy 1.26 and 2.x), `test-arm` (`ubuntu-24.04-arm`, also the C++ tests), `cpp-sanitizers` (ASan + UBSan, Debug and RelWithDebInfo), `golden-ml` (CPU torch, torchvision, ultralytics, transformers) and `package` (build, `twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. The user pushes, so CI results are seen only after a push |
+| Quality | `lint` job in CI: clang-format (`.clang-format`), clang-tidy (`.clang-tidy`), mypy, all pinned in `requirements-lint.txt`; the core builds with `-Werror` / `/WX` in CI (`FASTPIPO_WARNINGS_AS_ERRORS`); ASan/UBSan on the C++ tests in CI. Never change arithmetic to silence a tidy finding |
+| CI | GitHub Actions, jobs `test` (Linux x86_64, Python 3.10 and 3.12, NumPy 1.26 and 2.x), `test-arm` (`ubuntu-24.04-arm`, also the C++ tests), `test-platform` (Windows and macOS arm64: full suite with goldens, C++ tests, consumer test) and `wheel-platform` (cp312 abi3 wheel per platform), `lint`, `cpp-sanitizers` (ASan + UBSan, Debug and RelWithDebInfo), `golden-ml` (CPU torch, torchvision, ultralytics, transformers) and `package` (build, `twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. The user pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
 Reference versions used for golden tests: SAHI 0.14.1, supervision 0.32.3, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime one; it pulls in numba and pandas). Pin them in test requirements and CI.

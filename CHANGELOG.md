@@ -2,6 +2,41 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.11.0 - unreleased
+
+macOS arm64 and Windows x86_64 become tested platforms, MSVC gets the AVX2 loops, and the C++ core can be installed
+as a CMake package. No golden or bit-exact value changed and the public Python API is the same.
+
+### Added
+
+- **macOS arm64 and Windows x86_64 in CI.** `ci.yml` builds and runs the full `tests/python` suite (goldens against SAHI
+  0.14.1, supervision 0.32.3 and ensemble-boxes 1.0.11 included) and the C++ tests on `windows-2025` (Python 3.12 with
+  NumPy 2.x, Python 3.10 with NumPy 1.26) and `macos-15` (Python 3.12). Each platform also builds a cp312 abi3 wheel on
+  every push and checks it with `abi3audit`, `twine check` and `check_dist.py`. The model-runtime goldens stay on Linux.
+- **Wheels for macOS arm64 (11.0 or newer) and Windows x86_64** in the release workflow, with the golden tests run on the
+  built wheels (`golden-platform`) before anything is published.
+- **AVX2 loops under MSVC.** One CPU check (`include/fastpipo/detail/cpu.hpp`: CPUID leaves 1 and 7 and XGETBV; the OS
+  must save YMM state) serves the preprocessing pack loops and the mask resize on GCC, clang and MSVC. MSVC uses
+  hand-written intrinsics without `/arch:AVX2` (`src/core/bilinear_avx2.hpp` for the resize); the bits equal the baseline
+  loop. `benchmarks/python/bench_simd.py` times both loops; its Windows numbers are pending the first CI run.
+- **CMake package.** `cmake --install` installs `libfastpipo`, the headers and `fastpipo::fastpipo` (`find_package(fastpipo
+  0.11 CONFIG)`, same minor version only). The floating-point flag travels with the target. `tests/cmake/consumer/`
+  checks this in CI.
+- **Lint job.** clang-format, clang-tidy (`.clang-tidy`) and mypy at pinned versions (`requirements-lint.txt`);
+  `FASTPIPO_WARNINGS_AS_ERRORS` builds the core with `-Werror` / `/W4 /WX` in CI.
+
+### Fixed
+
+- Every index, group and class id array of the native entry points is int64 on every platform (NumPy 1.26 on Windows has a
+  32-bit default integer); a test pins it.
+- The test suite no longer imports the Unix-only `resource` module on Windows and reads text files as UTF-8.
+
+### Internal
+
+- The C++ sources are formatted with clang-format (`.git-blame-ignore-revs` lists the commits).
+- `check_dist.py` rejects headers, static libraries and `lib/cmake/` in a wheel and checks that `CMakeLists.txt` and
+  `pyproject.toml` carry the same version.
+
 ## 0.10.0 - unreleased
 
 A consistent API before the freeze: names, result layout, defaults, validation and typing. These are breaking changes

@@ -1,2 +1,4 @@
 # Commit that applied clang-format to the C++ sources (formatting only).
 d41c48683619ab3197fca7fb274c0fc3a7abf93d
+# Second clang-format pass over fusion_nd.hpp.
+b2db9208d434fa8c026d0bfe0c946f50bbe8f3a6

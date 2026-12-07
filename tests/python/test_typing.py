@@ -84,7 +84,10 @@ def test_py_typed_and_stub_installed():
 
 def test_package_passes_mypy():
     """The package type-checks (the extension is typed as Any in the source tree: its stub is built with the wheel)."""
-    api = pytest.importorskip("mypy.api")
+    try:
+        from mypy import api
+    except ImportError:  # a development tool, not a reference library: no FASTPIPO_REQUIRE_REFERENCES
+        pytest.skip("mypy is not installed")
     root = pathlib.Path(fastpipo.__file__).resolve().parents[2]
     if not (root / "pyproject.toml").exists():
         pytest.skip("not a source tree (installed wheel)")

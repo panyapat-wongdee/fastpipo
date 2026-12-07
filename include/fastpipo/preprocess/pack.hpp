@@ -132,8 +132,9 @@ FASTPIPO_NOINLINE bool store_avx2(const float* buf, int n, [[maybe_unused]] Out*
     int i = 0;
     if constexpr (std::is_same_v<Out, std::uint16_t>) {
         for (; i + 8 <= n; i += 8) {
-            const __m128i h = _mm256_cvtps_ph(_mm256_loadu_ps(buf + i),
-                                              _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+            // imm8 bit 3 (suppress exceptions) is ignored by VCVTPS2PH, and MSVC rejects values
+            // above 7.
+            const __m128i h = _mm256_cvtps_ph(_mm256_loadu_ps(buf + i), _MM_FROUND_TO_NEAREST_INT);
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dp + i), h);
         }
         for (; i < n; ++i) dp[i] = float_to_half(buf[i]);
@@ -159,6 +160,13 @@ FASTPIPO_NOINLINE bool store_avx2(const float* buf, int n, [[maybe_unused]] Out*
         return false;
     }
 }
+#endif
+
+// Some instantiations return early from an `if constexpr` branch, so the code after it is
+// unreachable there. MSVC reports that (C4702) once per instantiation; it is intended.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4702)
 #endif
 
 // One chunk of one row of one output channel: y = (float(x) / d - m) / s, converted to Out.
@@ -281,6 +289,10 @@ inline void chunk(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdi
             return chunk_sc<In, Out, 0>(sp, s_col, n, dp, step, d, m, s, q, buf);
     }
 }
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#endif
 
 }  // namespace detail
 

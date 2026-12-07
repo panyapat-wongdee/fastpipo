@@ -187,6 +187,8 @@ jobs:
     timeout-minutes: 60
     env:
       CIBW_BUILD: cp312-*
+      # The wheel tests are the fast tests of pyproject.toml; the reference libraries are not installed there.
+      FASTPIPO_REQUIRE_REFERENCES: ""
       CIBW_BUILD_VERBOSITY: "1"  # shows which build tool versions pip installed (the pins of requirements-build.txt)
       PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
     strategy:

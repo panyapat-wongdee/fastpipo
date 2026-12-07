@@ -275,7 +275,7 @@ cmake --install build --prefix /path/to/prefix
 ```
 
 ```cmake
-find_package(fastpipo 0.11 CONFIG REQUIRED)   # 0.x: a request for 0.11 accepts 0.11.x only
+find_package(fastpipo 0.12 CONFIG REQUIRED)   # 0.x: a request for 0.12 accepts 0.12.x only
 target_link_libraries(app PRIVATE fastpipo::fastpipo)
 ```
 
@@ -355,7 +355,20 @@ masks = fpp.masks_from_prototypes(protos, coefficients, boxes, meta)   # YOLO-se
 masks = fpp.paste_masks(mask_probs, boxes, (H, W), threshold=0.5)      # Mask R-CNN
 masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Mask2Former, DETR style (N, h, w)
 
-# the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool
+# resize rule of every resize in the chain: "bilinear" (default, torch), "nearest" (torch) or "nearest_cv2" (cv2.INTER_NEAREST)
+m384 = fpp.resize_masks(mask_logits, meta384, threshold=0.0, chain="direct")                          # Mask2Former instances: bilinear to 384,
+masks = fpp.resize_masks(m384.astype("float32"), meta, threshold=0.5, chain="direct", mode="nearest")  # then nearest to the image size
+
+# a ResizeCrop meta needs outside=: the value of the part of the image the crop cut off
+masks = fpp.resize_masks(mask_logits, crop_meta, threshold=0.0, outside=False)
+labels = fpp.semantic_masks(logits, crop_meta, outside=255)    # a class label for C >= 2
+
+# the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool;
+# resize_masks decodes only a window around each mask for it (24-46x faster than the dense decode on small masks)
+
+# pairwise IoU / IoS as the full (N, M) matrix, bit for bit with supervision 0.32.3
+iou = fpp.box_iou(boxes_a, boxes_b)                  # (N, 4) HBB -> float32, (N, 4, 2) OBB corners -> float64
+iou = fpp.mask_iou(masks_a, masks_b, metric="ios")   # dense bool (N, H, W) or fpp.CropMasks -> float64
 
 # NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit with distinct scores)
 r = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)   # r.keep, r.masks
@@ -378,7 +391,8 @@ Known differences from the references:
 - `paste_masks` returns an empty mask for a box fully outside the image (torchvision raises).
 - The bilinear kernel equals torch bit for bit on upscales from 28 pixels and on common letterbox shrinks; tiny inputs,
   height-only and strong shrinks can differ by 2 ulp, so a pixel whose value is within about 1e-7 of the threshold may flip.
-- Metadata from `fpp.ResizeCrop` raises in the mask decoders (the cut-off pixels are unknown).
+- Metadata from `fpp.ResizeCrop` raises in the mask decoders unless `outside=` is given (the cut-off pixels are unknown; the fill is FastPiPo's own rule, there is no reference, see `docs/semantics.md`).
+- `fpp.box_iou` and `fpp.mask_iou` follow supervision, not torchvision (`torchvision.ops.box_iou` rounds differently); `box_iou` on `(N, 8)` raises (use `reshape(-1, 4, 2)`), and inverted HBB boxes count as zero area.
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
 - Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks: 5,000 masks spread over a 1080p image take 0.15 to 0.26 s, 5,000 packed into 300×300 pixels take up to 1.9 s (`benchmarks/results/v0.8/README.md`).
 - `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280×1280 is about 1 GB); nothing is stored at the original size.
@@ -556,7 +570,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.16), 0.12 remaining mask work and public pairwise IoU/IoS, 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.16), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

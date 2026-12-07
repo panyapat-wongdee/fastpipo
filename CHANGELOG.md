@@ -2,6 +2,37 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.12.0 - unreleased
+
+Nearest-neighbour mask resizing, cheaper crop output, an `outside=` fill for `ResizeCrop` metadata and public pairwise
+IoU/IoS. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps today's result.
+
+### Added
+
+- **`mode=` for `resize_masks` and `semantic_masks`:** `"bilinear"` (default, unchanged), `"nearest"` (torch
+  `interpolate(mode="nearest")`) and `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`). The two nearest rules pick a
+  different source pixel for 6.9% of size pairs (probe `benchmarks/python/probe_nearest.py`), so both exist. Both equal their
+  references exactly with no ambiguous pixels (goldens against cv2 and torch), and a Mask2Former instance chain (two
+  `resize_masks` calls) is checked against transformers.
+- **`outside=` for `resize_masks`, `masks_from_prototypes` and `semantic_masks`:** accepts a `ResizeCrop` meta and fills the
+  part of the image the crop cut off with a bool (a class label for multi-class `semantic_masks`). `None` still raises.
+  The rule is FastPiPo's own (`docs/semantics.md`).
+- **`fpp.box_iou(a, b)`:** the full `(N, M)` IoU or IoS matrix of HBB `(N, 4)` or OBB `(N, 4, 2)` boxes, bit for bit with
+  supervision 0.32.3 (`box_iou_batch`: float32; `oriented_box_iou_batch`: float64, including the symmetric result for the same
+  array object). **`fpp.mask_iou(a, b)`:** the same for dense bool masks and `CropMasks` (`mask_iou_batch`, float64).
+
+### Changed
+
+- `resize_masks(output="crop")` decodes one conservative window per mask and returns exactly the crops of the dense
+  result. On small masks (1.6% of the pixels set) it is 24 to 46 times faster than dense decoding plus `CropMasks.from_dense`
+  (`benchmarks/results/v0.12/README.md`). The window margin accounts for the rounding of the bilinear kernel.
+- The `ResizeCrop` error message of the mask decoders names `outside=`.
+
+### Internal
+
+- Nearest sampling is a degenerate bilinear axis, so the decoders, the AVX2 loop and the window search serve all three modes.
+  `DecodeGeometry` gained a mode and a placement inside a larger canvas.
+
 ## 0.11.0 - unreleased
 
 macOS arm64 and Windows x86_64 become tested platforms, MSVC gets the AVX2 loops, and the C++ core can be installed

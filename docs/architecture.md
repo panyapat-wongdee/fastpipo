@@ -113,11 +113,12 @@ One C++ call per function clusters every label (the v0.4 design: neither referen
 | --- | --- |
 | `classify`: activation in NumPy, stable top-k, `MultiLabel` CSR | `python/fastpipo/_classify.py` |
 | `CropMasks`, dense <-> crops, validation of `masks=` input (`_as_crops`) | `python/fastpipo/_masks.py`, `include/fastpipo/masks/crops.hpp` |
-| Bilinear kernel (torch's float32 formula with `std::fma`), axis tables | `include/fastpipo/masks/bilinear.hpp` |
-| Decode pipelines: optional upsample, window cut, resize, then argmax or threshold, box-limited output, paste | `include/fastpipo/masks/decode.hpp` |
-| Mask overlap (supervision's count and quotient types), transitive merge with union crops | `include/fastpipo/masks/overlap.hpp` |
+| Bilinear kernel (torch's float32 formula with `std::fma`), axis tables; nearest rules as a degenerate axis (`nearest_axis`, v0.12) | `include/fastpipo/masks/bilinear.hpp` |
+| Decode pipelines: optional upsample, window cut, resize (bilinear or nearest), placement in a larger canvas with a fill (`outside=`), then argmax or threshold, box-limited output, one-window-per-mask crops (`decode_threshold_crops`), paste | `include/fastpipo/masks/decode.hpp` |
+| Mask overlap (supervision's count and quotient types), `cross_overlaps` for `fpp.mask_iou`, transitive merge with union crops | `include/fastpipo/masks/overlap.hpp` |
 | All of the above compiled at `-O3` (nanobind builds the module at `-Os`) | `src/core/masks.cpp` |
 | Geometry from `ImageMeta` (valid region, upsample factor of `masks_from_prototypes`), box expansion of `paste_masks`, chunking | `python/fastpipo/_decode.py` |
+| `fpp.box_iou` and `fpp.mask_iou`: validation, dtype policy, `out=`, dispatch to the geometry kernels | `python/fastpipo/_pairwise.py` |
 | NMS, greedy NMM and soft-NMS on masks: candidate pairs from the crops' tight rectangles, selection, merged rows | `python/fastpipo/_mask_merge.py` |
 | `merge_tiles(masks=)`: shift and clip every tile's crops, then the mask functions | `python/fastpipo/_tiles.py` |
 

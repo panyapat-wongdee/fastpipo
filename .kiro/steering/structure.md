@@ -5,7 +5,7 @@ v0.1 to v0.9 are implemented. Follow this layout when creating files, and update
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.11.0)
+├── pyproject.toml              # scikit-build-core config (version 0.12.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
@@ -70,7 +70,8 @@ fastpipo/
 │   ├── _tiling.py              # Tiles, tile_grid (sahi / supervision layouts), crop_tiles
 │   ├── _classify.py            # fpp.classify (activation, top-k, multi-label)
 │   ├── _masks.py               # CropMasks, mask input validation (_as_crops)
-│   ├── _decode.py              # semantic_masks, resize_masks, masks_from_prototypes, paste_masks
+│   ├── _decode.py              # semantic_masks, resize_masks, masks_from_prototypes, paste_masks (v0.12: mode=, outside=, crop windows)
+│   ├── _pairwise.py            # v0.12: box_iou (HBB, OBB) and mask_iou, supervision semantics
 │   ├── _mask_merge.py          # nms / greedy_nmm / soft_nms decided on masks (supervision semantics)
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
@@ -90,7 +91,7 @@ fastpipo/
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
 │   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
 │   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py, bench_masks.py, check_dist.py (wheel and sdist contents, no C++ install files in a wheel, CMake and pyproject versions equal), bench_simd.py (AVX2 loops against the baseline loops), summarize_v0_7.py, summarize_v0_8.py
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/ (JSON + README.md each)
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/, v0.12/ (JSON + README.md each)
 │   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives

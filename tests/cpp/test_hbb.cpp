@@ -34,10 +34,10 @@ TEST_CASE("disjoint and touching boxes have metric zero and do not overlap", "[h
 }
 
 TEST_CASE("zero and negative denominators give zero (phase 1) or NaN (phase 2)", "[hbb]") {
-    const std::vector<float> b = {5, 5, 5, 5,      // zero area
-                                  5, 5, 5, 5,      // zero area, same place
-                                  10, 10, 0, 0,    // inverted: counts as zero area
-                                  0, 0, 10, 10};
+    const std::vector<float> b = {5,  5,  5,  5,  // zero area
+                                  5,  5,  5,  5,  // zero area, same place
+                                  10, 10, 0,  0,  // inverted: counts as zero area
+                                  0,  0,  10, 10};
     auto g = geom(b);
     REQUIRE(g.area(0) == 0.0f);
     REQUIRE(g.area(2) == 0.0f);
@@ -62,7 +62,8 @@ TEST_CASE("operation order: the denominator is (area_a + area_b) - inter", "[hbb
     REQUIRE(g.metric(0, 1, Metric::IoU) == expected);
 }
 
-TEST_CASE("float and double metrics can differ in the last bits but follow their own type", "[hbb]") {
+TEST_CASE("float and double metrics can differ in the last bits but follow their own type",
+          "[hbb]") {
     const std::vector<double> bd = {0, 0, 3433, 5893, 1239, 2252, 4672, 8145};
     const std::vector<float> bf(bd.begin(), bd.end());
     const double md = geom(bd).metric(0, 1, Metric::IoU);

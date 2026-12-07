@@ -10,8 +10,9 @@ using namespace fastpipo;
 namespace {
 
 MergeResult<float> run(Method method, Semantics semantics, const std::vector<float>& boxes,
-                       const std::vector<float>& scores, double threshold, Metric metric = Metric::IoU,
-                       bool agnostic = true, const std::vector<std::int64_t>* classes = nullptr,
+                       const std::vector<float>& scores, double threshold,
+                       Metric metric = Metric::IoU, bool agnostic = true,
+                       const std::vector<std::int64_t>* classes = nullptr,
                        PairSearch ps = PairSearch::Auto) {
     MergeOptions opt;
     opt.method = method;
@@ -20,8 +21,8 @@ MergeResult<float> run(Method method, Semantics semantics, const std::vector<flo
     opt.threshold = threshold;
     opt.class_agnostic = agnostic;
     opt.pair_search = ps;
-    return merge<HbbGeometry<float>, float>(boxes.data(), scores.data(), classes ? classes->data() : nullptr,
-                                            scores.size(), opt);
+    return merge<HbbGeometry<float>, float>(
+        boxes.data(), scores.data(), classes ? classes->data() : nullptr, scores.size(), opt);
 }
 
 std::vector<std::int64_t> members(const MergeResult<float>& r, std::size_t k) {
@@ -45,13 +46,15 @@ TEST_CASE("NMS: equality suppresses in sahi semantics and not in supervision", "
     REQUIRE(sv.keep == V{0, 1});
 }
 
-TEST_CASE("NMS: sahi output is score descending across classes, supervision is input order", "[merge][nms]") {
+TEST_CASE("NMS: sahi output is score descending across classes, supervision is input order",
+          "[merge][nms]") {
     const std::vector<float> boxes = {0, 0, 10, 10, 100, 100, 110, 110, 200, 200, 210, 210};
     const std::vector<float> scores = {0.5f, 0.9f, 0.7f};
     const std::vector<std::int64_t> classes = {0, 1, 2};
     auto sahi = run(Method::Nms, Semantics::Sahi, boxes, scores, 0.5, Metric::IoU, false, &classes);
     REQUIRE(sahi.keep == V{1, 2, 0});
-    auto sv = run(Method::Nms, Semantics::Supervision, boxes, scores, 0.5, Metric::IoU, false, &classes);
+    auto sv =
+        run(Method::Nms, Semantics::Supervision, boxes, scores, 0.5, Metric::IoU, false, &classes);
     REQUIRE(sv.keep == V{0, 1, 2});
 }
 
@@ -65,7 +68,8 @@ TEST_CASE("greedy NMM (sahi): A/B/C example gives one box", "[merge][greedy]") {
     REQUIRE(r.merged == std::vector<std::uint8_t>{1, 0});  // C no longer matches the grown box
 }
 
-TEST_CASE("greedy NMM (sahi): phase 2 drops a member that no longer matches the grown box", "[merge][greedy]") {
+TEST_CASE("greedy NMM (sahi): phase 2 drops a member that no longer matches the grown box",
+          "[merge][greedy]") {
     const std::vector<float> boxes = {0, 0, 10, 10, 0, 0, 20, 10, 0, 0, 10, 5};
     auto r = run(Method::GreedyNmm, Semantics::Sahi, boxes, {0.9f, 0.8f, 0.7f}, 0.5);
     REQUIRE(r.merged == std::vector<std::uint8_t>{1, 0});
@@ -126,20 +130,23 @@ TEST_CASE("greedy NMM (supervision): area-weighted score and union", "[merge][su
     auto r = run(Method::GreedyNmm, Semantics::Supervision, boxes, {0.9f, 0.6f}, 0.5);
     REQUIRE(r.keep == V{0});
     REQUIRE(r.boxes == std::vector<float>{0, 0, 10, 10});
-    const float expected = static_cast<float>((100.0 * static_cast<double>(0.9f) + 50.0 * static_cast<double>(0.6f)) / 150.0);
+    const float expected = static_cast<float>(
+        (100.0 * static_cast<double>(0.9f) + 50.0 * static_cast<double>(0.6f)) / 150.0);
     REQUIRE(r.scores[0] == expected);
 }
 
-TEST_CASE("greedy NMM (supervision): no chaining, threshold 0 needs positive overlap", "[merge][supervision]") {
+TEST_CASE("greedy NMM (supervision): no chaining, threshold 0 needs positive overlap",
+          "[merge][supervision]") {
     auto chain = run(Method::GreedyNmm, Semantics::Supervision, kChain, kChainScores, 0.5);
     REQUIRE(chain.keep == V{0, 2});
-    auto zero = run(Method::GreedyNmm, Semantics::Supervision, {0, 0, 10, 10, 100, 100, 110, 110, 10, 0, 20, 10},
-                    {0.9f, 0.8f, 0.7f}, 0.0);
+    auto zero = run(Method::GreedyNmm, Semantics::Supervision,
+                    {0, 0, 10, 10, 100, 100, 110, 110, 10, 0, 20, 10}, {0.9f, 0.8f, 0.7f}, 0.0);
     REQUIRE(zero.keep == V{0, 1, 2});
 }
 
 TEST_CASE("NMM with supervision semantics is rejected", "[merge]") {
-    REQUIRE_THROWS_AS(run(Method::Nmm, Semantics::Supervision, kChain, kChainScores, 0.5), std::invalid_argument);
+    REQUIRE_THROWS_AS(run(Method::Nmm, Semantics::Supervision, kChain, kChainScores, 0.5),
+                      std::invalid_argument);
 }
 
 TEST_CASE("empty input gives an empty result", "[merge]") {
@@ -157,8 +164,10 @@ TEST_CASE("grid and brute force agree on a larger bucket", "[merge]") {
         scores.push_back(0.5f + static_cast<float>(i) * 0.001f);
     }
     for (Method m : {Method::Nms, Method::GreedyNmm, Method::Nmm}) {
-        auto a = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr, PairSearch::Grid);
-        auto b = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr, PairSearch::BruteForce);
+        auto a = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr,
+                     PairSearch::Grid);
+        auto b = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr,
+                     PairSearch::BruteForce);
         REQUIRE(a.keep == b.keep);
         REQUIRE(a.boxes == b.boxes);
         REQUIRE(a.indices == b.indices);
@@ -225,9 +234,8 @@ MergeResult<float> run_obb(Method method, const std::vector<float>& corners,
     opt.threshold = threshold;
     opt.class_agnostic = agnostic;
     opt.pair_search = ps;
-    return merge<ObbGeometry<float>, float>(corners.data(), scores.data(),
-                                            classes ? classes->data() : nullptr, scores.size(),
-                                            opt);
+    return merge<ObbGeometry<float>, float>(
+        corners.data(), scores.data(), classes ? classes->data() : nullptr, scores.size(), opt);
 }
 
 // A and B nearly coincide (IoU > 0.5); C crosses A as an X: envelopes overlap, polygons barely do.
@@ -291,8 +299,8 @@ TEST_CASE("OBB grid and brute force agree on clustered boxes", "[merge][obb]") {
     REQUIRE(scores.size() == 500);
     for (Method method : {Method::Nms, Method::GreedyNmm}) {
         for (Metric metric : {Metric::IoU, Metric::IoS}) {
-            const auto g = run_obb(method, corners, scores, 0.3, metric, false, &classes,
-                                   PairSearch::Grid);
+            const auto g =
+                run_obb(method, corners, scores, 0.3, metric, false, &classes, PairSearch::Grid);
             const auto b = run_obb(method, corners, scores, 0.3, metric, false, &classes,
                                    PairSearch::BruteForce);
             REQUIRE(g.keep == b.keep);

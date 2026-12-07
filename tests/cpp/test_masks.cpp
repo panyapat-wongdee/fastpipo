@@ -9,7 +9,7 @@ using namespace fastpipo::masks;
 TEST_CASE("dense_to_crops gives tight crops and crops_to_dense restores the input") {
     const int h = 5, w = 7;
     std::vector<std::uint8_t> m(3 * h * w, 0);
-    m[1 * h * w + 4 * w + 6] = 1;  // mask 1: single pixel at x=6, y=4
+    m[1 * h * w + 4 * w + 6] = 1;                               // mask 1: single pixel at x=6, y=4
     for (int y = 1; y <= 3; ++y) m[2 * h * w + y * w + 2] = 1;  // mask 2: L shape
     m[2 * h * w + 3 * w + 3] = 1;
     m[2 * h * w + 3 * w + 4] = 1;
@@ -84,7 +84,8 @@ struct Strips {
     std::vector<std::uint8_t> dense;
     std::size_t n;
     int w;
-    Strips(int w_, std::vector<std::pair<int, int>> spans) : dense(spans.size() * w_, 0), n(spans.size()), w(w_) {
+    Strips(int w_, std::vector<std::pair<int, int>> spans)
+        : dense(spans.size() * w_, 0), n(spans.size()), w(w_) {
         for (std::size_t i = 0; i < spans.size(); ++i)
             for (int x = spans[i].first; x < spans[i].second; ++x) dense[i * w + x] = 1;
     }
@@ -159,13 +160,14 @@ TEST_CASE("decode_argmax with a window that is not at the origin") {
     std::vector<float> maps(2 * 16, 0.0f);
     for (int y = 0; y < 4; ++y)
         for (int x = 0; x < 4; ++x) {
-            maps[y * 4 + x] = static_cast<float>(x);          // map 0 grows to the right
+            maps[y * 4 + x] = static_cast<float>(x);              // map 0 grows to the right
             maps[16 + y * 4 + x] = static_cast<float>(y) + 0.5f;  // map 1 grows downward
         }
     DecodeGeometry g{4, 4, 4, 4, 1, 1, 2, 2, 2, 2};
     std::vector<std::int32_t> out(4, -1);
     decode_argmax(maps.data(), 2, g, out.data());
-    // window pixels (y, x): (1,1) 1 vs 1.5 -> map 1; (1,2) 2 vs 1.5 -> map 0; (2,1) 1 vs 2.5 -> 1; (2,2) 2 vs 2.5 -> 1
+    // window pixels (y, x): (1,1) 1 vs 1.5 -> map 1; (1,2) 2 vs 1.5 -> map 0; (2,1) 1 vs 2.5 -> 1;
+    // (2,2) 2 vs 2.5 -> 1
     CHECK(out == std::vector<std::int32_t>{1, 0, 1, 1});
 }
 
@@ -195,8 +197,9 @@ TEST_CASE("decode_threshold with bounds, an empty box and an upsample stage") {
 TEST_CASE("paste_threshold clips a box that straddles the image and skips one outside") {
     // padded 3x3 map: a 1 in the centre, 0 elsewhere (one map of a 1x1 mask)
     const float padded[9] = {0, 0, 0, 0, 1, 0, 0, 0, 0};
-    const std::int64_t boxes[8] = {-1, -1, 3, 3,    // 5x5 resize, straddles the top left of a 4x4 image
-                                   10, 10, 14, 14}; // fully outside
+    const std::int64_t boxes[8] = {
+        -1, -1, 3,  3,    // 5x5 resize, straddles the top left of a 4x4 image
+        10, 10, 14, 14};  // fully outside
     std::vector<std::uint8_t> out(2 * 16, 9);
     paste_threshold(padded, 3, boxes, 0, 2, 4, 4, 0.25f, out.data());
     // expected: resize the map to 5x5 and take rows / columns 1..4 (box origin is -1)
@@ -204,8 +207,10 @@ TEST_CASE("paste_threshold clips a box that straddles the image and skips one ou
     std::vector<float> big(25);
     bilinear(padded, 3, 3, 3, a, a, 0, 5, 0, 5, big.data(), 5);
     for (int y = 0; y < 4; ++y)
-        for (int x = 0; x < 4; ++x) CHECK(out[y * 4 + x] == (big[(y + 1) * 5 + (x + 1)] > 0.25f ? 1 : 0));
-    CHECK(std::vector<std::uint8_t>(out.begin() + 16, out.end()) == std::vector<std::uint8_t>(16, 0));
+        for (int x = 0; x < 4; ++x)
+            CHECK(out[y * 4 + x] == (big[(y + 1) * 5 + (x + 1)] > 0.25f ? 1 : 0));
+    CHECK(std::vector<std::uint8_t>(out.begin() + 16, out.end()) ==
+          std::vector<std::uint8_t>(16, 0));
 }
 
 TEST_CASE("shift_clip clips crops to the image and empties those fully outside") {
@@ -234,7 +239,8 @@ TEST_CASE("shift_clip clips crops to the image and empties those fully outside")
 }
 
 TEST_CASE("mask_nms_select suppresses with a strict threshold and only along kept masks") {
-    // A=[0,10), B=[2,12) (IoU 8/12), C=[4,14): C overlaps B (8/12) but B is suppressed by A, so C stays unless A hits it
+    // A=[0,10), B=[2,12) (IoU 8/12), C=[4,14): C overlaps B (8/12) but B is suppressed by A, so C
+    // stays unless A hits it
     Strips s(30, {{0, 10}, {2, 12}, {4, 14}, {20, 30}});
     OwnedCrops oc = dense_to_crops(s.dense.data(), 4, 1, 30);
     CropSet c = oc.view(1, 30);

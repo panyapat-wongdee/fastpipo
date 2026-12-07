@@ -14,25 +14,41 @@ using fastpipo::UniformGrid;
 namespace {
 
 // Random boxes of mixed scales, plus zero-area, inverted and duplicate boxes.
-std::vector<float> random_boxes(std::size_t n, std::uint32_t seed, double canvas, double min_size, double max_size) {
+std::vector<float> random_boxes(std::size_t n, std::uint32_t seed, double canvas, double min_size,
+                                double max_size) {
     std::mt19937 rng(seed);
-    std::uniform_real_distribution<double> pos(0.0, canvas), logsize(std::log(min_size), std::log(max_size));
+    std::uniform_real_distribution<double> pos(0.0, canvas),
+        logsize(std::log(min_size), std::log(max_size));
     std::vector<float> b;
     for (std::size_t i = 0; i < n; ++i) {
         const double x = std::round(pos(rng) * 8) / 8, y = std::round(pos(rng) * 8) / 8;
-        double w = std::round(std::exp(logsize(rng)) * 8) / 8, h = std::round(std::exp(logsize(rng)) * 8) / 8;
+        double w = std::round(std::exp(logsize(rng)) * 8) / 8,
+               h = std::round(std::exp(logsize(rng)) * 8) / 8;
         switch (i % 17) {
-            case 5: w = 0; break;                  // zero width
-            case 11: w = -w; h = -h; break;        // inverted
-            case 13: if (!b.empty()) { b.insert(b.end(), b.end() - 4, b.end()); continue; } break;  // duplicate
-            default: break;
+            case 5:
+                w = 0;
+                break;  // zero width
+            case 11:
+                w = -w;
+                h = -h;
+                break;  // inverted
+            case 13:
+                if (!b.empty()) {
+                    b.insert(b.end(), b.end() - 4, b.end());
+                    continue;
+                }
+                break;  // duplicate
+            default:
+                break;
         }
-        b.insert(b.end(), {static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w), static_cast<float>(y + h)});
+        b.insert(b.end(), {static_cast<float>(x), static_cast<float>(y), static_cast<float>(x + w),
+                           static_cast<float>(y + h)});
     }
     return b;
 }
 
-// Every pair (p, q > p) with positive overlap must be among the grid's candidates, each at most once.
+// Every pair (p, q > p) with positive overlap must be among the grid's candidates, each at most
+// once.
 void check_superset(const std::vector<float>& boxes) {
     const std::size_t m = boxes.size() / 4;
     HbbGeometry<float> geom(boxes.data());
@@ -76,7 +92,8 @@ TEST_CASE("grid with one very large box among small ones", "[grid]") {
 TEST_CASE("grid with many equal-size boxes on a lattice", "[grid]") {
     std::vector<float> b;
     for (int y = 0; y < 15; ++y)
-        for (int x = 0; x < 15; ++x) b.insert(b.end(), {x * 10.0f, y * 10.0f, x * 10.0f + 10, y * 10.0f + 10});
+        for (int x = 0; x < 15; ++x)
+            b.insert(b.end(), {x * 10.0f, y * 10.0f, x * 10.0f + 10, y * 10.0f + 10});
     check_superset(b);
 }
 

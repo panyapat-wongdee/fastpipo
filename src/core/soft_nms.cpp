@@ -23,7 +23,8 @@ constexpr std::size_t kHeapMinBucket = 32;
 // `local` holds the bucket boxes (m * 4 values of type B).
 template <typename B, typename F>
 void for_each_local_pair(const std::vector<B>& local, std::size_t m, PairSearch search, F&& emit) {
-    const bool grid = search == PairSearch::Grid || (search == PairSearch::Auto && m >= kGridMinBucket);
+    const bool grid =
+        search == PairSearch::Grid || (search == PairSearch::Auto && m >= kGridMinBucket);
     if (!grid) {
         for (std::size_t p = 0; p < m; ++p)
             for (std::size_t q = p + 1; q < m; ++q) emit(p, q);
@@ -166,7 +167,8 @@ bool select_heap(std::vector<S>& sc, std::vector<std::int64_t>& item_at,
     auto better = [&](std::int64_t a, std::int64_t b) {
         const S sa = sc[static_cast<std::size_t>(a)];
         const S sb = sc[static_cast<std::size_t>(b)];
-        return sa > sb || (sa == sb && pos[static_cast<std::size_t>(a)] < pos[static_cast<std::size_t>(b)]);
+        return sa > sb ||
+               (sa == sb && pos[static_cast<std::size_t>(a)] < pos[static_cast<std::size_t>(b)]);
     };
     auto place = [&](std::size_t slot, std::int64_t item) {
         heap[slot] = item;
@@ -194,7 +196,8 @@ bool select_heap(std::vector<S>& sc, std::vector<std::int64_t>& item_at,
         }
         place(s, item);
     };
-    for (std::size_t s = 0; s < m; ++s) where[static_cast<std::size_t>(heap[s])] = static_cast<std::int64_t>(s);
+    for (std::size_t s = 0; s < m; ++s)
+        where[static_cast<std::size_t>(heap[s])] = static_cast<std::int64_t>(s);
     for (std::size_t s = m / 2; s-- > 0;) sift_down(s, m);
 
     std::size_t size = m;
@@ -310,8 +313,9 @@ std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, 
 }
 
 template <typename T>
-PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* class_ids, std::size_t n,
-                                      Metric metric, const std::int64_t* rank, PairSearch search) {
+PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* class_ids,
+                                      std::size_t n, Metric metric, const std::int64_t* rank,
+                                      PairSearch search) {
     PairList<double> out;
     const Buckets bk = make_buckets(class_ids, n);
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
@@ -340,21 +344,26 @@ PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* clas
 template <typename S>
 SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std::size_t n,
                             const PairList<double>& pairs, const double* weights, SelectMode mode) {
-    // No finiteness check on purpose: the ensemble-boxes drop-in reproduces the reference for -inf and NaN scores
-    // (tests/python/golden/test_ensemble_boxes_dropin.py), and the heap falls back to the scan for them.
+    // No finiteness check on purpose: the ensemble-boxes drop-in reproduces the reference for -inf
+    // and NaN scores (tests/python/golden/test_ensemble_boxes_dropin.py), and the heap falls back
+    // to the scan for them.
     SelectResult<S> out;
     out.scores.assign(scores, scores + n);
     out.layout.reserve(n);
     const Adjacency adj = make_adjacency(pairs, n);
     const Buckets bk = make_buckets(class_ids, n);
     std::vector<std::int64_t> pos(n, 0);
-    std::vector<std::int64_t> where(n, -1);  // heap slots, shared by all buckets (each sets its own items)
+    std::vector<std::int64_t> where(
+        n, -1);  // heap slots, shared by all buckets (each sets its own items)
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
         const std::size_t m = bk.start[b + 1] - bk.start[b];
-        std::vector<std::int64_t> item_at(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
-                                          bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
-        for (std::size_t k = 0; k < m; ++k) pos[static_cast<std::size_t>(item_at[k])] = static_cast<std::int64_t>(k);
-        const bool heap = mode == SelectMode::Heap || (mode == SelectMode::Auto && m >= kHeapMinBucket);
+        std::vector<std::int64_t> item_at(
+            bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
+            bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
+        for (std::size_t k = 0; k < m; ++k)
+            pos[static_cast<std::size_t>(item_at[k])] = static_cast<std::int64_t>(k);
+        const bool heap =
+            mode == SelectMode::Heap || (mode == SelectMode::Auto && m >= kHeapMinBucket);
         const std::size_t layout_mark = out.layout.size();
         bool done = false;
         if (heap) {
@@ -377,8 +386,9 @@ SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std:
 }
 
 template <typename T>
-std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std::int64_t* class_ids,
-                                 std::size_t n, double iou_thr, PairSearch search, const std::int64_t* visit) {
+std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores,
+                                 const std::int64_t* class_ids, std::size_t n, double iou_thr,
+                                 PairSearch search, const std::int64_t* visit) {
     detail::require_not_nan(iou_thr, "iou_thr");
     if (visit != nullptr)
         detail::require_permutation(visit, n, "visit");
@@ -389,8 +399,9 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
     for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
         const std::size_t m = bk.start[b + 1] - bk.start[b];
         if (m == 0) continue;
-        std::vector<std::int64_t> order(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
-                                        bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
+        std::vector<std::int64_t> order(
+            bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
+            bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
         if (visit != nullptr) {
             order.assign(visit + bk.start[b], visit + bk.start[b + 1]);
         } else {
@@ -405,8 +416,8 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
         }
         // Boxes in rank order, so that local index == rank.
         const std::vector<T> local = gather<T, T>(boxes, order.data(), m);
-        bool grid = iou_thr >= 0.0 &&
-                    (search == PairSearch::Grid || (search == PairSearch::Auto && m >= kGridMinBucket));
+        bool grid = iou_thr >= 0.0 && (search == PairSearch::Grid ||
+                                       (search == PairSearch::Auto && m >= kGridMinBucket));
         if (grid)
             for (std::size_t k = 0; k < m && grid; ++k)
                 grid = local[4 * k + 2] > local[4 * k] && local[4 * k + 3] > local[4 * k + 1];
@@ -437,7 +448,8 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
             keep.push_back(order[p]);
             for (std::size_t k = adj.start[p]; k < adj.start[p + 1]; ++k) {
                 const std::size_t q = static_cast<std::size_t>(adj.other[k]);
-                if (q > p && !suppressed[q] && !(eb_nms_ovr<T>(&local[4 * p], &local[4 * q]) <= iou_thr))
+                if (q > p && !suppressed[q] &&
+                    !(eb_nms_ovr<T>(&local[4 * p], &local[4 * q]) <= iou_thr))
                     suppressed[q] = 1;
             }
         }
@@ -445,25 +457,28 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores, const std
     return keep;
 }
 
-#define FASTPIPO_SOFT_NMS_INSTANTIATE(T)                                                         \
-    template PairList<float> sv_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,    \
-                                                 Metric, PairSearch);                           \
-    template PairList<double> eb_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,   \
-                                                  PairSearch);                                  \
-    template std::vector<std::int64_t> eb_nms<T>(const T*, const double*, const std::int64_t*,   \
-                                                 std::size_t, double, PairSearch,            \
+#define FASTPIPO_SOFT_NMS_INSTANTIATE(T)                                                       \
+    template PairList<float> sv_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,   \
+                                                 Metric, PairSearch);                          \
+    template PairList<double> eb_overlap_pairs<T>(const T*, const std::int64_t*, std::size_t,  \
+                                                  PairSearch);                                 \
+    template std::vector<std::int64_t> eb_nms<T>(const T*, const double*, const std::int64_t*, \
+                                                 std::size_t, double, PairSearch,              \
                                                  const std::int64_t*);
 FASTPIPO_SOFT_NMS_INSTANTIATE(float)
 FASTPIPO_SOFT_NMS_INSTANTIATE(double)
 #undef FASTPIPO_SOFT_NMS_INSTANTIATE
 
-template std::vector<float> sv_decay_sum<float>(const PairList<float>&, const std::int64_t*, std::size_t);
+template std::vector<float> sv_decay_sum<float>(const PairList<float>&, const std::int64_t*,
+                                                std::size_t);
 template std::vector<double> sv_decay_sum<double>(const PairList<double>&, const std::int64_t*,
                                                   std::size_t);
-template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*, std::size_t,
-                                                      Metric, const std::int64_t*, PairSearch);
-template PairList<double> sv_obb_overlap_pairs<double>(const double*, const std::int64_t*, std::size_t,
-                                                       Metric, const std::int64_t*, PairSearch);
+template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*,
+                                                      std::size_t, Metric, const std::int64_t*,
+                                                      PairSearch);
+template PairList<double> sv_obb_overlap_pairs<double>(const double*, const std::int64_t*,
+                                                       std::size_t, Metric, const std::int64_t*,
+                                                       PairSearch);
 
 template SelectResult<float> soft_select<float>(const float*, const std::int64_t*, std::size_t,
                                                 const PairList<double>&, const double*, SelectMode);

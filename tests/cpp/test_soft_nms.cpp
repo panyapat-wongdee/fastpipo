@@ -76,7 +76,8 @@ TEST_CASE("soft_select follows the swap layout of the reference", "[soft_nms]") 
     REQUIRE(r.scores == std::vector<double>{0.05, 0.9, 0.4});
 }
 
-TEST_CASE("soft_select breaks ties by layout position and swaps only on a strict gain", "[soft_nms]") {
+TEST_CASE("soft_select breaks ties by layout position and swaps only on a strict gain",
+          "[soft_nms]") {
     PairList<double> pairs;  // no overlaps
     const std::vector<float> scores = {0.5f, 0.5f, 0.5f};
     const auto r = soft_select<float>(scores.data(), nullptr, 3, pairs, nullptr);
@@ -109,10 +110,10 @@ TEST_CASE("heap and scan selection agree on random input, with ties", "[soft_nms
                     pairs.value.push_back(0.5);
                     w.push_back(trial % 2 ? 1.0 - u(rng) : std::exp(-u(rng)));
                 }
-        const auto heap = soft_select<double>(scores.data(), nullptr, n, pairs, w.data(),
-                                              SelectMode::Heap);
-        const auto scan = soft_select<double>(scores.data(), nullptr, n, pairs, w.data(),
-                                              SelectMode::Scan);
+        const auto heap =
+            soft_select<double>(scores.data(), nullptr, n, pairs, w.data(), SelectMode::Heap);
+        const auto scan =
+            soft_select<double>(scores.data(), nullptr, n, pairs, w.data(), SelectMode::Scan);
         REQUIRE(heap.layout == scan.layout);
         REQUIRE(heap.scores == scan.scores);
     }
@@ -130,17 +131,19 @@ TEST_CASE("eb_nms keeps a pair whose overlap equals the threshold", "[soft_nms]"
     const std::vector<double> boxes = {0, 0, 10, 10, 5, 0, 15, 10};
     const std::vector<double> scores = {0.9, 0.8};
     REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 2, 50.0 / 150.0).size() == 2);
-    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 2,
-                           std::nextafter(50.0 / 150.0, 0.0)).size() == 1);
+    REQUIRE(
+        eb_nms<double>(boxes.data(), scores.data(), nullptr, 2, std::nextafter(50.0 / 150.0, 0.0))
+            .size() == 1);
 }
 
 TEST_CASE("eb_nms follows an explicit order among tied boxes", "[soft_nms]") {
     const std::vector<double> boxes = {0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 10, 10};
     const std::vector<double> scores = {0.5, 0.5, 0.5};
     const std::vector<std::int64_t> order = {2, 0, 1};
-    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5, PairSearch::Auto, order.data()) ==
-            std::vector<std::int64_t>{2});
-    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5) == std::vector<std::int64_t>{0});
+    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5, PairSearch::Auto,
+                           order.data()) == std::vector<std::int64_t>{2});
+    REQUIRE(eb_nms<double>(boxes.data(), scores.data(), nullptr, 3, 0.5) ==
+            std::vector<std::int64_t>{0});
 }
 
 TEST_CASE("eb_nms with a grid agrees with brute force", "[soft_nms]") {
@@ -151,7 +154,8 @@ TEST_CASE("eb_nms with a grid agrees with brute force", "[soft_nms]") {
     std::vector<double> scores(n);
     std::vector<std::int64_t> cls(n);
     for (std::size_t i = 0; i < n; ++i) {
-        const double x = u(rng) * 0.9, y = u(rng) * 0.9, w = u(rng) * 0.1 + 0.01, h = u(rng) * 0.1 + 0.01;
+        const double x = u(rng) * 0.9, y = u(rng) * 0.9, w = u(rng) * 0.1 + 0.01,
+                     h = u(rng) * 0.1 + 0.01;
         boxes[4 * i] = x;
         boxes[4 * i + 1] = y;
         boxes[4 * i + 2] = x + w;
@@ -160,7 +164,8 @@ TEST_CASE("eb_nms with a grid agrees with brute force", "[soft_nms]") {
         cls[i] = static_cast<std::int64_t>(i % 2);
     }
     const auto a = eb_nms<double>(boxes.data(), scores.data(), cls.data(), n, 0.3);
-    const auto b = eb_nms<double>(boxes.data(), scores.data(), cls.data(), n, 0.3, PairSearch::BruteForce);
+    const auto b =
+        eb_nms<double>(boxes.data(), scores.data(), cls.data(), n, 0.3, PairSearch::BruteForce);
     REQUIRE(a == b);
 }
 
@@ -168,7 +173,8 @@ namespace {
 // Rotated rectangles as (x0, y0, ..., x3, y3) corners, clustered so that many pairs overlap.
 std::vector<double> rotated_rects(std::size_t n, unsigned seed) {
     std::mt19937 rng(seed);
-    std::uniform_real_distribution<double> pos(0.0, 60.0), size(4.0, 20.0), ang(0.0, 3.14159265358979);
+    std::uniform_real_distribution<double> pos(0.0, 60.0), size(4.0, 20.0),
+        ang(0.0, 3.14159265358979);
     std::vector<double> out(8 * n);
     for (std::size_t k = 0; k < n; ++k) {
         const double cx = pos(rng), cy = pos(rng), w = size(rng), h = size(rng), a = ang(rng);
@@ -183,24 +189,28 @@ std::vector<double> rotated_rects(std::size_t n, unsigned seed) {
 }
 }  // namespace
 
-TEST_CASE("sv_obb_overlap_pairs takes the higher ranked box as the clipping subject, grid or brute force",
-          "[soft_nms]") {
+TEST_CASE(
+    "sv_obb_overlap_pairs takes the higher ranked box as the clipping subject, grid or brute force",
+    "[soft_nms]") {
     const std::size_t n = 90;
     const auto corners = rotated_rects(n, 3);
     std::vector<std::int64_t> rank(n);
-    for (std::size_t k = 0; k < n; ++k) rank[k] = static_cast<std::int64_t>((k * 37) % n);  // a permutation
-    const auto brute = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(),
-                                                    PairSearch::BruteForce);
-    const auto grid = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(),
-                                                   PairSearch::Grid);
+    for (std::size_t k = 0; k < n; ++k)
+        rank[k] = static_cast<std::int64_t>((k * 37) % n);  // a permutation
+    const auto brute = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU,
+                                                    rank.data(), PairSearch::BruteForce);
+    const auto grid = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU,
+                                                   rank.data(), PairSearch::Grid);
     REQUIRE(!brute.i.empty());
     REQUIRE(brute.i == grid.i);
     REQUIRE(brute.j == grid.j);
     REQUIRE(brute.value == grid.value);
     ObbGeometry<double> g(corners.data(), n);
     for (std::size_t e = 0; e < brute.i.size(); ++e) {
-        const auto a = static_cast<std::size_t>(brute.i[e]), b = static_cast<std::size_t>(brute.j[e]);
-        const double expected = rank[a] < rank[b] ? g.metric_sv(a, b, Metric::IoU) : g.metric_sv(b, a, Metric::IoU);
+        const auto a = static_cast<std::size_t>(brute.i[e]),
+                   b = static_cast<std::size_t>(brute.j[e]);
+        const double expected =
+            rank[a] < rank[b] ? g.metric_sv(a, b, Metric::IoU) : g.metric_sv(b, a, Metric::IoU);
         REQUIRE(brute.value[e] == expected);
     }
 }
@@ -210,8 +220,8 @@ TEST_CASE("sv_decay_sum in float64 equals the brute-force sum over the ranked ro
     const auto corners = rotated_rects(n, 5);
     std::vector<std::int64_t> rank(n);
     for (std::size_t k = 0; k < n; ++k) rank[k] = static_cast<std::int64_t>((k * 29) % n);
-    const auto pairs =
-        sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU, rank.data(), PairSearch::BruteForce);
+    const auto pairs = sv_obb_overlap_pairs<double>(corners.data(), nullptr, n, Metric::IoU,
+                                                    rank.data(), PairSearch::BruteForce);
     const auto got = sv_decay_sum<double>(pairs, rank.data(), n);
     // reference: dense matrix over the sorted order, rows added in rank order
     std::vector<std::size_t> at(n);

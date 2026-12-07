@@ -22,8 +22,8 @@ struct OwnedCrops {
     std::vector<std::int64_t> indptr;
     std::vector<std::int32_t> offsets, shapes;
     CropSet view(std::int32_t h, std::int32_t w) const {
-        return CropSet{data.data(), indptr.data(), offsets.data(), shapes.data(),
-                       shapes.size() / 2, h, w};
+        return CropSet{
+            data.data(), indptr.data(), offsets.data(), shapes.data(), shapes.size() / 2, h, w};
     }
 };
 

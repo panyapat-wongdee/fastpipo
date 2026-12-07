@@ -176,8 +176,7 @@ private:
             if (count == 0) break;
             int m = 0;
             double prev_x = in[2 * (count - 1)], prev_y = in[2 * (count - 1) + 1];
-            bool prev_inside =
-                orientation * cross(edge_x, edge_y, prev_x - sx, prev_y - sy) >= 0.0;
+            bool prev_inside = orientation * cross(edge_x, edge_y, prev_x - sx, prev_y - sy) >= 0.0;
             for (int k = 0; k < count; ++k) {
                 const double cx = in[2 * k], cy = in[2 * k + 1];
                 const bool cur_inside =

@@ -1,6 +1,5 @@
-#include <catch2/catch_test_macros.hpp>
-
 #include <algorithm>
+#include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -17,7 +16,8 @@ std::vector<std::uint8_t> make_image() {
     std::vector<std::uint8_t> img(2 * 3 * 3);
     for (int y = 0; y < 2; ++y)
         for (int x = 0; x < 3; ++x)
-            for (int c = 0; c < 3; ++c) img[(y * 3 + x) * 3 + c] = static_cast<std::uint8_t>(10 * (y * 3 + x) + c);
+            for (int c = 0; c < 3; ++c)
+                img[(y * 3 + x) * 3 + c] = static_cast<std::uint8_t>(10 * (y * 3 + x) + c);
     return img;
 }
 
@@ -36,7 +36,9 @@ PackParams rgb_to_bgr_params(bool nchw) {
     return p;
 }
 
-float ref(std::uint8_t v) { return (static_cast<float>(v) / 255.f - 0.5f) / 0.25f; }
+float ref(std::uint8_t v) {
+    return (static_cast<float>(v) / 255.f - 0.5f) / 0.25f;
+}
 
 }  // namespace
 
@@ -124,7 +126,7 @@ TEST_CASE("float_to_half") {
     REQUIRE(float_to_half(65520.f) == 0x7c00);  // rounds up to inf
     REQUIRE(float_to_half(65519.f) == 0x7bff);
     REQUIRE(float_to_half(1e-8f) == 0x0000);  // below half of the smallest subnormal (2^-25)
-    REQUIRE(float_to_half(6e-8f) == 0x0001);      // smallest subnormal is 2^-24 ~ 5.96e-8
+    REQUIRE(float_to_half(6e-8f) == 0x0001);  // smallest subnormal is 2^-24 ~ 5.96e-8
     REQUIRE(float_to_half(std::numeric_limits<float>::infinity()) == 0x7c00);
     REQUIRE((float_to_half(std::nanf("")) & 0x7c00) == 0x7c00);
     REQUIRE((float_to_half(std::nanf("")) & 0x03ff) != 0);
@@ -134,7 +136,8 @@ namespace {
 float half_to_float(std::uint16_t h) {
     const int e = (h >> 10) & 0x1f;
     const int m = h & 0x3ff;
-    float v = e == 0 ? std::ldexp(static_cast<float>(m), -24) : std::ldexp(static_cast<float>(m | 0x400), e - 25);
+    float v = e == 0 ? std::ldexp(static_cast<float>(m), -24)
+                     : std::ldexp(static_cast<float>(m | 0x400), e - 25);
     return (h & 0x8000) ? -v : v;
 }
 }  // namespace
@@ -147,13 +150,16 @@ TEST_CASE("float_to_half round-trips every finite half and rounds midpoints to e
         if (h + 1 < 0x7c00) {
             const float b = half_to_float(static_cast<std::uint16_t>(h + 1));
             const float mid = (a + b) / 2;  // exact in float32
-            const std::uint16_t even = (h % 2 == 0) ? static_cast<std::uint16_t>(h) : static_cast<std::uint16_t>(h + 1);
+            const std::uint16_t even =
+                (h % 2 == 0) ? static_cast<std::uint16_t>(h) : static_cast<std::uint16_t>(h + 1);
             REQUIRE(float_to_half(mid) == even);
-            REQUIRE(float_to_half(std::nextafter(mid, b)) == h + 1);  // just above the midpoint rounds up
-            REQUIRE(float_to_half(std::nextafter(mid, a)) == h);      // just below rounds down
+            REQUIRE(float_to_half(std::nextafter(mid, b)) ==
+                    h + 1);  // just above the midpoint rounds up
+            REQUIRE(float_to_half(std::nextafter(mid, a)) == h);  // just below rounds down
         }
     }
-    REQUIRE(float_to_half(65520.f) == 0x7c00);  // the midpoint above 65504 rounds to even, which is inf
+    REQUIRE(float_to_half(65520.f) ==
+            0x7c00);  // the midpoint above 65504 rounds to even, which is inf
     REQUIRE(float_to_half(-65520.f) == 0xfc00);
 }
 
@@ -192,7 +198,8 @@ Out clamp_ref(float v, bool quantize) {
 TEST_CASE("pack clamps out-of-range and NaN the same on every path", "[pack]") {
     const float inf = std::numeric_limits<float>::infinity();
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    std::vector<float> vals = {-1e9f, -1.f, 0.f, 127.5f, 255.f, 300.f, 1e9f, nan, inf, -inf, 2.5f, 3.5f, -0.5f, 127.f, 128.f, 254.9f};
+    std::vector<float> vals = {-1e9f, -1.f, 0.f,  127.5f, 255.f, 300.f, 1e9f,  nan,
+                               inf,   -inf, 2.5f, 3.5f,   -0.5f, 127.f, 128.f, 254.9f};
     for (bool quantize : {false, true}) {
         for (bool simd : {false, true}) {
             const auto u = pack_row<std::uint8_t>(vals, quantize, simd);

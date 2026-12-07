@@ -11,8 +11,10 @@
 #include "fastpipo/masks/decode.hpp"
 #include "fastpipo/masks/overlap.hpp"
 
-// Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist on musl).
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(FASTPIPO_NO_DISPATCH)
+// Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist
+// on musl).
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && \
+    !defined(FASTPIPO_NO_DISPATCH)
 #define FASTPIPO_MASKS_X86_DISPATCH 1
 #endif
 #if defined(__GNUC__) || defined(__clang__)
@@ -25,7 +27,8 @@ namespace fastpipo::masks {
 
 namespace {
 
-// Index of the first / last non-zero byte of row[0, w), or -1. Eight bytes at a time over the zero runs.
+// Index of the first / last non-zero byte of row[0, w), or -1. Eight bytes at a time over the zero
+// runs.
 std::int32_t first_nonzero(const std::uint8_t* row, std::int32_t w) {
     std::int32_t x = 0;
     for (; x + 8 <= w; x += 8) {
@@ -92,7 +95,8 @@ OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t
 }
 
 void crops_to_dense(const CropSet& c, std::uint8_t* out) {
-    const std::size_t plane = static_cast<std::size_t>(c.image_h) * static_cast<std::size_t>(c.image_w);
+    const std::size_t plane =
+        static_cast<std::size_t>(c.image_h) * static_cast<std::size_t>(c.image_w);
     std::memset(out, 0, c.n * plane);
     for (std::size_t i = 0; i < c.n; ++i) {
         const std::int32_t x = c.offsets[2 * i], y = c.offsets[2 * i + 1];
@@ -113,8 +117,10 @@ OwnedCrops shift_clip(const CropSet& c, const std::int32_t* dx, const std::int32
         const std::int64_t x = static_cast<std::int64_t>(c.offsets[2 * i]) + dx[i];
         const std::int64_t y = static_cast<std::int64_t>(c.offsets[2 * i + 1]) + dy[i];
         const std::int64_t h = c.shapes[2 * i], w = c.shapes[2 * i + 1];
-        const std::int64_t x0 = std::max<std::int64_t>(x, 0), x1 = std::min<std::int64_t>(x + w, out_w);
-        const std::int64_t y0 = std::max<std::int64_t>(y, 0), y1 = std::min<std::int64_t>(y + h, out_h);
+        const std::int64_t x0 = std::max<std::int64_t>(x, 0),
+                           x1 = std::min<std::int64_t>(x + w, out_w);
+        const std::int64_t y0 = std::max<std::int64_t>(y, 0),
+                           y1 = std::min<std::int64_t>(y + h, out_h);
         if (x1 <= x0 || y1 <= y0) {
             out.offsets.insert(out.offsets.end(), {0, 0});
             out.shapes.insert(out.shapes.end(), {0, 0});
@@ -140,7 +146,9 @@ std::int64_t crop_area(const CropSet& c, std::size_t i) {
     return a;
 }
 
-Axis bilinear_axis(std::int32_t in, std::int32_t out) { return bilinear_axis(in, out, 0, out); }
+Axis bilinear_axis(std::int32_t in, std::int32_t out) {
+    return bilinear_axis(in, out, 0, out);
+}
 
 Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int32_t j1) {
     Axis a;
@@ -165,12 +173,13 @@ Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int3
 
 namespace {
 
-// One output row of the resize: columns [c0, c1) of row r. Written once and compiled twice (the baseline
-// target and, on x86-64, an AVX2 + FMA build chosen at run time). `std::fma` is the exactly rounded fused
-// multiply-add, so a hardware instruction and the library routine give the same bits.
-FASTPIPO_MASKS_ALWAYS_INLINE void bilinear_row_impl(const float* p0, const float* p1, float h0, float h1,
-                                                             const Axis& x, std::int32_t c0, std::int32_t c1,
-                                                             float* o) {
+// One output row of the resize: columns [c0, c1) of row r. Written once and compiled twice (the
+// baseline target and, on x86-64, an AVX2 + FMA build chosen at run time). `std::fma` is the
+// exactly rounded fused multiply-add, so a hardware instruction and the library routine give the
+// same bits.
+FASTPIPO_MASKS_ALWAYS_INLINE void bilinear_row_impl(const float* p0, const float* p1, float h0,
+                                                    float h1, const Axis& x, std::int32_t c0,
+                                                    std::int32_t c1, float* o) {
     const std::int32_t* xi0 = x.i0.data();
     const std::int32_t* xi1 = x.i1.data();
     const float* xl0 = x.l0.data();
@@ -184,14 +193,15 @@ FASTPIPO_MASKS_ALWAYS_INLINE void bilinear_row_impl(const float* p0, const float
     }
 }
 
-void bilinear_row_base(const float* p0, const float* p1, float h0, float h1, const Axis& x, std::int32_t c0,
-                       std::int32_t c1, float* o) {
+void bilinear_row_base(const float* p0, const float* p1, float h0, float h1, const Axis& x,
+                       std::int32_t c0, std::int32_t c1, float* o) {
     bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
 }
 
 #ifdef FASTPIPO_MASKS_X86_DISPATCH
-__attribute__((target("avx2,fma"))) void bilinear_row_avx2(const float* p0, const float* p1, float h0, float h1,
-                                                           const Axis& x, std::int32_t c0, std::int32_t c1,
+__attribute__((target("avx2,fma"))) void bilinear_row_avx2(const float* p0, const float* p1,
+                                                           float h0, float h1, const Axis& x,
+                                                           std::int32_t c0, std::int32_t c1,
                                                            float* o) {
     bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
 }
@@ -204,9 +214,9 @@ std::atomic<bool>& masks_simd_enabled() {
     return on;
 }
 
-void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride, const Axis& y,
-              const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0, std::int32_t c1, float* out,
-              std::ptrdiff_t out_row_stride) {
+void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride,
+              const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
+              std::int32_t c1, float* out, std::ptrdiff_t out_row_stride) {
 #ifdef FASTPIPO_MASKS_X86_DISPATCH
     static const bool avx2 = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
     const bool use_avx2 = avx2 && masks_simd_enabled().load(std::memory_order_relaxed);
@@ -224,7 +234,6 @@ void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_s
         bilinear_row_base(p0, p1, y.l0[r], y.l1[r], x, c0, c1, o);
     }
 }
-
 
 namespace {
 
@@ -266,7 +275,8 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
     for (std::int32_t r = 0; r < g.out_h; ++r) {
         std::int32_t* lab = out + static_cast<std::size_t>(r) * g.out_w;
         for (std::int32_t c = 0; c < n; ++c) {
-            const float* src = base + c * plane + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+            const float* src =
+                base + c * plane + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
             float* dst = c == 0 ? best.data() : row.data();
             bilinear(src, g.win_h, g.win_w, stride, y, x, r, r + 1, 0, g.out_w, dst, g.out_w);
             if (c == 0) {
@@ -323,14 +333,19 @@ void paste_threshold(const float* padded, std::int32_t size, const std::int64_t*
         const std::int64_t bx2 = boxes[4 * i + 2], by2 = boxes[4 * i + 3];
         const std::int64_t w = std::max<std::int64_t>(bx2 - bx1 + 1, 1);
         const std::int64_t h = std::max<std::int64_t>(by2 - by1 + 1, 1);
-        const std::int64_t x0 = std::max<std::int64_t>(bx1, 0), x1 = std::min<std::int64_t>(bx2 + 1, W);
-        const std::int64_t y0 = std::max<std::int64_t>(by1, 0), y1 = std::min<std::int64_t>(by2 + 1, H);
+        const std::int64_t x0 = std::max<std::int64_t>(bx1, 0),
+                           x1 = std::min<std::int64_t>(bx2 + 1, W);
+        const std::int64_t y0 = std::max<std::int64_t>(by1, 0),
+                           y1 = std::min<std::int64_t>(by2 + 1, H);
         if (x1 <= x0 || y1 <= y0) continue;
-        const Axis ax = bilinear_axis(size, static_cast<std::int32_t>(w),
-                                      static_cast<std::int32_t>(x0 - bx1), static_cast<std::int32_t>(x1 - bx1));
-        const Axis ay = bilinear_axis(size, static_cast<std::int32_t>(h),
-                                      static_cast<std::int32_t>(y0 - by1), static_cast<std::int32_t>(y1 - by1));
-        const std::int32_t cols = static_cast<std::int32_t>(x1 - x0), rows = static_cast<std::int32_t>(y1 - y0);
+        const Axis ax =
+            bilinear_axis(size, static_cast<std::int32_t>(w), static_cast<std::int32_t>(x0 - bx1),
+                          static_cast<std::int32_t>(x1 - bx1));
+        const Axis ay =
+            bilinear_axis(size, static_cast<std::int32_t>(h), static_cast<std::int32_t>(y0 - by1),
+                          static_cast<std::int32_t>(y1 - by1));
+        const std::int32_t cols = static_cast<std::int32_t>(x1 - x0),
+                           rows = static_cast<std::int32_t>(y1 - y0);
         row.resize(cols);
         const float* src = padded + static_cast<std::size_t>(i) * map_px;
         for (std::int32_t r = 0; r < rows; ++r) {
@@ -340,8 +355,6 @@ void paste_threshold(const float* padded, std::int32_t size, const std::int64_t*
         }
     }
 }
-
-
 
 namespace {
 
@@ -355,8 +368,8 @@ CropRef crop_ref(const CropSet& c, std::size_t i) {
                    c.shapes[2 * i + 1]};
 }
 
-// Number of positions where both rows are set. Mask bytes are 0 or 1, so eight at a time can be ANDed and the
-// set bits counted.
+// Number of positions where both rows are set. Mask bytes are 0 or 1, so eight at a time can be
+// ANDed and the set bits counted.
 std::int64_t and_count(const std::uint8_t* pa, const std::uint8_t* pb, std::int32_t len) {
     std::int64_t n = 0;
     std::int32_t k = 0;
@@ -366,7 +379,8 @@ std::int64_t and_count(const std::uint8_t* pa, const std::uint8_t* pb, std::int3
         std::memcpy(&wb, pb + k, 8);
         const std::uint64_t w = wa & wb;
         if (!w) continue;
-        n += static_cast<std::int64_t>((w * 0x0101010101010101ULL) >> 56);  // sum of the eight 0/1 bytes
+        n += static_cast<std::int64_t>((w * 0x0101010101010101ULL) >>
+                                       56);  // sum of the eight 0/1 bytes
     }
     for (; k < len; ++k) n += (pa[k] & pb[k]) != 0;
     return n;
@@ -418,7 +432,8 @@ std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const
     std::vector<double> out(e);
     for (std::size_t k = 0; k < e; ++k) {
         const auto a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
-        out[k] = overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), area[a], area[b], metric, t);
+        out[k] = overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), area[a], area[b],
+                               metric, t);
     }
     return out;
 }
@@ -432,9 +447,11 @@ NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std:
     detail::require_not_nan(threshold, "threshold");
     // later[r] lists the neighbours ranked after the mask of rank r
     std::vector<std::int64_t> by_rank(n);
-    for (std::size_t k = 0; k < n; ++k) by_rank[static_cast<std::size_t>(rank[k])] = static_cast<std::int64_t>(k);
+    for (std::size_t k = 0; k < n; ++k)
+        by_rank[static_cast<std::size_t>(rank[k])] = static_cast<std::int64_t>(k);
     std::vector<std::int64_t> start(n + 1, 0);
-    for (std::size_t k = 0; k < e; ++k) ++start[static_cast<std::size_t>(std::min(rank[pi[k]], rank[pj[k]])) + 1];
+    for (std::size_t k = 0; k < e; ++k)
+        ++start[static_cast<std::size_t>(std::min(rank[pi[k]], rank[pj[k]])) + 1];
     for (std::size_t r = 0; r < n; ++r) start[r + 1] += start[r];
     std::vector<std::int64_t> fill(start.begin(), start.end() - 1), nb(e);
     for (std::size_t k = 0; k < e; ++k) {
@@ -457,7 +474,8 @@ NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std:
         for (std::int64_t p = start[r]; p < start[r + 1]; ++p) {
             const auto v = static_cast<std::size_t>(nb[static_cast<std::size_t>(p)]);
             if (suppressed[v]) continue;
-            const double ov = overlap_value(intersect_count(a, crop_ref(c, v)), area[u], area[v], metric, t);
+            const double ov =
+                overlap_value(intersect_count(a, crop_ref(c, v)), area[u], area[v], metric, t);
             if (ov > threshold) {
                 suppressed[v] = 1;
                 out.keeper.push_back(static_cast<std::int64_t>(u));
@@ -501,7 +519,8 @@ struct Candidate {
             std::vector<std::uint8_t> grown(static_cast<std::size_t>(nh) * nw, 0);
             for (std::int32_t r0 = 0; r0 < h; ++r0)
                 std::memcpy(grown.data() + static_cast<std::size_t>(r0 + y - ny) * nw + (x - nx),
-                            px.data() + static_cast<std::size_t>(r0) * w, static_cast<std::size_t>(w));
+                            px.data() + static_cast<std::size_t>(r0) * w,
+                            static_cast<std::size_t>(w));
             px.swap(grown);
             x = nx;
             y = ny;
@@ -520,7 +539,8 @@ struct Candidate {
 };
 
 bool rects_overlap(const Candidate& a, const CropRef& b) {
-    return a.h > 0 && a.w > 0 && b.h > 0 && b.w > 0 && std::max(a.x, b.x) < std::min(a.x + a.w, b.x + b.w) &&
+    return a.h > 0 && a.w > 0 && b.h > 0 && b.w > 0 &&
+           std::max(a.x, b.x) < std::min(a.x + a.w, b.x + b.w) &&
            std::max(a.y, b.y) < std::min(a.y + a.h, b.y + b.h);
 }
 
@@ -577,7 +597,8 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
     std::map<std::int64_t, std::vector<std::size_t>> buckets;  // ascending class id
     for (std::size_t k = 0; k < c.n; ++k) buckets[class_ids ? class_ids[k] : 0].push_back(k);
     for (auto& [cls, ids] : buckets) {
-        std::sort(ids.begin(), ids.end(), [&](std::size_t a, std::size_t b) { return rank[a] < rank[b]; });
+        std::sort(ids.begin(), ids.end(),
+                  [&](std::size_t a, std::size_t b) { return rank[a] < rank[b]; });
         std::deque<std::size_t> order(ids.begin(), ids.end());  // remaining, best rank first
         while (!order.empty()) {
             const std::size_t leader = order.front();
@@ -593,8 +614,8 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
                     const CropRef r = crop_ref(c, m);
                     bool above = false;
                     if (rects_overlap(cand, r)) {
-                        const double ov =
-                            overlap_value(intersect_count(cand.ref(), r), area[m], cand.area, metric, t);
+                        const double ov = overlap_value(intersect_count(cand.ref(), r), area[m],
+                                                        cand.area, metric, t);
                         above = ov >= threshold && ov > 0.0;
                     }
                     if (above)
@@ -613,7 +634,8 @@ MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64
             if (g.indices.size() - first == 1)
                 append_crop(g.unions, crop_ref(c, leader));
             else
-                append_tight(g.unions, cand);  // supervision's union crop is the tight box of the union
+                append_tight(g.unions,
+                             cand);  // supervision's union crop is the tight box of the union
         }
     }
     return g;

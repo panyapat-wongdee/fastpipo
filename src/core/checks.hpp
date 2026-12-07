@@ -34,10 +34,12 @@ inline void require_not_nan(double v, const char* name) {
     if (std::isnan(v)) fail(name, "must not be NaN");
 }
 
-inline void require_indices(const std::int64_t* idx, std::size_t n, std::size_t bound, const char* name) {
+inline void require_indices(const std::int64_t* idx, std::size_t n, std::size_t bound,
+                            const char* name) {
     if (n > 0 && idx == nullptr) fail(name, "must not be null");
     for (std::size_t i = 0; i < n; ++i)
-        if (idx[i] < 0 || static_cast<std::size_t>(idx[i]) >= bound) fail(name, "has an index out of range");
+        if (idx[i] < 0 || static_cast<std::size_t>(idx[i]) >= bound)
+            fail(name, "has an index out of range");
 }
 
 inline void require_permutation(const std::int64_t* p, std::size_t n, const char* name) {

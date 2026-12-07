@@ -45,14 +45,15 @@ public:
             hi_y.push_back(b[3]);
         }
         const bool any = !ws.empty();
-        // The extent only places the cells. Boxes outside it clamp to the border cells on insert and
-        // query alike, which keeps overlapping boxes in a shared cell, so a few outliers (one box
-        // spanning the image) must not stretch the grid: with many boxes the extent is the 0.5% to
-        // 99.5% range of the corners instead of the minimum and maximum.
+        // The extent only places the cells. Boxes outside it clamp to the border cells on insert
+        // and query alike, which keeps overlapping boxes in a shared cell, so a few outliers (one
+        // box spanning the image) must not stretch the grid: with many boxes the extent is the 0.5%
+        // to 99.5% range of the corners instead of the minimum and maximum.
         double minx = 0, miny = 0, maxx = 0, maxy = 0;
         if (any) {
             auto pick = [](std::vector<double>& v, double q) {
-                const std::size_t k = static_cast<std::size_t>(q * static_cast<double>(v.size() - 1));
+                const std::size_t k =
+                    static_cast<std::size_t>(q * static_cast<double>(v.size() - 1));
                 std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(k), v.end());
                 return v[k];
             };
@@ -115,7 +116,8 @@ public:
         e[1] = std::min(e[1], box[1]);
         e[2] = std::max(e[2], box[2]);
         e[3] = std::max(e[3], box[3]);
-        if (before[0] == e[0] && before[1] == e[1] && before[2] == e[2] && before[3] == e[3]) return;
+        if (before[0] == e[0] && before[1] == e[1] && before[2] == e[2] && before[3] == e[3])
+            return;
         const std::uint8_t old_level = level_[cluster];
         std::int32_t old_range[4];
         std::copy(&range_[4 * cluster], &range_[4 * cluster] + 4, old_range);

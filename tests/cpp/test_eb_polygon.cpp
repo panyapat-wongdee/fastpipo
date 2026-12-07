@@ -26,8 +26,10 @@ TEST_CASE("disjoint boxes have IoU 0 and an empty clip", "[eb_polygon]") {
     REQUIRE(out.empty());
 }
 
-TEST_CASE("parallel edges take the determinant guard and return the subject point", "[eb_polygon]") {
-    // The clip edge y = 0.5 is parallel to the subject's horizontal edges: |det| < 1e-12 for those pairs.
+TEST_CASE("parallel edges take the determinant guard and return the subject point",
+          "[eb_polygon]") {
+    // The clip edge y = 0.5 is parallel to the subject's horizontal edges: |det| < 1e-12 for those
+    // pairs.
     const auto a = rect(0, 0, 2, 1);
     const auto b = rect(0, 0, 2, 0.5);
     std::vector<Pt> out, scratch;

@@ -112,9 +112,9 @@ void supervision_phase2(const Phase1& ph, const std::vector<T>& rb, const std::v
     }
 }
 
-// OBB greedy NMM output: the keeper's own corners and score, members flagged merged. Merged corners,
-// envelopes and scores are computed by the caller (python/fastpipo/_obb.py), which must call the
-// same NumPy functions as supervision to stay bit-exact.
+// OBB greedy NMM output: the keeper's own corners and score, members flagged merged. Merged
+// corners, envelopes and scores are computed by the caller (python/fastpipo/_obb.py), which must
+// call the same NumPy functions as supervision to stay bit-exact.
 template <class Geometry, typename T>
 void oriented_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>& rs,
                      const std::vector<std::int64_t>& rc, const std::vector<std::int64_t>& order,
@@ -215,8 +215,8 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
     std::vector<double> areas;
     const double effective = std::min({opt.threshold, static_cast<double>(thr),
                                        static_cast<double>(static_cast<float>(opt.threshold))});
-    // Off for OBB: its overlap runs on float32 polygons, so the bound has no proven margin (correctness
-    // first).
+    // Off for OBB: its overlap runs on float32 polygons, so the bound has no proven margin
+    // (correctness first).
     const bool area_filter =
         !Geometry::kOriented && grid && opt.metric == Metric::IoU && effective >= 1e-6;
     const double ratio_floor = effective * 0.999;
@@ -254,28 +254,31 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
 
     if constexpr (!Geometry::kOriented) {
         if (opt.method == Method::Nmm) {
-            // SAHI dominance: c claims q when q has a lower score, or is an exact duplicate of c. Equal
-            // scores with different boxes do not claim each other.
+            // SAHI dominance: c claims q when q has a lower score, or is an exact duplicate of c.
+            // Equal scores with different boxes do not claim each other.
             //
-            // Threshold <= 0 is SAHI's `nmm_match_all` shortcut, not its general loop: only the top box
-            // of the bucket claims (every lower score and its own exact duplicates). Other boxes with
-            // the top score stay keepers without members, even when they duplicate each other, where
-            // the general loop would let the first of them claim the rest.
+            // Threshold <= 0 is SAHI's `nmm_match_all` shortcut, not its general loop: only the top
+            // box of the bucket claims (every lower score and its own exact duplicates). Other
+            // boxes with the top score stay keepers without members, even when they duplicate each
+            // other, where the general loop would let the first of them claim the rest.
             const bool match_all = opt.threshold <= 0.0;
             auto claims = [&](std::size_t c, std::size_t q) {
                 if (match_all && c != 0) return false;
                 if (!(geom.metric(c, q, opt.metric) >= thr)) return false;
                 if (rs[q] < rs[c]) return true;
-                return rs[q] == rs[c] && std::equal(rb.begin() + static_cast<std::ptrdiff_t>(S * c),
-                                                    rb.begin() + static_cast<std::ptrdiff_t>(S * c + 4),
-                                                    rb.begin() + static_cast<std::ptrdiff_t>(S * q));
+                return rs[q] == rs[c] &&
+                       std::equal(rb.begin() + static_cast<std::ptrdiff_t>(S * c),
+                                  rb.begin() + static_cast<std::ptrdiff_t>(S * c + 4),
+                                  rb.begin() + static_cast<std::ptrdiff_t>(S * q));
             };
             auto input_index = [&](std::size_t q) { return order[q]; };
             Phase1 ph;
             if (grid) {
                 ph = nmm_phase1(
                     m, grid_candidates,
-                    [&](std::size_t c, std::size_t q) { return geom.overlaps(c, q) && claims(c, q); },
+                    [&](std::size_t c, std::size_t q) {
+                        return geom.overlaps(c, q) && claims(c, q);
+                    },
                     input_index);
             } else {
                 ph = nmm_phase1(
@@ -379,7 +382,8 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
                 "oriented boxes support semantics='supervision' only (SAHI has no oriented-box "
                 "geometry)");
         if (options.method == Method::Nmm)
-            throw std::invalid_argument("supervision has no transitive NMM, so neither do oriented boxes");
+            throw std::invalid_argument(
+                "supervision has no transitive NMM, so neither do oriented boxes");
         if (phase2.boxes != nullptr || phase2.scores != nullptr)
             throw std::invalid_argument("phase 2 inputs are not defined for oriented boxes");
     }
@@ -456,12 +460,12 @@ template MergeResult<double> merge<HbbGeometry<double>, double>(const double*, c
                                                                 const Phase2Input&);
 
 template MergeResult<float> merge<ObbGeometry<float>, float>(const float*, const float*,
-                                                            const std::int64_t*, std::size_t,
-                                                            const MergeOptions&,
-                                                            const Phase2Input&);
+                                                             const std::int64_t*, std::size_t,
+                                                             const MergeOptions&,
+                                                             const Phase2Input&);
 template MergeResult<double> merge<ObbGeometry<double>, double>(const double*, const double*,
-                                                               const std::int64_t*, std::size_t,
-                                                               const MergeOptions&,
-                                                               const Phase2Input&);
+                                                                const std::int64_t*, std::size_t,
+                                                                const MergeOptions&,
+                                                                const Phase2Input&);
 
 }  // namespace fastpipo

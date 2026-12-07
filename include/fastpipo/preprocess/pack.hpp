@@ -10,9 +10,10 @@
 #include <type_traits>
 
 // Runtime dispatch to an AVX2 build of the float loops on x86-64 (GCC and clang). The arithmetic is
-// division and subtraction only, which IEEE 754 defines exactly, so the AVX2 and the baseline loop give the
-// same bits. No ifunc is used (it does not exist on musl).
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(FASTPIPO_NO_DISPATCH)
+// division and subtraction only, which IEEE 754 defines exactly, so the AVX2 and the baseline loop
+// give the same bits. No ifunc is used (it does not exist on musl).
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && \
+    !defined(FASTPIPO_NO_DISPATCH)
 #define FASTPIPO_X86_DISPATCH 1
 #endif
 #ifdef FASTPIPO_X86_DISPATCH
@@ -42,8 +43,9 @@ struct PackParams {
     bool nchw = true;
 };
 
-// float32 -> IEEE 754 binary16 bits, round to nearest even; overflow gives inf, NaN becomes a quiet NaN.
-// Branch free (all three ranges are computed and one is selected), so the loops that call it can be vectorized.
+// float32 -> IEEE 754 binary16 bits, round to nearest even; overflow gives inf, NaN becomes a quiet
+// NaN. Branch free (all three ranges are computed and one is selected), so the loops that call it
+// can be vectorized.
 inline std::uint16_t float_to_half(float v) {
     std::uint32_t f;
     std::memcpy(&f, &v, sizeof f);
@@ -51,7 +53,8 @@ inline std::uint16_t float_to_half(float v) {
     f &= 0x7fffffffu;
     // >= 65520, inf or NaN
     const std::uint32_t big = f > 0x7f800000u ? 0x7e00u : 0x7c00u;
-    // below 2^-14: adding 0.5 rounds the value to a multiple of 2^-24 (nearest even); the low bits are the half bits
+    // below 2^-14: adding 0.5 rounds the value to a multiple of 2^-24 (nearest even); the low bits
+    // are the half bits
     float ff;
     std::memcpy(&ff, &f, sizeof ff);
     ff += 0.5f;
@@ -73,8 +76,9 @@ namespace detail {
 #define FASTPIPO_RESTRICT
 #endif
 
-// Output conversion with the quantization constants passed by value, so a loop that stores through a
-// uint8_t / int8_t pointer (which may alias anything) does not reload them from PackParams on every element.
+// Output conversion with the quantization constants passed by value, so a loop that stores through
+// a uint8_t / int8_t pointer (which may alias anything) does not reload them from PackParams on
+// every element.
 struct Quant {
     bool on;
     float scale;
@@ -100,8 +104,9 @@ FASTPIPO_ALWAYS_INLINE Out convert(float y, const Quant& q) {
     } else if constexpr (std::is_same_v<Out, std::uint16_t>) {
         return float_to_half(y);
     } else {
-        // Clamp before the cast: converting an out-of-range float to an integer is undefined. The comparisons
-        // are written so that NaN falls to the lower bound, as the AVX2 path does (_mm256_max_ps).
+        // Clamp before the cast: converting an out-of-range float to an integer is undefined. The
+        // comparisons are written so that NaN falls to the lower bound, as the AVX2 path does
+        // (_mm256_max_ps).
         float v = y;
         if (q.on) {
             // round half to even in the default rounding mode, as np.rint
@@ -122,16 +127,19 @@ inline std::atomic<bool>& simd_enabled() {
 }
 
 #ifdef FASTPIPO_X86_DISPATCH
-// AVX2 + F16C conversion of n float32 values to a contiguous destination. float16: hardware round to nearest
-// even (the same bits as float_to_half for every non-NaN input). Quantized int8/uint8: the division by the scale,
-// the round half to even, the zero point and the clamp, as in convert(). Returns false when there is nothing to
-// do faster (float output, unquantized integer output).
+// AVX2 + F16C conversion of n float32 values to a contiguous destination. float16: hardware round
+// to nearest even (the same bits as float_to_half for every non-NaN input). Quantized int8/uint8:
+// the division by the scale, the round half to even, the zero point and the clamp, as in convert().
+// Returns false when there is nothing to do faster (float output, unquantized integer output).
 template <class Out>
-__attribute__((target("avx2,f16c"))) bool store_avx2(const float* buf, int n, [[maybe_unused]] Out* dp, [[maybe_unused]] const Quant& q) {
+__attribute__((target("avx2,f16c"))) bool store_avx2(const float* buf, int n,
+                                                     [[maybe_unused]] Out* dp,
+                                                     [[maybe_unused]] const Quant& q) {
     int i = 0;
     if constexpr (std::is_same_v<Out, std::uint16_t>) {
         for (; i + 8 <= n; i += 8) {
-            const __m128i h = _mm256_cvtps_ph(_mm256_loadu_ps(buf + i), _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
+            const __m128i h = _mm256_cvtps_ph(_mm256_loadu_ps(buf + i),
+                                              _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dp + i), h);
         }
         for (; i < n; ++i) dp[i] = float_to_half(buf[i]);
@@ -145,8 +153,10 @@ __attribute__((target("avx2,f16c"))) bool store_avx2(const float* buf, int n, [[
             t = _mm256_round_ps(t, _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC);
             t = _mm256_min_ps(_mm256_max_ps(_mm256_add_ps(t, zp), lo), hi);
             const __m256i x = _mm256_cvtps_epi32(t);
-            const __m128i w = _mm_packs_epi32(_mm256_castsi256_si128(x), _mm256_extracti128_si256(x, 1));
-            const __m128i b = std::is_signed_v<Out> ? _mm_packs_epi16(w, w) : _mm_packus_epi16(w, w);
+            const __m128i w =
+                _mm_packs_epi32(_mm256_castsi256_si128(x), _mm256_extracti128_si256(x, 1));
+            const __m128i b =
+                std::is_signed_v<Out> ? _mm_packs_epi16(w, w) : _mm_packus_epi16(w, w);
             _mm_storel_epi64(reinterpret_cast<__m128i*>(dp + i), b);
         }
         for (; i < n; ++i) dp[i] = convert<Out>(buf[i], q);
@@ -158,15 +168,16 @@ __attribute__((target("avx2,f16c"))) bool store_avx2(const float* buf, int n, [[
 #endif
 
 // One chunk of one row of one output channel: y = (float(x) / d - m) / s, converted to Out.
-// SC is the source element stride when it is known at compile time (1, 3 or 4: gray, RGB and RGBA pixels),
-// so the strided loads can be vectorized; 0 means "use the runtime stride".
+// SC is the source element stride when it is known at compile time (1, 3 or 4: gray, RGB and RGBA
+// pixels), so the strided loads can be vectorized; 0 means "use the runtime stride".
 template <class In, class Out, int SC, bool Avx>
 FASTPIPO_ALWAYS_INLINE void chunk_impl(const In* FASTPIPO_RESTRICT sp, std::ptrdiff_t s_col, int n,
                                        Out* FASTPIPO_RESTRICT dp, std::ptrdiff_t step, float d,
-                                       float m, float s, const Quant q, float* FASTPIPO_RESTRICT buf) {
+                                       float m, float s, const Quant q,
+                                       float* FASTPIPO_RESTRICT buf) {
     const std::ptrdiff_t sc = SC ? SC : s_col;
-    // The destination step is 1 for NCHW and the channel count for NHWC. Only the contiguous case is
-    // vectorized as a store, so it gets its own loop.
+    // The destination step is 1 for NCHW and the channel count for NHWC. Only the contiguous case
+    // is vectorized as a store, so it gets its own loop.
     const bool contig = step == 1;
     if constexpr (std::is_same_v<In, float>) {
         // one loop: the strided float loads vectorize together with the arithmetic
@@ -174,20 +185,23 @@ FASTPIPO_ALWAYS_INLINE void chunk_impl(const In* FASTPIPO_RESTRICT sp, std::ptrd
             if (contig) {
                 for (int i = 0; i < n; ++i) dp[i] = (sp[i * sc] / d - m) / s;
             } else {
-                for (int i = 0; i < n; ++i) dp[static_cast<std::ptrdiff_t>(i) * step] = (sp[i * sc] / d - m) / s;
+                for (int i = 0; i < n; ++i)
+                    dp[static_cast<std::ptrdiff_t>(i) * step] = (sp[i * sc] / d - m) / s;
             }
             return;
         } else {
             for (int i = 0; i < n; ++i) buf[i] = (sp[i * sc] / d - m) / s;
         }
     } else {
-        // integer input: widen into a float buffer first; fusing the widening with the division vectorizes badly
+        // integer input: widen into a float buffer first; fusing the widening with the division
+        // vectorizes badly
         for (int i = 0; i < n; ++i) buf[i] = static_cast<float>(sp[i * sc]);
         if constexpr (std::is_same_v<Out, float>) {
             if (contig) {
                 for (int i = 0; i < n; ++i) dp[i] = (buf[i] / d - m) / s;
             } else {
-                for (int i = 0; i < n; ++i) dp[static_cast<std::ptrdiff_t>(i) * step] = (buf[i] / d - m) / s;
+                for (int i = 0; i < n; ++i)
+                    dp[static_cast<std::ptrdiff_t>(i) * step] = (buf[i] / d - m) / s;
             }
             return;
         } else {
@@ -212,7 +226,8 @@ FASTPIPO_ALWAYS_INLINE void chunk_impl(const In* FASTPIPO_RESTRICT sp, std::ptrd
             }
         }
 #endif
-        for (int i = 0; i < n; ++i) dp[static_cast<std::ptrdiff_t>(i) * step] = convert<Out>(buf[i], q);
+        for (int i = 0; i < n; ++i)
+            dp[static_cast<std::ptrdiff_t>(i) * step] = convert<Out>(buf[i], q);
     }
 }
 
@@ -224,25 +239,27 @@ void chunk_base(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff
 
 #ifdef FASTPIPO_X86_DISPATCH
 template <class In, class Out, int SC>
-__attribute__((target("avx2,f16c"))) void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n, Out* dp,
-                                                std::ptrdiff_t step, float d, float m, float s,
-                                                const Quant q, float* buf) {
+__attribute__((target("avx2,f16c"))) void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n,
+                                                     Out* dp, std::ptrdiff_t step, float d, float m,
+                                                     float s, const Quant q, float* buf) {
     chunk_impl<In, Out, SC, true>(sp, s_col, n, dp, step, d, m, s, q, buf);
 }
 
 inline bool has_avx2() {
     static const bool cpu = [] {
         unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
-        const bool f16c = __get_cpuid(1, &eax, &ebx, &ecx, &edx) && (ecx & (1u << 29));  // CPUID.1:ECX.F16C
-        return f16c && __builtin_cpu_supports("avx2");  // the builtin also checks that the OS saves YMM state
+        const bool f16c =
+            __get_cpuid(1, &eax, &ebx, &ecx, &edx) && (ecx & (1u << 29));  // CPUID.1:ECX.F16C
+        return f16c && __builtin_cpu_supports(
+                           "avx2");  // the builtin also checks that the OS saves YMM state
     }();
     return cpu && simd_enabled().load(std::memory_order_relaxed);
 }
 #endif
 
 template <class In, class Out, int SC>
-inline void chunk_sc(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step, float d,
-                     float m, float s, const Quant q, float* buf) {
+inline void chunk_sc(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step,
+                     float d, float m, float s, const Quant q, float* buf) {
 #ifdef FASTPIPO_X86_DISPATCH
     if (has_avx2()) {
         chunk_avx2<In, Out, SC>(sp, s_col, n, dp, step, d, m, s, q, buf);
@@ -256,10 +273,14 @@ template <class In, class Out>
 inline void chunk(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step, float d,
                   float m, float s, const Quant q, float* buf) {
     switch (s_col) {
-        case 1: return chunk_sc<In, Out, 1>(sp, s_col, n, dp, step, d, m, s, q, buf);
-        case 3: return chunk_sc<In, Out, 3>(sp, s_col, n, dp, step, d, m, s, q, buf);
-        case 4: return chunk_sc<In, Out, 4>(sp, s_col, n, dp, step, d, m, s, q, buf);
-        default: return chunk_sc<In, Out, 0>(sp, s_col, n, dp, step, d, m, s, q, buf);
+        case 1:
+            return chunk_sc<In, Out, 1>(sp, s_col, n, dp, step, d, m, s, q, buf);
+        case 3:
+            return chunk_sc<In, Out, 3>(sp, s_col, n, dp, step, d, m, s, q, buf);
+        case 4:
+            return chunk_sc<In, Out, 4>(sp, s_col, n, dp, step, d, m, s, q, buf);
+        default:
+            return chunk_sc<In, Out, 0>(sp, s_col, n, dp, step, d, m, s, q, buf);
     }
 }
 
@@ -267,12 +288,14 @@ inline void chunk(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdi
 
 // Writes the h x w image `src` (any element strides) into the out_h x out_w output `dst` at
 // (off_y, off_x); every other cell holds `pad[k]` (already in output units).
-// dst is (C, out_h, out_w) when p.nchw, else (out_h, out_w, C). float16 output is passed as uint16 bits.
+// dst is (C, out_h, out_w) when p.nchw, else (out_h, out_w, C). float16 output is passed as uint16
+// bits.
 //
-// uint8 input goes through a 256-entry table per output channel, built with the same float32 expression as
-// the other path, so the results are bit for bit the same and the per-pixel work is one lookup. uint16 and
-// float32 input run the formula over chunks of a row (vectorized, AVX2 when the CPU has it).
-// Only the cells outside the image are filled with the pad value; image cells are written once.
+// uint8 input goes through a 256-entry table per output channel, built with the same float32
+// expression as the other path, so the results are bit for bit the same and the per-pixel work is
+// one lookup. uint16 and float32 input run the formula over chunks of a row (vectorized, AVX2 when
+// the CPU has it). Only the cells outside the image are filled with the pad value; image cells are
+// written once.
 template <class In, class Out>
 void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdiff_t s_ch, int h,
           int w, Out* dst, int out_h, int out_w, int off_y, int off_x, const Out* pad,
@@ -284,7 +307,8 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
 
     // Pad: rows above and below the image in full, left and right margins of the image rows.
     auto fill = [&](int k, int y0, int y1, int x0, int x1) {
-        Out* base = (p.nchw ? dst + k * plane : dst + k) + static_cast<std::ptrdiff_t>(y0) * row_step;
+        Out* base =
+            (p.nchw ? dst + k * plane : dst + k) + static_cast<std::ptrdiff_t>(y0) * row_step;
         for (int y = y0; y < y1; ++y, base += row_step)
             for (int x = x0; x < x1; ++x) base[static_cast<std::ptrdiff_t>(x) * px_step] = pad[k];
     };
@@ -313,7 +337,8 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
                 Out* dp = (p.nchw ? drow + k * plane : drow + k);
                 const Out* t = table[k];
                 for (int x = 0; x < w; ++x)
-                    dp[static_cast<std::ptrdiff_t>(x) * px_step] = t[sp[static_cast<std::ptrdiff_t>(x) * s_col]];
+                    dp[static_cast<std::ptrdiff_t>(x) * px_step] =
+                        t[sp[static_cast<std::ptrdiff_t>(x) * s_col]];
             }
         }
     } else {
@@ -335,15 +360,17 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
     }
 }
 
-// The twelve instantiations live in src/core/pack.cpp, which is compiled with the library's own flags (-O3).
-// The Python module is built with -Os by nanobind, which would switch the vectorizer off.
-#define FASTPIPO_PACK_EXTERN(IN, OUT)                                                                  \
-    extern template void pack<IN, OUT>(const IN*, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t, int, \
-                                       int, OUT*, int, int, int, int, const OUT*, const PackParams&)
-#define FASTPIPO_PACK_EXTERN_ALL(IN)               \
-    FASTPIPO_PACK_EXTERN(IN, float);               \
-    FASTPIPO_PACK_EXTERN(IN, std::uint16_t);       \
-    FASTPIPO_PACK_EXTERN(IN, std::uint8_t);        \
+// The twelve instantiations live in src/core/pack.cpp, which is compiled with the library's own
+// flags (-O3). The Python module is built with -Os by nanobind, which would switch the vectorizer
+// off.
+#define FASTPIPO_PACK_EXTERN(IN, OUT)                                                             \
+    extern template void pack<IN, OUT>(const IN*, std::ptrdiff_t, std::ptrdiff_t, std::ptrdiff_t, \
+                                       int, int, OUT*, int, int, int, int, const OUT*,            \
+                                       const PackParams&)
+#define FASTPIPO_PACK_EXTERN_ALL(IN)         \
+    FASTPIPO_PACK_EXTERN(IN, float);         \
+    FASTPIPO_PACK_EXTERN(IN, std::uint16_t); \
+    FASTPIPO_PACK_EXTERN(IN, std::uint8_t);  \
     FASTPIPO_PACK_EXTERN(IN, std::int8_t)
 FASTPIPO_PACK_EXTERN_ALL(std::uint8_t);
 FASTPIPO_PACK_EXTERN_ALL(std::uint16_t);

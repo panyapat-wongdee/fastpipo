@@ -34,7 +34,8 @@ namespace {
 
 // The core kernels use 32-bit sizes; a larger Python int must be an error, not a silent wrap.
 std::int32_t checked_i32(std::int64_t v, const char* name) {
-    if (v > std::numeric_limits<std::int32_t>::max() || v < std::numeric_limits<std::int32_t>::min())
+    if (v > std::numeric_limits<std::int32_t>::max() ||
+        v < std::numeric_limits<std::int32_t>::min())
         throw std::invalid_argument(std::string(name) + " exceeds 2**31 - 1");
     return static_cast<std::int32_t>(v);
 }
@@ -151,7 +152,8 @@ nb::tuple run_obb_py(int method, int semantics, ObbMat<T> boxes, Vec<T> scores,
 template <typename T>
 nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, int metric) {
     const std::size_t p = subject.shape(0);
-    if (clip.shape(0) != p) throw std::invalid_argument("subject and clip must have the same length");
+    if (clip.shape(0) != p)
+        throw std::invalid_argument("subject and clip must have the same length");
     if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
     const Metric m = metric == 0 ? Metric::IoU : Metric::IoS;
     std::vector<double> out(p);
@@ -167,11 +169,13 @@ nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, 
     return wrap(std::move(out), {p});
 }
 
-// Test-only: the ensemble-boxes polygon IoU of two (4, 2) float64 corner arrays. kind 0: rotated (areas wa * ha,
-// wb * hb), kind 1: quadrangle (corners already ordered, areas from the corners). `a` is the subject.
-double eb_iou_py(int kind, nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> a,
-                 nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> b, double wa, double ha,
-                 double wb, double hb) {
+// Test-only: the ensemble-boxes polygon IoU of two (4, 2) float64 corner arrays. kind 0: rotated
+// (areas wa * ha, wb * hb), kind 1: quadrangle (corners already ordered, areas from the corners).
+// `a` is the subject.
+double eb_iou_py(int kind,
+                 nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> a,
+                 nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu> b,
+                 double wa, double ha, double wb, double hb) {
     if (kind < 0 || kind > 1) throw std::invalid_argument("invalid kind code");
     const auto* pa = reinterpret_cast<const eb::Pt*>(a.data());
     const auto* pb = reinterpret_cast<const eb::Pt*>(b.data());
@@ -198,7 +202,8 @@ nb::tuple pairs_to_py(PairList<W>&& p) {
 }
 
 template <typename T>
-nb::tuple sv_pairs_py(Mat<T> boxes, std::optional<ClassVec> class_ids, int metric, int pair_search) {
+nb::tuple sv_pairs_py(Mat<T> boxes, std::optional<ClassVec> class_ids, int metric,
+                      int pair_search) {
     const std::size_t n = boxes.shape(0);
     if (class_ids && class_ids->shape(0) != n)
         throw std::invalid_argument("boxes and class_ids must have the same length");
@@ -307,7 +312,8 @@ nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
     if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
         throw std::invalid_argument("boxes, scores and class_ids must have the same length");
     if (order) {
-        // a permutation of the input indices whose class ids never decrease (buckets in ascending class id)
+        // a permutation of the input indices whose class ids never decrease (buckets in ascending
+        // class id)
         if (order->shape(0) != n) throw std::invalid_argument("order must have one entry per box");
         std::vector<std::uint8_t> seen(n, 0);
         for (std::size_t k = 0; k < n; ++k) {
@@ -315,7 +321,8 @@ nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
             if (v < 0 || static_cast<std::size_t>(v) >= n || seen[static_cast<std::size_t>(v)])
                 throw std::invalid_argument("order must be a permutation of the box indices");
             seen[static_cast<std::size_t>(v)] = 1;
-            if (class_ids && k > 0 && class_ids->data()[v] < class_ids->data()[order->data()[k - 1]])
+            if (class_ids && k > 0 &&
+                class_ids->data()[v] < class_ids->data()[order->data()[k - 1]])
                 throw std::invalid_argument("order must list the classes in ascending order");
         }
     }
@@ -357,8 +364,10 @@ nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights,
                      IndexVec<void> order, double thr, int mode, bool conf_max, bool f32_division,
                      int pair_search, bool float32_labels) {
     const std::size_t n = boxes.shape(0);
-    if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n || order.shape(0) != n)
-        throw std::invalid_argument("boxes, scores, weights, class_ids and order must have the same length");
+    if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n ||
+        order.shape(0) != n)
+        throw std::invalid_argument(
+            "boxes, scores, weights, class_ids and order must have the same length");
     if (mode < 0 || mode > 1) throw std::invalid_argument("invalid mode code");
     std::vector<std::uint8_t> seen(n, 0);
     for (std::size_t k = 0; k < n; ++k) {
@@ -371,8 +380,8 @@ nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights,
     EbFusion r;
     {
         nb::gil_scoped_release release;
-        r = eb_fuse(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n, thr,
-                    static_cast<EbMode>(mode), conf_max, f32_division, ps, float32_labels);
+        r = eb_fuse(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n,
+                    thr, static_cast<EbMode>(mode), conf_max, f32_division, ps, float32_labels);
     }
     const std::size_t k = r.scores.size();
     const std::size_t m = r.indices.size();
@@ -384,15 +393,17 @@ nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights,
 using DMat2 = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
 
 // 1D and 3D weighted box fusion of ensemble-boxes (v0.6). `boxes` has 2 * dim columns.
-nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> weights, ClassVec class_ids,
-                        IndexVec<void> order, double thr, bool conf_max, bool f32_division, int pair_search,
-                        bool float32_labels) {
+nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> weights,
+                        ClassVec class_ids, IndexVec<void> order, double thr, bool conf_max,
+                        bool f32_division, int pair_search, bool float32_labels) {
     if (dim != 1 && dim != 3) throw std::invalid_argument("dim must be 1 or 3");
     const std::size_t n = boxes.shape(0);
     if (boxes.shape(1) != 2 * static_cast<std::size_t>(dim))
         throw std::invalid_argument("boxes must have 2 * dim columns");
-    if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n || order.shape(0) != n)
-        throw std::invalid_argument("boxes, scores, weights, class_ids and order must have the same length");
+    if (scores.shape(0) != n || weights.shape(0) != n || class_ids.shape(0) != n ||
+        order.shape(0) != n)
+        throw std::invalid_argument(
+            "boxes, scores, weights, class_ids and order must have the same length");
     std::vector<std::uint8_t> seen(n, 0);
     for (std::size_t k = 0; k < n; ++k) {
         const std::int64_t o = order.data()[k];
@@ -404,10 +415,10 @@ nb::tuple eb_fuse_nd_py(int dim, DMat2 boxes, Vec<double> scores, Vec<double> we
     EbFusionNd r;
     {
         nb::gil_scoped_release release;
-        r = dim == 1 ? eb_fuse_1d(boxes.data(), scores.data(), weights.data(), class_ids.data(), order.data(), n,
-                                  thr, conf_max, f32_division, ps, float32_labels)
-                     : eb_fuse_3d(boxes.data(), scores.data(), class_ids.data(), order.data(), n, thr, conf_max,
-                                  f32_division, ps, float32_labels);
+        r = dim == 1 ? eb_fuse_1d(boxes.data(), scores.data(), weights.data(), class_ids.data(),
+                                  order.data(), n, thr, conf_max, f32_division, ps, float32_labels)
+                     : eb_fuse_3d(boxes.data(), scores.data(), class_ids.data(), order.data(), n,
+                                  thr, conf_max, f32_division, ps, float32_labels);
     }
     const std::size_t k = r.scores.size();
     const std::size_t m = r.indices.size();
@@ -435,19 +446,23 @@ nb::tuple seed_neighbors_py(Mat<double> boxes, std::optional<ClassVec> class_ids
     return nb::make_tuple(wrap(std::move(r.indptr), {n + 1}), wrap(std::move(r.indices), {m}));
 }
 
-// ---- oriented fusion (v0.5): the stepwise state of weighted_boxes_fusion_rotated / _quadrangle ----
+// ---- oriented fusion (v0.5): the stepwise state of weighted_boxes_fusion_rotated / _quadrangle
+// ----
 
 using DMat = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
 using DCorners = nb::ndarray<const double, nb::shape<-1, 4, 2>, nb::c_contig, nb::device::cpu>;
 using DQuad = nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu>;
 
 void make_oriented(EbOrientedFusion* self, int shape, DMat rows, DCorners corners,
-                   std::optional<Vec<double>> radius, bool conf_max, bool f32_division, int pair_search) {
+                   std::optional<Vec<double>> radius, bool conf_max, bool f32_division,
+                   int pair_search) {
     if (shape < 0 || shape > 1) throw std::invalid_argument("invalid shape code");
     const std::size_t width = shape == 0 ? 9 : 12;
     const std::size_t n = rows.shape(0);
-    if (rows.shape(1) != width) throw std::invalid_argument("rows must have 9 (rotated) or 12 (quadrangle) columns");
-    if (corners.shape(0) != n) throw std::invalid_argument("rows and corners must have the same length");
+    if (rows.shape(1) != width)
+        throw std::invalid_argument("rows must have 9 (rotated) or 12 (quadrangle) columns");
+    if (corners.shape(0) != n)
+        throw std::invalid_argument("rows and corners must have the same length");
     if (shape == 0 && (!radius || radius->shape(0) != n))
         throw std::invalid_argument("rotated fusion needs one radius per row");
     new (self) EbOrientedFusion(static_cast<EbShape>(shape), rows.data(), n, corners.data(),
@@ -455,8 +470,8 @@ void make_oriented(EbOrientedFusion* self, int shape, DMat rows, DCorners corner
                                 pair_search_from(pair_search));
 }
 
-nb::ndarray<nb::numpy, double> join_rotated_py(EbOrientedFusion& self, std::size_t k, std::size_t j, double bw,
-                                               double bh, double bangle) {
+nb::ndarray<nb::numpy, double> join_rotated_py(EbOrientedFusion& self, std::size_t k, std::size_t j,
+                                               double bw, double bh, double bangle) {
     std::vector<double> out(9);
     self.join_rotated(k, j, bw, bh, bangle, out.data());
     return wrap(std::move(out), {9});
@@ -470,23 +485,25 @@ nb::ndarray<nb::numpy, double> join_quad_py(EbOrientedFusion& self, std::size_t 
 
 nb::tuple oriented_result_py(const EbOrientedFusion& self, std::int64_t width) {
     if (width != static_cast<std::int64_t>(self.width()))
-        throw std::invalid_argument("width must be " + std::to_string(self.width()) + " for this fusion");
+        throw std::invalid_argument("width must be " + std::to_string(self.width()) +
+                                    " for this fusion");
     EbOrientedResult r = self.result();
     const std::size_t k = self.clusters();
     const std::size_t m = r.indices.size();
-    return nb::make_tuple(wrap(std::move(r.rows), {k, self.width()}), wrap(std::move(r.indptr), {k + 1}),
-                          wrap(std::move(r.indices), {m}));
+    return nb::make_tuple(wrap(std::move(r.rows), {k, self.width()}),
+                          wrap(std::move(r.indptr), {k + 1}), wrap(std::move(r.indices), {m}));
 }
-
 
 // ---- preprocessing: fused pack kernel ------------------------------------------------------
 
 template <typename Out>
 Out pack_pad_value(double v) {
-    if constexpr (std::is_same_v<Out, float>) return static_cast<float>(v);
+    if constexpr (std::is_same_v<Out, float>)
+        return static_cast<float>(v);
     else if constexpr (std::is_same_v<Out, std::uint16_t>)
         return preprocess::float_to_half(static_cast<float>(v));
-    else return static_cast<Out>(v);
+    else
+        return static_cast<Out>(v);
 }
 
 // dst is float16 bits when Out is uint16_t.
@@ -499,7 +516,8 @@ void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
     const std::size_t C = src_channel.size();
     if (C < 1 || C > 4) throw std::invalid_argument("src_channel must have 1 to 4 entries");
     if (divisor.size() != C || mean.size() != C || stdv.size() != C || pad.size() != C)
-        throw std::invalid_argument("divisor, mean, std and pad must have one value per output channel");
+        throw std::invalid_argument(
+            "divisor, mean, std and pad must have one value per output channel");
     const long src_c = static_cast<long>(src.shape(2));
     for (int ch : src_channel)
         if (ch < 0 || ch >= src_c) throw std::invalid_argument("src_channel index out of range");
@@ -563,8 +581,8 @@ nb::tuple dense_to_crops_py(BoolCube dense) {
         oc = masks::dense_to_crops(p, n, ih, iw);
     }
     const std::size_t nd = oc.data.size();
-    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}), wrap(std::move(oc.offsets), {n, 2}),
-                          wrap(std::move(oc.shapes), {n, 2}));
+    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
+                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
 }
 
 using I32Pairs = nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
@@ -582,11 +600,17 @@ masks::CropSet crop_set_from(const Vec<std::uint8_t>& data, const Vec<std::int64
     for (std::size_t i = 0; i < n; ++i) {
         const std::int64_t ch = shapes.data()[2 * i], cw = shapes.data()[2 * i + 1];
         const std::int64_t x = offsets.data()[2 * i], y = offsets.data()[2 * i + 1];
-        if (ch < 0 || cw < 0 || x < 0 || y < 0 || x + cw > w || y + ch > h || ip[i + 1] - ip[i] != ch * cw)
+        if (ch < 0 || cw < 0 || x < 0 || y < 0 || x + cw > w || y + ch > h ||
+            ip[i + 1] - ip[i] != ch * cw)
             throw std::invalid_argument("invalid crop");
     }
-    return masks::CropSet{data.data(), ip, offsets.data(), shapes.data(), n,
-                          checked_i32(h, "image height"), checked_i32(w, "image width")};
+    return masks::CropSet{data.data(),
+                          ip,
+                          offsets.data(),
+                          shapes.data(),
+                          n,
+                          checked_i32(h, "image height"),
+                          checked_i32(w, "image width")};
 }
 
 // Returns (N, H, W) uint8 (0 or 1); Python views it as bool.
@@ -621,8 +645,8 @@ nb::ndarray<nb::numpy, float> bilinear_f32_py(
         const auto y = masks::bilinear_axis(ih, ioh);
         const auto x = masks::bilinear_axis(iw, iow);
         for (std::size_t i = 0; i < n; ++i)
-            masks::bilinear(src.data() + i * h * w, ih, iw, static_cast<std::ptrdiff_t>(w), y, x, 0, ioh, 0, iow,
-                            out.data() + i * oh * ow, static_cast<std::ptrdiff_t>(ow));
+            masks::bilinear(src.data() + i * h * w, ih, iw, static_cast<std::ptrdiff_t>(w), y, x, 0,
+                            ioh, 0, iow, out.data() + i * oh * ow, static_cast<std::ptrdiff_t>(ow));
     }
     return wrap(std::move(out), {n, oh, ow});
 }
@@ -632,15 +656,21 @@ using FloatCube = nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, 
 masks::DecodeGeometry make_geometry(const FloatCube& maps, std::int64_t mid_h, std::int64_t mid_w,
                                     std::int64_t top, std::int64_t left, std::int64_t win_h,
                                     std::int64_t win_w, std::int64_t out_h, std::int64_t out_w) {
-    if (maps.shape(1) < 1 || maps.shape(2) < 1 || mid_h < 1 || mid_w < 1 || win_h < 1 || win_w < 1 ||
-        out_h < 1 || out_w < 1 || top < 0 || left < 0 || top + win_h > mid_h || left + win_w > mid_w)
+    if (maps.shape(1) < 1 || maps.shape(2) < 1 || mid_h < 1 || mid_w < 1 || win_h < 1 ||
+        win_w < 1 || out_h < 1 || out_w < 1 || top < 0 || left < 0 || top + win_h > mid_h ||
+        left + win_w > mid_w)
         throw std::invalid_argument("decode: invalid geometry");
-    return masks::DecodeGeometry{checked_i32(static_cast<std::int64_t>(maps.shape(1)), "map height"),
-                                 checked_i32(static_cast<std::int64_t>(maps.shape(2)), "map width"),
-                                 checked_i32(mid_h, "mid_h"), checked_i32(mid_w, "mid_w"),
-                                 checked_i32(top, "top"),     checked_i32(left, "left"),
-                                 checked_i32(win_h, "win_h"), checked_i32(win_w, "win_w"),
-                                 checked_i32(out_h, "out_h"), checked_i32(out_w, "out_w")};
+    return masks::DecodeGeometry{
+        checked_i32(static_cast<std::int64_t>(maps.shape(1)), "map height"),
+        checked_i32(static_cast<std::int64_t>(maps.shape(2)), "map width"),
+        checked_i32(mid_h, "mid_h"),
+        checked_i32(mid_w, "mid_w"),
+        checked_i32(top, "top"),
+        checked_i32(left, "left"),
+        checked_i32(win_h, "win_h"),
+        checked_i32(win_w, "win_w"),
+        checked_i32(out_h, "out_h"),
+        checked_i32(out_w, "out_w")};
 }
 
 nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64_t mid_h,
@@ -651,7 +681,8 @@ nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64
     if (maps.shape(0) < 1) throw std::invalid_argument("decode: needs at least one map");
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
     const std::int32_t nmaps = checked_i32(static_cast<std::int64_t>(maps.shape(0)), "map count");
-    std::vector<std::int32_t> out(static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
+    std::vector<std::int32_t> out(static_cast<std::size_t>(out_h) *
+                                  static_cast<std::size_t>(out_w));
     {
         nb::gil_scoped_release release;
         masks::decode_argmax(maps.data(), nmaps, g, out.data());
@@ -662,18 +693,20 @@ nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64
 // Returns (i1 - i0, out_h, out_w) uint8 (0 or 1); Python views it as bool.
 nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     FloatCube maps, std::int64_t mid_h, std::int64_t mid_w, std::int64_t top, std::int64_t left,
-    std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w, double threshold,
-    std::int64_t i0, std::int64_t i1,
+    std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
+    double threshold, std::int64_t i0, std::int64_t i1,
     std::optional<nb::ndarray<const std::int32_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>>
         bounds) {
-    if (bounds && static_cast<std::int64_t>(bounds->shape(0)) != static_cast<std::int64_t>(maps.shape(0)))
+    if (bounds &&
+        static_cast<std::int64_t>(bounds->shape(0)) != static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: bounds needs one row per map");
     if (i0 < 0 || i1 < i0 || i1 > static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: invalid map range");
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
     if (bounds) {
-        // every row the call reads must lie inside the output; start > end is an empty mask and stays legal
+        // every row the call reads must lie inside the output; start > end is an empty mask and
+        // stays legal
         const std::int32_t* b = bounds->data();
         for (std::int64_t i = i0; i < i1; ++i) {
             const std::int32_t* r = b + 4 * i;
@@ -683,26 +716,31 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
         }
     }
     const std::size_t n = static_cast<std::size_t>(i1 - i0);
-    std::vector<std::uint8_t> out(n * static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w));
+    std::vector<std::uint8_t> out(n * static_cast<std::size_t>(out_h) *
+                                  static_cast<std::size_t>(out_w));
     {
         nb::gil_scoped_release release;
-        masks::decode_threshold(maps.data(), ci0, ci1, g, static_cast<float>(threshold),
-                                out.data(), bounds ? bounds->data() : nullptr);
+        masks::decode_threshold(maps.data(), ci0, ci1, g, static_cast<float>(threshold), out.data(),
+                                bounds ? bounds->data() : nullptr);
     }
-    return wrap(std::move(out), {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
+    return wrap(std::move(out),
+                {n, static_cast<std::size_t>(out_h), static_cast<std::size_t>(out_w)});
 }
 
 nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
-    FloatCube padded, nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu> boxes,
+    FloatCube padded,
+    nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu> boxes,
     std::int64_t H, std::int64_t W, double threshold, std::int64_t i0, std::int64_t i1) {
     const std::int64_t n = static_cast<std::int64_t>(padded.shape(0));
     if (padded.shape(1) != padded.shape(2) || padded.shape(1) < 1)
         throw std::invalid_argument("paste: maps must be square");
-    if (static_cast<std::int64_t>(boxes.shape(0)) != n || i0 < 0 || i1 < i0 || i1 > n || H < 1 || W < 1)
+    if (static_cast<std::int64_t>(boxes.shape(0)) != n || i0 < 0 || i1 < i0 || i1 > n || H < 1 ||
+        W < 1)
         throw std::invalid_argument("paste: inconsistent arguments");
     const std::int64_t lim = std::int64_t(1) << 29;
     for (std::int64_t k = 0; k < 4 * n; ++k)
-        if (boxes.data()[k] > lim || boxes.data()[k] < -lim) throw std::invalid_argument("paste: box too large");
+        if (boxes.data()[k] > lim || boxes.data()[k] < -lim)
+            throw std::invalid_argument("paste: box too large");
     const std::int32_t psize = checked_i32(static_cast<std::int64_t>(padded.shape(1)), "map size");
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
     const std::int32_t cH = checked_i32(H, "H"), cW = checked_i32(W, "W");
@@ -716,13 +754,15 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
 }
 
-nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr,
-                                                     I32Pairs offsets, I32Pairs shapes, std::int64_t h,
+nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data,
+                                                     Vec<std::int64_t> indptr, I32Pairs offsets,
+                                                     I32Pairs shapes, std::int64_t h,
                                                      std::int64_t w, Vec<std::int64_t> i,
                                                      Vec<std::int64_t> j, int metric) {
     const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
     const std::size_t e = i.shape(0);
-    if (j.shape(0) != e || metric < 0 || metric > 1) throw std::invalid_argument("invalid pair arguments");
+    if (j.shape(0) != e || metric < 0 || metric > 1)
+        throw std::invalid_argument("invalid pair arguments");
     for (std::size_t k = 0; k < e; ++k)
         if (i.data()[k] < 0 || j.data()[k] < 0 || static_cast<std::size_t>(i.data()[k]) >= c.n ||
             static_cast<std::size_t>(j.data()[k]) >= c.n)
@@ -730,14 +770,16 @@ nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data, Vec
     std::vector<double> out;
     {
         nb::gil_scoped_release release;
-        out = masks::pair_overlaps(c, i.data(), j.data(), e, metric == 0 ? Metric::IoU : Metric::IoS);
+        out =
+            masks::pair_overlaps(c, i.data(), j.data(), e, metric == 0 ? Metric::IoU : Metric::IoS);
     }
     return wrap(std::move(out), {e});
 }
 
 nb::tuple mask_nms_select_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
-                             I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
-                             Vec<std::int64_t> i, Vec<std::int64_t> j, int metric, double threshold) {
+                             I32Pairs shapes, std::int64_t h, std::int64_t w,
+                             Vec<std::int64_t> rank, Vec<std::int64_t> i, Vec<std::int64_t> j,
+                             int metric, double threshold) {
     const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
     const std::size_t e = i.shape(0);
     if (rank.shape(0) != c.n || j.shape(0) != e || metric < 0 || metric > 1)
@@ -763,7 +805,8 @@ nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs
                       I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
                       std::optional<ClassVec> class_ids, int metric, double threshold) {
     const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
-    if (rank.shape(0) != c.n || (class_ids && class_ids->shape(0) != c.n) || metric < 0 || metric > 1)
+    if (rank.shape(0) != c.n || (class_ids && class_ids->shape(0) != c.n) || metric < 0 ||
+        metric > 1)
         throw std::invalid_argument("invalid mask_nmm arguments");
     masks::MaskGroups g;
     {
@@ -772,9 +815,10 @@ nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs
                             metric == 0 ? Metric::IoU : Metric::IoS, threshold);
     }
     const std::size_t k = g.indptr.size() - 1, m = g.indices.size(), nd = g.unions.data.size();
-    return nb::make_tuple(wrap(std::move(g.indptr), {k + 1}), wrap(std::move(g.indices), {m}),
-                          wrap(std::move(g.unions.data), {nd}), wrap(std::move(g.unions.indptr), {k + 1}),
-                          wrap(std::move(g.unions.offsets), {k, 2}), wrap(std::move(g.unions.shapes), {k, 2}));
+    return nb::make_tuple(
+        wrap(std::move(g.indptr), {k + 1}), wrap(std::move(g.indices), {m}),
+        wrap(std::move(g.unions.data), {nd}), wrap(std::move(g.unions.indptr), {k + 1}),
+        wrap(std::move(g.unions.offsets), {k, 2}), wrap(std::move(g.unions.shapes), {k, 2}));
 }
 
 nb::tuple shift_crops_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
@@ -802,10 +846,11 @@ nb::tuple shift_crops_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pa
 NB_MODULE(_core, m) {
     nb::class_<EbOrientedFusion>(m, "EbOrientedFusion")
         .def("__init__", &make_oriented, nb::arg("shape"), nb::arg("rows"), nb::arg("corners"),
-             nb::arg("radius").none(), nb::arg("conf_max"), nb::arg("f32_division"), nb::arg("pair_search") = 0)
+             nb::arg("radius").none(), nb::arg("conf_max"), nb::arg("f32_division"),
+             nb::arg("pair_search") = 0)
         .def("step", &EbOrientedFusion::step, nb::arg("j"), nb::arg("thr"))
-        .def("join_rotated", &join_rotated_py, nb::arg("k"), nb::arg("j"), nb::arg("bw"), nb::arg("bh"),
-             nb::arg("bangle"))
+        .def("join_rotated", &join_rotated_py, nb::arg("k"), nb::arg("j"), nb::arg("bw"),
+             nb::arg("bh"), nb::arg("bangle"))
         .def("join_quad", &join_quad_py, nb::arg("k"), nb::arg("j"))
         .def(
             "terms",
@@ -821,9 +866,10 @@ NB_MODULE(_core, m) {
                 self.set_geometry(k, corners.data(), radius);
             },
             nb::arg("k"), nb::arg("corners"), nb::arg("radius"))
-        .def("result",
-             [](const EbOrientedFusion& self, int width) { return oriented_result_py(self, width); },
-             nb::arg("width"))
+        .def(
+            "result",
+            [](const EbOrientedFusion& self, int width) { return oriented_result_py(self, width); },
+            nb::arg("width"))
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
     m.def("version", [] { return "0.10.0"; });
@@ -849,39 +895,42 @@ NB_MODULE(_core, m) {
           nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_decay_sum", &sv_decay_sum_py<float>, nb::arg("i"), nb::arg("j"), nb::arg("value"),
           nb::arg("rank"));
-    m.def("sv_decay_sum_f64", &sv_decay_sum_py<double>, nb::arg("i"), nb::arg("j"), nb::arg("value"),
-          nb::arg("rank"));
-    m.def("sv_obb_pairs_f32", &sv_obb_pairs_py<float>, nb::arg("corners"), nb::arg("class_ids").none(),
-          nb::arg("metric"), nb::arg("rank"), nb::arg("pair_search") = 0);
-    m.def("sv_obb_pairs_f64", &sv_obb_pairs_py<double>, nb::arg("corners"), nb::arg("class_ids").none(),
-          nb::arg("metric"), nb::arg("rank"), nb::arg("pair_search") = 0);
+    m.def("sv_decay_sum_f64", &sv_decay_sum_py<double>, nb::arg("i"), nb::arg("j"),
+          nb::arg("value"), nb::arg("rank"));
+    m.def("sv_obb_pairs_f32", &sv_obb_pairs_py<float>, nb::arg("corners"),
+          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("rank"),
+          nb::arg("pair_search") = 0);
+    m.def("sv_obb_pairs_f64", &sv_obb_pairs_py<double>, nb::arg("corners"),
+          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("rank"),
+          nb::arg("pair_search") = 0);
     m.def("soft_select_f32", &soft_select_py<float>, nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
-    m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"), nb::arg("class_ids").none(),
-          nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
+    m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"),
+          nb::arg("class_ids").none(), nb::arg("i"), nb::arg("j"), nb::arg("weights"),
+          nb::arg("mode") = 0);
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
           nb::arg("order").none() = nb::none());
     m.def("eb_nms_f64", &eb_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
           nb::arg("order").none() = nb::none());
-    m.def("_eb_iou", &eb_iou_py, nb::arg("kind"), nb::arg("a"), nb::arg("b"), nb::arg("wa"), nb::arg("ha"),
-          nb::arg("wb"), nb::arg("hb"));
+    m.def("_eb_iou", &eb_iou_py, nb::arg("kind"), nb::arg("a"), nb::arg("b"), nb::arg("wa"),
+          nb::arg("ha"), nb::arg("wb"), nb::arg("hb"));
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
-    m.def("run_obb_f32", &run_obb_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
-          nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
-          nb::arg("class_agnostic"), nb::arg("pair_search"));
+    m.def("run_obb_f32", &run_obb_py<float>, nb::arg("method"), nb::arg("semantics"),
+          nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
+          nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
           nb::arg("phase2_boxes").none() = nb::none(),
           nb::arg("phase2_scores").none() = nb::none());
-    m.def("run_obb_f64", &run_obb_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
-          nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
-          nb::arg("class_agnostic"), nb::arg("pair_search"));
+    m.def("run_obb_f64", &run_obb_py<double>, nb::arg("method"), nb::arg("semantics"),
+          nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
+          nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f64", &run_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
@@ -901,12 +950,12 @@ NB_MODULE(_core, m) {
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("i"),
           nb::arg("j"), nb::arg("metric"));
-    m.def("mask_nms_select", &mask_nms_select_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
-          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("i"), nb::arg("j"),
-          nb::arg("metric"), nb::arg("threshold"));
+    m.def("mask_nms_select", &mask_nms_select_py, nb::arg("data"), nb::arg("indptr"),
+          nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"),
+          nb::arg("i"), nb::arg("j"), nb::arg("metric"), nb::arg("threshold"));
     m.def("mask_nmm", &mask_nmm_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
-          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"), nb::arg("class_ids").none(),
-          nb::arg("metric"), nb::arg("threshold"));
+          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"),
+          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"));
     m.def("shift_crops", &shift_crops_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("src_h"), nb::arg("src_w"), nb::arg("dx"), nb::arg("dy"),
           nb::arg("out_h"), nb::arg("out_w"));

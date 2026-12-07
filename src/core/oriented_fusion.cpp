@@ -48,27 +48,35 @@ void aabb_of(const double* corners, double* out) {
     out[3] = nan_max(corners + 1, 2);
 }
 
-inline float f32(double x) { return static_cast<float>(x); }
+inline float f32(double x) {
+    return static_cast<float>(x);
+}
 
-// `float32_array /= np.float64(conf)`. NumPy 2 divides in float64. NumPy 1.x casts the scalar to float32 by value and
-// divides in float32, unless its magnitude exceeds the float32 range (inf and NaN count as fitting): then the loop is
-// float64.
+// `float32_array /= np.float64(conf)`. NumPy 2 divides in float64. NumPy 1.x casts the scalar to
+// float32 by value and divides in float32, unless its magnitude exceeds the float32 range (inf and
+// NaN count as fitting): then the loop is float64.
 inline float divide_f32(float value, double conf, bool f32_division) {
-    const bool fits = std::isnan(conf) || std::isinf(conf) || std::fabs(conf) <= static_cast<double>(std::numeric_limits<float>::max());
+    const bool fits = std::isnan(conf) || std::isinf(conf) ||
+                      std::fabs(conf) <= static_cast<double>(std::numeric_limits<float>::max());
     return f32_division && fits ? value / f32(conf) : f32(static_cast<double>(value) / conf);
 }
-inline double rounded(double x) { return static_cast<double>(static_cast<float>(x)); }
+inline double rounded(double x) {
+    return static_cast<double>(static_cast<float>(x));
+}
 
 // NumPy's pairwise sum of 8 float64 values (probe `sum8`).
-inline double sum8(const double* a) { return ((a[0] + a[1]) + (a[2] + a[3])) + ((a[4] + a[5]) + (a[6] + a[7])); }
+inline double sum8(const double* a) {
+    return ((a[0] + a[1]) + (a[2] + a[3])) + ((a[4] + a[5]) + (a[6] + a[7]));
+}
 
 constexpr double kRadiusSlack = 1e-9;
 constexpr double kRadiusAbs = 1e-12;
 
 }  // namespace
 
-EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_t n, const double* corners,
-                                   const double* radius, bool conf_max, bool f32_division, PairSearch search)
+EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_t n,
+                                   const double* corners, const double* radius, bool conf_max,
+                                   bool f32_division, PairSearch search)
     : shape_(shape),
       n_(n),
       width_(shape == EbShape::Rotated ? 9 : 12),
@@ -79,7 +87,8 @@ EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_
       next_(n, -1),
       used_(n, 0) {
     if (shape == EbShape::Rotated) {
-        if (radius == nullptr) throw std::invalid_argument("rotated fusion needs the radius of every row");
+        if (radius == nullptr)
+            throw std::invalid_argument("rotated fusion needs the radius of every row");
         radius_.assign(radius, radius + n);
     }
     env_.resize(4 * n);
@@ -105,7 +114,8 @@ EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_
         }
         for (int c = 0; c < 4; ++c) finite = finite && std::isfinite(env_[4 * j + c]);
     }
-    const bool want = search == PairSearch::Grid || (search == PairSearch::Auto && n >= kIndexMinRows);
+    const bool want =
+        search == PairSearch::Grid || (search == PairSearch::Auto && n >= kIndexMinRows);
     if (want && finite && n > 0) {
         index_.emplace(env_.data(), n);
         index_ok_ = true;
@@ -125,7 +135,8 @@ void EbOrientedFusion::update_envelope(std::size_t k, bool insert) {
     } else {
         std::copy(&caabb_[4 * k], &caabb_[4 * k] + 4, e);
     }
-    if (!(std::isfinite(e[0]) && std::isfinite(e[1]) && std::isfinite(e[2]) && std::isfinite(e[3]))) {
+    if (!(std::isfinite(e[0]) && std::isfinite(e[1]) && std::isfinite(e[2]) &&
+          std::isfinite(e[3]))) {
         index_ok_ = false;  // a non-finite geometry: scan every cluster from now on
         return;
     }
@@ -152,8 +163,8 @@ std::size_t EbOrientedFusion::open(std::size_t j) {
     wsum_.push_back(0.0 + b2);
     best_.push_back(b1);
     if (shape_ == EbShape::Rotated) {
-        // The first member is aligned to itself: `align_to_reference` returns (w, h, angle + 0.0) because its swap
-        // cost is at least 90 degrees in radians against 0 for the identity.
+        // The first member is aligned to itself: `align_to_reference` returns (w, h, angle + 0.0)
+        // because its swap cost is at least 90 degrees in radians against 0 for the identity.
         acc_.push_back(0.0 + b1 * row[4]);
         acc_.push_back(0.0 + b1 * row[5]);
         acc_.push_back(0.0 + b1 * row[6]);
@@ -161,7 +172,8 @@ std::size_t EbOrientedFusion::open(std::size_t j) {
         acc_.push_back(0.0 + b1 * (row[8] + 0.0));
     } else {
         // aligned to itself: shift 0 (its cost is exactly 0, no other shift is strictly smaller)
-        for (int c = 0; c < 8; ++c) acc32_.push_back(f32(static_cast<double>(0.0f) + b1 * row[4 + c]));
+        for (int c = 0; c < 8; ++c)
+            acc32_.push_back(f32(static_cast<double>(0.0f) + b1 * row[4 + c]));
     }
     first_.push_back(static_cast<std::int64_t>(j));
     head_.push_back(static_cast<std::int64_t>(j));
@@ -187,8 +199,8 @@ double EbOrientedFusion::iou(std::size_t k, std::size_t j) {
     const auto* a = reinterpret_cast<const eb::Pt*>(&ccorners_[8 * k]);
     const auto* b = reinterpret_cast<const eb::Pt*>(&corners_[8 * j]);
     if (shape_ == EbShape::Rotated)
-        return eb::rotated_iou(a, crow_[9 * k + 6], crow_[9 * k + 7], b, rows_[9 * j + 6], rows_[9 * j + 7], out_,
-                               scratch_);
+        return eb::rotated_iou(a, crow_[9 * k + 6], crow_[9 * k + 7], b, rows_[9 * j + 6],
+                               rows_[9 * j + 7], out_, scratch_);
     return eb::quad_iou(a, carea_[k], b, rarea_[j], out_, scratch_);
 }
 
@@ -199,8 +211,8 @@ std::int64_t EbOrientedFusion::step(std::size_t j, double thr) {
     std::int64_t best_k = -1;
     auto consider = [&](std::size_t k) {
         if (!prefilter(k, j)) return;
-        // `box[0] != new_box[0]`: a joined cluster stores its label as float32, so a label that float32 cannot hold
-        // never equals the label of a later box and that cluster stops matching
+        // `box[0] != new_box[0]`: a joined cluster stores its label as float32, so a label that
+        // float32 cannot hold never equals the label of a later box and that cluster stops matching
         if (crow_[width_ * k] != rows_[width_ * j]) return;
         const double v = iou(k, j);
         if (v > best) {
@@ -228,8 +240,8 @@ void EbOrientedFusion::link(std::size_t k, std::size_t j) {
     ++count_[k];
 }
 
-void EbOrientedFusion::join_rotated(std::size_t k, std::size_t j, double bw, double bh, double bangle,
-                                    double* fused) {
+void EbOrientedFusion::join_rotated(std::size_t k, std::size_t j, double bw, double bh,
+                                    double bangle, double* fused) {
     if (shape_ != EbShape::Rotated) throw std::logic_error("join_rotated on a quadrangle state");
     if (k >= count_.size() || j >= n_) throw std::out_of_range("index out of range");
     link(k, j);
@@ -270,7 +282,8 @@ void EbOrientedFusion::join_quad(std::size_t k, std::size_t j, double* fused) {
     const double* row = &rows_[12 * j];
     const double* ref = &rows_[12 * static_cast<std::size_t>(first_[k]) + 4];
     const double* pts = row + 4;
-    // align_quadrangle_to_reference: the cyclic shift with the smallest squared distance (first minimum wins)
+    // align_quadrangle_to_reference: the cyclic shift with the smallest squared distance (first
+    // minimum wins)
     std::size_t shift = 0;
     double best_cost = 0.0;
     for (std::size_t s = 0; s < 4; ++s) {
@@ -316,7 +329,8 @@ std::vector<double> EbOrientedFusion::terms(std::size_t k) const {
     if (shape_ == EbShape::Rotated)
         t.assign(&acc_[5 * k], &acc_[5 * k] + 5);
     else
-        for (int c = 0; c < 8; ++c) t.push_back(static_cast<double>(acc32_[8 * k + static_cast<std::size_t>(c)]));
+        for (int c = 0; c < 8; ++c)
+            t.push_back(static_cast<double>(acc32_[8 * k + static_cast<std::size_t>(c)]));
     t.push_back(conf_[k]);
     return t;
 }
@@ -337,7 +351,8 @@ EbOrientedResult EbOrientedFusion::result() const {
     r.rows = crow_;
     r.indptr.push_back(0);
     for (std::size_t k = 0; k < count_.size(); ++k) {
-        for (std::int64_t j = head_[k]; j >= 0; j = next_[static_cast<std::size_t>(j)]) r.indices.push_back(j);
+        for (std::int64_t j = head_[k]; j >= 0; j = next_[static_cast<std::size_t>(j)])
+            r.indices.push_back(j);
         r.indptr.push_back(static_cast<std::int64_t>(r.indices.size()));
     }
     return r;

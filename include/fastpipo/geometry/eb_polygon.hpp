@@ -1,10 +1,11 @@
 #pragma once
 
-// The polygon rule of ensemble-boxes 1.0.11 (`ensemble_boxes_wbf_rotated.py`, `ensemble_boxes_wbf_quadrangle.py`):
-// determinant-form Sutherland-Hodgman clipping, shoelace area and the IoU built from them. It is a different
-// arithmetic from the supervision/cv2 rule of `ObbGeometry`, so it has its own header. Every expression keeps the
-// reference's operation order; the build sets -ffp-contract=off so no multiply-add is fused. The rule is
-// documented in docs/semantics.md ("v0.5 reference rules").
+// The polygon rule of ensemble-boxes 1.0.11 (`ensemble_boxes_wbf_rotated.py`,
+// `ensemble_boxes_wbf_quadrangle.py`): determinant-form Sutherland-Hodgman clipping, shoelace area
+// and the IoU built from them. It is a different arithmetic from the supervision/cv2 rule of
+// `ObbGeometry`, so it has its own header. Every expression keeps the reference's operation order;
+// the build sets -ffp-contract=off so no multiply-add is fused. The rule is documented in
+// docs/semantics.md ("v0.5 reference rules").
 
 #include <cmath>
 #include <cstddef>
@@ -17,10 +18,11 @@ struct Pt {
     double y;
 };
 
-// `polygon_clip(subject, clip)`: the subject polygon clipped by the edges of the clip polygon. `out` receives the
-// result (possibly empty); `scratch` is a working buffer, so a call allocates only while the buffers grow.
-inline void clip(const Pt* subject, std::size_t ns, const Pt* clip_poly, std::size_t nc, std::vector<Pt>& out,
-                 std::vector<Pt>& scratch) {
+// `polygon_clip(subject, clip)`: the subject polygon clipped by the edges of the clip polygon.
+// `out` receives the result (possibly empty); `scratch` is a working buffer, so a call allocates
+// only while the buffers grow.
+inline void clip(const Pt* subject, std::size_t ns, const Pt* clip_poly, std::size_t nc,
+                 std::vector<Pt>& out, std::vector<Pt>& scratch) {
     std::vector<Pt>* in = &out;
     std::vector<Pt>* next = &scratch;
     in->assign(subject, subject + ns);
@@ -82,7 +84,8 @@ inline double polygon_area(const Pt* pts, std::size_t n) {
     return std::fabs(area) / 2.0;
 }
 
-// `bb_intersection_over_union_rotated(cluster_box, new_box)`: `a` (corners, w_a x h_a) is the subject, `b` the clip.
+// `bb_intersection_over_union_rotated(cluster_box, new_box)`: `a` (corners, w_a x h_a) is the
+// subject, `b` the clip.
 inline double rotated_iou(const Pt* a, double wa, double ha, const Pt* b, double wb, double hb,
                           std::vector<Pt>& out, std::vector<Pt>& scratch) {
     clip(a, 4, b, 4, out, scratch);
@@ -94,8 +97,8 @@ inline double rotated_iou(const Pt* a, double wa, double ha, const Pt* b, double
     return inter / uni;
 }
 
-// `bb_intersection_over_union_quadrangle(cluster_box, new_box)` on corners already put through `order_quadrangle`.
-// The areas are the shoelace areas of the ordered corners.
+// `bb_intersection_over_union_quadrangle(cluster_box, new_box)` on corners already put through
+// `order_quadrangle`. The areas are the shoelace areas of the ordered corners.
 inline double quad_iou(const Pt* a, double area_a, const Pt* b, double area_b, std::vector<Pt>& out,
                        std::vector<Pt>& scratch) {
     clip(a, 4, b, 4, out, scratch);

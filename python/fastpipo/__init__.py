@@ -13,7 +13,6 @@ from ._resize import Letterbox, NoResize, Resize, ResizeCrop, ResizeShorter
 from ._result import (
     ClassifyResult,
     FusionResult,
-    GreedyNmmResult,
     Groups,
     MergeResult,
     MultiLabel,
@@ -36,7 +35,6 @@ __all__ = [
     "Resize",
     "ResizeCrop",
     "ResizeShorter",
-    "GreedyNmmResult",
     "Groups",
     "FusionResult",
     "MergeResult",

@@ -44,4 +44,4 @@ def classify(logits, *, activation: str, top_k: int = 5) -> ClassifyResult:
     order = np.argsort(-probs, axis=-1, kind="stable").astype(np.int64)
     k = min(int(top_k), x.shape[-1])
     idx = np.ascontiguousarray(order[..., :k])
-    return ClassifyResult(probs, idx, np.take_along_axis(probs, idx, axis=-1), order)
+    return ClassifyResult._build(probs, idx, np.take_along_axis(probs, idx, axis=-1), order)

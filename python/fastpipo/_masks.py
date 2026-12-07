@@ -19,7 +19,7 @@ def _check_dtype(name: str, a: object, dtype) -> np.ndarray:
     return a
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class CropMasks:
     """N boolean masks stored as crops of an `image_shape` image.
 

@@ -2,80 +2,128 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Groups:
-    """CSR description of the phase 1 members of each output box."""
+    """CSR description of the members of each output box.
 
-    indptr: np.ndarray  # (K + 1,) int64
-    indices: np.ndarray  # (M,) int64, input indices: rank order (NMS, greedy NMM), claim order (NMM)
-    merged: np.ndarray  # (M,) bool, True where phase 2 merged the member
+    Row `k` lists the input indices `indices[indptr[k]:indptr[k + 1]]`. The first member of a row is
+    the keeper (`indices[indptr[k]] == keep[k]`); the others follow in rank order (NMS, greedy NMM) or
+    claim order (NMM). Results compare by identity, not by value.
+
+    Attributes:
+        indptr: `(K + 1,)` int64 row pointers.
+        indices: `(M,)` int64 input indices.
+        merged: `(M,)` bool. True where the member's box was merged into the output box (always True for
+            the keeper); False for members NMS suppressed.
+    """
+
+    indptr: np.ndarray
+    indices: np.ndarray
+    merged: np.ndarray
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class MergeResult:
-    boxes: np.ndarray  # (K, 4) xyxy, or (K, 4, 2) corners for oriented boxes; input dtype
-    scores: np.ndarray  # (K,), input dtype
-    class_ids: np.ndarray  # (K,) int64
-    keep: np.ndarray  # (K,) int64, input index of each keeper
-    groups: Groups
-    # Oriented boxes only: (K, 4) axis-aligned xyxy of each output row. A merged group gets the
-    # envelope of its merged corners, a singleton keeps its input `xyxy` (the corner envelope by
-    # default). None for axis-aligned results.
-    xyxy: np.ndarray | None = None
-    # (K, H, W) bool or `CropMasks`, as the `masks=` input: the kept masks (NMS) or the union of each
-    # group (greedy NMM). None when no masks were given.
-    masks: object | None = None
+    """Result of `nms`, `greedy_nmm`, `nmm` and `merge_tiles` (box methods other than soft NMS and WBF).
 
+    Results compare by identity, not by value.
 
-# Name used by the spike releases.
-GreedyNmmResult = MergeResult
+    Attributes:
+        boxes: `(K, 4)` xyxy, or `(K, 4, 2)` corners for oriented boxes; input dtype.
+        scores: `(K,)`, input dtype.
+        class_ids: `(K,)` int64, or None when the call had no class ids.
+        keep: `(K,)` int64, input index of each keeper.
+        groups: the members of each output row, keeper first.
+        xyxy: oriented boxes only, `(K, 4)` axis-aligned xyxy of each output row. A merged group gets the
+            envelope of its merged corners, a singleton keeps its input `xyxy` (the corner envelope by
+            default). None for axis-aligned results.
+        masks: `(K, H, W)` bool or `CropMasks`, as the `masks=` input: the kept masks (NMS) or the union
+            of each group (greedy NMM). None when no masks were given.
+    """
 
-
-@dataclass(frozen=True)
-class SoftNmsResult:
-    """Result of `soft_nms`."""
-
-    scores: np.ndarray  # (N,) decayed scores in input order
-    # (K,) int64 input indices. supervision: the boxes with a decayed score above `score_threshold`
-    # (all when None), in input order. ensemble_boxes: the final layout of the reference loop
-    # (buckets by ascending class id), filtered the same way.
+    boxes: np.ndarray
+    scores: np.ndarray
+    class_ids: np.ndarray | None
     keep: np.ndarray
-    # The `keep` rows of the `masks=` input in `keep` order (dense or `CropMasks`); None without masks.
+    groups: Groups
+    xyxy: np.ndarray | None = None
     masks: object | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
+class SoftNmsResult:
+    """Result of `soft_nms`.
+
+    Attributes:
+        scores: `(N,)` decayed scores in input order.
+        keep: `(K,)` int64 input indices of the boxes with a decayed score above `score_threshold` (all
+            when None), in input order.
+        masks: the `keep` rows of the `masks=` input in `keep` order (dense or `CropMasks`); None
+            without masks.
+    """
+
+    scores: np.ndarray
+    keep: np.ndarray
+    masks: object | None = None
+
+
+@dataclass(frozen=True, eq=False)
 class FusionResult:
-    """Result of `weighted_boxes_fusion` and `non_maximum_weighted`."""
+    """Result of `weighted_boxes_fusion` and `non_maximum_weighted`.
 
-    boxes: np.ndarray  # (K, 4), fused boxes
-    scores: np.ndarray  # (K,)
-    class_ids: np.ndarray | None  # (K,) int64, None when the input had no class ids
-    groups: Groups  # members of each fused box (input indices); `merged` is all True
+    Attributes:
+        boxes: `(K, 4)` fused boxes.
+        scores: `(K,)`.
+        class_ids: `(K,)` int64, None when the input had no class ids.
+        groups: members of each fused box (input indices); `merged` is all True.
+    """
+
+    boxes: np.ndarray
+    scores: np.ndarray
+    class_ids: np.ndarray | None
+    groups: Groups
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class MultiLabel:
-    """Per-row labels above a threshold, in CSR form (`ClassifyResult.above`)."""
+    """Per-row labels above a threshold, in CSR form (`ClassifyResult.above`).
 
-    indptr: np.ndarray  # (B + 1,) int64; B = 1 for 1-D input
-    indices: np.ndarray  # (M,) int64, per row by score descending, ties by ascending class index
-    scores: np.ndarray  # (M,)
+    Attributes:
+        indptr: `(B + 1,)` int64; B = 1 for 1-D input.
+        indices: `(M,)` int64 class indices, per row by score descending, ties by ascending class index.
+        scores: `(M,)`.
+    """
+
+    indptr: np.ndarray
+    indices: np.ndarray
+    scores: np.ndarray
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class ClassifyResult:
-    """Result of `classify`."""
+    """Result of `classify`.
 
-    probs: np.ndarray  # input shape, float32 or float64
-    indices: np.ndarray  # (k,) or (B, k) int64, top-k classes by score descending
-    scores: np.ndarray  # (k,) or (B, k)
-    _order: np.ndarray  # full ranking, same leading shape as probs (private)
+    Attributes:
+        probs: input shape, float32 or float64.
+        indices: `(k,)` or `(B, k)` int64, top-k classes by score descending.
+        scores: `(k,)` or `(B, k)`.
+    """
+
+    probs: np.ndarray
+    indices: np.ndarray
+    scores: np.ndarray
+    _order: np.ndarray = field(init=False, repr=False)  # full ranking, same leading shape as probs
+
+    @classmethod
+    def _build(cls, probs, indices, scores, order) -> "ClassifyResult":
+        r = cls(probs, indices, scores)
+        object.__setattr__(r, "_order", order)
+        return r
 
     def above(self, threshold: float) -> MultiLabel:
         """Every class with `prob >= threshold`, per row, ranked by score."""

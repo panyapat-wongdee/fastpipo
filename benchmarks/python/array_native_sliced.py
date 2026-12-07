@@ -62,7 +62,7 @@ def sliced_merge(
     return_raw=False,
     timer=None,
 ):
-    """Sliced inference plus array-native merge. Returns a ``GreedyNmmResult``.
+    """Sliced inference plus array-native merge. Returns a ``MergeResult``.
 
     ``image`` is an RGB ``ndarray``. With ``return_raw=True`` returns ``(result, raw)`` where
     ``raw`` holds ``boxes``, ``scores``, ``class_ids``, ``tile_counts``, ``tile_offsets`` and

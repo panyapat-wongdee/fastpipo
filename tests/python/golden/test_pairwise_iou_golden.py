@@ -101,3 +101,58 @@ def test_supervision_result_dtypes():
     assert box_iou_batch(hbb(5, 0, np.float32), hbb(5, 1, np.float32)).dtype == np.float32
     assert box_iou_batch(hbb(5, 0, np.float64), hbb(5, 1, np.float64)).dtype == np.float32
     assert oriented_box_iou_batch(obb(5, 0, np.float32), obb(5, 1, np.float32)).dtype == np.float64
+
+
+# ---- masks ----
+
+from supervision.detection.utils.iou_and_nms import mask_iou_batch  # noqa: E402
+from supervision.detection.compact_mask import CompactMask  # noqa: E402
+
+from fastpipo import supervision as fsv  # noqa: E402
+
+
+def blobs(n, h, w, seed):
+    rng = np.random.default_rng(seed)
+    m = np.zeros((n, h, w), bool)
+    for i in range(n):
+        y, x = rng.integers(0, h // 2), rng.integers(0, w // 2)
+        hh, ww = rng.integers(h // 8, h // 2), rng.integers(w // 8, w // 2)
+        m[i, y : y + hh, x : x + ww] = rng.random((min(hh, h - y), min(ww, w - x))) > 0.25
+    m[n // 3] = False  # an empty mask
+    return m
+
+
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+@pytest.mark.parametrize("shape", [(60, 80), (128, 128), (3, 7)])
+def test_mask_iou_matches_dense_supervision(metric, shape):
+    a, b = blobs(9, *shape, 1), blobs(6, *shape, 2)
+    want = mask_iou_batch(a, b, METRICS[metric])
+    check(fpp.mask_iou(a, b, metric=metric), want)
+    check(fpp.mask_iou(fpp.CropMasks.from_dense(a), fpp.CropMasks.from_dense(b), metric=metric), want)
+    check(fpp.mask_iou(a, a, metric=metric), mask_iou_batch(a, a, METRICS[metric]))
+    assert shape[0] < 10 or (want > 0).sum() > 10
+
+
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+def test_mask_iou_matches_compact_mask_supervision(metric):
+    a, b = blobs(9, 60, 80, 3), blobs(7, 60, 80, 4)
+    ca, cb = fpp.CropMasks.from_dense(a), fpp.CropMasks.from_dense(b)
+    want = mask_iou_batch(fsv.to_compact_mask(ca), fsv.to_compact_mask(cb), METRICS[metric])
+    assert isinstance(fsv.to_compact_mask(ca), CompactMask)
+    check(fpp.mask_iou(ca, cb, metric=metric), want)
+    check(want, mask_iou_batch(a, b, METRICS[metric]))  # the two supervision paths agree
+
+
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+def test_mask_iou_above_2_pow_24_pixels_counts_in_float64(metric):
+    h, w = 4097, 4096  # 16,781,312 pixels: supervision counts in float64
+    a = np.zeros((2, h, w), bool)
+    b = np.zeros((2, h, w), bool)
+    a[0, :3000, :3000] = True
+    b[0, 100:3100, 50:3050] = True
+    a[1, 4000:, 4000:] = True
+    b[1, 3990:, 3990:] = True
+    want = mask_iou_batch(a, b, METRICS[metric])
+    check(fpp.mask_iou(a, b, metric=metric), want)
+    check(fpp.mask_iou(fpp.CropMasks.from_dense(a), fpp.CropMasks.from_dense(b), metric=metric), want)
+    assert want[0, 0] > 0 and want[1, 1] > 0

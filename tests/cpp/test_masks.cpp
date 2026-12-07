@@ -8,8 +8,10 @@
 #include "../../src/core/bilinear_avx2.hpp"
 #include "fastpipo/detail/cpu.hpp"
 #include "fastpipo/masks/crops.hpp"
+#include "fastpipo/masks/overlap.hpp"
 
 using namespace fastpipo::masks;
+using fastpipo::Metric;
 
 TEST_CASE("dense_to_crops gives tight crops and crops_to_dense restores the input") {
     const int h = 5, w = 7;
@@ -480,4 +482,41 @@ TEST_CASE(
     CHECK(oc.shapes == std::vector<std::int32_t>{0, 0});
     CHECK(oc.offsets == std::vector<std::int32_t>{0, 0});
     CHECK(oc.indptr == std::vector<std::int64_t>{0, 0});
+}
+
+TEST_CASE("cross_overlaps equals mask_overlap on the concatenated set, zero-area masks give 0") {
+    const int h = 20, w = 23, na = 7, nb_ = 5;
+    std::mt19937 rng(3);
+    std::vector<std::uint8_t> dense(static_cast<std::size_t>(na + nb_) * h * w, 0);
+    for (int k = 0; k < na + nb_; ++k) {
+        if (k == 2 || k == na + 1) continue;  // empty masks
+        const int y0 = rng() % 8, x0 = rng() % 8, hh = 6 + rng() % 12, ww = 6 + rng() % 12;
+        for (int y = y0; y < std::min(h, y0 + hh); ++y)
+            for (int x = x0; x < std::min(w, x0 + ww); ++x)
+                dense[(static_cast<std::size_t>(k) * h + y) * w + x] = (rng() % 4) != 0;
+    }
+    const OwnedCrops all = dense_to_crops(dense.data(), na + nb_, h, w);
+    const OwnedCrops ca = dense_to_crops(dense.data(), na, h, w);
+    const OwnedCrops cb =
+        dense_to_crops(dense.data() + static_cast<std::size_t>(na) * h * w, nb_, h, w);
+    const CropSet call = all.view(h, w), a = ca.view(h, w), b = cb.view(h, w);
+    for (Metric metric : {Metric::IoU, Metric::IoS})
+        for (CountType type : {CountType::F32, CountType::F64}) {
+            std::vector<double> out(static_cast<std::size_t>(na) * nb_, -1.0);
+            cross_overlaps(a, b, metric, type, out.data());
+            int positive = 0;
+            for (int i = 0; i < na; ++i)
+                for (int j = 0; j < nb_; ++j) {
+                    const double want = mask_overlap(call, i, na + j, metric, type);
+                    CHECK(out[static_cast<std::size_t>(i) * nb_ + j] == want);
+                    positive += want > 0;
+                }
+            CHECK(positive > 3);
+            CHECK(out[2 * nb_ + 0] == 0.0);  // an empty mask of `a` overlaps nothing
+            CHECK(out[0 * nb_ + 1] >= 0.0);
+        }
+    // an empty set gives an empty matrix
+    const OwnedCrops none = dense_to_crops(dense.data(), 0, h, w);
+    std::vector<double> nothing;
+    cross_overlaps(none.view(h, w), b, Metric::IoU, CountType::F32, nothing.data());
 }

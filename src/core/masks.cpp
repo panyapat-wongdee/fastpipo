@@ -635,6 +635,19 @@ double mask_overlap(const CropSet& c, std::size_t a, std::size_t b, Metric metri
     return overlap_value(intersect_count(crop_ref(c, a), crop_ref(c, b)), ia, ib, metric, type);
 }
 
+void cross_overlaps(const CropSet& a, const CropSet& b, Metric metric, CountType type,
+                    double* out) {
+    std::vector<std::int64_t> area_a(a.n), area_b(b.n);
+    for (std::size_t k = 0; k < a.n; ++k) area_a[k] = crop_area(a, k);
+    for (std::size_t k = 0; k < b.n; ++k) area_b[k] = crop_area(b, k);
+    for (std::size_t i = 0; i < a.n; ++i) {
+        const CropRef ra = crop_ref(a, i);
+        for (std::size_t j = 0; j < b.n; ++j)
+            out[i * b.n + j] = overlap_value(intersect_count(ra, crop_ref(b, j)), area_a[i],
+                                             area_b[j], metric, type);
+    }
+}
+
 std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const std::int64_t* j,
                                   std::size_t e, Metric metric) {
     detail::require_indices(i, e, c.n, "i");

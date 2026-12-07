@@ -1,4 +1,4 @@
-"""Pairwise overlap matrices that follow supervision 0.32.3: `box_iou` for HBB and OBB."""
+"""Pairwise overlap matrices that follow supervision 0.32.3: `box_iou` for HBB and OBB, `mask_iou` for masks."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import numpy.typing as npt
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from . import _types
 from ._checks import check_option
+from ._masks import CropMasks
 
 _log = logging.getLogger("fastpipo")
 _METRICS = {"iou": 0, "ios": 1}
@@ -66,6 +67,50 @@ def _check_out(out, shape: tuple[int, int], dtype, inputs: tuple) -> np.ndarray:
     for x in inputs:
         if isinstance(x, np.ndarray) and np.may_share_memory(out, x):
             raise ValueError("out must not share memory with the inputs")
+    return out
+
+
+def _mask_crops(m, name: str) -> CropMasks:
+    """`CropMasks` as is; a dense bool `(N, H, W)` array is converted (uint8 and other dtypes raise)."""
+    if isinstance(m, CropMasks):
+        return m
+    a = np.asarray(m)
+    if a.dtype != np.bool_:
+        raise ValueError(
+            f"{name} must be a bool array (or CropMasks), got {a.dtype}; convert with .astype(bool) after thresholding"
+        )
+    if a.ndim != 3:
+        raise ValueError(f"{name} must have shape (N, H, W), got {a.shape}")
+    return CropMasks.from_dense(a)
+
+
+def mask_iou(a: npt.ArrayLike | CropMasks, b: npt.ArrayLike | CropMasks, *, metric: _types.Metric = "iou", out: np.ndarray | None = None) -> np.ndarray:
+    """Pairwise IoU or IoS of two sets of masks of one image, as the full `(N, M)` float64 matrix.
+
+    `a` and `b` are dense bool `(N, H, W)` arrays or `fpp.CropMasks`, in any combination, with the same
+    image shape. The pixels are counted as supervision 0.32.3 does (`mask_iou_batch`, dense and
+    `CompactMask`): in float32 while `H * W <= 2**24`, in float64 above, and a pair with a zero
+    denominator is 0. Masks are compared through their crops, so the cost follows the mask areas, not
+    `N * M * H * W`. `out`, when given, is filled and returned: shape `(N, M)`, float64, C-contiguous, not
+    overlapping the inputs.
+    """
+    code = _metric_code(metric)
+    ca, cb = _mask_crops(a, "a"), _mask_crops(b, "b")
+    if tuple(ca.image_shape) != tuple(cb.image_shape):
+        raise ValueError(f"a and b must have the same image shape, got {tuple(ca.image_shape)} and {tuple(cb.image_shape)}")
+    n, m = len(ca), len(cb)
+    if out is not None:
+        _check_out(out, (n, m), np.float64, (a, b))
+    else:
+        out = np.empty((n, m), np.float64)
+    if n == 0 or m == 0:
+        return out
+    h, w = ca.image_shape
+    _core.mask_iou(
+        np.ascontiguousarray(ca.data.view(np.uint8)), ca.indptr, np.ascontiguousarray(ca.offsets), np.ascontiguousarray(ca.shapes),
+        np.ascontiguousarray(cb.data.view(np.uint8)), cb.indptr, np.ascontiguousarray(cb.offsets), np.ascontiguousarray(cb.shapes),
+        int(h), int(w), code, out,
+    )
     return out
 
 

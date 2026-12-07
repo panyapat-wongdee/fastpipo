@@ -875,6 +875,21 @@ nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data,
     return wrap(std::move(out), {e});
 }
 
+// Full (N, M) matrix of the pixel overlap of two sets of crops of one image, float64, into `out`.
+void mask_iou_py(Vec<std::uint8_t> data_a, Vec<std::int64_t> indptr_a, I32Pairs offsets_a,
+                 I32Pairs shapes_a, Vec<std::uint8_t> data_b, Vec<std::int64_t> indptr_b,
+                 I32Pairs offsets_b, I32Pairs shapes_b, std::int64_t h, std::int64_t w, int metric,
+                 Mat2<double> out) {
+    const auto a = crop_set_from(data_a, indptr_a, offsets_a, shapes_a, h, w);
+    const auto b = crop_set_from(data_b, indptr_b, offsets_b, shapes_b, h, w);
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    if (out.shape(0) != a.n || out.shape(1) != b.n)
+        throw std::invalid_argument("out must have shape (N, M)");
+    nb::gil_scoped_release release;
+    masks::cross_overlaps(a, b, metric == 0 ? Metric::IoU : Metric::IoS, masks::count_type(h, w),
+                          out.data());
+}
+
 nb::tuple mask_nms_select_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
                              I32Pairs shapes, std::int64_t h, std::int64_t w,
                              Vec<std::int64_t> rank, Vec<std::int64_t> i, Vec<std::int64_t> j,
@@ -1066,6 +1081,9 @@ NB_MODULE(_core, m) {
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("i"),
           nb::arg("j"), nb::arg("metric"));
+    m.def("mask_iou", &mask_iou_py, nb::arg("data_a"), nb::arg("indptr_a"), nb::arg("offsets_a"),
+          nb::arg("shapes_a"), nb::arg("data_b"), nb::arg("indptr_b"), nb::arg("offsets_b"),
+          nb::arg("shapes_b"), nb::arg("h"), nb::arg("w"), nb::arg("metric"), nb::arg("out"));
     m.def("mask_nms_select", &mask_nms_select_py, nb::arg("data"), nb::arg("indptr"),
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"),
           nb::arg("i"), nb::arg("j"), nb::arg("metric"), nb::arg("threshold"));

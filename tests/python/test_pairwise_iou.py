@@ -141,3 +141,77 @@ def test_out_must_be_an_array():
 def test_arguments_after_the_boxes_are_keyword_only():
     with pytest.raises(TypeError):
         fpp.box_iou(A, B, "iou")  # type: ignore[misc]
+
+
+# ---- fpp.mask_iou ----
+
+
+def _dense(seed=0, n=5, h=30, w=40):
+    rng = np.random.default_rng(seed)
+    m = np.zeros((n, h, w), bool)
+    for i in range(n):
+        y, x = rng.integers(0, 12), rng.integers(0, 15)
+        m[i, y : y + rng.integers(6, 18), x : x + rng.integers(6, 24)] = rng.random() > 0.2
+    m[1] &= rng.random((h, w)) > 0.3
+    return m
+
+
+def test_mask_iou_hand_values():
+    a = np.zeros((2, 4, 4), bool)
+    a[0, :2, :2] = True  # 4 px
+    b = np.zeros((2, 4, 4), bool)
+    b[0, :3, :3] = True  # 9 px
+    got = fpp.mask_iou(a, b)
+    assert got.shape == (2, 2) and got.dtype == np.float64
+    assert got[0, 0] == pytest.approx(4 / 9)  # float32 quotient widened
+    assert got[0, 0] == float(np.float32(4) / np.float32(9))
+    assert fpp.mask_iou(a, b, metric="ios")[0, 0] == 1.0
+    assert (got[1] == 0).all() and (got[:, 1] == 0).all()  # empty masks overlap nothing
+
+
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+def test_dense_and_crop_masks_give_the_same_matrix(metric):
+    a, b = _dense(1, 6), _dense(2, 4)
+    ca, cb = fpp.CropMasks.from_dense(a), fpp.CropMasks.from_dense(b)
+    ref = fpp.mask_iou(a, b, metric=metric)
+    for x, y in ((ca, cb), (ca, b), (a, cb)):
+        assert np.array_equal(fpp.mask_iou(x, y, metric=metric), ref)
+    assert (ref > 0).sum() > 5
+    assert np.array_equal(fpp.mask_iou(a, a, metric=metric), fpp.mask_iou(ca, ca, metric=metric))
+    nonempty = a.reshape(len(a), -1).any(axis=1)
+    assert np.array_equal(np.diag(fpp.mask_iou(a, a)), nonempty.astype(np.float64))  # 0 / 0 is 0
+
+
+def test_mask_iou_image_shapes_must_match():
+    with pytest.raises(ValueError, match="image shape"):
+        fpp.mask_iou(_dense(h=30, w=40), _dense(h=30, w=41))
+    with pytest.raises(ValueError, match="image shape"):
+        fpp.mask_iou(fpp.CropMasks.from_dense(_dense()), _dense(h=31, w=40))
+
+
+def test_mask_iou_input_validation():
+    with pytest.raises(ValueError, match="bool"):
+        fpp.mask_iou(_dense().astype(np.uint8) * 255, _dense())
+    with pytest.raises(ValueError, match=r"\(N, H, W\)"):
+        fpp.mask_iou(np.zeros((4, 4), bool), _dense())
+    with pytest.raises(ValueError, match="metric"):
+        fpp.mask_iou(_dense(), _dense(), metric="giou")
+
+
+def test_mask_iou_empty_sets():
+    a, none = _dense(), np.zeros((0, 30, 40), bool)
+    for x, y, shape in ((a, none, (5, 0)), (none, a, (0, 5)), (none, none, (0, 0))):
+        got = fpp.mask_iou(x, y)
+        assert got.shape == shape and got.dtype == np.float64
+    assert fpp.mask_iou(fpp.CropMasks.from_dense(none), a).shape == (0, 5)
+
+
+def test_mask_iou_out_rules():
+    a, b = _dense(1, 5), _dense(2, 3)
+    out = np.full((5, 3), 9.0)
+    assert fpp.mask_iou(a, b, out=out) is out and np.array_equal(out, fpp.mask_iou(a, b))
+    for bad in (np.zeros((3, 5)), np.zeros((5, 3), np.float32), np.zeros((3, 5)).T, np.zeros((10, 3))[::2]):
+        with pytest.raises(ValueError, match="out"):
+            fpp.mask_iou(a, b, out=bad)
+    with pytest.raises(TypeError, match="out"):
+        fpp.mask_iou(a, b, out=[[0.0] * 3] * 5)

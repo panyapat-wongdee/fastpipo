@@ -24,6 +24,10 @@ double overlap_value(std::int64_t inter, std::int64_t area_a, std::int64_t area_
 // Overlap of crops a and b of one set.
 double mask_overlap(const CropSet& c, std::size_t a, std::size_t b, Metric metric, CountType type);
 
+// Overlap of every crop of `a` with every crop of `b` (two sets of one image size), row-major
+// (a.n, b.n) into `out`. Pairs whose crop rectangles do not intersect have 0 intersecting pixels.
+void cross_overlaps(const CropSet& a, const CropSet& b, Metric metric, CountType type, double* out);
+
 // Overlap of pairs (i[k], j[k]); the count type follows the image size of `c`.
 std::vector<double> pair_overlaps(const CropSet& c, const std::int64_t* i, const std::int64_t* j,
                                   std::size_t e, Metric metric);

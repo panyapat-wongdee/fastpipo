@@ -393,6 +393,9 @@ def greedy_nmm(
     groups as CSR arrays. See ``docs/semantics.md`` for the exact
     semantics.
 
+    Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
+    For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
+
     ``semantics=None`` selects ``"sahi"`` for ``(N, 4)`` boxes and ``"supervision"`` for oriented
     boxes ``(N, 4, 2)`` (corners). Oriented boxes reproduce supervision's
     ``oriented_box_non_max_merge`` only. The result then holds ``(K, 4, 2)`` merged corners and
@@ -435,6 +438,9 @@ def nmm(
     member against the grown keeper box, so members that joined only through another member can be
     dropped. ``recheck_match=False`` merges every member, as proposed in SAHI PR #1524. Only
     ``semantics="sahi"`` exists: supervision has no transitive NMM.
+
+    Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
+    For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
     """
     return _merge_impl(
         "nmm",
@@ -469,6 +475,9 @@ def nms(
 
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
     ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
+
+    Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
+    For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
     """
     return _merge_impl(
         "nms",

@@ -168,6 +168,8 @@ def weighted_boxes_fusion(
     metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
 
     box_dtype = _original_dtype(boxes, "boxes")
+    if box_dtype not in (np.float32, np.float64):  # dtype policy: other dtypes are converted to float32 first
+        box_dtype = np.dtype(np.float32)
     score_dtype = _original_dtype(scores, "scores")
     b32 = _prepare_boxes(boxes)
     n = b32.shape[0]

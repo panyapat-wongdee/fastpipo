@@ -105,6 +105,10 @@ def semantic_masks(logits, meta, *, threshold=None, chain: str = "two_step"):
 
     `logits` is `(C, h, w)` for one image or `(B, C, h, w)` with one meta per image. `C >= 2` gives
     an int32 label map, `C == 1` needs `threshold` and gives `value > threshold`.
+
+    Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
+    image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
+    image; for the others, call once per image.
     """
     _check_chain(chain)
     x = np.asarray(logits)
@@ -122,7 +126,12 @@ def semantic_masks(logits, meta, *, threshold=None, chain: str = "two_step"):
 
 
 def resize_masks(masks, meta, *, threshold, chain: str = "two_step", output: str = "dense"):
-    """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`."""
+    """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`.
+
+    Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
+    image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
+    image; for the others, call once per image.
+    """
     _check_chain(chain)
     check_option(output, "output", ("dense", "crop"))
     x = np.asarray(masks)
@@ -188,6 +197,10 @@ def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "d
     """YOLO-seg masks in the original image (Ultralytics `process_mask_native` rule).
 
     `protos` `(P, mh, mw)`, `coefficients` `(N, P)`, `boxes` `(N, 4)` xyxy in the original image.
+
+    Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
+    image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
+    image; for the others, call once per image.
     """
     check_option(output, "output", ("dense", "crop"))
     m = _image_meta(meta)
@@ -243,6 +256,11 @@ def masks_from_prototypes(protos, coefficients, boxes, meta, *, output: str = "d
 
 
 def _image_shape(image_shape) -> tuple[int, int]:
+    """`(height, width)` from a length-2 sequence or 1-D integer array of positive integers, or an `ImageMeta`."""
+    if isinstance(image_shape, ImageMeta):
+        image_shape = image_shape.orig_shape
+    elif isinstance(image_shape, np.ndarray) and image_shape.ndim == 1:
+        image_shape = image_shape.tolist()
     ok = isinstance(image_shape, (tuple, list)) and len(image_shape) == 2
     if ok:
         ok = all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) and v > 0 for v in image_shape)
@@ -269,7 +287,13 @@ def _expand_boxes(boxes: np.ndarray, scale: float) -> np.ndarray:
 def paste_masks(masks, boxes, image_shape, *, threshold, output: str = "dense"):
     """Mask R-CNN masks pasted into the image (torchvision `paste_masks_in_image`, padding 1).
 
-    `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image.
+    `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image. `image_shape` is
+    `(height, width)` as a length-2 sequence or 1-D array of positive integers, or the `ImageMeta` of the image
+    (its `orig_shape` is used).
+
+    Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
+    image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
+    image; for the others, call once per image.
     """
     check_option(output, "output", ("dense", "crop"))
     H, W = _image_shape(image_shape)

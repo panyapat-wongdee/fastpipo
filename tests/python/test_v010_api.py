@@ -292,3 +292,37 @@ def test_supervision_slicer_port():
     ours = fpp.tile_grid((120, 150), (64, 48), overlap_px=(8, 4), order="wh", semantics="supervision")
     theirs = sv.InferenceSlicer._generate_offset(resolution_wh=(150, 120), slice_wh=(64, 48), overlap_wh=(8, 4))
     assert np.array_equal(ours.xyxy, np.asarray(theirs))
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint8, np.float16])
+def test_wbf_non_float_boxes_give_float32(dtype):
+    r = fpp.weighted_boxes_fusion(np.array([[0, 0, 10, 10]], dtype), np.array([0.9], np.float32))
+    assert r.boxes.dtype == np.float32
+
+
+def test_wbf_float_box_dtypes_are_kept():
+    for dtype in (np.float32, np.float64):
+        r = fpp.weighted_boxes_fusion(np.array([[0, 0, 10, 10]], dtype), np.array([0.9], np.float32))
+        assert r.boxes.dtype == dtype
+
+
+def test_wbf_reference_dtypes_unchanged():
+    b = np.array([[0, 0, 0.5, 0.5]], np.float32)
+    s = np.array([0.9], np.float32)
+    assert fpp.weighted_boxes_fusion(b, s, semantics="ensemble_boxes").boxes.dtype == np.float64
+    assert fpp.non_maximum_weighted(b.astype(np.float64), s).boxes.dtype == np.float32
+
+
+def test_paste_masks_image_shape_forms():
+    m = np.full((1, 4, 4), 0.9, np.float32)
+    bx = np.array([[2, 2, 10, 10]], np.float32)
+    ref = fpp.paste_masks(m, bx, (20, 30), threshold=0.5)
+    assert ref.shape == (1, 20, 30)
+    meta = fpp.ImageMeta(orig_shape=(20, 30), resized_shape=(20, 30), scale=(1.0, 1.0), crop=(0, 0),
+                         pad=(0, 0, 0, 0), batch_pad=(0, 0), output_shape=(20, 30))
+    for shape in (np.array([20, 30]), [20, 30], (np.int64(20), np.int64(30)), meta):
+        assert np.array_equal(fpp.paste_masks(m, bx, shape, threshold=0.5), ref)
+    with pytest.raises(ValueError):
+        fpp.paste_masks(m, bx, (20, 30, 3), threshold=0.5)
+    with pytest.raises(ValueError):
+        fpp.paste_masks(m, bx, (0, 30), threshold=0.5)

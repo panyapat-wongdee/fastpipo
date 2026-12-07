@@ -482,7 +482,7 @@ torch `F.interpolate(mode="bilinear", align_corners=False, antialias=False)` on 
 
 - Valid region: `[pad_top : pad_top + resized_h, pad_left : pad_left + resized_w]` of the model input; `pad` includes the batch padding.
 - `ResizeCrop` metadata (`crop != (0, 0)`) raises `ValueError`: the cut-off pixels are unknown. `paste_masks` takes no meta.
-- `semantic_masks(chain="two_step")` (mmseg / SAM order): upsample the logits to `output_shape` (skipped when equal), cut the valid region, resize to `orig_shape`, then argmax (first maximum on ties, int32; the working set is every class at `output_shape` in float32, nothing is stored at `orig_shape`) or, for one channel, `value > threshold` in float32. `chain="direct"` (Hugging Face order) resizes `(h, w)` straight to `orig_shape` once; transformers has no padding rule, so it raises when `pad` or `batch_pad` is non-zero. Mask2Former instance masks use `nearest` in transformers, which FastPiPo does not implement.
+- `semantic_masks(chain="two_step")` (mmseg / SAM order): upsample the logits to `output_shape` (skipped when equal), cut the valid region, resize to `orig_shape`, then argmax (first maximum on ties, int32; the working set is every class at `output_shape` in float32, nothing is stored at `orig_shape`) or, for one channel, `value > threshold` in float32. `chain="direct"` (Hugging Face order) resizes `(h, w)` straight to `orig_shape` once; transformers has no padding rule, so it raises when `pad` or `batch_pad` is non-zero. Mask2Former instance masks use `nearest` in transformers: call `resize_masks` twice (bilinear to the mask size, then `mode="nearest"`, see "Nearest resizing").
 - `masks_from_prototypes`: `s = output_h / mh` must equal `output_w / mw` and be an integer. With `pad = pad_h | pad_w` (total vertical and horizontal padding) the upsample factor is `f = s / gcd(s, pad | pad // 2)`; the logits are upsampled by `f` (torch's `scale_factor` path), the valid region is cut at that resolution (the cut must be whole pixels, else `ValueError`), resized to `orig_shape`, thresholded `> 0`, and pixel `(r, c)` is kept only where `x1 <= c < x2` and `y1 <= r < y2` (boxes compared in their own dtype). It follows `process_mask_native`, not `predict()` (see `decisions.md`).
 - `paste_masks`: pad the `(M, M)` map with one zero pixel per side, expand each box around its centre by `(M + 2) / M` in the box dtype in torchvision's operation order (`expand_boxes`), truncate toward zero to int64, `w = max(x2 - x1 + 1, 1)` (same for `h`), resize the padded map to `(h, w)`, paste the part inside the image, threshold `>`. A box fully outside the image gives an empty mask (torchvision raises).
 
@@ -557,3 +557,14 @@ row order, dtypes and errors.
 `semantic_masks`, `resize_masks`, `masks_from_prototypes` and `paste_masks` work on one image and its meta. Only
 `semantic_masks` also takes a batch with a `BatchMeta`. `paste_masks(image_shape=)` takes a length-2 sequence or array of
 positive integers, or an `ImageMeta`.
+
+## Nearest resizing (v0.12)
+
+`resize_masks` and `semantic_masks` take `mode="bilinear" | "nearest" | "nearest_cv2"` and apply it to every resize of the chain (map to model input, valid region to original image; `chain="direct"` resizes once). `"bilinear"` is the default and unchanged. The two nearest rules were probed against the installed references on 360,000 size pairs (source 1-300, target 1-1,200 px; `benchmarks/python/probe_nearest.py`, torch 2.11.0, OpenCV 5.1.0) and match them on every pair:
+
+- `"nearest"` (torch `interpolate(mode="nearest")`): source index of output `j` is `min(floor(f32(j) * (f32(in) / f32(out))), in - 1)`, with float32 arithmetic. The rule also gives the identity for equal sizes, so torch's special cases need no code.
+- `"nearest_cv2"` (`cv2.resize(..., INTER_NEAREST)`, also supervision's mask resizing): `min(floor(j * (1.0 / (double(out) / in))), in - 1)` in double arithmetic.
+- The two rules choose a different source for 6.9% of size pairs in the range above (for example 2 -> 218 differs at output index 109: torch 0, cv2 1), so they are separate modes.
+- Nearest only selects source pixels, so `value > threshold` and argmax commute with it. The goldens (`tests/python/golden/test_resize_modes_golden.py`) require exact equality with cv2 and torch, with no ambiguous pixels (bilinear keeps the 1e-5 band above).
+- In the core nearest is a degenerate bilinear axis (`i1 = i0`, `l0 = 1`, `l1 = 0`), so the same kernel, windows and SIMD loops serve all three modes. Maps are finite (checked in Python), so `a * 1 + 0 * b` equals `a` in every comparison.
+- `masks_from_prototypes` and `paste_masks` keep their fixed bilinear rule (Ultralytics and torchvision).

@@ -656,7 +656,9 @@ using FloatCube = nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, 
 
 masks::DecodeGeometry make_geometry(const FloatCube& maps, std::int64_t mid_h, std::int64_t mid_w,
                                     std::int64_t top, std::int64_t left, std::int64_t win_h,
-                                    std::int64_t win_w, std::int64_t out_h, std::int64_t out_w) {
+                                    std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
+                                    std::int64_t mode) {
+    if (mode < 0 || mode > 2) throw std::invalid_argument("decode: unknown resize mode");
     if (maps.shape(1) < 1 || maps.shape(2) < 1 || mid_h < 1 || mid_w < 1 || win_h < 1 ||
         win_w < 1 || out_h < 1 || out_w < 1 || top < 0 || left < 0 || top + win_h > mid_h ||
         left + win_w > mid_w)
@@ -671,16 +673,17 @@ masks::DecodeGeometry make_geometry(const FloatCube& maps, std::int64_t mid_h, s
         checked_i32(win_h, "win_h"),
         checked_i32(win_w, "win_w"),
         checked_i32(out_h, "out_h"),
-        checked_i32(out_w, "out_w")};
+        checked_i32(out_w, "out_w"),
+        static_cast<masks::Interp>(mode)};
 }
 
 nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(FloatCube maps, std::int64_t mid_h,
                                                       std::int64_t mid_w, std::int64_t top,
                                                       std::int64_t left, std::int64_t win_h,
                                                       std::int64_t win_w, std::int64_t out_h,
-                                                      std::int64_t out_w) {
+                                                      std::int64_t out_w, std::int64_t mode) {
     if (maps.shape(0) < 1) throw std::invalid_argument("decode: needs at least one map");
-    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w, mode);
     const std::int32_t nmaps = checked_i32(static_cast<std::int64_t>(maps.shape(0)), "map count");
     std::vector<std::int32_t> out(static_cast<std::size_t>(out_h) *
                                   static_cast<std::size_t>(out_w));
@@ -697,13 +700,14 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
     double threshold, std::int64_t i0, std::int64_t i1,
     std::optional<nb::ndarray<const std::int32_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>>
-        bounds) {
+        bounds,
+    std::int64_t mode) {
     if (bounds &&
         static_cast<std::int64_t>(bounds->shape(0)) != static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: bounds needs one row per map");
     if (i0 < 0 || i1 < i0 || i1 > static_cast<std::int64_t>(maps.shape(0)))
         throw std::invalid_argument("decode: invalid map range");
-    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w);
+    const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w, mode);
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
     if (bounds) {
         // every row the call reads must lie inside the output; start > end is an empty mask and
@@ -941,11 +945,11 @@ NB_MODULE(_core, m) {
     m.def("bilinear_f32", &bilinear_f32_py, nb::arg("src"), nb::arg("out_h"), nb::arg("out_w"));
     m.def("decode_argmax", &decode_argmax_py, nb::arg("maps"), nb::arg("mid_h"), nb::arg("mid_w"),
           nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"), nb::arg("out_h"),
-          nb::arg("out_w"));
+          nb::arg("out_w"), nb::arg("mode") = 0);
     m.def("decode_threshold", &decode_threshold_py, nb::arg("maps"), nb::arg("mid_h"),
           nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
           nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"),
-          nb::arg("bounds").none() = nb::none());
+          nb::arg("bounds").none() = nb::none(), nb::arg("mode") = 0);
     m.def("paste_threshold", &paste_threshold_py, nb::arg("padded"), nb::arg("boxes"), nb::arg("h"),
           nb::arg("w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),

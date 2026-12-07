@@ -289,3 +289,55 @@ TEST_CASE("the intrinsic bilinear row kernel gives the baseline bits") {
     }
 }
 #endif
+
+TEST_CASE("nearest_axis follows the torch and cv2 index rules") {
+    // 2 -> 218: the two rules pick a different source at output index 109 (torch 0, cv2 1)
+    const Axis t = nearest_axis(2, 218, Interp::Nearest, 0, 218);
+    const Axis c = nearest_axis(2, 218, Interp::NearestCv2, 0, 218);
+    int diff = 0;
+    for (int j = 0; j < 218; ++j) {
+        diff += t.i0[j] != c.i0[j];
+        CHECK(t.i0[j] == t.i1[j]);
+        CHECK(t.l0[j] == 1.0f);
+        CHECK(t.l1[j] == 0.0f);
+    }
+    CHECK(diff == 1);
+    CHECK(t.i0[109] == 0);
+    CHECK(c.i0[109] == 1);
+
+    // 7 -> 3 picks 0, 2, 4 in both rules; equal sizes are the identity; in = 1 is all zeros
+    for (Interp rule : {Interp::Nearest, Interp::NearestCv2}) {
+        const Axis d = nearest_axis(7, 3, rule, 0, 3);
+        CHECK(d.i0 == std::vector<std::int32_t>{0, 2, 4});
+        const Axis same = nearest_axis(5, 5, rule, 0, 5);
+        CHECK(same.i0 == std::vector<std::int32_t>{0, 1, 2, 3, 4});
+        const Axis one = nearest_axis(1, 9, rule, 0, 9);
+        CHECK(one.i0 == std::vector<std::int32_t>(9, 0));
+        // a window equals the slice of the full axis
+        const Axis full = nearest_axis(11, 37, rule, 0, 37);
+        const Axis win = nearest_axis(11, 37, rule, 5, 20);
+        REQUIRE(win.i0.size() == 15);
+        for (int k = 0; k < 15; ++k) CHECK(win.i0[k] == full.i0[5 + k]);
+    }
+}
+
+TEST_CASE("decode_threshold with a nearest mode gathers source pixels") {
+    // 3x4 ramp map (value = 10 * y + x) resized to 6x8 with each rule; threshold selects the
+    // pixels whose gathered value is above 12.5
+    std::vector<float> map(12);
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 4; ++x) map[y * 4 + x] = static_cast<float>(10 * y + x);
+    for (Interp rule : {Interp::Nearest, Interp::NearestCv2}) {
+        const Axis ay = nearest_axis(3, 6, rule, 0, 6), ax = nearest_axis(4, 8, rule, 0, 8);
+        for (bool simd : {true, false}) {
+            masks_simd_enabled() = simd;
+            DecodeGeometry g{3, 4, 3, 4, 0, 0, 3, 4, 6, 8, rule};
+            std::vector<std::uint8_t> out(48, 9);
+            decode_threshold(map.data(), 0, 1, g, 12.5f, out.data());
+            for (int y = 0; y < 6; ++y)
+                for (int x = 0; x < 8; ++x)
+                    CHECK(out[y * 8 + x] == (map[ay.i0[y] * 4 + ax.i0[x]] > 12.5f ? 1 : 0));
+        }
+    }
+    masks_simd_enabled() = true;
+}

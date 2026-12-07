@@ -17,6 +17,7 @@ from ._meta import BatchMeta, ImageMeta
 
 _log = logging.getLogger("fastpipo")
 _CHAINS = ("two_step", "direct")
+_MODES = {"bilinear": 0, "nearest": 1, "nearest_cv2": 2}
 # Instances per call when a crop output is built, to bound the dense working set.
 _CHUNK_PIXELS = 1 << 26
 
@@ -31,6 +32,11 @@ def _finite(threshold) -> float:
 
 def _check_chain(chain: str) -> None:
     check_option(chain, "chain", _CHAINS)
+
+
+def _check_mode(mode: str) -> int:
+    """The core code of a resize `mode`."""
+    return _MODES[check_option(mode, "mode", tuple(_MODES))]
 
 
 def _image_meta(meta) -> ImageMeta:
@@ -89,7 +95,7 @@ def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple:
     return oh, ow, top, left, h, w, out_h, out_w
 
 
-def _semantic_one(maps: np.ndarray, meta, threshold, chain: str) -> np.ndarray:
+def _semantic_one(maps: np.ndarray, meta, threshold, chain: str, mode: int) -> np.ndarray:
     m = _image_meta(meta)
     c, h, w = maps.shape
     if c == 1:
@@ -97,23 +103,26 @@ def _semantic_one(maps: np.ndarray, meta, threshold, chain: str) -> np.ndarray:
             raise ValueError("a single-channel map needs `threshold` (class labels need C >= 2)")
         thr = _finite(threshold)
         g = _geometry(m, chain, (h, w))
-        return _core.decode_threshold(maps, *g, thr, 0, 1)[0].view(np.bool_)
+        return _core.decode_threshold(maps, *g, thr, 0, 1, None, mode)[0].view(np.bool_)
     if threshold is not None:
         raise ValueError("`threshold` is only for single-channel maps; C >= 2 returns class labels")
-    return _core.decode_argmax(maps, *_geometry(m, chain, (h, w)))
+    return _core.decode_argmax(maps, *_geometry(m, chain, (h, w)), mode)
 
 
-def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step") -> np.ndarray | list[np.ndarray]:
+def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step", mode: _types.ResizeMode = "bilinear") -> np.ndarray | list[np.ndarray]:
     """Class labels (or a boolean mask for one channel) in the original image.
 
     `logits` is `(C, h, w)` for one image or `(B, C, h, w)` with one meta per image. `C >= 2` gives
-    an int32 label map, `C == 1` needs `threshold` and gives `value > threshold`.
+    an int32 label map, `C == 1` needs `threshold` and gives `value > threshold`. `mode` is the resize rule
+    of every resize in the chain: `"bilinear"` (torch, default), `"nearest"` (torch `interpolate(mode="nearest")`)
+    or `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`).
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
     image; for the others, call once per image.
     """
     _check_chain(chain)
+    code = _check_mode(mode)
     x = np.asarray(logits)
     if x.ndim not in (3, 4):
         raise ValueError(f"logits must have shape (C, h, w) or (B, C, h, w), got {x.shape}")
@@ -121,21 +130,24 @@ def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, thresh
         raise ValueError("logits must not be empty")
     x = _float_maps(x, "logits")
     if x.ndim == 3:
-        return _semantic_one(x, meta, threshold, chain)
+        return _semantic_one(x, meta, threshold, chain, code)
     metas = list(meta) if isinstance(meta, BatchMeta) else [meta]
     if len(metas) != x.shape[0]:
         raise ValueError(f"{x.shape[0]} images but {len(metas)} metas")
-    return [_semantic_one(x[i], metas[i], threshold, chain) for i in range(x.shape[0])]
+    return [_semantic_one(x[i], metas[i], threshold, chain, code) for i in range(x.shape[0])]
 
 
-def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
+def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense", mode: _types.ResizeMode = "bilinear") -> np.ndarray | CropMasks:
     """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`.
+
+    `mode` is the resize rule of every resize in the chain (see `semantic_masks`).
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
     image; for the others, call once per image.
     """
     _check_chain(chain)
+    code = _check_mode(mode)
     check_option(output, "output", ("dense", "crop"))
     x = np.asarray(masks)
     if x.ndim != 3:
@@ -154,11 +166,11 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
     x = _float_maps(x, "masks")
     g = _geometry(m, chain, (h, w))
     if output == "dense":
-        return _core.decode_threshold(x, *g, thr, 0, n).view(np.bool_)
+        return _core.decode_threshold(x, *g, thr, 0, n, None, code).view(np.bool_)
     step = max(1, _CHUNK_PIXELS // (out_h * out_w))
     parts = []
     for i0 in range(0, n, step):
-        d = _core.decode_threshold(x, *g, thr, i0, min(n, i0 + step)).view(np.bool_)
+        d = _core.decode_threshold(x, *g, thr, i0, min(n, i0 + step), None, code).view(np.bool_)
         parts.append(CropMasks.from_dense(d))
     return _concat_crops(parts, (out_h, out_w))
 

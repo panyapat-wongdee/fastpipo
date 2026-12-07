@@ -3,17 +3,20 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "fastpipo/masks/bilinear.hpp"
+
 namespace fastpipo::masks {
 
 // Where a map goes: an optional upsample of each (map_h, map_w) map to (mid_h, mid_w) (skipped when
 // the sizes are equal), then the window [top, top + win_h) x [left, left + win_w) of the result is
-// resized to (out_h, out_w). All resizing uses `bilinear`; nothing at the output size is stored in
-// float.
+// resized to (out_h, out_w). All resizing uses `bilinear` with the axes of `mode`; nothing at the
+// output size is stored in float.
 struct DecodeGeometry {
     std::int32_t map_h, map_w;
     std::int32_t mid_h, mid_w;
     std::int32_t top, left, win_h, win_w;
     std::int32_t out_h, out_w;
+    Interp mode = Interp::Bilinear;
 };
 
 // `maps`: n maps, row-major (n, map_h, map_w). Writes the index of the first maximum over the maps

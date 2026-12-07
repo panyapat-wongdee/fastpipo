@@ -170,6 +170,35 @@ Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int3
     return a;
 }
 
+Axis nearest_axis(std::int32_t in, std::int32_t out, Interp rule, std::int32_t j0,
+                  std::int32_t j1) {
+    Axis a;
+    const std::size_t cnt = static_cast<std::size_t>(std::max(j1 - j0, 0));
+    a.i0.resize(cnt);
+    a.l0.assign(cnt, 1.0f);
+    a.l1.assign(cnt, 0.0f);
+    const float sf = static_cast<float>(in) / static_cast<float>(out);
+    const double inv = 1.0 / (static_cast<double>(out) / static_cast<double>(in));
+    for (std::int32_t j = j0; j < j1; ++j) {
+        const std::int64_t src =
+            rule == Interp::Nearest
+                ? static_cast<std::int64_t>(std::floor(static_cast<float>(j) * sf))
+                : static_cast<std::int64_t>(std::floor(j * inv));
+        a.i0[j - j0] = static_cast<std::int32_t>(std::min<std::int64_t>(src, in - 1));
+    }
+    a.i1 = a.i0;
+    return a;
+}
+
+Axis resize_axis(std::int32_t in, std::int32_t out, Interp mode, std::int32_t j0, std::int32_t j1) {
+    return mode == Interp::Bilinear ? bilinear_axis(in, out, j0, j1)
+                                    : nearest_axis(in, out, mode, j0, j1);
+}
+
+Axis resize_axis(std::int32_t in, std::int32_t out, Interp mode) {
+    return resize_axis(in, out, mode, 0, out);
+}
+
 namespace {
 
 // One output row of the resize: columns [c0, c1) of row r. Written once and compiled twice (the
@@ -263,7 +292,7 @@ const float* stage_one(const float* map, const DecodeGeometry& g, std::vector<fl
         stride = g.map_w;
         return map;
     }
-    const Axis y = bilinear_axis(g.map_h, g.mid_h), x = bilinear_axis(g.map_w, g.mid_w);
+    const Axis y = resize_axis(g.map_h, g.mid_h, g.mode), x = resize_axis(g.map_w, g.mid_w, g.mode);
     scratch.resize(static_cast<std::size_t>(g.mid_h) * g.mid_w);
     bilinear(map, g.map_h, g.map_w, g.map_w, y, x, 0, g.mid_h, 0, g.mid_w, scratch.data(), g.mid_w);
     stride = g.mid_w;
@@ -281,7 +310,8 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
     std::ptrdiff_t stride = g.map_w;
     if (resize1) {
         stage.resize(static_cast<std::size_t>(n) * mid_px);
-        const Axis y = bilinear_axis(g.map_h, g.mid_h), x = bilinear_axis(g.map_w, g.mid_w);
+        const Axis y = resize_axis(g.map_h, g.mid_h, g.mode),
+                   x = resize_axis(g.map_w, g.mid_w, g.mode);
         for (std::int32_t c = 0; c < n; ++c)
             bilinear(maps + c * map_px, g.map_h, g.map_w, g.map_w, y, x, 0, g.mid_h, 0, g.mid_w,
                      stage.data() + c * mid_px, g.mid_w);
@@ -289,7 +319,7 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
         stride = g.mid_w;
     }
     const std::size_t plane = resize1 ? mid_px : map_px;
-    const Axis y = bilinear_axis(g.win_h, g.out_h), x = bilinear_axis(g.win_w, g.out_w);
+    const Axis y = resize_axis(g.win_h, g.out_h, g.mode), x = resize_axis(g.win_w, g.out_w, g.mode);
     std::vector<float> row(g.out_w), best(g.out_w);
     for (std::int32_t r = 0; r < g.out_h; ++r) {
         std::int32_t* lab = out + static_cast<std::size_t>(r) * g.out_w;
@@ -315,7 +345,7 @@ void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const
                       float threshold, std::uint8_t* out, const std::int32_t* bounds) {
     const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
     const std::size_t out_px = static_cast<std::size_t>(g.out_h) * g.out_w;
-    const Axis y = bilinear_axis(g.win_h, g.out_h), x = bilinear_axis(g.win_w, g.out_w);
+    const Axis y = resize_axis(g.win_h, g.out_h, g.mode), x = resize_axis(g.win_w, g.out_w, g.mode);
     std::vector<float> scratch, row(g.out_w);
     for (std::int32_t i = i0; i < i1; ++i) {
         std::ptrdiff_t stride = 0;

@@ -7,6 +7,7 @@ from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
+from ._pairwise import box_iou
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
 from ._resize import Letterbox, NoResize, Resize, ResizeCrop, ResizeShorter
@@ -50,6 +51,7 @@ __all__ = [
     "semantic_masks",
     "crop_tiles",
     "tile_grid",
+    "box_iou",
     "greedy_nmm",
     "nmm",
     "nms",

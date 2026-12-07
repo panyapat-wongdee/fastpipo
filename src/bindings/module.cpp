@@ -149,6 +149,60 @@ nb::tuple run_obb_py(int method, int semantics, ObbMat<T> boxes, Vec<T> scores,
                           wrap(std::move(r.merged), {m}));
 }
 
+// ---- pairwise overlap (v0.12) ----
+
+template <typename T>
+using Mat2 = nb::ndarray<T, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
+
+Metric metric_from_code(int metric) {
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    return metric == 0 ? Metric::IoU : Metric::IoS;
+}
+
+// Full (N, M) supervision `box_iou_batch` matrix of HBB boxes, float32, into `out`.
+template <typename T>
+void box_iou_py(Mat<T> a, Mat<T> b, int metric, Mat2<float> out) {
+    const std::size_t n = a.shape(0), m = b.shape(0);
+    if (out.shape(0) != n || out.shape(1) != m)
+        throw std::invalid_argument("out must have shape (N, M)");
+    const Metric mt = metric_from_code(metric);
+    nb::gil_scoped_release release;
+    // One geometry over the rows of a followed by the rows of b.
+    std::vector<T> all(4 * (n + m));
+    std::copy(a.data(), a.data() + 4 * n, all.begin());
+    std::copy(b.data(), b.data() + 4 * m, all.begin() + 4 * n);
+    const HbbGeometry<T> g(all.data(), n + m);
+    float* o = out.data();
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < m; ++j) o[i * m + j] = g.metric_sv(i, n + j, mt);
+}
+
+// Full (N, M) supervision `oriented_box_iou_batch` matrix, float64, into `out`. `same` is the case
+// `boxes_true is boxes_detection`: the upper triangle is computed (subject i, clip j >= i) and
+// mirrored; otherwise every pair has a[i] as the subject and b[j] as the clip.
+template <typename T>
+void obb_iou_py(ObbMat<T> a, ObbMat<T> b, int metric, bool same, Mat2<double> out) {
+    const std::size_t n = a.shape(0), m = b.shape(0);
+    if (out.shape(0) != n || out.shape(1) != m)
+        throw std::invalid_argument("out must have shape (N, M)");
+    if (same && n != m) throw std::invalid_argument("same needs equal sets");
+    const Metric mt = metric_from_code(metric);
+    nb::gil_scoped_release release;
+    double* o = out.data();
+    if (same) {
+        const ObbGeometry<T> g(a.data(), n);
+        for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t j = i; j < n; ++j) o[i * n + j] = o[j * n + i] = g.metric_sv(i, j, mt);
+        return;
+    }
+    std::vector<T> all(8 * (n + m));
+    std::copy(a.data(), a.data() + 8 * n, all.begin());
+    std::copy(b.data(), b.data() + 8 * m, all.begin() + 8 * n);
+    const ObbGeometry<T> g(all.data(), n + m);
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < m; ++j) o[i * m + j] = g.metric_sv(i, n + j, mt);
+}
+
 // Test-only: overlap of P pairs of oriented boxes, `subject[p]` against `clip[p]`.
 template <typename T>
 nb::ndarray<nb::numpy, double> obb_metric_py(ObbMat<T> subject, ObbMat<T> clip, int metric) {
@@ -961,6 +1015,14 @@ NB_MODULE(_core, m) {
           nb::arg("order").none() = nb::none());
     m.def("_eb_iou", &eb_iou_py, nb::arg("kind"), nb::arg("a"), nb::arg("b"), nb::arg("wa"),
           nb::arg("ha"), nb::arg("wb"), nb::arg("hb"));
+    m.def("box_iou_f32", &box_iou_py<float>, nb::arg("a"), nb::arg("b"), nb::arg("metric"),
+          nb::arg("out"));
+    m.def("box_iou_f64", &box_iou_py<double>, nb::arg("a"), nb::arg("b"), nb::arg("metric"),
+          nb::arg("out"));
+    m.def("obb_iou_f32", &obb_iou_py<float>, nb::arg("a"), nb::arg("b"), nb::arg("metric"),
+          nb::arg("same"), nb::arg("out"));
+    m.def("obb_iou_f64", &obb_iou_py<double>, nb::arg("a"), nb::arg("b"), nb::arg("metric"),
+          nb::arg("same"), nb::arg("out"));
     m.def("_obb_metric_f32", &obb_metric_py<float>, nb::arg("subject"), nb::arg("clip"),
           nb::arg("metric"));
     m.def("_obb_metric_f64", &obb_metric_py<double>, nb::arg("subject"), nb::arg("clip"),

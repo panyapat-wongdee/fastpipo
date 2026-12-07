@@ -2,5 +2,5 @@
 # PIP_CONSTRAINT to this file. Dependabot proposes updates to these four pins only.
 scikit-build-core==1.1.2
 nanobind==3.1.0
-cmake==4.4.5
+cmake==4.5.1
 ninja==1.13.2

@@ -35,7 +35,7 @@ def _tile_count_ok(h, w, th, tw, oh, ow):
 )
 def test_sahi_layout_matches(h, w, th, tw, rh, rw):
     assume(_tile_count_ok(h, w, th, tw, int(rh * th), int(rw * tw)))
-    got = fpp.tile_grid((h, w), (th, tw), overlap_ratio=(rh, rw)).xyxy.tolist()
+    got = fpp.tile_grid((h, w), (th, tw), order="hw", overlap_ratio=(rh, rw)).xyxy.tolist()
     assert got == get_slice_bboxes(h, w, th, tw, True, rh, rw)
 
 
@@ -77,7 +77,7 @@ def test_supervision_layout_matches(h, w, th, tw, data):
     oh = data.draw(st.integers(0, th - 1))
     ow = data.draw(st.integers(0, tw - 1))
     assume(_tile_count_ok(h, w, th, tw, oh, ow))
-    got = fpp.tile_grid((h, w), (th, tw), overlap_px=(oh, ow), semantics="supervision").xyxy.tolist()
+    got = fpp.tile_grid((h, w), (th, tw), order="hw", overlap_px=(oh, ow), semantics="supervision").xyxy.tolist()
     assert got == InferenceSlicer._generate_offset((w, h), (tw, th), (ow, oh)).tolist()
 
 

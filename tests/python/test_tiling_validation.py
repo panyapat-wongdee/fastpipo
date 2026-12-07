@@ -21,7 +21,7 @@ def test_wrong_type_image_shape(shape):
 @pytest.mark.parametrize("size", [0, -1, (512,), (512, 0)])
 def test_bad_tile_size(size):
     with pytest.raises(ValueError):
-        fpp.tile_grid((1000, 1000), size)
+        fpp.tile_grid((1000, 1000), size, order="hw")
 
 
 @pytest.mark.parametrize("size", [512.0, True])
@@ -33,7 +33,7 @@ def test_wrong_type_tile_size(size):
 @pytest.mark.parametrize("ratio", [1.0, 1.5, -0.1, float("nan"), float("inf"), (0.2, 1.0)])
 def test_bad_overlap_ratio(ratio):
     with pytest.raises(ValueError):
-        fpp.tile_grid((1000, 1000), 512, overlap_ratio=ratio)
+        fpp.tile_grid((1000, 1000), 512, overlap_ratio=ratio, order="hw")
 
 
 def test_overlap_px_with_sahi_names_overlap_ratio():
@@ -65,7 +65,7 @@ def test_overlap_ratio_with_supervision_names_overlap_px():
 @pytest.mark.parametrize("overlap", [-1, 512, (10, 512)])
 def test_bad_overlap_px(overlap):
     with pytest.raises(ValueError):
-        fpp.tile_grid((1000, 1000), 512, overlap_px=overlap, semantics="supervision")
+        fpp.tile_grid((1000, 1000), 512, overlap_px=overlap, order="hw", semantics="supervision")
 
 
 @pytest.mark.parametrize("overlap", [10.5, True])

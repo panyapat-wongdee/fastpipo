@@ -24,7 +24,7 @@ def test_sahi_basic():
 
 def test_sahi_rectangular_tile():
     # Confirmed once against get_slice_bboxes(600, 900, 256, 512, True, 0.1, 0.3).
-    tiles = fpp.tile_grid((600, 900), (256, 512), overlap_ratio=(0.1, 0.3))
+    tiles = fpp.tile_grid((600, 900), (256, 512), order="hw", overlap_ratio=(0.1, 0.3))
     assert tiles.xyxy.tolist() == [
         [0, 0, 512, 256],
         [359, 0, 871, 256],
@@ -107,7 +107,7 @@ def test_supervision_one_axis_smaller_than_tile():
 
 def test_supervision_rectangular():
     # tile_size (h, w) = (256, 512) -> slice_wh (512, 256); overlap_px (h, w) = (10, 50) -> overlap_wh (50, 10).
-    tiles = _sv((600, 900), (256, 512), overlap_px=(10, 50))
+    tiles = _sv((600, 900), (256, 512), overlap_px=(10, 50), order="hw")
     assert tiles.xyxy.tolist() == [
         [0, 0, 512, 256],
         [388, 0, 900, 256],

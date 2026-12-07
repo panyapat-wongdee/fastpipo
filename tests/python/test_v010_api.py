@@ -265,3 +265,30 @@ def test_merge_tiles_overloads_give_the_method_result_type():
     assert isinstance(fpp.merge_tiles(b, s, method="nms", **kw), fpp.MergeResult)
     assert isinstance(fpp.merge_tiles(b, s, method="soft_nms", semantics="supervision", **kw), fpp.SoftNmsResult)
     assert isinstance(fpp.merge_tiles(b, s, method="wbf", semantics="supervision", **kw), fpp.FusionResult)
+
+
+def test_tile_pair_needs_order():
+    with pytest.raises(TypeError, match="order='hw' or order='wh'"):
+        fpp.tile_grid((100, 200), (50, 30))
+    with pytest.raises(TypeError, match="order='hw' or order='wh'"):
+        fpp.tile_grid((100, 200), 50, overlap_ratio=(0.1, 0.2))
+    hw = fpp.tile_grid((100, 200), (50, 30), order="hw", overlap_ratio=0.0)
+    wh = fpp.tile_grid((100, 200), (30, 50), order="wh", overlap_ratio=0.0)
+    assert hw == wh and hw.xyxy[0].tolist() == [0, 0, 30, 50]
+    with pytest.raises(ValueError, match="order"):
+        fpp.tile_grid((100, 200), 50, order="xy")
+    with pytest.raises(TypeError, match="order"):
+        fpp.tile_grid((100, 200), 50, order=1)
+
+
+def test_tile_scalars_need_no_order():
+    fpp.tile_grid((100, 200), 64)
+    fpp.tile_grid((100, 200), 64, order="wh")
+    assert fpp.tile_grid((100, 200), 64, order="hw") == fpp.tile_grid((100, 200), 64)
+
+
+def test_supervision_slicer_port():
+    sv = pytest.importorskip("supervision")
+    ours = fpp.tile_grid((120, 150), (64, 48), overlap_px=(8, 4), order="wh", semantics="supervision")
+    theirs = sv.InferenceSlicer._generate_offset(resolution_wh=(150, 120), slice_wh=(64, 48), overlap_wh=(8, 4))
+    assert np.array_equal(ours.xyxy, np.asarray(theirs))

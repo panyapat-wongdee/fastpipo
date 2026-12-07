@@ -38,14 +38,21 @@ def _check_image_shape(image_shape) -> tuple[int, int]:
     return height, width
 
 
-def _pair(value, name, check):
-    """Return ``(height, width)`` from a scalar or a 2-sequence, applying ``check`` to each entry."""
+def _pair(value, name, check, order):
+    """Return ``(height, width)`` from a scalar or a 2-sequence, applying ``check`` to each entry.
+
+    A pair needs ``order``: ``"hw"`` reads it as (height, width), ``"wh"`` as (width, height).
+    """
     if isinstance(value, np.ndarray) and value.ndim == 0:
         value = value.item()
     if isinstance(value, (tuple, list, np.ndarray)):
+        if order is None:
+            raise TypeError(f"{name} is a pair: pass order='hw' or order='wh'")
         if len(value) != 2:
-            raise ValueError(f"{name} must be a number or (height, width), got {value!r}")
+            raise ValueError(f"{name} must be a number or a pair, got {value!r}")
         first, second = value
+        if order == "wh":
+            first, second = second, first
     else:
         first = second = value
     return check(first, name), check(second, name)
@@ -219,17 +226,24 @@ def _sv_axis_starts(image_size, slice_size, stride):
     return starts
 
 
-def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=None, semantics="sahi") -> Tiles:
+def tile_grid(
+    image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=None, order=None, semantics="sahi"
+) -> Tiles:
     """Tile layout of an image as SAHI or supervision would cut it.
 
-    ``image_shape`` is exactly ``(height, width)``. ``tile_size`` is an int or ``(height, width)``;
-    ``None`` is allowed only for ``semantics="sahi"`` and selects SAHI's automatic resolution
-    (overlap is then ignored, as in SAHI).
+    ``image_shape`` is exactly ``(height, width)``. ``tile_size`` is an int or a pair; ``None`` is allowed only
+    for ``semantics="sahi"`` and selects SAHI's automatic resolution (overlap is then ignored, as in SAHI).
 
-    ``semantics="sahi"`` takes ``overlap_ratio`` (float or ``(height, width)``, default 0.2).
-    ``semantics="supervision"`` takes ``overlap_px`` (int or ``(height, width)``, default 100).
+    ``semantics="sahi"`` takes ``overlap_ratio`` (float or a pair, default 0.2).
+    ``semantics="supervision"`` takes ``overlap_px`` (int or a pair, default 100).
+
+    ``order`` says how every pair argument is read: ``"hw"`` is (height, width), ``"wh"`` is (width, height), as
+    ``sv.InferenceSlicer(slice_wh=..., overlap_wh=...)`` takes them. A pair without ``order`` raises
+    ``TypeError``; scalars need none.
     """
     height, width = _check_image_shape(image_shape)
+    if order is not None:
+        order = check_option(order, "order", ("hw", "wh"))
     semantics = check_option(semantics, "semantics", _SEMANTICS)
 
     if semantics == "sahi":
@@ -243,9 +257,9 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
                     "(a very thin image); pass tile_size explicitly"
                 )
         else:
-            sh, sw = _pair(tile_size, "tile_size", _check_size)
+            sh, sw = _pair(tile_size, "tile_size", _check_size, order)
             ratio = _DEFAULT_RATIO if overlap_ratio is None else overlap_ratio
-            rh, rw = _pair(ratio, "overlap_ratio", _check_ratio)
+            rh, rw = _pair(ratio, "overlap_ratio", _check_ratio, order)
             y_ov, x_ov = int(rh * sh), int(rw * sw)
         return Tiles(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
 
@@ -253,8 +267,8 @@ def tile_grid(image_shape, tile_size=None, *, overlap_ratio=None, overlap_px=Non
         raise ValueError("overlap_ratio belongs to semantics='sahi'; use overlap_px with semantics='supervision'")
     if tile_size is None:
         raise ValueError("tile_size is required with semantics='supervision' (automatic resolution is SAHI only)")
-    sh, sw = _pair(tile_size, "tile_size", _check_size)
-    oh, ow = _pair(_DEFAULT_PX if overlap_px is None else overlap_px, "overlap_px", _check_px)
+    sh, sw = _pair(tile_size, "tile_size", _check_size, order)
+    oh, ow = _pair(_DEFAULT_PX if overlap_px is None else overlap_px, "overlap_px", _check_px, order)
     if oh >= sh or ow >= sw:
         raise ValueError(f"overlap_px {(oh, ow)} must be smaller than tile_size {(sh, sw)} in both dimensions")
     xs = _sv_axis_starts(width, sw, sw - ow)

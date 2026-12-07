@@ -62,7 +62,7 @@ def test_tile_list_forms():
         fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b.astype(np.uint8)], **kw)
     ok = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, fpp.CropMasks.from_dense(b)], **kw)
     assert isinstance(ok.masks, fpp.CropMasks)
-    tiles = fpp.tile_grid((20, 45), (20, 30), semantics="supervision", overlap_px=15)
+    tiles = fpp.tile_grid((20, 45), (20, 30), order="hw", semantics="supervision", overlap_px=15)
     with pytest.raises(ValueError, match="tile"):  # a dense tile whose size is not the tile rectangle
         fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a[:, :, :28], b], method="nms")
 
@@ -114,7 +114,7 @@ def test_soft_nms_returns_moved_masks():
 
 def test_tiles_object_supplies_image_shape():
     a, b, boxes, scores, counts, _ = two_tiles()
-    tiles = fpp.tile_grid((20, 45), (20, 30), semantics="supervision", overlap_px=15)
+    tiles = fpp.tile_grid((20, 45), (20, 30), order="hw", semantics="supervision", overlap_px=15)
     assert len(tiles) == 2
     r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a, b], method="nms")
     assert r.masks.shape[1:] == (20, 45)
@@ -123,7 +123,7 @@ def test_tiles_object_supplies_image_shape():
 def test_default_tile_grid_works_with_masks():
     # tile_grid defaults to the SAHI layout; the offsets are the same, and masks need supervision semantics
     a, b, boxes, scores, counts, _ = two_tiles()
-    tiles = fpp.tile_grid((20, 45), (20, 30), overlap_ratio=0.5)
+    tiles = fpp.tile_grid((20, 45), (20, 30), order="hw", overlap_ratio=0.5)
     assert tiles.semantics == "sahi" and len(tiles) == 2
     r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a, b], method="nms")
     assert r.masks.shape[1:] == (20, 45)

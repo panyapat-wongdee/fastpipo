@@ -60,17 +60,17 @@ def test_soft_nms_validation():
     assert fpp.soft_nms(boxes, scores, sigma=np.inf).scores.tolist() == [0.9, 0.8]
     assert fpp.soft_nms(boxes, scores, sigma=np.inf, semantics="ensemble_boxes").scores.tolist() == [0.9, 0.8]
     with pytest.raises(ValueError, match="gaussian"):
-        fpp.soft_nms(boxes, scores, method="linear")
+        fpp.soft_nms(boxes, scores, decay="linear")
     with pytest.raises(ValueError, match="ios"):
         fpp.soft_nms(boxes, scores, metric="ios", semantics="ensemble_boxes")
-    with pytest.raises(ValueError, match="method"):
-        fpp.soft_nms(boxes, scores, method="cubic")
+    with pytest.raises(ValueError, match="decay"):
+        fpp.soft_nms(boxes, scores, decay="cubic")
     with pytest.raises(ValueError, match="semantics"):
         fpp.soft_nms(boxes, scores, semantics="sahi")
     with pytest.raises(ValueError, match="score_threshold"):
         fpp.soft_nms(boxes, scores, score_threshold=float("nan"))
-    with pytest.raises(ValueError, match="iou_threshold"):
-        fpp.soft_nms(boxes, scores, iou_threshold=float("nan"), method="linear", semantics="ensemble_boxes")
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.soft_nms(boxes, scores, threshold=float("nan"), decay="linear", semantics="ensemble_boxes")
     with pytest.raises(ValueError, match="NaN or inf"):
         fpp.soft_nms(np.array([[0, 0, np.nan, 4]]), np.array([0.9]))
     with pytest.raises(ValueError, match="NaN or inf"):
@@ -87,7 +87,7 @@ def test_soft_nms_ensemble_linear_and_threshold():
     boxes = np.array([[0, 0, 10, 10], [0, 0, 10, 10], [50, 50, 60, 60]], dtype=np.float64)
     scores = np.array([0.9, 0.8, 0.7])
     result = fpp.soft_nms(
-        boxes, scores, method="linear", iou_threshold=0.3, score_threshold=0.001, semantics="ensemble_boxes"
+        boxes, scores, decay="linear", threshold=0.3, score_threshold=0.001, semantics="ensemble_boxes"
     )
     # IoU 1 gives weight 0: the duplicate drops out; the layout order is kept
     assert result.keep.tolist() == [0, 2]

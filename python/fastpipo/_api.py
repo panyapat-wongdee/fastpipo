@@ -126,6 +126,18 @@ def _empty_result(dtype, oriented=False) -> MergeResult:
     )
 
 
+def resolve_metric(metric, function: str, semantics: str) -> int:
+    """Metric code for ``metric=None`` or a given name.
+
+    ``None`` is IoU, except for ``greedy_nmm`` and ``nmm`` with SAHI semantics, which merge on IoS as SAHI's
+    default does. ``function`` is the public function name; ``semantics`` is already resolved.
+    """
+    if metric is None:
+        ios = function in ("greedy_nmm", "nmm") and semantics == "sahi"
+        return _METRICS["ios" if ios else "iou"]
+    return _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+
+
 def _check_options(
     semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True, native=True
 ):
@@ -146,7 +158,7 @@ def _check_options(
         raise ValueError(
             "semantics='supervision' has no transitive NMM; use greedy_nmm(semantics='supervision')"
         )
-    metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+    metric_code = resolve_metric(metric, method, semantics)
     pair_code = _PAIR_SEARCH[check_option(pair_search, "pair_search", tuple(_PAIR_SEARCH))]
     if native:
         threshold = check_threshold(threshold)
@@ -230,18 +242,18 @@ def _run_core_obb(
     return _nms_reorder(out, class_agnostic) if method == "nms" else out
 
 
-def _prepare_weight_xyxy(xyxy, n, oriented):
-    if xyxy is None:
+def _prepare_weight_xyxy(weight_boxes, n, oriented):
+    if weight_boxes is None:
         return None
     if not oriented:
-        raise ValueError("xyxy= is only used with oriented boxes (N, 4, 2)")
-    arr = np.asarray(xyxy)
+        raise ValueError("weight_boxes= is only used with oriented boxes (N, 4, 2)")
+    arr = np.asarray(weight_boxes)
     if arr.shape != (n, 4):
-        raise ValueError(f"xyxy must have shape ({n}, 4), got {arr.shape}")
+        raise ValueError(f"weight_boxes must have shape ({n}, 4), got {arr.shape}")
     if arr.dtype not in (np.float32, np.float64):
         arr = arr.astype(np.float64)
     if not np.all(np.isfinite(arr)):
-        raise ValueError("xyxy contains NaN or inf")
+        raise ValueError("weight_boxes contains NaN or inf")
     return arr
 
 
@@ -313,13 +325,13 @@ def _merge_raw(
     class_ids=None,
     *,
     threshold=0.5,
-    metric="ios",
+    metric=None,
     class_agnostic=False,
     semantics=None,
     pair_search="auto",
     recheck_match=True,
     phase2=None,
-    xyxy=None,
+    weight_boxes=None,
     masks=None,
     mask_output=True,
     native=True,
@@ -328,8 +340,8 @@ def _merge_raw(
     if masks is not None:
         from . import _mask_merge
 
-        if xyxy is not None:
-            raise ValueError("xyxy= is only used with oriented boxes (N, 4, 2)")
+        if weight_boxes is not None:
+            raise ValueError("weight_boxes= is only used with oriented boxes (N, 4, 2)")
         if method == "nms":
             return _mask_merge.run_nms(
                 boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
@@ -350,7 +362,7 @@ def _merge_raw(
     s = _prepare_scores(scores, n, b.dtype)
     c = _prepare_class_ids(class_ids, n)
     _check_finite(b, s)
-    weight = _prepare_weight_xyxy(xyxy, n, b.ndim == 3)
+    weight = _prepare_weight_xyxy(weight_boxes, n, b.ndim == 3)
     if b.ndim == 3:
         return _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight)
     return _run_core(
@@ -368,10 +380,10 @@ def greedy_nmm(
     class_ids=None,
     *,
     threshold=0.5,
-    metric="ios",
+    metric=None,
     class_agnostic=False,
     semantics=None,
-    xyxy=None,
+    weight_boxes=None,
     masks=None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
@@ -384,7 +396,7 @@ def greedy_nmm(
     ``semantics=None`` selects ``"sahi"`` for ``(N, 4)`` boxes and ``"supervision"`` for oriented
     boxes ``(N, 4, 2)`` (corners). Oriented boxes reproduce supervision's
     ``oriented_box_non_max_merge`` only. The result then holds ``(K, 4, 2)`` merged corners and
-    ``xyxy`` ``(K, 4)``; ``xyxy=`` (optional ``(N, 4)``) gives the boxes whose areas weight the
+    ``xyxy`` ``(K, 4)``; ``weight_boxes=`` (optional ``(N, 4)``) gives the boxes whose areas weight the
     merged score, the corner envelopes by default.
 
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels and merges masks
@@ -400,7 +412,7 @@ def greedy_nmm(
         metric=metric,
         class_agnostic=class_agnostic,
         semantics=semantics,
-        xyxy=xyxy,
+        weight_boxes=weight_boxes,
         masks=masks,
     )
 
@@ -411,7 +423,7 @@ def nmm(
     class_ids=None,
     *,
     threshold=0.5,
-    metric="ios",
+    metric=None,
     class_agnostic=False,
     semantics=None,
     recheck_match=True,
@@ -443,7 +455,7 @@ def nms(
     class_ids=None,
     *,
     threshold=0.5,
-    metric="iou",
+    metric=None,
     class_agnostic=False,
     semantics=None,
     masks=None,

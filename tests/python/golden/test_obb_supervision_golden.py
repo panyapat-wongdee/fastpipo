@@ -76,7 +76,7 @@ def test_obb_greedy_nmm_matches_supervision(n, dtype, shift, thr, metric, agnost
         threshold=thr, class_agnostic=agnostic, overlap_metric=METRIC[metric]
     )
     got = fpp.greedy_nmm(
-        corners, scores, classes, threshold=thr, metric=metric, class_agnostic=agnostic, xyxy=env
+        corners, scores, classes, threshold=thr, metric=metric, class_agnostic=agnostic, weight_boxes=env
     )
     # Groups: keeper first, then members by descending score, in supervision's output order.
     mine = [got.groups.indices[got.groups.indptr[i] : got.groups.indptr[i + 1]].tolist()
@@ -96,7 +96,7 @@ def test_obb_winding_matches_supervision(dtype, metric):
     ref = detections(corners, env, scores, classes).with_nmm(
         threshold=0.4, class_agnostic=False, overlap_metric=METRIC[metric]
     )
-    got = fpp.greedy_nmm(corners, scores, classes, threshold=0.4, metric=metric, xyxy=env)
+    got = fpp.greedy_nmm(corners, scores, classes, threshold=0.4, metric=metric, weight_boxes=env)
     assert np.array_equal(got.boxes, ref.data["xyxyxyxy"])
     assert np.array_equal(got.xyxy, ref.xyxy)
     assert np.array_equal(got.scores, ref.confidence)
@@ -107,7 +107,7 @@ def test_obb_winding_matches_supervision(dtype, metric):
 def test_obb_default_xyxy_is_the_corner_envelope():
     corners, env, scores, classes = make(200, np.float32, 0.0)
     a = fpp.greedy_nmm(corners, scores, classes, threshold=0.3, metric="iou")
-    b = fpp.greedy_nmm(corners, scores, classes, threshold=0.3, metric="iou", xyxy=env)
+    b = fpp.greedy_nmm(corners, scores, classes, threshold=0.3, metric="iou", weight_boxes=env)
     assert np.array_equal(a.boxes, b.boxes) and np.array_equal(a.scores, b.scores)
 
 
@@ -190,7 +190,7 @@ def test_obb_score_dtype_follows_supervision(dtype):
         e = np.stack([c[..., 0].min(-1), c[..., 1].min(-1), c[..., 0].max(-1), c[..., 1].max(-1)], -1)
         ref = sv.Detections(xyxy=e, confidence=s, class_id=cl, data={"xyxyxyxy": c}).with_nmm(
             threshold=0.5, overlap_metric=OverlapMetric.IOU)
-        got = fpp.greedy_nmm(c, s, cl, threshold=0.5, metric="iou", xyxy=e)
+        got = fpp.greedy_nmm(c, s, cl, threshold=0.5, metric="iou", weight_boxes=e)
         assert got.scores.dtype == ref.confidence.dtype, (dtype, extra)
         assert np.array_equal(got.scores, ref.confidence)
 

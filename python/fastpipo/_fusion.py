@@ -84,8 +84,8 @@ def weighted_boxes_fusion(
     scores,
     class_ids=None,
     *,
-    iou_threshold=0.5,
-    metric="iou",
+    threshold=0.5,
+    metric=None,
     semantics=None,
     num_models=None,
     conf_type="avg",
@@ -120,6 +120,7 @@ def weighted_boxes_fusion(
     object arrays); an empty list is N = 0; ``allows_overflow`` must be a bool.
     """
     allows_overflow = check_bool(allows_overflow, "allows_overflow")
+    metric = "iou" if metric is None else metric
     if _is_oriented(boxes):
         raise NotImplementedError(
             "oriented boxes (N, 4, 2) are not supported by weighted_boxes_fusion: neither reference defines "
@@ -145,13 +146,13 @@ def weighted_boxes_fusion(
         from ._fusion_nd import weighted_boxes_fusion_nd
 
         return weighted_boxes_fusion_nd(
-            boxes, scores, class_ids, iou_threshold=iou_threshold, metric=metric, num_models=num_models,
+            boxes, scores, class_ids, threshold=threshold, metric=metric, num_models=num_models,
             conf_type=conf_type, model_ids=model_ids, model_weights=model_weights,
             allows_overflow=allows_overflow, clustering=clustering,
         )
     if semantics == "ensemble_boxes":
         return _eb_fusion(
-            boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
+            boxes, scores, class_ids, threshold, metric, num_models, conf_type, model_ids,
             model_weights, allows_overflow, clustering,
         )
     if conf_type != "avg":
@@ -162,7 +163,7 @@ def weighted_boxes_fusion(
         raise ValueError("allows_overflow applies to semantics='ensemble_boxes' only")
     if clustering != "sequential":
         raise ValueError("clustering applies to semantics='ensemble_boxes' only")
-    thr = check_threshold(iou_threshold, "iou_threshold")
+    thr = check_threshold(threshold, "threshold")
     _check_num_models(num_models)
     metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
 
@@ -239,8 +240,8 @@ def _eb_check_conf_type(conf_type):
         )
 
 
-def _eb_threshold(iou_threshold):
-    return check_threshold(iou_threshold, "iou_threshold")
+def _eb_threshold(threshold):
+    return check_threshold(threshold, "threshold")
 
 
 _MAX_IMPLICIT_MODELS = 2**20
@@ -381,7 +382,7 @@ def _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, ind
     return row_scores * sizes / total
 
 
-def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf_type, model_ids,
+def _eb_fusion(boxes, scores, class_ids, threshold, metric, num_models, conf_type, model_ids,
                model_weights, allows_overflow, clustering):
     if check_option(metric, "metric", tuple(_METRICS), lower=True) != "iou":
         raise ValueError("semantics='ensemble_boxes' supports metric='iou' only")
@@ -391,7 +392,7 @@ def _eb_fusion(boxes, scores, class_ids, iou_threshold, metric, num_models, conf
     if not isinstance(conf_type, str):
         raise TypeError(f"conf_type must be a str, got {type(conf_type).__name__}")
     _eb_check_conf_type(conf_type)
-    thr = _eb_threshold(iou_threshold)
+    thr = _eb_threshold(threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
     with_class = class_ids is not None
     w_eff = weights[ids]
@@ -431,11 +432,11 @@ def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overfl
 
 
 def non_maximum_weighted(
-    boxes, scores, class_ids=None, *, iou_threshold=0.55, model_ids=None, model_weights=None
+    boxes, scores, class_ids=None, *, threshold=0.55, model_ids=None, model_weights=None
 ) -> FusionResult:
     """Non-maximum weighted fusion (ensemble-boxes 1.0.11 rule) of ``(N, 4)`` boxes.
 
-    Boxes join the cluster whose first box they overlap most (IoU strictly above ``iou_threshold``); each
+    Boxes join the cluster whose first box they overlap most (IoU strictly above ``threshold``); each
     cluster is fused with weights ``score * IoU(box, first box)``. The result has float32 boxes and
     scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
 
@@ -443,7 +444,7 @@ def non_maximum_weighted(
     ensemble-boxes.
     """
     _reject_nd(boxes, "non_maximum_weighted")
-    thr = _eb_threshold(iou_threshold)
+    thr = _eb_threshold(threshold)
     b, s, c, ids, weights = _eb_prepare(boxes, scores, class_ids, model_ids, model_weights)
     weights = np.array(weights) / max(weights)
     return _eb_nmw_rows(b, s * weights[ids], c, thr, class_ids is not None)

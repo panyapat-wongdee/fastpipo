@@ -19,6 +19,7 @@ from ._api import (
     _prepare_boxes,
     _prepare_class_ids,
     _reject_nd,
+    resolve_metric,
 )
 from ._checks import check_bool, check_option, check_real, check_real_type, check_threshold
 from ._result import SoftNmsResult
@@ -47,20 +48,21 @@ def soft_nms(
     class_ids=None,
     *,
     sigma=0.5,
-    method="gaussian",
-    iou_threshold=0.5,
+    decay="gaussian",
+    threshold=None,
     score_threshold=None,
-    metric="iou",
+    metric=None,
     class_agnostic=False,
-    semantics="supervision",
+    semantics=None,
     masks=None,
 ) -> SoftNmsResult:
     """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
     ``semantics="supervision"`` reproduces ``sv.box_soft_non_max_suppression`` (Gaussian only, IoU or IoS,
     single pass). ``semantics="ensemble_boxes"`` reproduces ensemble-boxes' ``soft_nms`` loop (Gaussian or
-    linear, IoU only, re-selects the highest score at every step; ``iou_threshold`` is its ``Nt`` for the
-    linear rule). The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does). Oriented corners
+    linear, IoU only, re-selects the highest score at every step; ``threshold`` is its ``Nt`` for the
+    linear rule, default 0.5, and is accepted only there: any other combination raises ``TypeError``).
+    ``semantics=None`` selects ``"supervision"``; ``metric=None`` selects ``"iou"``. The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does). Oriented corners
     support ``semantics="supervision"`` only and reproduce ``sv.oriented_box_soft_non_max_suppression``: the
     overlap is the float64 oriented IoU or IoS of v0.3 and the decayed scores are float64.
 
@@ -75,9 +77,12 @@ def soft_nms(
         from . import _mask_merge
 
         _mask_merge.resolve_semantics(semantics)
-        if method != "gaussian":
-            raise ValueError("masks= supports method='gaussian' only (supervision)")
-        metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+        decay = check_option(decay, "decay", ("gaussian", "linear"))
+        if decay != "gaussian":
+            raise ValueError("masks= supports decay='gaussian' only (supervision)")
+        if threshold is not None:
+            raise TypeError("threshold applies only to semantics='ensemble_boxes' with decay='linear'")
+        metric_code = resolve_metric(metric, "soft_nms", "supervision")
         if not check_real_type(sigma, "sigma") > 0:
             raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
         if score_threshold is not None:
@@ -87,13 +92,15 @@ def soft_nms(
             metric_code=metric_code, class_agnostic=class_agnostic,
         )
     _reject_nd(boxes, "soft_nms")
-    semantics = check_option(semantics, "semantics", _SOFT_SEMANTICS)
+    semantics = "supervision" if semantics is None else check_option(semantics, "semantics", _SOFT_SEMANTICS)
     if semantics == "ensemble_boxes" and _is_oriented(boxes):
         raise ValueError("oriented boxes (N, 4, 2) need semantics='supervision': ensemble-boxes has no oriented soft-NMS")
-    method = check_option(method, "method", ("gaussian", "linear"))
-    if semantics == "supervision" and method != "gaussian":
-        raise ValueError("semantics='supervision' supports method='gaussian' only")
-    metric_code = _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
+    decay = check_option(decay, "decay", ("gaussian", "linear"))
+    if semantics == "supervision" and decay != "gaussian":
+        raise ValueError("semantics='supervision' supports decay='gaussian' only")
+    if threshold is not None and not (semantics == "ensemble_boxes" and decay == "linear"):
+        raise TypeError("threshold applies only to semantics='ensemble_boxes' with decay='linear'")
+    metric_code = resolve_metric(metric, "soft_nms", semantics)
     if semantics == "ensemble_boxes" and metric_code != 0:
         raise ValueError("semantics='ensemble_boxes' supports metric='iou' only (got 'ios')")
     if semantics == "supervision":
@@ -101,9 +108,9 @@ def soft_nms(
             raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
     else:
         sigma = check_real(sigma, "sigma")
-        if method == "gaussian" and sigma == 0.0:
+        if decay == "gaussian" and sigma == 0.0:
             raise ValueError("sigma must not be 0 with method='gaussian' (the reference returns NaN scores)")
-    check_threshold(iou_threshold, "iou_threshold")
+    threshold = 0.5 if threshold is None else check_threshold(threshold)
     if score_threshold is not None:
         check_real(score_threshold, "score_threshold")
 
@@ -139,7 +146,7 @@ def soft_nms(
     # ensemble-boxes
     if n == 0:
         return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
-    out_scores, keep = eb_soft_arrays(b, s, c, method, iou_threshold, sigma, score_threshold)
+    out_scores, keep = eb_soft_arrays(b, s, c, decay, threshold, sigma, score_threshold)
     return SoftNmsResult(scores=out_scores, keep=np.sort(keep))
 
 

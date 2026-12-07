@@ -142,7 +142,7 @@ def test_1d_native_matches_dropin(conf_type):
     )
     result = fpp.weighted_boxes_fusion(
         np.concatenate(b), np.concatenate(s), np.concatenate(l),
-        iou_threshold=0.5, conf_type=conf_type,
+        threshold=0.5, conf_type=conf_type,
         model_ids=np.repeat(np.arange(3), 400), model_weights=weights,
     )
     assert result.boxes.shape == ref_boxes.shape and result.boxes.dtype == np.float64
@@ -188,7 +188,7 @@ def test_native_groups_by_exact_label_above_2_24(dim):
     box = np.array([0.1, 0.5]) if dim == 1 else np.array([[0.1, 0.1, 0.1], [0.5, 0.5, 0.5]])
     boxes = np.broadcast_to(box, shape).copy()
     scores = np.array([0.9, 0.8, 0.7, 0.6])
-    result = fpp.weighted_boxes_fusion(boxes, scores, np.full(4, big), iou_threshold=0.5)
+    result = fpp.weighted_boxes_fusion(boxes, scores, np.full(4, big), threshold=0.5)
     assert len(result.scores) == 1
     assert result.class_ids.tolist() == [big]
     flat = [b.tolist() for b in boxes.reshape(4, -1)]

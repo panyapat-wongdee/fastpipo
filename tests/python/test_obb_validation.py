@@ -24,14 +24,14 @@ def test_nmm_on_obb_raises():
 def test_xyxy_argument_validation():
     hbb = np.array([[0, 0, 10, 5], [1, 0, 11, 5]], dtype=np.float32)
     with pytest.raises(ValueError, match="oriented"):
-        fpp.greedy_nmm(hbb, S, xyxy=hbb)
-    with pytest.raises(ValueError, match="xyxy"):
-        fpp.greedy_nmm(OBB, S, xyxy=np.zeros((3, 4)), semantics="supervision")
-    with pytest.raises(ValueError, match="xyxy"):
-        fpp.greedy_nmm(OBB, S, xyxy=np.zeros((2, 3)))
+        fpp.greedy_nmm(hbb, S, weight_boxes=hbb)
+    with pytest.raises(ValueError, match="weight_boxes"):
+        fpp.greedy_nmm(OBB, S, weight_boxes=np.zeros((3, 4)), semantics="supervision")
+    with pytest.raises(ValueError, match="weight_boxes"):
+        fpp.greedy_nmm(OBB, S, weight_boxes=np.zeros((2, 3)))
     bad = np.array([[0, 0, np.nan, 5], [1, 0, 11, 5]])
-    with pytest.raises(ValueError, match="xyxy"):
-        fpp.greedy_nmm(OBB, S, xyxy=bad)
+    with pytest.raises(ValueError, match="weight_boxes"):
+        fpp.greedy_nmm(OBB, S, weight_boxes=bad)
 
 
 @pytest.mark.parametrize("shape", [(2, 5), (2, 8), (2, 3, 2), (2, 4, 3), (4,), (2, 4, 2, 1)])

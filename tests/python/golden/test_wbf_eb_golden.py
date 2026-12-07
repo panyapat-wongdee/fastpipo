@@ -45,7 +45,7 @@ def test_wbf_eb_golden(conf_type, allows_overflow, n_models, weights_kind, n_per
         allows_overflow=allows_overflow,
     )
     got = fpp.weighted_boxes_fusion(
-        b, s, c, iou_threshold=0.55, semantics="ensemble_boxes", model_ids=ids, model_weights=mw,
+        b, s, c, threshold=0.55, semantics="ensemble_boxes", model_ids=ids, model_weights=mw,
         conf_type=conf_type, allows_overflow=allows_overflow,
     )
     assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float64)))
@@ -56,7 +56,7 @@ def test_wbf_eb_golden(conf_type, allows_overflow, n_models, weights_kind, n_per
 def test_wbf_eb_thresholds(thr):
     boxes_list, scores_list, labels_list, weights, (b, s, c, ids, mw) = _problem(400, 3, "random", seed=4)
     ref = eb.weighted_boxes_fusion(boxes_list, scores_list, labels_list, weights=weights, iou_thr=thr)
-    got = fpp.weighted_boxes_fusion(b, s, c, iou_threshold=thr, semantics="ensemble_boxes", model_ids=ids, model_weights=mw)
+    got = fpp.weighted_boxes_fusion(b, s, c, threshold=thr, semantics="ensemble_boxes", model_ids=ids, model_weights=mw)
     assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float64)))
 
 
@@ -66,7 +66,7 @@ def test_wbf_eb_thresholds(thr):
 def test_nmw_eb_golden(n_models, weights_kind, n_per_model):
     boxes_list, scores_list, labels_list, weights, (b, s, c, ids, mw) = _problem(n_per_model, n_models, weights_kind, seed=2)
     ref = eb.non_maximum_weighted(boxes_list, scores_list, labels_list, weights=weights, iou_thr=0.55)
-    got = fpp.non_maximum_weighted(b, s, c, iou_threshold=0.55, model_ids=ids, model_weights=mw)
+    got = fpp.non_maximum_weighted(b, s, c, threshold=0.55, model_ids=ids, model_weights=mw)
     assert ref[0].dtype == np.float32
     assert_same_modulo_ties(ref, (got.boxes, got.scores, got.class_ids.astype(np.float32)))
 
@@ -82,7 +82,7 @@ def test_wbf_experimental_golden(conf_type, allows_overflow, n_models, n_per_mod
         allows_overflow=allows_overflow,
     )
     got = fpp.weighted_boxes_fusion(
-        b, s, c, iou_threshold=0.55, semantics="ensemble_boxes", clustering="seed", model_ids=ids,
+        b, s, c, threshold=0.55, semantics="ensemble_boxes", clustering="seed", model_ids=ids,
         model_weights=mw, conf_type=conf_type, allows_overflow=allows_overflow,
     )
     assert ref[0].dtype == np.float32
@@ -96,12 +96,12 @@ def test_wbf_eb_all_duplicates():
         [np.tile(box, (rows, 1))], [np.linspace(0.9, 0.2, rows)], [np.zeros(rows)], iou_thr=0.55
     )
     got = fpp.weighted_boxes_fusion(
-        np.tile(box, (rows, 1)), np.linspace(0.9, 0.2, rows), None, iou_threshold=0.55, semantics="ensemble_boxes"
+        np.tile(box, (rows, 1)), np.linspace(0.9, 0.2, rows), None, threshold=0.55, semantics="ensemble_boxes"
     )
     assert np.array_equal(got.boxes, ref[0]) and np.array_equal(got.scores, ref[1])
     # 5,000 duplicates: one cluster (the reference needs minutes for this size)
     big = fpp.weighted_boxes_fusion(
-        np.tile(box, (5000, 1)), np.linspace(0.9, 0.2, 5000), None, iou_threshold=0.55, semantics="ensemble_boxes"
+        np.tile(box, (5000, 1)), np.linspace(0.9, 0.2, 5000), None, threshold=0.55, semantics="ensemble_boxes"
     )
     assert big.groups.indptr.tolist() == [0, 5000]
 
@@ -112,7 +112,7 @@ def test_wbf_eb_zero_scores_match_reference_nan():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ref = eb.weighted_boxes_fusion([boxes], [scores], [np.zeros(4)], iou_thr=0.5)
-        got = fpp.weighted_boxes_fusion(boxes, scores, None, iou_threshold=0.5, semantics="ensemble_boxes")
+        got = fpp.weighted_boxes_fusion(boxes, scores, None, threshold=0.5, semantics="ensemble_boxes")
     assert np.isnan(ref[0]).any()
     assert np.array_equal(got.boxes, ref[0], equal_nan=True)
     assert np.array_equal(got.scores, ref[1], equal_nan=True)
@@ -127,6 +127,6 @@ def test_zero_area_boxes_across_index_threshold(n):
     s = np.linspace(1.0, 0.2, 80)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        small = fpp.weighted_boxes_fusion(b[:10], s[:10], None, iou_threshold=0.5, semantics="ensemble_boxes")
-        got = fpp.weighted_boxes_fusion(b[:n], s[:n], None, iou_threshold=0.5, semantics="ensemble_boxes")
+        small = fpp.weighted_boxes_fusion(b[:10], s[:10], None, threshold=0.5, semantics="ensemble_boxes")
+        got = fpp.weighted_boxes_fusion(b[:n], s[:n], None, threshold=0.5, semantics="ensemble_boxes")
     assert len(got.groups.indptr) == len(small.groups.indptr) == 2

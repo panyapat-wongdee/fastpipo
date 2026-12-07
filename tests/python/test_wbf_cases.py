@@ -7,7 +7,7 @@ import fastpipo as fpp
 
 def test_wbf_sv_docstring_examples():
     boxes = np.array([[0.0, 0.0, 10.0, 10.0], [1.0, 1.0, 11.0, 11.0]])
-    result = fpp.weighted_boxes_fusion(boxes, np.array([0.9, 0.8]), np.array([0, 0]), iou_threshold=0.5)
+    result = fpp.weighted_boxes_fusion(boxes, np.array([0.9, 0.8]), np.array([0, 0]), threshold=0.5)
     assert np.round(result.scores, 8).tolist() == [0.85]
     boxes = np.array([[0.0, 0.0, 10.0, 10.0], [50.0, 50.0, 60.0, 60.0], [1.0, 1.0, 11.0, 11.0]])
     scores = np.array([0.9, 0.9, 0.8])
@@ -33,7 +33,7 @@ def test_wbf_groups_partition(seed, n, classes):
     xy = rng.random((n, 2)) * 30
     boxes = np.hstack([xy, xy + rng.random((n, 2)) * 15 + 0.5])
     scores = rng.random(n)
-    result = fpp.weighted_boxes_fusion(boxes, scores, rng.integers(0, classes, n), iou_threshold=0.3)
+    result = fpp.weighted_boxes_fusion(boxes, scores, rng.integers(0, classes, n), threshold=0.3)
     assert sorted(result.groups.indices.tolist()) == list(range(n))
     assert result.groups.indptr[0] == 0 and result.groups.indptr[-1] == n
     assert len(result.boxes) == len(result.scores) == len(result.class_ids) == len(result.groups.indptr) - 1
@@ -51,10 +51,10 @@ def test_wbf_validation():
         fpp.weighted_boxes_fusion(good, np.array([0.9, -0.1]))
     with pytest.raises(ValueError, match="x1 <= x2"):
         fpp.weighted_boxes_fusion(np.array([[5.0, 0.0, 1.0, 4.0]]), np.array([0.5]))
-    with pytest.raises(ValueError, match="iou_threshold"):
-        fpp.weighted_boxes_fusion(good, scores, iou_threshold=1.5)
-    with pytest.raises(ValueError, match="iou_threshold"):
-        fpp.weighted_boxes_fusion(good, scores, iou_threshold=float("nan"))
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.weighted_boxes_fusion(good, scores, threshold=1.5)
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.weighted_boxes_fusion(good, scores, threshold=float("nan"))
     with pytest.raises(ValueError, match="num_models"):
         fpp.weighted_boxes_fusion(good, scores, num_models=0)
     with pytest.raises(TypeError, match="num_models"):
@@ -88,10 +88,10 @@ def test_wbf_eb_groups_partition(seed, n, mode):
     scores = rng.random(n) * 0.9 + 0.05
     classes = rng.integers(0, 3, n)
     if mode == "nmw":
-        result = fpp.non_maximum_weighted(boxes, scores, classes, iou_threshold=0.4)
+        result = fpp.non_maximum_weighted(boxes, scores, classes, threshold=0.4)
     else:
         result = fpp.weighted_boxes_fusion(
-            boxes, scores, classes, iou_threshold=0.4, semantics="ensemble_boxes",
+            boxes, scores, classes, threshold=0.4, semantics="ensemble_boxes",
             clustering="seed" if mode == "seed" else "sequential",
         )
     assert sorted(result.groups.indices.tolist()) == list(range(n))
@@ -129,8 +129,8 @@ def test_wbf_default_semantics_unchanged_for_hbb():
 
     b, s, l = synthetic.ensemble_lists(200, 3, seed=2)
     boxes, scores, labels = np.concatenate(b), np.concatenate(s), np.concatenate(l)
-    default = fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=0.5)
-    explicit = fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=0.5, semantics="supervision")
+    default = fpp.weighted_boxes_fusion(boxes, scores, labels, threshold=0.5)
+    explicit = fpp.weighted_boxes_fusion(boxes, scores, labels, threshold=0.5, semantics="supervision")
     assert np.array_equal(default.boxes, explicit.boxes)
     assert np.array_equal(default.scores, explicit.scores)
     assert default.boxes.dtype == explicit.boxes.dtype

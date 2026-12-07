@@ -214,7 +214,7 @@ def _prepare_models(n, model_ids, model_weights):
 
 
 def weighted_boxes_fusion_nd(
-    boxes, scores, class_ids, *, iou_threshold, metric, num_models, conf_type, model_ids, model_weights,
+    boxes, scores, class_ids, *, threshold, metric, num_models, conf_type, model_ids, model_weights,
     allows_overflow, clustering,
 ) -> FusionResult:
     """Native fusion of ``(N, 2)`` line segments or ``(N, 2, 3)`` boxes with the ensemble-boxes rule.
@@ -235,7 +235,7 @@ def weighted_boxes_fusion_nd(
     allowed = _CONF_TYPES_1D if dim == 1 else _CONF_TYPES_3D
     if conf_type not in allowed:
         raise ValueError(f"conf_type must be one of {list(allowed)} for {'(N, 2)' if dim == 1 else '(N, 2, 3)'} boxes, got {conf_type!r}")
-    thr = check_threshold(iou_threshold, "iou_threshold")
+    thr = check_threshold(threshold, "threshold")
     if arr.dtype.kind not in "fiu":
         raise ValueError(f"boxes must be a float or integer array, got {arr.dtype}")
     n = arr.shape[0]

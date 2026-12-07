@@ -1,6 +1,7 @@
 """v0.10 API conventions: result layout, names, defaults, validation (see .kiro/specs/v0.10-consistent-api)."""
 
 import dataclasses
+import inspect
 
 import numpy as np
 import pytest
@@ -135,9 +136,8 @@ NATIVE = [fpp.nms, fpp.greedy_nmm, fpp.nmm, fpp.non_maximum_weighted]
 @pytest.mark.parametrize("fn", NATIVE)
 @pytest.mark.parametrize("bad", [-0.1, 1.5])
 def test_threshold_range(fn, bad):
-    kw = {"iou_threshold": bad} if fn is fpp.non_maximum_weighted else {"threshold": bad}
     with pytest.raises(ValueError, match="threshold"):
-        fn(*_three_boxes(), **kw)
+        fn(*_three_boxes(), threshold=bad)
 
 
 @pytest.mark.parametrize("method", ["greedy_nmm", "nmm", "nms"])
@@ -175,3 +175,34 @@ def test_sahi_drop_in_keeps_any_threshold():
     fpp.sahi.greedy_nmm(preds, threshold=1.5)  # SAHI accepts any finite value; must not raise
     fpp.sahi.nmm(preds, threshold=-1.0)
     assert fpp.sahi.nms(preds, threshold=2.0).tolist() == [0, 1]
+
+
+def test_threshold_name_everywhere():
+    for fn in (fpp.soft_nms, fpp.weighted_boxes_fusion, fpp.non_maximum_weighted):
+        assert "threshold" in inspect.signature(fn).parameters
+        assert "iou_threshold" not in inspect.signature(fn).parameters
+    assert "decay" in inspect.signature(fpp.soft_nms).parameters
+    assert "method" not in inspect.signature(fpp.soft_nms).parameters
+    assert "weight_boxes" in inspect.signature(fpp.greedy_nmm).parameters
+    assert "xyxy" not in inspect.signature(fpp.greedy_nmm).parameters
+
+
+def test_soft_nms_threshold_only_for_linear_ensemble_boxes():
+    with pytest.raises(TypeError, match="threshold"):
+        fpp.soft_nms(*_three_boxes(), threshold=0.3)
+    with pytest.raises(TypeError, match="threshold"):
+        fpp.soft_nms(*_three_boxes(), semantics="ensemble_boxes", threshold=0.3)  # gaussian
+    fpp.soft_nms(*_three_boxes(), semantics="ensemble_boxes", decay="linear", threshold=0.3)
+
+
+def test_metric_default_follows_semantics():
+    b = np.array([[0, 0, 10, 10], [0, 0, 10, 4]], np.float32)  # IoS 1.0, IoU 0.4
+    s = np.array([0.9, 0.8], np.float32)
+    assert len(fpp.greedy_nmm(b, s).keep) == 1                            # sahi -> ios
+    assert len(fpp.greedy_nmm(b, s, semantics="supervision").keep) == 2   # supervision -> iou
+    assert len(fpp.greedy_nmm(b, s, semantics="supervision", metric="ios").keep) == 1
+    assert len(fpp.nmm(b, s).keep) == 1 and len(fpp.nms(b, s).keep) == 2  # nms -> iou
+    for fn in (fpp.soft_nms, fpp.greedy_nmm, fpp.nmm, fpp.nms, fpp.weighted_boxes_fusion):
+        assert inspect.signature(fn).parameters["metric"].default is None
+        if "semantics" in inspect.signature(fn).parameters:
+            assert inspect.signature(fn).parameters["semantics"].default is None

@@ -92,8 +92,8 @@ def _merge_tiles_raw(
 ):
     """Shift per-tile detections to full-image coordinates and merge them.
 
-    ``method`` is ``"greedy_nmm"`` (default), ``"nmm"`` or ``"nms"``. ``metric`` defaults to
-    ``"ios"`` for merging and ``"iou"`` for NMS.
+    ``method`` is ``"greedy_nmm"`` (default), ``"nmm"`` or ``"nms"``. ``metric=None`` is
+    ``"ios"`` for ``greedy_nmm`` and ``nmm`` with SAHI semantics and ``"iou"`` otherwise.
 
     ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision
     semantics only, the default for that shape; ``method`` ``"greedy_nmm"``, ``"nms"`` or ``"soft_nms"``; the corners are
@@ -211,8 +211,6 @@ def _merge_tiles_raw(
                 "fpp.tile_grid(..., semantics='supervision') or pass tiles.offsets."
             ) from None
         raise
-    if metric is None:
-        metric = "iou" if method == "nms" else "ios"
     metric_code, threshold, pair_code = _check_options(
         semantics, metric, threshold, "auto", method, recheck_match
     )
@@ -432,7 +430,7 @@ def _merge_tiles_masks(
         run = _mask_merge.run_nms if method == "nms" else _mask_merge.run_greedy_nmm
         r = run(
             w, s, class_ids, crops, threshold=threshold,
-            metric=("iou" if method == "nms" else "ios") if metric is None else metric,
+            metric=metric,
             class_agnostic=class_agnostic, semantics="supervision",
         )
     return dataclasses.replace(r, masks=r.masks.to_dense() if all_dense else r.masks)

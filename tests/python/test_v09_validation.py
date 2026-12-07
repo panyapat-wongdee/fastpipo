@@ -198,7 +198,7 @@ def test_zero_scores_follow_reference(semantics):
         ref = eb.weighted_boxes_fusion([boxes], [scores], [np.zeros(3)], iou_thr=0.5)
     with warnings.catch_warnings(record=True) as w_got:
         warnings.simplefilter("always")
-        got = fpp.weighted_boxes_fusion(boxes, scores, None, iou_threshold=0.5, semantics=semantics)
+        got = fpp.weighted_boxes_fusion(boxes, scores, None, threshold=0.5, semantics=semantics)
     assert np.isnan(ref[0]).any()
     assert np.array_equal(got.boxes, ref[0], equal_nan=True)
     assert any(issubclass(w.category, RuntimeWarning) for w in w_ref)
@@ -206,5 +206,5 @@ def test_zero_scores_follow_reference(semantics):
     with warnings.catch_warnings(record=True) as w_nmw:
         warnings.simplefilter("always")
         nmw_ref = eb.non_maximum_weighted([boxes], [scores], [np.zeros(3)], iou_thr=0.5)
-        nmw_got = fpp.non_maximum_weighted(boxes, scores, None, iou_threshold=0.5)
+        nmw_got = fpp.non_maximum_weighted(boxes, scores, None, threshold=0.5)
     assert np.array_equal(nmw_got.boxes, nmw_ref[0], equal_nan=True)

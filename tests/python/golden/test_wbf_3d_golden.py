@@ -184,7 +184,7 @@ def test_3d_native_matches_dropin(conf_type):
     )
     result = fpp.weighted_boxes_fusion(
         np.concatenate(b).reshape(-1, 2, 3), np.concatenate(s), np.concatenate(l),
-        iou_threshold=0.4, conf_type=conf_type,
+        threshold=0.4, conf_type=conf_type,
         model_ids=np.repeat(np.arange(3), 400), model_weights=weights,
     )
     assert result.boxes.shape == (len(ref_boxes), 2, 3) and result.boxes.dtype == np.float64

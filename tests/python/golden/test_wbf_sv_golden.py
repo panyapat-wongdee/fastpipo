@@ -20,6 +20,8 @@ def _reference(predictions, **kwargs):
 
 
 def _ours(predictions, metric="iou", with_class=True, **kwargs):
+    if "iou_threshold" in kwargs:  # the reference's name; the native one is `threshold`
+        kwargs["threshold"] = kwargs.pop("iou_threshold")
     result = fpp.weighted_boxes_fusion(
         predictions[:, :4],
         predictions[:, 4],

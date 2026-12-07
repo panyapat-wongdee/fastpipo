@@ -29,7 +29,7 @@ def _as_native(dim, boxes):
 def _run(dim, boxes, scores, labels, models, thr):
     conf = "avg"
     return fpp.weighted_boxes_fusion(
-        _as_native(dim, boxes), scores, labels, iou_threshold=thr, conf_type=conf, model_ids=models,
+        _as_native(dim, boxes), scores, labels, threshold=thr, conf_type=conf, model_ids=models,
         model_weights=np.array([1.0, 0.7, 1.3]),
     )
 

@@ -223,7 +223,7 @@ def fusion_cases(args, report):
                 boxes, scores, labels, models = native_arrays(kind, lists)
 
                 def native():
-                    return fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=THR, model_ids=models)
+                    return fpp.weighted_boxes_fusion(boxes, scores, labels, threshold=THR, model_ids=models)
 
                 result = native()
                 got = (result.boxes.reshape(box_shape), result.scores, result.class_ids.astype(np.float64))
@@ -360,7 +360,7 @@ def e2e_3d(args, report):
                 models = np.concatenate([np.full(len(s), t, dtype=np.int64) for t, s in enumerate(lists[1])])
                 boxes, scores, _, models = native_input("3d", np.concatenate(lists[0]), np.concatenate(lists[1]), None,
                                                         models)
-                return fpp.weighted_boxes_fusion(boxes, scores, None, iou_threshold=args.luna_iou, model_ids=models)
+                return fpp.weighted_boxes_fusion(boxes, scores, None, threshold=args.luna_iou, model_ids=models)
 
             row = {"level": "end-to-end", "kind": "3d", "config": config, "case": f"{config}: {name[-12:-4]}",
                    "scan": name, "boxes": n, "shape": list(volume.shape[1:]), "agreement": {}, "variants": {}}
@@ -470,7 +470,7 @@ def e2e_1d(args, report):
         def native(lists=lists):
             boxes, scores, labels, _ = native_input("1d", lists[0][0], lists[1][0], lists[2][0],
                                                     np.zeros(len(lists[1][0]), dtype=np.int64))
-            return fpp.weighted_boxes_fusion(boxes, scores, labels, iou_threshold=args.af_iou)
+            return fpp.weighted_boxes_fusion(boxes, scores, labels, threshold=args.af_iou)
 
         def soft_nms(lists=lists):
             segs = torch.from_numpy(lists[0][0] * float(video[0]["duration"]))

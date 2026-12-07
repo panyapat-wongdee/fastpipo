@@ -74,7 +74,7 @@ def test_soft_nms_eb_golden(dataset, n, box_dtype, score_dtype, method):
     expected_keep, expected_scores = expected_keep[by_index], expected_scores[by_index]
 
     got = fpp.soft_nms(
-        boxes, scores, labels, sigma=sigma, method=method, iou_threshold=nt, score_threshold=thresh,
+        boxes, scores, labels, sigma=sigma, decay=method, **({"threshold": nt} if method == "linear" else {}), score_threshold=thresh,
         semantics="ensemble_boxes",
     )
     assert np.array_equal(got.keep, expected_keep)
@@ -96,7 +96,7 @@ def test_soft_nms_eb_ties(method, score_dtype):
         boxes.copy(), scores.copy(), Nt=0.2, sigma=0.5, thresh=-1.0, method=1 if method == "linear" else 2
     )
     got = fpp.soft_nms(
-        boxes, scores, sigma=0.5, method=method, iou_threshold=0.2, score_threshold=-1.0,
+        boxes, scores, sigma=0.5, decay=method, **({"threshold": 0.2} if method == "linear" else {}), score_threshold=-1.0,
         class_agnostic=True, semantics="ensemble_boxes",
     )
     by_index = np.argsort(keep)  # fpp.soft_nms lists `keep` in ascending input order, the reference by class bucket

@@ -174,7 +174,7 @@ def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         metric=_metric_name(overlap_metric),
         class_agnostic=bool(class_agnostic),
         semantics="supervision",
-        xyxy=None if corners is None else detections.xyxy,
+        weight_boxes=None if corners is None else detections.xyxy,
         masks=_crop_masks(detections),
     )
     out = _select(detections, r.keep, with_mask=r.masks is None)  # copies, so the winners' columns are safe to edit

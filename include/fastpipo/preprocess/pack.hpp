@@ -9,17 +9,11 @@
 #include <limits>
 #include <type_traits>
 
-// Runtime dispatch to an AVX2 build of the float loops on x86-64 (GCC and clang). The arithmetic is
-// division and subtraction only, which IEEE 754 defines exactly, so the AVX2 and the baseline loop
-// give the same bits. No ifunc is used (it does not exist on musl).
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && \
-    !defined(FASTPIPO_NO_DISPATCH)
-#define FASTPIPO_X86_DISPATCH 1
-#endif
-#ifdef FASTPIPO_X86_DISPATCH
-#include <cpuid.h>
-#include <immintrin.h>
-#endif
+// Runtime dispatch to an AVX2 build of the float loops on x86-64 (GCC, clang and MSVC; see
+// detail/cpu.hpp). The arithmetic is division and subtraction only, which IEEE 754 defines exactly,
+// so the AVX2 and the baseline loop give the same bits. No ifunc is used (it does not exist on
+// musl).
+#include "fastpipo/detail/cpu.hpp"
 #if defined(__GNUC__) || defined(__clang__)
 #define FASTPIPO_ALWAYS_INLINE inline __attribute__((always_inline))
 #else
@@ -132,9 +126,9 @@ inline std::atomic<bool>& simd_enabled() {
 // the division by the scale, the round half to even, the zero point and the clamp, as in convert().
 // Returns false when there is nothing to do faster (float output, unquantized integer output).
 template <class Out>
-__attribute__((target("avx2,f16c"))) bool store_avx2(const float* buf, int n,
-                                                     [[maybe_unused]] Out* dp,
-                                                     [[maybe_unused]] const Quant& q) {
+FASTPIPO_TARGET("avx2,f16c")
+bool store_avx2(const float* buf, int n, [[maybe_unused]] Out* dp,
+                [[maybe_unused]] const Quant& q) {
     int i = 0;
     if constexpr (std::is_same_v<Out, std::uint16_t>) {
         for (; i + 8 <= n; i += 8) {
@@ -239,23 +233,26 @@ void chunk_base(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff
 
 #ifdef FASTPIPO_X86_DISPATCH
 template <class In, class Out, int SC>
-__attribute__((target("avx2,f16c"))) void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n,
-                                                     Out* dp, std::ptrdiff_t step, float d, float m,
-                                                     float s, const Quant q, float* buf) {
+FASTPIPO_TARGET("avx2,f16c")
+void chunk_avx2(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step, float d,
+                float m, float s, const Quant q, float* buf) {
     chunk_impl<In, Out, SC, true>(sp, s_col, n, dp, step, d, m, s, q, buf);
 }
 
 inline bool has_avx2() {
-    static const bool cpu = [] {
-        unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
-        const bool f16c =
-            __get_cpuid(1, &eax, &ebx, &ecx, &edx) && (ecx & (1u << 29));  // CPUID.1:ECX.F16C
-        return f16c && __builtin_cpu_supports(
-                           "avx2");  // the builtin also checks that the OS saves YMM state
-    }();
-    return cpu && simd_enabled().load(std::memory_order_relaxed);
+    const auto& f = ::fastpipo::detail::cpu_features();
+    return f.avx2 && f.f16c && simd_enabled().load(std::memory_order_relaxed);
 }
 #endif
+
+// True when the AVX2 pack loops are compiled in, usable on this CPU and not switched off.
+inline bool pack_avx2_active() {
+#ifdef FASTPIPO_X86_DISPATCH
+    return has_avx2();
+#else
+    return false;
+#endif
+}
 
 template <class In, class Out, int SC>
 inline void chunk_sc(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdiff_t step,

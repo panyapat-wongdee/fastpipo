@@ -12,11 +12,10 @@
 #include "fastpipo/masks/overlap.hpp"
 
 // Runtime dispatch to an AVX2 + FMA build of the resize loop on x86-64 (no ifunc: it does not exist
-// on musl).
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && \
-    !defined(FASTPIPO_NO_DISPATCH)
-#define FASTPIPO_MASKS_X86_DISPATCH 1
-#endif
+// on musl). GCC and clang compile the shared loop a second time with a target attribute; MSVC has
+// no such attribute and calls the hand-written intrinsic kernel (bilinear_avx2.hpp).
+#include "bilinear_avx2.hpp"
+#include "fastpipo/detail/cpu.hpp"
 #if defined(__GNUC__) || defined(__clang__)
 #define FASTPIPO_MASKS_ALWAYS_INLINE inline __attribute__((always_inline))
 #else
@@ -198,12 +197,24 @@ void bilinear_row_base(const float* p0, const float* p1, float h0, float h1, con
     bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
 }
 
-#ifdef FASTPIPO_MASKS_X86_DISPATCH
+#ifdef FASTPIPO_X86_DISPATCH
+#if defined(_MSC_VER) && !defined(__clang__)
+void bilinear_row_avx2(const float* p0, const float* p1, float h0, float h1, const Axis& x,
+                       std::int32_t c0, std::int32_t c1, float* o) {
+    bilinear_row_avx2_intrin(p0, p1, h0, h1, x, c0, c1, o);
+}
+#else
 __attribute__((target("avx2,fma"))) void bilinear_row_avx2(const float* p0, const float* p1,
                                                            float h0, float h1, const Axis& x,
                                                            std::int32_t c0, std::int32_t c1,
                                                            float* o) {
     bilinear_row_impl(p0, p1, h0, h1, x, c0, c1, o);
+}
+#endif
+
+bool avx2_usable() {
+    const auto& f = ::fastpipo::detail::cpu_features();
+    return f.avx2 && f.fma;
 }
 #endif
 
@@ -214,18 +225,25 @@ std::atomic<bool>& masks_simd_enabled() {
     return on;
 }
 
+bool masks_avx2_active() {
+#ifdef FASTPIPO_X86_DISPATCH
+    return avx2_usable() && masks_simd_enabled().load(std::memory_order_relaxed);
+#else
+    return false;
+#endif
+}
+
 void bilinear(const float* src, std::int32_t, std::int32_t, std::ptrdiff_t row_stride,
               const Axis& y, const Axis& x, std::int32_t r0, std::int32_t r1, std::int32_t c0,
               std::int32_t c1, float* out, std::ptrdiff_t out_row_stride) {
-#ifdef FASTPIPO_MASKS_X86_DISPATCH
-    static const bool avx2 = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
-    const bool use_avx2 = avx2 && masks_simd_enabled().load(std::memory_order_relaxed);
+#ifdef FASTPIPO_X86_DISPATCH
+    const bool use_avx2 = avx2_usable() && masks_simd_enabled().load(std::memory_order_relaxed);
 #endif
     for (std::int32_t r = r0; r < r1; ++r) {
         const float* p0 = src + static_cast<std::ptrdiff_t>(y.i0[r]) * row_stride;
         const float* p1 = src + static_cast<std::ptrdiff_t>(y.i1[r]) * row_stride;
         float* o = out + static_cast<std::ptrdiff_t>(r - r0) * out_row_stride;
-#ifdef FASTPIPO_MASKS_X86_DISPATCH
+#ifdef FASTPIPO_X86_DISPATCH
         if (use_avx2) {
             bilinear_row_avx2(p0, p1, y.l0[r], y.l1[r], x, c0, c1, o);
             continue;

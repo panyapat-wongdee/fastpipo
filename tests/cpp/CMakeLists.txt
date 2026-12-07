@@ -5,8 +5,9 @@ FetchContent_Declare(
   GIT_TAG v3.8.1)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(fastpipo_tests test_hbb.cpp test_grid.cpp test_merge.cpp test_obb.cpp test_soft_nms.cpp test_fusion.cpp test_eb_polygon.cpp test_oriented_fusion.cpp test_fusion_nd.cpp test_pack.cpp test_masks.cpp test_checks.cpp)
+add_executable(fastpipo_tests test_hbb.cpp test_grid.cpp test_merge.cpp test_obb.cpp test_soft_nms.cpp test_fusion.cpp test_eb_polygon.cpp test_oriented_fusion.cpp test_fusion_nd.cpp test_pack.cpp test_masks.cpp test_checks.cpp test_cpu.cpp)
 target_link_libraries(fastpipo_tests PRIVATE fastpipo::fastpipo Catch2::Catch2WithMain)
+target_include_directories(fastpipo_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
 target_compile_options(fastpipo_tests PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)

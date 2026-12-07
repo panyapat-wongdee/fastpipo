@@ -1,7 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <random>
 #include <vector>
 
+#include "../../src/core/bilinear_avx2.hpp"
+#include "fastpipo/detail/cpu.hpp"
 #include "fastpipo/masks/crops.hpp"
 
 using namespace fastpipo::masks;
@@ -254,3 +259,33 @@ TEST_CASE("mask_nms_select suppresses with a strict threshold and only along kep
     r = mask_nms_select(c, rank, pi, pj, 3, Metric::IoU, 0.9);
     CHECK(r.member.empty());
 }
+
+#ifdef FASTPIPO_X86_DISPATCH
+TEST_CASE("the intrinsic bilinear row kernel gives the baseline bits") {
+    using namespace fastpipo::detail;
+    if (!(cpu_features().avx2 && cpu_features().fma)) SKIP("no AVX2 and FMA on this CPU");
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<float> val(-3.0f, 3.0f);
+    for (const std::int32_t in : {1, 7, 33}) {
+        for (std::int32_t width = 1; width <= 40; ++width) {
+            const Axis x = bilinear_axis(in, width);
+            std::vector<float> p0(in), p1(in);
+            for (auto& v : p0) v = val(rng);
+            for (auto& v : p1) v = val(rng);
+            const float h1 = std::uniform_real_distribution<float>(0.0f, 1.0f)(rng), h0 = 1.0f - h1;
+            for (std::int32_t c0 = 0; c0 < 10 && c0 < width; ++c0) {
+                std::vector<float> want(width - c0), got(width - c0);
+                for (std::int32_t c = c0; c < width; ++c) {
+                    const float top = std::fma(x.l0[c], p0[x.i0[c]], x.l1[c] * p0[x.i1[c]]);
+                    const float bot = std::fma(x.l0[c], p1[x.i0[c]], x.l1[c] * p1[x.i1[c]]);
+                    want[c - c0] = std::fma(h0, top, h1 * bot);
+                }
+                fastpipo::masks::bilinear_row_avx2_intrin(p0.data(), p1.data(), h0, h1, x, c0,
+                                                          width, got.data());
+                INFO("in " << in << " width " << width << " c0 " << c0);
+                REQUIRE(std::memcmp(want.data(), got.data(), want.size() * sizeof(float)) == 0);
+            }
+        }
+    }
+}
+#endif

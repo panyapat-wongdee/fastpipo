@@ -126,10 +126,7 @@ void select_scan(std::vector<S>& sc, std::vector<std::int64_t>& item_at,
             S best_v = sc[static_cast<std::size_t>(item_at[best])];
             for (std::size_t p = i + 1; p < m && !std::isnan(best_v); ++p) {
                 const S v = sc[static_cast<std::size_t>(item_at[p])];
-                if (std::isnan(v)) {
-                    best = p;
-                    best_v = v;
-                } else if (v > best_v) {
+                if (std::isnan(v) || v > best_v) {  // the first NaN wins, else the first maximum
                     best = p;
                     best_v = v;
                 }

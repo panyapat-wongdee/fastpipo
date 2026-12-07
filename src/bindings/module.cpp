@@ -46,7 +46,8 @@ nb::ndarray<nb::numpy, typename V::value_type> wrap(V&& vec,
                                                     std::initializer_list<std::size_t> shape) {
     using T = typename V::value_type;
     if (vec.empty()) vec.reserve(1);  // keep data() non-null for empty results
-    auto* owned = new V(std::move(vec));
+    // Every caller passes an rvalue vector, so the forwarding reference is only ever an rvalue.
+    auto* owned = new V(std::move(vec));  // NOLINT(bugprone-move-forwarding-reference)
     nb::capsule owner(owned, [](void* p) noexcept { delete static_cast<V*>(p); });
     return nb::ndarray<nb::numpy, T>(owned->data(), shape.size(), shape.begin(), owner);
 }
@@ -872,7 +873,7 @@ NB_MODULE(_core, m) {
             nb::arg("width"))
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
-    m.def("version", [] { return "0.10.0"; });
+    m.def("version", [] { return "0.11.0"; });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);
     m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),
@@ -969,6 +970,12 @@ NB_MODULE(_core, m) {
           nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));
 
     // Diagnostic: force the baseline (non-AVX2) pack loops; returns the previous setting.
+    m.def("_simd_info", [] {
+        nb::dict d;
+        d["pack_avx2"] = preprocess::detail::pack_avx2_active();
+        d["masks_avx2"] = masks::masks_avx2_active();
+        return d;
+    });
     m.def("_pack_set_simd", [](bool on) {
         const bool prev = preprocess::detail::simd_enabled();
         preprocess::detail::simd_enabled() = on;

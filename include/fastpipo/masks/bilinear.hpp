@@ -29,5 +29,7 @@ void bilinear(const float* src, std::int32_t in_h, std::int32_t in_w, std::ptrdi
 // Diagnostic switch: false forces the baseline loop (the AVX2 + FMA loop gives the same bits).
 // Returns a reference to the flag.
 std::atomic<bool>& masks_simd_enabled();
+// True when the AVX2 + FMA resize loop is compiled in, usable on this CPU and not switched off.
+bool masks_avx2_active();
 
 }  // namespace fastpipo::masks

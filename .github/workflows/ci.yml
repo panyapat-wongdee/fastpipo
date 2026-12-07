@@ -22,6 +22,8 @@ jobs:
     name: test (py${{ matrix.python }}, numpy ${{ matrix.numpy }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      FASTPIPO_EXPECT_AVX2: "1"  # the runner has AVX2: the dispatch must pick it (tests/python/test_simd_dispatch.py)
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +44,7 @@ jobs:
           python -m pip install -r requirements-build.txt "numpy${{ matrix.numpy }}"
           python -c "import numpy; print('numpy', numpy.__version__)"
       - name: Build and install FastPiPo
-        run: python -m pip install --no-build-isolation .
+        run: python -m pip install --no-build-isolation -C cmake.define.FASTPIPO_WARNINGS_AS_ERRORS=ON .
       - name: Install test requirements (NumPy stays as pinned)
         run: |
           python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
@@ -63,6 +65,14 @@ jobs:
         run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
       - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
         run: python benchmarks/python/v0_6_step0.py
+      - name: CMake package (install the core, build and run the consumer)
+        run: |
+          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-install --config Release --parallel
+          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
+          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
+          cmake --build build-consumer --config Release
+          ctest --test-dir build-consumer -C Release --output-on-failure
 
   test-arm:
     name: test (arm64, py3.12)
@@ -82,7 +92,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-build.txt "numpy<2.6"
       - name: Build and install FastPiPo
-        run: python -m pip install --no-build-isolation .
+        run: python -m pip install --no-build-isolation -C cmake.define.FASTPIPO_WARNINGS_AS_ERRORS=ON .
       - name: Install test requirements
         run: |
           python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
@@ -97,9 +107,154 @@ jobs:
         run: python benchmarks/python/v0_6_step0.py
       - name: C++ tests (NEON path)
         run: |
-          cmake -S . -B build-cpp -G Ninja -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build-cpp -G Ninja -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build-cpp
           ctest --test-dir build-cpp --output-on-failure
+      - name: CMake package (install the core, build and run the consumer)
+        run: |
+          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-install --config Release --parallel
+          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
+          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
+          cmake --build build-consumer --config Release
+          ctest --test-dir build-consumer -C Release --output-on-failure
+
+  test-platform:
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      FASTPIPO_EXPECT_AVX2: ${{ matrix.expect_avx2 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows, py3.12, numpy 2.x
+            runner: windows-2025
+            python: "3.12"
+            numpy: "<2.6"
+            expect_avx2: "1"
+          - name: windows, py3.10, numpy 1.26
+            runner: windows-2025
+            python: "3.10"
+            numpy: "==1.26.*"
+            expect_avx2: "1"
+          - name: macos-arm64, py3.12, numpy 2.x
+            runner: macos-15
+            python: "3.12"
+            numpy: "<2.6"
+            expect_avx2: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.txt
+            requirements-test.txt
+      - name: Install build tools and NumPy
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt "numpy${{ matrix.numpy }}"
+          python -c "import numpy; print('numpy', numpy.__version__)"
+      - name: Build and install FastPiPo
+        run: python -m pip install --no-build-isolation -C cmake.define.FASTPIPO_WARNINGS_AS_ERRORS=ON .
+      - name: Install test requirements (NumPy stays as pinned)
+        run: |
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          if [[ "${{ matrix.numpy }}" == "==1.26"* ]]; then
+            # Same workaround as the Linux job: sahi and opencv without dependency resolution.
+            python -m pip install -c constraints.txt $(grep -Ev '^(sahi|opencv-python)' requirements-test.txt) \
+              click fire pillow pyyaml requests tqdm matplotlib
+            python -m pip install --no-deps sahi==0.14.1 opencv-python==5.1.0.95
+          else
+            python -m pip install -c constraints.txt -r requirements-test.txt
+          fi
+      - name: Run tests
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Reference probes (exp slicing, sum order, NEP 50)
+        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
+      - name: Reference probes v0.5 (vectorized trig, sum order, floor mod, supervision operands)
+        run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
+      - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
+        run: python benchmarks/python/v0_6_step0.py
+      - name: C++ tests
+        run: |
+          cmake -S . -B build-cpp -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-cpp --config Release --parallel
+          ctest --test-dir build-cpp -C Release --output-on-failure
+      - name: CMake package (install the core, build and run the consumer)
+        run: |
+          cmake -S . -B build-install -DFASTPIPO_BUILD_PYTHON=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-install --config Release --parallel
+          cmake --install build-install --config Release --prefix "${{ github.workspace }}/prefix"
+          cmake -S tests/cmake/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/prefix"
+          cmake --build build-consumer --config Release
+          ctest --test-dir build-consumer -C Release --output-on-failure
+      - name: SIMD speed (GitHub runner, single machine; not a result)
+        if: runner.os == 'Windows' && matrix.python == '3.12'
+        run: python benchmarks/python/bench_simd.py
+
+  wheel-platform:
+    name: wheel (${{ matrix.name }}, cp312 abi3)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      CIBW_BUILD: cp312-*
+      PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            runner: windows-2025
+          - name: macos-arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: pypa/cibuildwheel@v4.3.5
+      - name: Check the wheel (stable ABI, metadata, contents)
+        shell: bash
+        run: |
+          python -m pip install abi3audit twine
+          python -m abi3audit --strict wheelhouse/*.whl
+          python -m twine check --strict wheelhouse/*.whl
+          python benchmarks/python/check_dist.py wheelhouse/*.whl
+
+  lint:
+    name: lint (clang-format, clang-tidy, mypy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.txt
+            requirements-lint.txt
+      - name: Install the pinned tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt -r requirements-lint.txt "numpy<2.6"
+          clang-format --version
+          clang-tidy --version
+      - name: clang-format
+        run: git ls-files 'include/*.hpp' 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'tests/cpp/*.hpp' | xargs clang-format --dry-run --Werror
+      - name: clang-tidy (core and bindings)
+        run: |
+          cmake -S . -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DPython_EXECUTABLE="$(which python)"
+          git ls-files 'src/core/*.cpp' 'src/bindings/*.cpp' | xargs -n1 clang-tidy -p build-tidy --quiet
+      - name: mypy
+        run: python -m mypy
 
   cpp-sanitizers:
     name: C++ tests (ASan + UBSan, ${{ matrix.build_type }})
@@ -115,7 +270,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build-san -G Ninja
-          -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
+          -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
       - name: Build

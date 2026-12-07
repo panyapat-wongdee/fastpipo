@@ -1,0 +1,4 @@
+# nanobind passes ndarray, tuple and handle objects by value by convention; they are cheap reference-counted
+# handles, so copies of them are not a cost.
+InheritParentConfig: true
+Checks: '-performance-unnecessary-value-param'

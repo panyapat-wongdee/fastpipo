@@ -35,6 +35,22 @@ A change to merge behavior needs a test that pins it: a hand-checked case in `te
 golden test against the reference library when the behavior comes from SAHI or supervision.
 `docs/semantics.md` is the specification of what is reproduced; update it with the code.
 
+## Checks
+
+The `lint` job in CI runs three checks with the versions pinned in `requirements-lint.txt`:
+
+```bash
+pip install -r requirements-lint.txt
+git ls-files 'include/*.hpp' 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'tests/cpp/*.hpp' | xargs clang-format -i   # layout
+cmake -S . -B build-tidy -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && git ls-files 'src/core/*.cpp' 'src/bindings/*.cpp' | xargs -n1 clang-tidy -p build-tidy   # .clang-tidy
+python -m mypy                                                                                           # Python types
+```
+
+Never change arithmetic or evaluation order to silence a clang-tidy finding: the results are bit-exact
+against the references. Suppress it with a `NOLINT(<check>)` comment that gives the reason.
+`.git-blame-ignore-revs` lists the formatting commits; `git config blame.ignoreRevsFile .git-blame-ignore-revs`
+makes `git blame` skip them.
+
 ## Pull requests
 
 - Keep each pull request to one change, with a short description of why.

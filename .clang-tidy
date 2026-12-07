@@ -1,0 +1,30 @@
+# Run by the lint job (ci.yml) over src/core and src/bindings; see CONTRIBUTING.md, "Checks".
+# The numeric code stays untouched where a check only restates a style choice, so those checks are off,
+# each with its reason. Findings in arithmetic or evaluation order are never "fixed" to silence a check.
+#
+# -bugprone-easily-swappable-parameters: the geometry and kernel signatures take runs of same-type
+#   scalars (x1, y1, x2, y2) by design.
+# -bugprone-implicit-widening-of-multiplication-result, -bugprone-narrowing-conversions: index arithmetic
+#   mixes int32, int64 and size_t on purpose and is covered by the sanitizer tests.
+# -bugprone-exception-escape: the C++ API throws std::invalid_argument for bad input.
+# -bugprone-signed-bitwise: flags every `& 3`, `~i` and `int64_t{1} << 29` on a small non-negative integer,
+#   all well defined.
+# -performance-enum-size: the enums cross the binding layer as ints; narrowing them gains nothing.
+# -portability-avoid-pragma-once: every supported compiler implements it.
+# -portability-simd-intrinsics: the AVX2 loops are deliberate x86 code behind a run-time CPU check.
+Checks: >
+  bugprone-*,
+  performance-*,
+  clang-analyzer-*,
+  portability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -bugprone-exception-escape,
+  -bugprone-signed-bitwise,
+  -performance-enum-size,
+  -portability-avoid-pragma-once,
+  -portability-simd-intrinsics
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(include/fastpipo|src/core)/'
+FormatStyle: file

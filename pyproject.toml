@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fastpipo"
-version = "0.10.0"
+version = "0.11.0"
 description = "Fast pre/post-processing for deployed vision models: merging of tiled detections."
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # FastPiPo is MIT; the compiled extension also contains nanobind (BSD-3-Clause)
@@ -61,6 +61,15 @@ test-command = "pytest tests/python -q -p no:cacheprovider --ignore=tests/python
 environment = { PIP_CONSTRAINT = "/project/requirements-build.txt" }
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
+
+[tool.cibuildwheel.macos]
+# Apple silicon only; the oldest macOS with arm64 is 11.0. The workflows set PIP_CONSTRAINT (the pinned build
+# tools) in the job environment: on macOS and Windows the host environment reaches the build.
+archs = ["arm64"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

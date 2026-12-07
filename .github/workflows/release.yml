@@ -6,7 +6,7 @@ name: Release
 # - Manual run: builds and tests only, or publishes to TestPyPI when target is "testpypi".
 # PyPI and TestPyPI use trusted publishing (no API token): the project must list this workflow
 # (release.yml) and the environment (pypi or testpypi) as a trusted publisher.
-# The golden tests run against the built x86_64 wheel before anything is published. Push tags one at a time
+# The golden tests run against the built x86_64, macOS arm64 and Windows wheels before anything is published. Push tags one at a time
 # (GitHub starts no workflow when more than three tags are pushed at once); see CONTRIBUTING.md, "Releasing".
 
 on:
@@ -54,9 +54,26 @@ jobs:
             arch: x86_64
           - runner: ubuntu-24.04-arm
             arch: aarch64
+          - runner: macos-15
+            arch: arm64
+          - runner: windows-2025
+            arch: AMD64
+    env:
+      # Linux builds run in a container and set this in pyproject.toml; macOS and Windows read the host environment.
+      PIP_CONSTRAINT: ${{ github.workspace }}/requirements-build.txt
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - uses: pypa/cibuildwheel@v4.3.5
+      - name: Check the wheels (stable ABI, metadata, contents)
+        shell: bash
+        run: |
+          python -m pip install abi3audit twine
+          python -m abi3audit --strict wheelhouse/*abi3*.whl
+          python -m twine check --strict wheelhouse/*.whl
+          python benchmarks/python/check_dist.py wheelhouse/*.whl
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.arch }}
@@ -117,10 +134,55 @@ jobs:
         # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
 
+  golden-platform:
+    name: Golden tests on the built wheel (${{ matrix.name }})
+    needs: [wheels]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The list of ci.yml; the model runtimes are not installed on these platforms.
+      FASTPIPO_REQUIRE_REFERENCES: sahi,supervision,numba,ensemble_boxes,hypothesis,shapely,cv2
+      FASTPIPO_EXPECT_AVX2: ${{ matrix.expect_avx2 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            runner: macos-15
+            artifact: wheels-arm64
+            wheel: "*cp312-abi3-macosx*arm64.whl"
+            expect_avx2: "0"
+          - name: windows
+            runner: windows-2025
+            artifact: wheels-AMD64
+            wheel: "*cp312-abi3-win_amd64.whl"
+            expect_avx2: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: wheelhouse
+      - name: Install the wheel and the references
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install wheelhouse/${{ matrix.wheel }}
+          python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
+          python -m pip install -c constraints.txt -r requirements-test.txt
+      - name: Run the tests against the installed wheel
+        # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
+        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+
   publish-testpypi:
     name: Publish to TestPyPI
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
-    needs: [wheels, sdist, golden]
+    needs: [wheels, sdist, golden, golden-platform]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -141,7 +203,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     if: github.event_name == 'push'
-    needs: [check-version, wheels, sdist, golden]
+    needs: [check-version, wheels, sdist, golden, golden-platform]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:

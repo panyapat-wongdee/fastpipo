@@ -53,9 +53,9 @@ backends, on supervision, and on real VisDrone detections.
 pip install fastpipo
 ```
 
-Wheels are published for Linux (glibc 2.28 or newer, and musl, x86_64 and aarch64) and Python 3.10 to 3.14.
-On other platforms pip builds from the source distribution, which needs a C++17 compiler; macOS
-and Windows builds are not tested in CI yet.
+Wheels are published for Linux (glibc 2.28 or newer, and musl, x86_64 and aarch64), macOS arm64 (11.0 or newer)
+and Windows x86_64, for Python 3.10 to 3.14. On other platforms pip builds from the source distribution, which
+needs a C++17 compiler.
 
 From a clone of this repository (needs a C++17 compiler, CMake 3.26 or newer, and Python 3.10 or
 newer):
@@ -263,6 +263,30 @@ ensemble-boxes' exact result.
 `(N, 6)` arrays are rejected, because they are the shape of SAHI predictions. The other functions (`nms`, `greedy_nmm`,
 `soft_nms`, ...) raise `NotImplementedError` on these shapes: no reference defines them there. 3D `conf_type` is `avg` or
 `max`; 1D has all four of ensemble-boxes.
+
+## Using the C++ library
+
+The core has no Python dependency. Install it with CMake and link the exported target:
+
+```bash
+cmake -S . -B build -DFASTPIPO_BUILD_PYTHON=OFF
+cmake --build build
+cmake --install build --prefix /path/to/prefix
+```
+
+```cmake
+find_package(fastpipo 0.11 CONFIG REQUIRED)   # 0.x: a request for 0.11 accepts 0.11.x only
+target_link_libraries(app PRIVATE fastpipo::fastpipo)
+```
+
+```cpp
+#include "fastpipo/merge.hpp"
+// fastpipo::merge<fastpipo::HbbGeometry<float>, float>(boxes, scores, class_ids, n, options);
+```
+
+The target carries `-ffp-contract=off` (`/fp:precise` on MSVC) as a public compile option. Keep it: the geometry
+classes are header templates, and a fused multiply-add in your own instantiation would change the bits that the golden
+tests pin. `tests/cmake/consumer/` is a complete example and runs in CI.
 
 ## Preprocessing
 

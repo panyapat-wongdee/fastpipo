@@ -49,11 +49,7 @@ if(NOT FASTPIPO_BUILD_PYTHON)
 endif()
 
 # ---- Python extension ----
-set(_fpp_py_components Interpreter Development.Module)
-if(NOT CMAKE_VERSION VERSION_LESS 3.26)
-  list(APPEND _fpp_py_components Development.SABIModule)
-endif()
-find_package(Python 3.10 COMPONENTS ${_fpp_py_components} REQUIRED)
+find_package(Python 3.10 COMPONENTS Interpreter Development.Module Development.SABIModule REQUIRED)
 
 execute_process(
   COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir

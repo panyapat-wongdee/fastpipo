@@ -95,7 +95,7 @@ class Preprocessor:
 
         self.resize = resize
         self.input_order, self.output_order = input_order, output_order
-        self.gray_to_3ch = _check_bool(gray_to_3ch, "gray_to_3ch")
+        self.gray_to_3ch = gray_to_3ch
         self.layout, self.dtype, self.quantize = layout, dtype, quantize
         self.normalize = resolve_normalize(normalize, output_order)
         self._channels = _OUT_CHANNELS[output_order]

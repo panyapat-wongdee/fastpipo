@@ -102,3 +102,20 @@ TEST_CASE("eb_fuse accepts null class ids as one class and rejects a non-permuta
     REQUIRE_THROWS_AS(eb_nms<double>(boxes.data(), scores.data(), nullptr, 2, 0.5, PairSearch::Auto, visit.data()),
                       std::invalid_argument);
 }
+
+TEST_CASE("check helpers reject null pointers", "[checks]") {
+    REQUIRE_THROWS_AS(detail::require_permutation(nullptr, 2, "order"), std::invalid_argument);
+    REQUIRE_THROWS_AS(detail::require_indices(nullptr, 2, 5, "i"), std::invalid_argument);
+    REQUIRE_NOTHROW(detail::require_permutation(nullptr, 0, "order"));
+}
+
+TEST_CASE("sv_decay_sum rejects a rank that is not a permutation", "[checks]") {
+    PairList<float> pairs;
+    pairs.i = {0};
+    pairs.j = {1};
+    pairs.value = {0.5f};
+    const std::vector<std::int64_t> good = {0, 1}, bad = {0, 0}, range = {0, 5};
+    REQUIRE_NOTHROW(sv_decay_sum<float>(pairs, good.data(), 2));
+    REQUIRE_THROWS_AS(sv_decay_sum<float>(pairs, bad.data(), 2), std::invalid_argument);
+    REQUIRE_THROWS_AS(sv_decay_sum<float>(pairs, range.data(), 2), std::invalid_argument);
+}

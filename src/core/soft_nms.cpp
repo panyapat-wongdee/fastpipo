@@ -283,6 +283,9 @@ PairList<double> eb_overlap_pairs(const T* boxes, const std::int64_t* class_ids,
 
 template <typename W>
 std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, std::size_t n) {
+    detail::require_permutation(rank, n, "rank");
+    detail::require_indices(pairs.i.data(), pairs.i.size(), n, "pairs.i");
+    detail::require_indices(pairs.j.data(), pairs.j.size(), n, "pairs.j");
     std::vector<W> s(n, W(0));
     const std::size_t e = pairs.i.size();
     // Counting sort of the pairs by the rank of their earlier box.
@@ -337,6 +340,8 @@ PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* clas
 template <typename S>
 SelectResult<S> soft_select(const S* scores, const std::int64_t* class_ids, std::size_t n,
                             const PairList<double>& pairs, const double* weights, SelectMode mode) {
+    // No finiteness check on purpose: the ensemble-boxes drop-in reproduces the reference for -inf and NaN scores
+    // (tests/python/golden/test_ensemble_boxes_dropin.py), and the heap falls back to the scan for them.
     SelectResult<S> out;
     out.scores.assign(scores, scores + n);
     out.layout.reserve(n);

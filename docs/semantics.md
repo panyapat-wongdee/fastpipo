@@ -178,6 +178,14 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 - Properties: NMS output is a subset of the input, greedy NMM groups do not overlap, results do not depend on input order (after sorting with the tie-breaking rule)
 - Run with ASan/UBSan in CI
 
+## Input validation of the native API (v0.9)
+
+- `fpp.*`, `merge_tiles`, `ImageMeta` / `BatchMeta`, `Normalize.per_image`, `Letterbox`, `Preprocessor` and `Tiles` apply these rules; the drop-ins in `fastpipo.sahi`, `fastpipo.supervision` and `fastpipo.ensemble_boxes` keep the reference library's handling.
+- Boxes and scores are integer, unsigned or float arrays, or lists of numbers. Complex, bool, string and object arrays raise `TypeError`.
+- An empty list or a `(0,)` array is N = 0 and gives the same result as an `(0, 4)` input.
+- Boolean options (`class_agnostic`, `recheck_match`, `allows_overflow`, `clip`, `square`, `center`, `scaleup`, `gray_to_3ch`, `per_channel`, `has_full_image`) accept `bool` and `np.bool_` only; `"no"`, `1` or `None` raise `TypeError`.
+- NaN or inf in boxes or scores raises `ValueError`. The C++ core repeats the checks it depends on (finite scores where it sorts, threshold ranges, permutations, indices) and throws `std::invalid_argument`.
+
 ## Tile layout
 
 `fpp.tile_grid` reproduces the tile rectangles (`x1, y1, x2, y2`, row-major order, rows outer) of SAHI and supervision exactly, selected by `semantics`. Image shapes and tile sizes are `(height, width)` in the FastPiPo API.

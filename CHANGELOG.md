@@ -16,7 +16,7 @@ release workflow. No golden or bit-exact result changed.
   C++ kernels raise `ValueError` instead of wrapping.
 - The C++ core checks its own preconditions (finite scores and boxes, thresholds in range, permutations and indices), so
   a caller that skips the Python layer gets `ValueError` instead of undefined behavior. A negative threshold with
-  supervision semantics no longer gives different results with and without the grid.
+  supervision semantics used to give different results with and without the grid; it now raises `ValueError`.
 - `pack` clamps out-of-range and NaN values to the range of the target integer type on every path (it wrapped on x86,
   saturated on ARM and disagreed between the scalar and AVX2 loops). The SIMD on/off switches are atomic.
 - `fpp.nms([], [])`, `np.array([])` and `ImageMeta.to_original([])` mean N = 0 instead of raising "got (0,)".

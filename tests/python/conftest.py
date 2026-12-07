@@ -14,8 +14,6 @@ if str(ROOT) not in sys.path:
 # hypothesis profiles: "ci" is deterministic and bounded; "explore" is for local bug hunting
 # (HYPOTHESIS_PROFILE=explore pytest tests/python/property).
 try:
-    import os
-
     from hypothesis import HealthCheck, settings
 
     settings.register_profile(

@@ -490,6 +490,13 @@ Limits, stated plainly:
   1.3× to 6× faster than powerboxes' `rtree_nms` from 1,000 boxes on these test sets.
 - All numbers are single-machine measurements; synthetic sets are not evidence about real data.
 
+## Input rules
+
+Boxes and scores are numeric arrays or lists of numbers (`TypeError` for complex, bool, string and object arrays), an empty
+list means no detections, NaN or inf raises `ValueError`, and boolean options such as `class_agnostic` must be `True` or
+`False` (`TypeError` otherwise). The drop-ins for SAHI, supervision and ensemble-boxes keep the library's own handling. Details:
+[docs/semantics.md](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/semantics.md).
+
 ## Testing
 
 ```bash

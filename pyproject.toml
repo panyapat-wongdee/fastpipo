@@ -7,7 +7,7 @@ name = "fastpipo"
 version = "0.9.0"
 description = "Fast pre/post-processing for deployed vision models: merging of tiled detections."
 readme = "README.md"
-license = "MIT"
+license = "MIT AND BSD-3-Clause"  # FastPiPo is MIT; the compiled extension also contains nanobind (BSD-3-Clause)
 license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Panyapat Wongdee" }]
 requires-python = ">=3.10"

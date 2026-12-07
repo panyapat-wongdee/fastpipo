@@ -31,7 +31,7 @@ def test_special_cases_match_sahi(name, backend):
 def test_threshold_boundary(metric, where, backend):
     arr = sm.boundary_case(metric, where)
     sm.compare(METHOD, arr, metric, 0.5, False, check_ambiguity=False)
-    keep = fpp.nms(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric)
+    keep = fpp.nms(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric).keep
     assert keep.tolist() == ([0, 1] if where == "below" else [0])  # equality suppresses
 
 
@@ -70,5 +70,5 @@ def test_postprocess_class_matches_sahi(backend):
     arr, _ = sm.build("seam", "small", "iou", False, 0.5)
     preds = sm.ref.to_object_predictions(arr)
     expected = NMSPostprocess(match_threshold=0.5, match_metric="IOU", class_agnostic=False)(list(preds))
-    r = fpp.nms(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou")
+    r = fpp.nms(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou").keep
     assert [preds[i] for i in r] == expected

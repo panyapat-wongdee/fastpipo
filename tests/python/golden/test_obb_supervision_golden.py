@@ -54,7 +54,7 @@ def test_obb_nms_matches_supervision(n, dtype, shift, thr, metric, agnostic):
     corners, env, scores, classes = make(n, dtype, shift)
     cls_col = np.zeros(n) if agnostic else classes
     ref = oriented_box_non_max_suppression(predictions(env, scores, cls_col), corners, thr, METRIC[metric])
-    got = fpp.nms(corners, scores, classes, threshold=thr, metric=metric, class_agnostic=agnostic)
+    got = np.sort(fpp.nms(corners, scores, classes, threshold=thr, metric=metric, class_agnostic=agnostic).keep)
     assert np.array_equal(np.nonzero(ref)[0], got)
     # The Detections wrapper agrees as well.
     out = detections(corners, env, scores, classes).with_nms(
@@ -101,7 +101,7 @@ def test_obb_winding_matches_supervision(dtype, metric):
     assert np.array_equal(got.xyxy, ref.xyxy)
     assert np.array_equal(got.scores, ref.confidence)
     nms = oriented_box_non_max_suppression(predictions(env, scores, classes), corners, 0.4, METRIC[metric])
-    assert np.array_equal(np.nonzero(nms)[0], fpp.nms(corners, scores, classes, threshold=0.4, metric=metric))
+    assert np.array_equal(np.nonzero(nms)[0], np.sort(fpp.nms(corners, scores, classes, threshold=0.4, metric=metric).keep))
 
 
 def test_obb_default_xyxy_is_the_corner_envelope():
@@ -160,12 +160,16 @@ def test_obb_merge_tiles_matches_slicer_filter(dtype, offset_dtype):
             ref = merged.with_nms(threshold=0.4, overlap_metric=OverlapMetric.IOU)
             got = fpp.merge_tiles(corners, all_scores, classes, counts, offsets, threshold=0.4, metric="iou",
                                   method="nms")
-        assert np.array_equal(got.boxes, ref.data["xyxyxyxy"]), method
+        if method == "nms":  # supervision's NMS filter keeps input order
+            o = np.argsort(got.keep)
+        else:
+            o = slice(None)
+        assert np.array_equal(got.boxes[o], ref.data["xyxyxyxy"]), method
         assert got.boxes.dtype == ref.data["xyxyxyxy"].dtype
-        assert np.array_equal(got.xyxy, ref.xyxy)
+        assert np.array_equal(got.xyxy[o], ref.xyxy)
         assert got.scores.dtype == ref.confidence.dtype, method
-        assert np.array_equal(got.scores, ref.confidence)
-        assert np.array_equal(got.class_ids, ref.class_id)
+        assert np.array_equal(got.scores[o], ref.confidence)
+        assert np.array_equal(got.class_ids[o], ref.class_id)
 
 
 def _two_boxes(dtype):
@@ -194,4 +198,4 @@ def test_obb_score_dtype_follows_supervision(dtype):
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_obb_nms_score_dtype_is_the_input_dtype(dtype):
     corners, scores = _two_boxes(dtype)
-    assert fpp.nms_result(corners, scores, threshold=0.5).scores.dtype == dtype
+    assert fpp.nms(corners, scores, threshold=0.5).scores.dtype == dtype

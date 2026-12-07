@@ -140,4 +140,5 @@ def test_merge_tiles_masks_equal_slicer():
     own_nms = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
                                  overlap_filter=sv.OverlapFilter.NON_MAX_SUPPRESSION, iou_threshold=0.3, overlap_metric="IOS")
     want = own_nms(image)
-    assert np.array_equal(n.boxes, want.xyxy) and np.array_equal(n.masks.to_dense(), np.asarray(want.mask))
+    o = np.argsort(n.keep)  # supervision's NMS filter keeps input order
+    assert np.array_equal(n.boxes[o], want.xyxy) and np.array_equal(n.masks.to_dense()[o], np.asarray(want.mask))

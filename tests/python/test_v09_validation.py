@@ -22,7 +22,7 @@ def _meta():
 
 # Each entry calls one native function with (boxes, scores).
 FUNCTIONS = {
-    "nms": lambda b, s: fpp.nms(b, s),
+    "nms": lambda b, s: fpp.nms(b, s).keep,
     "greedy_nmm": lambda b, s: fpp.greedy_nmm(b, s),
     "nmm": lambda b, s: fpp.nmm(b, s),
     "soft_nms": lambda b, s: fpp.soft_nms(b, s),
@@ -60,7 +60,7 @@ def test_empty_list_is_n_zero(name):
 
 
 def test_empty_np_array_of_shape_0_is_n_zero():
-    assert fpp.nms(np.array([]), np.array([])).shape == (0,)
+    assert fpp.nms(np.array([]), np.array([])).keep.shape == (0,)
 
 
 def test_empty_list_in_image_meta():
@@ -122,7 +122,7 @@ def test_lists_int_and_float16_still_work(name):
 
 
 BOOL_CALLS = {
-    "nms": lambda v: fpp.nms(BOXES, SCORES, CLASSES, class_agnostic=v),
+    "nms": lambda v: fpp.nms(BOXES, SCORES, CLASSES, class_agnostic=v).keep,
     "greedy_nmm": lambda v: fpp.greedy_nmm(BOXES, SCORES, CLASSES, class_agnostic=v),
     "nmm": lambda v: fpp.nmm(BOXES, SCORES, CLASSES, class_agnostic=v),
     "soft_nms": lambda v: fpp.soft_nms(BOXES, SCORES, CLASSES, class_agnostic=v),

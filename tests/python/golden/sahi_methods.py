@@ -18,7 +18,7 @@ import sahi_reference as ref
 MAX_DROPPED_SHARE = 0.05
 DATASETS = ("uniform", "seam", "clustered", "mixed_scale", "dense_cluster")
 GENERATORS = {name: getattr(datasets, name) for name in DATASETS}
-FPP = {"nms": fpp.nms_result, "greedy_nmm": fpp.greedy_nmm, "nmm": fpp.nmm}
+FPP = {"nms": fpp.nms, "greedy_nmm": fpp.greedy_nmm, "nmm": fpp.nmm}
 
 
 def matrix(include_dense_cluster=False):

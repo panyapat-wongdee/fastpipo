@@ -18,11 +18,11 @@ def boxes_of(spans, y=(0, 1)):
 def test_nms_mask_suppresses_by_mask_not_box():
     # identical boxes, disjoint masks: nothing is suppressed
     boxes = np.array([[0, 0, 30, 1]] * 2, np.float32)
-    keep = fpp.nms(boxes, [0.9, 0.8], masks=strips(30, [(0, 10), (20, 30)]), semantics="supervision")
+    keep = fpp.nms(boxes, [0.9, 0.8], masks=strips(30, [(0, 10), (20, 30)]), semantics="supervision").keep
     assert keep.tolist() == [0, 1]
     # disjoint boxes, masks that spill out of their boxes and overlap: suppressed
     boxes = np.array([[0, 0, 5, 1], [25, 0, 30, 1]], np.float32)
-    keep = fpp.nms(boxes, [0.9, 0.8], masks=strips(30, [(0, 30), (0, 30)]))
+    keep = fpp.nms(boxes, [0.9, 0.8], masks=strips(30, [(0, 30), (0, 30)])).keep
     assert keep.tolist() == [0]
 
 
@@ -30,7 +30,7 @@ def test_empty_masks_never_suppress_or_merge():
     spans = [(0, 0), (0, 10), (0, 10)]
     m = strips(20, spans)
     b = boxes_of([(0, 10)] * 3)
-    keep = fpp.nms(b, [0.99, 0.9, 0.8], masks=m, threshold=0.0)
+    keep = fpp.nms(b, [0.99, 0.9, 0.8], masks=m, threshold=0.0).keep
     assert keep.tolist() == [0, 1]  # the empty mask (best score) suppressed nothing; 2 duplicates 1
     r = fpp.greedy_nmm(b, [0.99, 0.9, 0.8], masks=m, threshold=0.0, metric="iou")
     assert r.keep.tolist() == [0, 1]
@@ -42,8 +42,8 @@ def test_empty_masks_never_suppress_or_merge():
 def test_threshold_operators():
     m = strips(10, [(0, 6), (2, 8)])  # inter 4, union 8: IoU exactly 0.5
     b = boxes_of([(0, 6), (2, 8)])
-    assert fpp.nms(b, [0.9, 0.8], masks=m, threshold=0.5, metric="iou").tolist() == [0, 1]
-    assert fpp.nms(b, [0.9, 0.8], masks=m, threshold=0.4999, metric="iou").tolist() == [0]
+    assert fpp.nms(b, [0.9, 0.8], masks=m, threshold=0.5, metric="iou").keep.tolist() == [0, 1]
+    assert fpp.nms(b, [0.9, 0.8], masks=m, threshold=0.4999, metric="iou").keep.tolist() == [0]
     assert len(fpp.greedy_nmm(b, [0.9, 0.8], masks=m, threshold=0.5, metric="iou").keep) == 1
     assert len(fpp.greedy_nmm(b, [0.9, 0.8], masks=m, threshold=0.51, metric="iou").keep) == 2
 
@@ -80,8 +80,8 @@ def test_output_form_follows_input():
     assert isinstance(rc.masks, fpp.CropMasks)
     assert np.array_equal(rc.masks.to_dense(), rd.masks)
     assert np.array_equal(rc.boxes, rd.boxes) and np.array_equal(rc.scores, rd.scores)
-    nd = fpp.nms_result(b, s, masks=dense, threshold=0.3, metric="iou")
-    nc = fpp.nms_result(b, s, masks=fpp.CropMasks.from_dense(dense), threshold=0.3, metric="iou")
+    nd = fpp.nms(b, s, masks=dense, threshold=0.3, metric="iou")
+    nc = fpp.nms(b, s, masks=fpp.CropMasks.from_dense(dense), threshold=0.3, metric="iou")
     assert isinstance(nc.masks, fpp.CropMasks) and np.array_equal(nc.masks.to_dense(), nd.masks)
     assert np.array_equal(nd.masks, dense[nd.keep])
 
@@ -93,7 +93,7 @@ def test_semantics_sahi_with_masks_raises():
         with pytest.raises(ValueError, match="FastGreedyNMMPostprocess"):
             fpp.greedy_nmm(b, [0.9], masks=m, semantics=sem)
         with pytest.raises(ValueError, match="FastGreedyNMMPostprocess"):
-            fpp.nms(b, [0.9], masks=m, semantics=sem)
+            fpp.nms(b, [0.9], masks=m, semantics=sem).keep
     with pytest.raises(ValueError):
         fpp.greedy_nmm(np.zeros((1, 4, 2), np.float32), [0.9], masks=m)
 
@@ -106,9 +106,9 @@ def test_nmm_has_no_masks():
 def test_masks_length_mismatch_raises():
     b = boxes_of([(0, 5), (1, 6)])
     with pytest.raises(ValueError):
-        fpp.nms(b, [0.9, 0.8], masks=strips(10, [(0, 5)]))
+        fpp.nms(b, [0.9, 0.8], masks=strips(10, [(0, 5)])).keep
     with pytest.raises(ValueError):
-        fpp.nms(b, [0.9, 0.8], masks=strips(10, [(0, 5), (1, 6)]).astype(np.uint8))
+        fpp.nms(b, [0.9, 0.8], masks=strips(10, [(0, 5), (1, 6)]).astype(np.uint8)).keep
     with pytest.raises(ValueError):
         fpp.soft_nms(b, [0.9, 0.8], masks=strips(10, [(0, 5)]))
 

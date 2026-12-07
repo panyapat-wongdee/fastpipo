@@ -84,7 +84,7 @@ def nms(
         threshold=threshold,
         metric=metric,
         class_agnostic=bool(class_agnostic),
-    )
+    ).keep
 
 
 class _FastPostprocess:

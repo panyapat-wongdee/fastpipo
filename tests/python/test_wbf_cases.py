@@ -103,7 +103,7 @@ def test_wbf_eb_groups_partition(seed, n, mode):
 
 @pytest.mark.parametrize("shape", [(3, 2), (3, 2, 3)])
 @pytest.mark.parametrize(
-    "name", ["nms", "nms_result", "greedy_nmm", "nmm", "soft_nms", "non_maximum_weighted", "merge_tiles"]
+    "name", ["nms", "greedy_nmm", "nmm", "soft_nms", "non_maximum_weighted", "merge_tiles"]
 )
 def test_nd_shapes_rejected(name, shape):
     boxes = np.full(shape, 0.5)

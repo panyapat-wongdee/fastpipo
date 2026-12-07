@@ -43,7 +43,7 @@ def test_nms_matches_torchvision(name, n, agnostic, threshold, record_property):
         expected = tv_ops.nms(tb, ts, threshold)
     else:
         expected = tv_ops.batched_nms(tb, ts, torch.from_numpy(classes), threshold)
-    got = fpp.nms(boxes, scores, None if agnostic else classes, threshold=threshold, metric="iou")
+    got = fpp.nms(boxes, scores, None if agnostic else classes, threshold=threshold, metric="iou").keep
     assert sorted(got.tolist()) == sorted(expected.tolist())
 
 
@@ -53,4 +53,4 @@ def test_iou_equal_threshold_differs():
     scores = np.array([0.9, 0.8], dtype=np.float32)
     tv = tv_ops.nms(torch.from_numpy(boxes), torch.from_numpy(scores), 0.5)
     assert tv.tolist() == [0, 1]
-    assert fpp.nms(boxes, scores, None, threshold=0.5, metric="iou").tolist() == [0]
+    assert fpp.nms(boxes, scores, None, threshold=0.5, metric="iou").keep.tolist() == [0]

@@ -16,6 +16,7 @@ from ._api import (
     _check_finite,
     _check_options,
     _empty_result,
+    _nms_reorder,
     _prepare_boxes,
     _prepare_class_ids,
     _prepare_scores,
@@ -116,7 +117,7 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
     indptr = np.zeros(len(keep) + 1, dtype=np.int64)
     np.cumsum(sizes, out=indptr[1:])
     out_masks = _like_input(crops.select(keep), was_dense) if build_masks else None
-    return MergeResult(
+    result = MergeResult(
         boxes=np.ascontiguousarray(b[keep]),
         scores=np.ascontiguousarray(s[keep]),
         class_ids=np.zeros(len(keep), dtype=np.int64) if c is None else np.ascontiguousarray(c[keep]),
@@ -124,6 +125,7 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
         groups=with_keeper(keep, indptr, indices.astype(np.int64), np.zeros(indices.shape[0], dtype=np.bool_)),
         masks=out_masks,
     )
+    return _nms_reorder(result, class_agnostic)
 
 
 def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_agnostic, semantics) -> MergeResult:

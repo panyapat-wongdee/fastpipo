@@ -74,7 +74,7 @@ def test_dense_tiles_give_dense_output_and_match_manual_paste():
     assert isinstance(r.masks, np.ndarray) and r.masks.shape == (len(r.keep), 20, 45)
     assert np.array_equal(r.masks, full[r.keep])
     shifted = boxes + np.repeat(np.concatenate([offs, offs], axis=1), counts, axis=0)
-    want = fpp.nms(shifted, scores, None, masks=full, semantics="supervision")
+    want = fpp.nms(shifted, scores, None, masks=full, semantics="supervision").keep
     assert np.array_equal(r.keep, want)
 
 

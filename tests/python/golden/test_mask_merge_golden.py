@@ -68,9 +68,9 @@ def test_nms_matches_supervision(n, seed, metric, agnostic, thr):
     want = np.flatnonzero(
         ian.mask_non_max_suppression(predictions(b, s, c, agnostic), m, thr, overlap_metric=METRICS[metric])
     )
-    got = fpp.nms(b, s, c, masks=m, threshold=thr, metric=metric, class_agnostic=agnostic)
+    got = np.sort(fpp.nms(b, s, c, masks=m, threshold=thr, metric=metric, class_agnostic=agnostic).keep)
     assert np.array_equal(got, want)
-    gc = fpp.nms(b, s, c, masks=fpp.CropMasks.from_dense(m), threshold=thr, metric=metric, class_agnostic=agnostic)
+    gc = np.sort(fpp.nms(b, s, c, masks=fpp.CropMasks.from_dense(m), threshold=thr, metric=metric, class_agnostic=agnostic).keep)
     assert np.array_equal(gc, want)
     # through Detections, dense and CompactMask
     det = sv.Detections(xyxy=b, mask=m, confidence=s, class_id=c)
@@ -129,7 +129,7 @@ def test_five_and_six_columns_without_classes():
     pred5 = predictions(b, s, None, False)
     assert pred5.shape[1] == 5
     want = np.flatnonzero(ian.mask_non_max_suppression(pred5, m, 0.3))
-    assert np.array_equal(fpp.nms(b, s, masks=m, threshold=0.3, metric="iou"), want)
+    assert np.array_equal(np.sort(fpp.nms(b, s, masks=m, threshold=0.3, metric="iou").keep), want)
 
 
 # The pixel-count type switches to float64 above 2**24 pixels: exactly 2**24 stays float32.
@@ -149,7 +149,7 @@ def test_count_type_boundary(side, metric):
     mt = METRICS[metric]
     for thr in (0.3, 0.9999999):
         want = np.flatnonzero(ian.mask_non_max_suppression(pred, m, thr, overlap_metric=mt))
-        assert np.array_equal(fpp.nms(b, s, masks=m, threshold=thr, metric=metric), want)
+        assert np.array_equal(np.sort(fpp.nms(b, s, masks=m, threshold=thr, metric=metric).keep), want)
         wg = ian.mask_non_max_merge(pred, m, thr, overlap_metric=mt)
         r = fpp.greedy_nmm(b, s, masks=m, threshold=thr, metric=metric)
         assert r.keep.tolist() == [g[0] for g in wg]

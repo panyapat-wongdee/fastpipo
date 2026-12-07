@@ -34,10 +34,10 @@ def test_nms_matches_supervision(dataset, dtype, threshold, metric, agnostic, re
     arr, boxes, scores, classes = make(dataset, 2000, dtype)
     sv_arr = arr.astype(dtype)
     mask = ref.sv_nms_mask(sv_arr, metric, threshold, agnostic)
-    keep = fpp.nms(
+    keep = np.sort(fpp.nms(
         boxes, scores, classes, threshold=threshold, metric=metric, class_agnostic=agnostic,
         semantics="supervision",
-    )
+    ).keep)  # the reference returns a mask: input order
     assert keep.tolist() == np.flatnonzero(mask).tolist()
     record_property("near_threshold_pairs", ref.ambiguous_pairs(arr, metric, threshold, agnostic, semantics="supervision").shape[0])
 
@@ -77,7 +77,7 @@ def test_detections_outputs_match(dataset, dtype, threshold, metric, agnostic, m
     expected = ref.sv_with(method, det, metric, threshold, agnostic)
     kw = dict(threshold=threshold, metric=metric, class_agnostic=agnostic, semantics="supervision")
     if method == "nms":
-        keep = fpp.nms(boxes, scores, classes, **kw)
+        keep = np.sort(fpp.nms(boxes, scores, classes, **kw).keep)
         assert np.array_equal(expected.xyxy, boxes[keep]) and np.array_equal(expected.confidence, scores[keep])
         assert expected.xyxy.dtype == boxes.dtype
         return

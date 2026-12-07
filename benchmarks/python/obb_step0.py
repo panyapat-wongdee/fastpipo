@@ -95,7 +95,7 @@ def main():
             "sv_obb_nmm": lambda: obb.with_nmm(threshold=0.5),
             "sv_hbb_nms": lambda: hbb.with_nms(threshold=0.5),
             "sv_hbb_nmm": lambda: hbb.with_nmm(threshold=0.5),
-            "fpp_hbb_nms_sv": lambda: fpp.nms(env, scores, classes, threshold=0.5, semantics="supervision"),
+            "fpp_hbb_nms_sv": lambda: fpp.nms(env, scores, classes, threshold=0.5, semantics="supervision").keep,
             "fpp_hbb_greedy_nmm_sv": lambda: fpp.greedy_nmm(env, scores, classes, threshold=0.5,
                                                             semantics="supervision"),
         }

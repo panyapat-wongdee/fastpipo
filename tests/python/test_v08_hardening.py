@@ -35,9 +35,9 @@ def test_paste_masks_rejects_boxes_whose_expanded_size_overflows():
 
 def test_wrong_box_columns_get_a_hint():
     with pytest.raises(ValueError, match=r"fpp\.sahi"):
-        fpp.nms(np.zeros((3, 6), np.float32), np.zeros(3), masks=np.zeros((3, 4, 4), bool))
+        fpp.nms(np.zeros((3, 6), np.float32), np.zeros(3), masks=np.zeros((3, 4, 4), bool)).keep
     with pytest.raises(ValueError, match="reshape"):
-        fpp.nms(np.zeros((3, 8), np.float32), np.zeros(3))
+        fpp.nms(np.zeros((3, 8), np.float32), np.zeros(3)).keep
 
 
 def test_adapter_delegates_a_compact_mask_that_crop_masks_rejects():

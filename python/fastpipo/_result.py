@@ -50,7 +50,10 @@ def with_keeper(keep: np.ndarray, indptr: np.ndarray, indices: np.ndarray, merge
 class MergeResult:
     """Result of `nms`, `greedy_nmm`, `nmm` and `merge_tiles` (box methods other than soft NMS and WBF).
 
-    Results compare by identity, not by value.
+    Row order: `greedy_nmm` and `nmm` list class buckets by ascending class id (one bucket when
+    `class_agnostic`), each in score-descending order with ties broken by x1, y1, x2, y2 and input index.
+    `nms` lists rows in the order of SAHI's ``batched_nms``: score descending across classes, ties by
+    class id, x1, y1, x2, y2 and input index. Results compare by identity, not by value.
 
     Attributes:
         boxes: `(K, 4)` xyxy, or `(K, 4, 2)` corners for oriented boxes; input dtype.
@@ -94,6 +97,8 @@ class SoftNmsResult:
 @dataclass(frozen=True, eq=False)
 class FusionResult:
     """Result of `weighted_boxes_fusion` and `non_maximum_weighted`.
+
+    Rows are sorted by score descending, ties by x1, y1, x2, y2.
 
     Attributes:
         boxes: `(K, 4)` fused boxes.
@@ -157,3 +162,24 @@ class ClassifyResult:
         indptr = np.zeros(p2.shape[0] + 1, np.int64)
         np.cumsum(counts, out=indptr[1:])
         return MultiLabel(indptr, o2[mask].astype(np.int64), ranked[mask])
+
+
+def permute_rows(r: MergeResult, order: np.ndarray) -> MergeResult:
+    """`r` with output row `order[i]` moved to position `i` (boxes, scores, classes, keep, xyxy, groups, masks)."""
+    sizes = np.diff(r.groups.indptr)[order]
+    indptr = np.zeros(order.shape[0] + 1, dtype=np.int64)
+    np.cumsum(sizes, out=indptr[1:])
+    gather = np.repeat(r.groups.indptr[:-1][order] - indptr[:-1], sizes) + np.arange(indptr[-1], dtype=np.int64)
+    groups = Groups(indptr=indptr, indices=r.groups.indices[gather], merged=r.groups.merged[gather])
+    masks = r.masks
+    if masks is not None:
+        masks = masks.select(order) if hasattr(masks, "select") else masks[order]
+    return MergeResult(
+        boxes=np.ascontiguousarray(r.boxes[order]),
+        scores=np.ascontiguousarray(r.scores[order]),
+        class_ids=None if r.class_ids is None else np.ascontiguousarray(r.class_ids[order]),
+        keep=np.ascontiguousarray(r.keep[order]),
+        groups=groups,
+        xyxy=None if r.xyxy is None else np.ascontiguousarray(r.xyxy[order]),
+        masks=masks,
+    )

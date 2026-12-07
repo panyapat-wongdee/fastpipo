@@ -96,5 +96,5 @@ def test_uint64_class_ids_outside_int64_are_rejected():
     b = np.array([[0, 0, 10, 10], [0, 0, 10, 10]], np.float32)
     s = np.array([0.9, 0.8], np.float32)
     with pytest.raises(ValueError, match="int64"):
-        fpp.nms(b, s, np.array([2**64 - 1, 0], dtype=np.uint64))
-    assert fpp.nms(b, s, np.array([2**62, 0], dtype=np.uint64)).tolist() == [0, 1]
+        fpp.nms(b, s, np.array([2**64 - 1, 0], dtype=np.uint64)).keep
+    assert fpp.nms(b, s, np.array([2**62, 0], dtype=np.uint64)).keep.tolist() == [0, 1]

@@ -33,7 +33,7 @@ def _three_boxes():
 
 
 def _result(fn, *a, **kw):
-    return getattr(fpp, "nms_result", fpp.nms)(*a, **kw) if fn is fpp.nms else fn(*a, **kw)
+    return fn(*a, **kw)
 
 
 @pytest.mark.parametrize("fn", [fpp.nms, fpp.greedy_nmm, fpp.nmm])
@@ -69,7 +69,7 @@ def test_keeper_first_oriented_masks_and_tiles():
 
 
 def _result_fn(name):
-    return getattr(fpp, "nms_result", getattr(fpp, name))
+    return getattr(fpp, name)
 
 
 def test_class_ids_none_without_input():
@@ -83,3 +83,47 @@ def test_empty_input_layout(fn):
     assert r.groups.indptr.tolist() == [0] and r.keep.size == 0 and r.class_ids is None
     r = _result_fn(fn)(np.zeros((0, 4)), np.zeros(0), np.zeros(0, int))
     assert r.groups.indptr.tolist() == [0] and r.class_ids.shape == (0,)
+
+
+def _four_boxes():
+    b = np.array([[0, 0, 10, 10], [100, 100, 110, 110], [200, 200, 210, 210], [300, 300, 310, 310]], np.float32)
+    s = np.array([0.5, 0.9, 0.7, 0.8], np.float32)
+    return b, s, np.array([0, 1, 0, 1])
+
+
+def test_nms_returns_merge_result():
+    r = fpp.nms(*_three_boxes())
+    assert isinstance(r, fpp.MergeResult) and not hasattr(fpp, "nms_result")
+
+
+def test_nms_order_same_in_both_semantics():
+    b, s, c = _four_boxes()
+    assert fpp.nms(b, s, c).keep.tolist() == [1, 3, 2, 0]
+    assert fpp.nms(b, s, c, semantics="supervision").keep.tolist() == [1, 3, 2, 0]
+    corners = np.stack([b[:, [0, 1]], b[:, [2, 1]], b[:, [2, 3]], b[:, [0, 3]]], axis=1)
+    assert fpp.nms(corners, s, c).keep.tolist() == [1, 3, 2, 0]
+    m = np.zeros((4, 320, 320), bool)
+    for i in range(4):
+        x1, y1, x2, y2 = b[i].astype(int)
+        m[i, y1:y2, x1:x2] = True
+    assert fpp.nms(b, s, c, masks=m).keep.tolist() == [1, 3, 2, 0]
+
+
+def test_nms_rows_follow_keep_in_supervision_semantics():
+    b, s, c = _four_boxes()
+    r = fpp.nms(b, s, c, semantics="supervision")
+    assert np.array_equal(r.boxes, b[r.keep]) and np.array_equal(r.scores, s[r.keep])
+    assert np.array_equal(r.class_ids, c[r.keep])
+    assert np.array_equal(r.groups.indices[r.groups.indptr[:-1]], r.keep)
+
+
+def test_with_nms_keeps_input_order():
+    sv = pytest.importorskip("supervision")
+    b, s, c = _four_boxes()
+    det = sv.Detections(xyxy=b, confidence=s, class_id=c)
+    assert np.array_equal(fpp.supervision.with_nms(det).xyxy, det.with_nms().xyxy)
+
+
+def test_soft_nms_keep_is_input_order():
+    r = fpp.soft_nms(*_four_boxes(), semantics="ensemble_boxes", score_threshold=0.0)
+    assert np.all(np.diff(r.keep) > 0)

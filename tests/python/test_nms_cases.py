@@ -11,11 +11,11 @@ FAR = [100, 100, 110, 110]
 
 
 def nms(boxes, scores, classes=None, **kw):
-    return fpp.nms(np.array(boxes, dtype=np.float32), np.array(scores, dtype=np.float32), classes, **kw)
+    return fpp.nms(np.array(boxes, dtype=np.float32), np.array(scores, dtype=np.float32), classes, **kw).keep
 
 
 def test_empty_input():
-    out = fpp.nms(np.zeros((0, 4), np.float32), np.zeros(0, np.float32))
+    out = fpp.nms(np.zeros((0, 4), np.float32), np.zeros(0, np.float32)).keep
     assert out.dtype == np.int64 and out.shape == (0,)
 
 
@@ -51,14 +51,14 @@ def test_class_buckets():
 def test_output_order_sahi_is_score_descending_across_classes():
     boxes, scores, classes = [A, FAR, [200, 200, 210, 210]], [0.5, 0.9, 0.7], [0, 1, 2]
     assert nms(boxes, scores, classes).tolist() == [1, 2, 0]
-    assert nms(boxes, scores, classes, semantics="supervision").tolist() == [0, 1, 2]
+    assert nms(boxes, scores, classes, semantics="supervision").tolist() == [1, 2, 0]
 
 
 def test_equal_scores_across_classes_keep_class_order():
     boxes, scores, classes = [FAR, A], [0.5, 0.5], [1, 0]
     # sahi: stable sort over (class ascending, rank), so class 0 (input index 1) comes first
     assert nms(boxes, scores, classes).tolist() == [1, 0]
-    assert nms(boxes, scores, classes, semantics="supervision").tolist() == [0, 1]
+    assert nms(boxes, scores, classes, semantics="supervision").tolist() == [1, 0]
 
 
 def test_tie_break_uses_coordinates_then_index():
@@ -75,7 +75,7 @@ def test_ios_metric():
 
 
 def test_groups_list_suppressed_boxes():
-    r = fpp.nms_result(
+    r = fpp.nms(
         np.array([A, A, FAR, A], np.float32), np.array([0.9, 0.8, 0.7, 0.6], np.float32), threshold=0.5
     )
     assert r.keep.tolist() == [0, 2]
@@ -92,22 +92,22 @@ def test_zero_area_and_inverted_boxes_never_suppress():
 
 
 def test_float64_input():
-    keep = fpp.nms(np.array([A, A], np.float64), np.array([0.9, 0.8], np.float64))
+    keep = fpp.nms(np.array([A, A], np.float64), np.array([0.9, 0.8], np.float64)).keep
     assert keep.tolist() == [0]
 
 
 def test_validation():
     b, s = np.array([A, A], np.float32), np.array([0.9, 0.8], np.float32)
     with pytest.raises(ValueError, match=r"\[0, 1\]"):
-        fpp.nms(b, s, threshold=1.5, semantics="supervision")
+        fpp.nms(b, s, threshold=1.5, semantics="supervision").keep
     with pytest.raises(ValueError, match=r"\[0, 1\]"):
-        fpp.nms(b, s, threshold=-0.1, semantics="supervision")
+        fpp.nms(b, s, threshold=-0.1, semantics="supervision").keep
     with pytest.raises(ValueError, match="unknown semantics"):
-        fpp.nms(b, s, semantics="other")
+        fpp.nms(b, s, semantics="other").keep
     with pytest.raises(ValueError, match="unknown metric"):
-        fpp.nms(b, s, metric="giou")
+        fpp.nms(b, s, metric="giou").keep
     with pytest.raises(ValueError, match="NaN or inf"):
-        fpp.nms(np.array([[np.nan, 0, 1, 1]], np.float32), np.array([0.5], np.float32))
+        fpp.nms(np.array([[np.nan, 0, 1, 1]], np.float32), np.array([0.5], np.float32)).keep
 
 
 def test_sahi_threshold_may_exceed_one():

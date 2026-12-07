@@ -34,10 +34,10 @@ def problem(draw):
 @given(problem())
 def test_nms_is_a_subset_and_dense_equals_crop(p):
     masks, boxes, scores, classes, thr, metric, agnostic = p
-    keep = fpp.nms(boxes, scores, classes, masks=masks, threshold=thr, metric=metric, class_agnostic=agnostic)
+    keep = np.sort(fpp.nms(boxes, scores, classes, masks=masks, threshold=thr, metric=metric, class_agnostic=agnostic).keep)
     assert len(set(keep.tolist())) == len(keep) and keep.min(initial=0) >= 0 and keep.max(initial=-1) < len(boxes)
     assert np.all(np.diff(keep) > 0)
-    crop = fpp.nms(boxes, scores, classes, masks=fpp.CropMasks.from_dense(masks), threshold=thr, metric=metric, class_agnostic=agnostic)
+    crop = np.sort(fpp.nms(boxes, scores, classes, masks=fpp.CropMasks.from_dense(masks), threshold=thr, metric=metric, class_agnostic=agnostic).keep)
     assert np.array_equal(keep, crop)
     # No kept pair of one bucket overlaps above the threshold.
     for a in keep:
@@ -73,6 +73,6 @@ def test_result_is_independent_of_input_order(p, seed):
     assert np.array_equal(a.scores, b.scores) and np.array_equal(a.boxes, b.boxes)
     assert np.array_equal(a.masks, b.masks) and np.array_equal(a.class_ids, b.class_ids)
     assert np.array_equal(perm[b.keep], a.keep)
-    sa = fpp.nms(boxes, scores, classes, masks=masks, threshold=thr, metric=metric, class_agnostic=agnostic)
-    sb = fpp.nms(boxes[perm], scores[perm], classes[perm], masks=masks[perm], threshold=thr, metric=metric, class_agnostic=agnostic)
+    sa = fpp.nms(boxes, scores, classes, masks=masks, threshold=thr, metric=metric, class_agnostic=agnostic).keep
+    sb = fpp.nms(boxes[perm], scores[perm], classes[perm], masks=masks[perm], threshold=thr, metric=metric, class_agnostic=agnostic).keep
     assert sorted(sa.tolist()) == sorted(perm[sb].tolist())

@@ -303,7 +303,7 @@ def test_obb_tiles_equals_shifted_call():
         assert np.array_equal(getattr(r, f), getattr(ref, f)), f
     assert r.boxes.dtype == np.float64 and r.boxes.shape[1:] == (4, 2)
     n = fpp.merge_tiles(corners, scores, classes, counts, offsets, method="nms", metric="iou")
-    assert np.array_equal(n.keep, fpp.nms(shifted, scores.astype(np.float64), classes, semantics="supervision"))
+    assert np.array_equal(n.keep, fpp.nms(shifted, scores.astype(np.float64), classes, semantics="supervision").keep)
 
 
 def test_obb_tiles_sahi_raises():

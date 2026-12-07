@@ -149,10 +149,11 @@ def test_merge_tiles_matches_inference_slicer(dataset, threshold, metric, filt, 
         threshold=threshold, metric=metric,
     )
     assert len(expected) == len(r.keep)
+    o = np.argsort(r.keep) if method == "nms" else slice(None)  # supervision's NMS filter keeps input order
     assert expected.xyxy.dtype == r.boxes.dtype == np.float64
-    assert np.array_equal(expected.xyxy, r.boxes)
-    assert np.array_equal(expected.confidence.astype(np.float64), r.scores)
-    assert np.array_equal(expected.class_id, r.class_ids)
+    assert np.array_equal(expected.xyxy, r.boxes[o])
+    assert np.array_equal(expected.confidence.astype(np.float64), r.scores[o])
+    assert np.array_equal(expected.class_id, r.class_ids[o])
     # the adapter on the unfiltered output gives the same Detections, dtypes included
     import fastpipo.supervision as fsv
 

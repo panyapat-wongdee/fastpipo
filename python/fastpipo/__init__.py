@@ -1,7 +1,7 @@
 """FastPiPo: fast pre/post-processing for deployed vision models."""
 
 from . import ensemble_boxes, sahi, supervision
-from ._api import greedy_nmm, nmm, nms, nms_result
+from ._api import greedy_nmm, nmm, nms
 from ._classify import classify
 from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_masks
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
@@ -53,7 +53,6 @@ __all__ = [
     "greedy_nmm",
     "nmm",
     "nms",
-    "nms_result",
     "non_maximum_weighted",
     "soft_nms",
     "weighted_boxes_fusion",

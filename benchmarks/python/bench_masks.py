@@ -88,7 +88,7 @@ def part_kernel_merge(report, args):
             cls64 = classes.astype(np.int64)
             ca = _mask_merge._crop_args(crops)
             variants = {
-                "nms_fastpipo_crops": lambda: fpp.nms(boxes, scores, cls64, masks=crops, threshold=0.5, metric="iou"),
+                "nms_fastpipo_crops": lambda: fpp.nms(boxes, scores, cls64, masks=crops, threshold=0.5, metric="iou").keep,
                 "nms_supervision_dense": lambda: ian.mask_non_max_suppression(pred, dense, 0.5, overlap_metric=ian.OverlapMetric.IOU),
                 "nms_supervision_compact": lambda: ian.mask_non_max_suppression(pred, compact, 0.5, overlap_metric=ian.OverlapMetric.IOU),
                 "nmm_groups_fastpipo": lambda: _core.mask_nmm(*ca, rank, cls64, 0, 0.3),
@@ -236,7 +236,7 @@ def part_scale(report, args):
             rank[order] = np.arange(n)
             ca = _mask_merge._crop_args(crops)
             variants = {
-                "nms_iou0.5": lambda: fpp.nms(boxes, scores, None, masks=crops, threshold=0.5, metric="iou"),
+                "nms_iou0.5": lambda: fpp.nms(boxes, scores, None, masks=crops, threshold=0.5, metric="iou").keep,
                 "nmm_groups_thr0.3": lambda: _core.mask_nmm(*ca, rank, None, 0, 0.3),
                 "nmm_groups_thr0.9": lambda: _core.mask_nmm(*ca, rank, None, 0, 0.9),
             }

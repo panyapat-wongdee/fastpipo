@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from . import _core, _obb
-from ._result import Groups, MergeResult, with_keeper
+from ._result import Groups, MergeResult, permute_rows, with_keeper
 
 _log = logging.getLogger("fastpipo")
 
@@ -94,6 +94,26 @@ def _prepare_class_ids(class_ids, n):
         _log.debug("class_ids: converting to contiguous int64")
         arr = np.ascontiguousarray(arr, dtype=np.int64)
     return arr
+
+
+def _nms_order(b, s, c, class_agnostic, keep) -> np.ndarray:
+    """Positions that sort kept rows into the `nms` row order (SAHI's ``batched_nms``).
+
+    ``b`` holds each row's xyxy (the envelope for oriented boxes); the keys are score descending,
+    class id (class-aware only), x1, y1, x2, y2 and input index.
+    """
+    keys = [keep, b[:, 3], b[:, 2], b[:, 1], b[:, 0]]
+    if not class_agnostic:
+        keys.append(c)
+    keys.append(-s)
+    return np.lexsort(keys).astype(np.int64)
+
+
+def _nms_reorder(r: MergeResult, class_agnostic) -> MergeResult:
+    """`r` with its rows in the `nms` order (supervision's NMS returns input order natively)."""
+    env = r.xyxy if r.xyxy is not None else r.boxes
+    order = _nms_order(env, r.scores, r.class_ids, class_agnostic, r.keep)
+    return permute_rows(r, order)
 
 
 def _empty_result(dtype, oriented=False) -> MergeResult:
@@ -208,7 +228,7 @@ def _run_core_obb(
         sizes = np.diff(merged.groups.indptr) - 1
         out_dtype = np.dtype(np.float32) if np.all(sizes > 0) else np.result_type(np.float32, score_dtype)
         return dataclasses.replace(merged, scores=merged.scores.astype(out_dtype, copy=False))
-    return MergeResult(
+    out = MergeResult(
         boxes=result.boxes,
         scores=result.scores.astype(score_dtype, copy=False),
         class_ids=result.class_ids,
@@ -216,6 +236,7 @@ def _run_core_obb(
         groups=result.groups,
         xyxy=np.ascontiguousarray(weight[keep]),
     )
+    return _nms_reorder(out, class_agnostic) if method == "nms" else out
 
 
 def _prepare_weight_xyxy(xyxy, n, oriented):
@@ -273,13 +294,14 @@ def _run_core(
     )
     if phase2 is not None:
         ob, os_ = ob64, os64
-    return MergeResult(
+    out = MergeResult(
         boxes=ob,
         scores=os_,
         class_ids=oc,
         keep=keep,
         groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)),
     )
+    return _nms_reorder(out, class_agnostic) if method == "nms" and semantics == "supervision" else out
 
 
 def _merge_impl(*args, **kw) -> MergeResult:
@@ -423,31 +445,6 @@ def nmm(
     )
 
 
-def nms_result(
-    boxes,
-    scores,
-    class_ids=None,
-    *,
-    threshold=0.5,
-    metric="iou",
-    class_agnostic=False,
-    semantics=None,
-    masks=None,
-) -> MergeResult:
-    """Like :func:`nms` but returns the full result (kept rows and suppressor groups)."""
-    return _merge_impl(
-        "nms",
-        boxes,
-        scores,
-        class_ids,
-        threshold=threshold,
-        metric=metric,
-        class_agnostic=class_agnostic,
-        semantics=semantics,
-        masks=masks,
-    )
-
-
 def nms(
     boxes,
     scores,
@@ -458,12 +455,13 @@ def nms(
     class_agnostic=False,
     semantics=None,
     masks=None,
-) -> np.ndarray:
-    """Non-maximum suppression. Returns the input indices of the kept boxes (int64).
+) -> MergeResult:
+    """Non-maximum suppression. Returns the kept rows and, in ``groups``, the boxes each keeper suppressed.
 
-    With ``semantics="sahi"`` the order is that of SAHI's ``batched_nms`` (score descending,
-    stable), with ``"supervision"`` ascending input order (supervision returns a mask). Boxes of
-    different classes never suppress each other unless ``class_agnostic`` is true.
+    Rows follow the order of SAHI's ``batched_nms`` in both semantics: score descending across classes,
+    ties by class id, then x1, y1, x2, y2 (the envelope for oriented boxes) and input index. Boxes of
+    different classes never suppress each other unless ``class_agnostic`` is true. Use ``.keep`` for
+    the input indices of the kept boxes.
 
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
     ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
@@ -478,5 +476,4 @@ def nms(
         class_agnostic=class_agnostic,
         semantics=semantics,
         masks=masks,
-        mask_output=False,
-    ).keep
+    )

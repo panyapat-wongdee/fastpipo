@@ -156,7 +156,7 @@ def soft_nms(
     if n == 0:
         return SoftNmsResult(scores=np.zeros(0, dtype=s.dtype), keep=np.zeros(0, dtype=np.int64))
     out_scores, keep = eb_soft_arrays(b, s, c, method, iou_threshold, sigma, score_threshold)
-    return SoftNmsResult(scores=out_scores, keep=keep)
+    return SoftNmsResult(scores=out_scores, keep=np.sort(keep))
 
 
 def sv_decayed(b, s, c, metric_code, sigma, score_dtype):

@@ -140,7 +140,8 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         return detections
     if not _fast_path(detections, class_agnostic):
         return _delegate(detections, "with_nms", threshold, class_agnostic, overlap_metric)
-    keep = _api.nms(
+    r = _api._merge_impl(
+        "nms",
         _corners(detections) if _has_obb(detections) else detections.xyxy,
         detections.confidence,
         _class_ids(detections, class_agnostic),
@@ -149,8 +150,9 @@ def with_nms(detections, threshold: float = 0.5, class_agnostic: bool = False, o
         class_agnostic=bool(class_agnostic),
         semantics="supervision",
         masks=_crop_masks(detections),
+        mask_output=False,
     )
-    return _select(detections, keep)
+    return _select(detections, np.sort(r.keep))  # supervision keeps the input order
 
 
 def with_nmm(detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric="IOU"):

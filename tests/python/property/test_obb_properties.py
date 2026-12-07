@@ -26,7 +26,7 @@ def obb_sets(draw):
 @given(obb_sets())
 def test_nms_is_a_subset_of_the_input(case):
     corners, scores, classes, thr, metric = case
-    keep = fpp.nms(corners, scores, classes, threshold=thr, metric=metric)
+    keep = np.sort(fpp.nms(corners, scores, classes, threshold=thr, metric=metric).keep)
     assert len(set(keep.tolist())) == len(keep) and keep.min() >= 0 and keep.max() < len(scores)
     assert keep.tolist() == sorted(keep.tolist())
 

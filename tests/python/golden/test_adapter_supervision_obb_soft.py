@@ -204,9 +204,7 @@ def test_merge_tiles_soft_nms_obb_matches_slicer(metric, agnostic):
     expected = oriented_box_soft_non_max_suppression(
         np.hstack(columns), plain.data["xyxyxyxy"], sigma=0.5, overlap_metric=OverlapMetric.from_value(metric)
     )
-    got = fpp.merge_tiles(
-        corners, scores, classes, counts, offsets, method="soft_nms", metric=metric, class_agnostic=agnostic, sigma=0.5
-    )
+    got = fpp.merge_tiles(corners, scores, classes, tile_counts=counts, tiles=offsets, method="soft_nms", metric=metric, class_agnostic=agnostic, sigma=0.5)
     assert got.scores.dtype == expected.dtype == np.float64
     assert np.array_equal(got.scores, expected)
     assert got.keep.tolist() == list(range(len(expected)))
@@ -217,7 +215,7 @@ def test_merge_tiles_soft_nms_obb_matches_slicer(metric, agnostic):
 def test_merge_tiles_wbf_and_fpp_wbf_on_corners_raise():
     corners = np.zeros((3, 4, 2))
     with pytest.raises(NotImplementedError, match="neither reference defines oriented WBF"):
-        fpp.merge_tiles(corners, np.ones(3), None, [3], [[0, 0]], method="wbf")
+        fpp.merge_tiles(corners, np.ones(3), None, tile_counts=[3], tiles=[[0, 0]], method="wbf")
     with pytest.raises(NotImplementedError, match="neither reference defines oriented WBF"):
         fpp.non_maximum_weighted(corners, np.ones(3))
 

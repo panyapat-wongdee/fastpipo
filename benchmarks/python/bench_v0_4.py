@@ -328,6 +328,12 @@ def make_slicer(model, args, sv):
     )
 
 
+def merge_raw(raw, **kw):
+    """`fpp.merge_tiles` on the tuple `tiles_arrays` returns."""
+    boxes, scores, classes, counts, offsets = raw
+    return fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, **kw)
+
+
 def tiles_arrays(model, image, args):
     """Array-native tiled inference: raw boxes in tile coordinates, scores, classes, tile counts, offsets."""
     tiles = fpp.tile_grid(image.shape[:2], args.tile, overlap_px=int(0.2 * args.tile), semantics="supervision")
@@ -388,8 +394,7 @@ def bench_images(args, report):
         row["slicer_boxes"] = len(plain)
         preds = np.column_stack([plain.xyxy, plain.confidence, plain.class_id])
         t_boxes, t_scores, t_classes, t_counts, t_offsets = tiles_arrays(model, image, args)
-        merged = fpp.merge_tiles(t_boxes, t_scores, t_classes, t_counts, t_offsets, method="wbf", semantics="supervision",
-                                 threshold=0.5)
+        merged = fpp.merge_tiles(t_boxes, t_scores, t_classes, tile_counts=t_counts, tiles=t_offsets, method="wbf", semantics="supervision", threshold=0.5)
         row["agreement"]["slicer_soft"] = {"equal": bool(np.array_equal(
             plain.with_soft_nms().confidence, fsv.with_soft_nms(plain).confidence))}
         expected_wbf = box_weighted_box_fusion(preds, iou_threshold=0.5)
@@ -407,8 +412,8 @@ def bench_images(args, report):
                 np.column_stack([(d := slicer(image)).xyxy, d.confidence, d.class_id]), iou_threshold=0.5),
             "slicer_fpp_wbf": lambda: fsv.box_weighted_box_fusion(
                 np.column_stack([(d := slicer(image)).xyxy, d.confidence, d.class_id]), iou_threshold=0.5),
-            "fpp_tiles_wbf": lambda: fpp.merge_tiles(*tiles_arrays(model, image, args), method="wbf",
-                                                     semantics="supervision", threshold=0.5),
+            "fpp_tiles_wbf": lambda: merge_raw(tiles_arrays(model, image, args), method="wbf",
+                                                semantics="supervision", threshold=0.5),
         }
         samples = interleaved(variants, 1, args.e2e_repeats, sync_names=tuple(variants), sync=cuda_sync)
         row["variants"].update({k: summarize(v) for k, v in samples.items()})

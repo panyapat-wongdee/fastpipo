@@ -28,7 +28,7 @@ FUNCTIONS = {
     "soft_nms": lambda b, s: fpp.soft_nms(b, s),
     "weighted_boxes_fusion": lambda b, s: fpp.weighted_boxes_fusion(b, s),
     "non_maximum_weighted": lambda b, s: fpp.non_maximum_weighted(b, s),
-    "merge_tiles": lambda b, s: fpp.merge_tiles(b, s, None, [len(np.asarray(s))], [[0, 0]]),
+    "merge_tiles": lambda b, s: fpp.merge_tiles(b, s, None, tile_counts=[len(np.asarray(s))], tiles=[[0, 0]]),
 }
 
 
@@ -126,7 +126,7 @@ BOOL_CALLS = {
     "greedy_nmm": lambda v: fpp.greedy_nmm(BOXES, SCORES, CLASSES, class_agnostic=v),
     "nmm": lambda v: fpp.nmm(BOXES, SCORES, CLASSES, class_agnostic=v),
     "soft_nms": lambda v: fpp.soft_nms(BOXES, SCORES, CLASSES, class_agnostic=v),
-    "merge_tiles": lambda v: fpp.merge_tiles(BOXES, SCORES, CLASSES, [3], [[0, 0]], class_agnostic=v),
+    "merge_tiles": lambda v: fpp.merge_tiles(BOXES, SCORES, CLASSES, tile_counts=[3], tiles=[[0, 0]], class_agnostic=v),
     "weighted_boxes_fusion": lambda v: fpp.weighted_boxes_fusion(
         BOXES / 100.0, SCORES, CLASSES, semantics="ensemble_boxes", allows_overflow=v
     ),

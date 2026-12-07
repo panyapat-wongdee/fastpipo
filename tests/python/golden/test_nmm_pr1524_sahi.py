@@ -127,10 +127,7 @@ def test_merge_tiles_with_pr1524(agnostic, backend):
     boxes, scores, classes = raw[:, :4].copy(), raw[:, 4].copy(), raw[:, 5].astype(np.int64)
     preds, kept = ref.to_sahi_predictions(boxes, scores, classes, counts, offsets, IMAGE_HW)
     expected = ref.sahi_nmm_pr1524(preds, "ios", 0.5, agnostic)
-    r = fpp.merge_tiles(
-        boxes, scores, classes, counts, offsets, full_shape=IMAGE_HW, method="nmm",
-        threshold=0.5, metric="ios", class_agnostic=agnostic, recheck_match=False,
-    )
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method="nmm", threshold=0.5, metric="ios", class_agnostic=agnostic, recheck_match=False)
     b2, s2, c2, _ = as_arrays(expected)
     assert np.array_equal(r.boxes, b2)
     assert np.array_equal(r.scores.astype(np.float64), s2) and np.array_equal(r.class_ids, c2)
@@ -140,7 +137,7 @@ def test_recheck_match_validation():
     b, s = PR_EXAMPLE[:, :4], PR_EXAMPLE[:, 4]
     with pytest.raises(ValueError, match="PR #1524"):
         fpp._api._merge_impl("greedy_nmm", b, s, recheck_match=False)
-    with pytest.raises(ValueError, match="PR #1524"):
-        fpp.merge_tiles(b, s, None, [3], [[0, 0]], method="greedy_nmm", recheck_match=False)
+    with pytest.raises(TypeError, match="recheck_match"):  # merge_tiles takes it for method="nmm" only
+        fpp.merge_tiles(b, s, None, tile_counts=[3], tiles=[[0, 0]], method="greedy_nmm", recheck_match=False)
     with pytest.raises(TypeError):
         fpp.nmm(b, s, recheck_match="no")

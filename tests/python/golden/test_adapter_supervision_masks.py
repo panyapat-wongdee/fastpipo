@@ -131,12 +131,10 @@ def test_merge_tiles_masks_equal_slicer():
     own = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
                              overlap_filter=sv.OverlapFilter.NON_MAX_MERGE, iou_threshold=0.3, overlap_metric="IOS")
     want = own(image)
-    r = fpp.merge_tiles(boxes, scores, classes, counts, offs, masks=[d.mask for d in records], image_shape=(120, 150),
-                        method="greedy_nmm", threshold=0.3, metric="ios")
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offs, masks=[d.mask for d in records], image_shape=(120, 150), method="greedy_nmm", threshold=0.3, metric="ios")
     assert np.array_equal(r.boxes, want.xyxy) and np.array_equal(r.scores, want.confidence)
     assert np.array_equal(r.masks, np.asarray(want.mask))
-    n = fpp.merge_tiles(boxes, scores, classes, counts, offs, masks=[fpp.CropMasks.from_dense(d.mask) for d in records],
-                        image_shape=(120, 150), method="nms", threshold=0.3, metric="ios")
+    n = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offs, masks=[fpp.CropMasks.from_dense(d.mask) for d in records], image_shape=(120, 150), method="nms", threshold=0.3, metric="ios")
     own_nms = sv.InferenceSlicer(_slicer_callback(), slice_wh=(64, 64), overlap_wh=(16, 16),
                                  overlap_filter=sv.OverlapFilter.NON_MAX_SUPPRESSION, iou_threshold=0.3, overlap_metric="IOS")
     want = own_nms(image)

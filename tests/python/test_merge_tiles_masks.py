@@ -43,33 +43,33 @@ def full_image(a, b, offsets, shape):
 def test_masks_require_image_shape_and_supervision():
     a, b, boxes, scores, counts, offs = two_tiles()
     with pytest.raises(ValueError, match="image_shape"):
-        fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], method="nms")
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], method="nms")
     with pytest.raises(ValueError, match="FastGreedyNMMPostprocess"):
-        fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], image_shape=(20, 45), semantics="sahi")
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], image_shape=(20, 45), semantics="sahi")
     for method in ("nmm", "wbf"):
         with pytest.raises(ValueError):
-            fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], image_shape=(20, 45), method=method)
+            fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], image_shape=(20, 45), method=method)
 
 
 def test_tile_list_forms():
     a, b, boxes, scores, counts, offs = two_tiles()
     kw = dict(image_shape=(20, 45), method="nms")
     with pytest.raises(ValueError):
-        fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a], **kw)
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a], **kw)
     with pytest.raises(ValueError):
-        fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b[:1]], **kw)
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b[:1]], **kw)
     with pytest.raises(ValueError):
-        fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b.astype(np.uint8)], **kw)
-    ok = fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, fpp.CropMasks.from_dense(b)], **kw)
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b.astype(np.uint8)], **kw)
+    ok = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, fpp.CropMasks.from_dense(b)], **kw)
     assert isinstance(ok.masks, fpp.CropMasks)
     tiles = fpp.tile_grid((20, 45), (20, 30), semantics="supervision", overlap_px=15)
     with pytest.raises(ValueError, match="tile"):  # a dense tile whose size is not the tile rectangle
-        fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a[:, :, :28], b], method="nms")
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a[:, :, :28], b], method="nms")
 
 
 def test_dense_tiles_give_dense_output_and_match_manual_paste():
     a, b, boxes, scores, counts, offs = two_tiles()
-    r = fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], image_shape=(20, 45), method="nms", semantics="supervision")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], image_shape=(20, 45), method="nms", semantics="supervision")
     full = full_image(a, b, offs, (20, 45))
     assert isinstance(r.masks, np.ndarray) and r.masks.shape == (len(r.keep), 20, 45)
     assert np.array_equal(r.masks, full[r.keep])
@@ -82,13 +82,13 @@ def test_border_clip():
     a, b, boxes, scores, counts, offs = two_tiles()
     # image is only 40 wide: tile b (offset 15, width 30) is cut at column 40; a tile at 100 is outside
     offs2 = np.array([[0, 0], [100, 0]])
-    r = fpp.merge_tiles(boxes, scores, None, counts, offs2, masks=[a, b], image_shape=(20, 40), method="nms", threshold=1.0)
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs2, masks=[a, b], image_shape=(20, 40), method="nms", threshold=1.0)
     assert r.masks.shape[1:] == (20, 40)
     k = list(r.keep)
     for row in k[len(a):]:
         assert not r.masks[k.index(row)].any()  # fully outside: empty
     offs3 = np.array([[0, 0], [15, 0]])
-    r = fpp.merge_tiles(boxes, scores, None, counts, offs3, masks=[a, fpp.CropMasks.from_dense(b)], image_shape=(20, 40), method="nms", threshold=1.0)
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs3, masks=[a, fpp.CropMasks.from_dense(b)], image_shape=(20, 40), method="nms", threshold=1.0)
     full = full_image(a, b, offs3, (20, 40))
     assert np.array_equal(r.masks.to_dense(), full[r.keep])
 
@@ -97,7 +97,7 @@ def test_nms_returns_kept_masks_and_greedy_nmm_unions():
     a, b, boxes, scores, counts, offs = two_tiles()
     full = full_image(a, b, offs, (20, 45))
     shifted = boxes + np.repeat(np.concatenate([offs, offs], axis=1), counts, axis=0)
-    r = fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], image_shape=(20, 45), method="greedy_nmm", threshold=0.2, metric="iou")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], image_shape=(20, 45), method="greedy_nmm", threshold=0.2, metric="iou")
     w = fpp.greedy_nmm(shifted, scores, None, masks=full, threshold=0.2, metric="iou", semantics="supervision")
     assert np.array_equal(r.masks, w.masks) and np.array_equal(r.boxes, w.boxes) and np.array_equal(r.scores, w.scores)
 
@@ -105,7 +105,7 @@ def test_nms_returns_kept_masks_and_greedy_nmm_unions():
 def test_soft_nms_returns_moved_masks():
     a, b, boxes, scores, counts, offs = two_tiles()
     full = full_image(a, b, offs, (20, 45))
-    r = fpp.merge_tiles(boxes, scores, None, counts, offs, masks=[a, b], image_shape=(20, 45), method="soft_nms", sigma=0.5, metric="iou")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=offs, masks=[a, b], image_shape=(20, 45), method="soft_nms", sigma=0.5, metric="iou")
     assert isinstance(r, fpp.SoftNmsResult) and np.array_equal(r.masks, full)
     shifted = boxes + np.repeat(np.concatenate([offs, offs], axis=1), counts, axis=0)
     want = fpp.soft_nms(shifted, scores, masks=full, sigma=0.5, metric="iou")
@@ -116,7 +116,7 @@ def test_tiles_object_supplies_image_shape():
     a, b, boxes, scores, counts, _ = two_tiles()
     tiles = fpp.tile_grid((20, 45), (20, 30), semantics="supervision", overlap_px=15)
     assert len(tiles) == 2
-    r = fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a, b], method="nms")
     assert r.masks.shape[1:] == (20, 45)
 
 
@@ -125,7 +125,7 @@ def test_default_tile_grid_works_with_masks():
     a, b, boxes, scores, counts, _ = two_tiles()
     tiles = fpp.tile_grid((20, 45), (20, 30), overlap_ratio=0.5)
     assert tiles.semantics == "sahi" and len(tiles) == 2
-    r = fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a, b], method="nms")
     assert r.masks.shape[1:] == (20, 45)
     with pytest.raises(ValueError, match="FastGreedyNMMPostprocess"):
-        fpp.merge_tiles(boxes, scores, None, counts, tiles, masks=[a, b], method="nms", semantics="sahi")
+        fpp.merge_tiles(boxes, scores, None, tile_counts=counts, tiles=tiles, masks=[a, b], method="nms", semantics="sahi")

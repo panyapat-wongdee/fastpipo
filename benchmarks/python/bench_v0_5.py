@@ -246,6 +246,12 @@ def tta_lists(model, image, args):
     return rotated, quads, scores, labels
 
 
+def merge_raw(raw, **kw):
+    """`fpp.merge_tiles` on the tuple `tiles_arrays` returns."""
+    boxes, scores, classes, counts, offsets = raw
+    return fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, **kw)
+
+
 def tiles_arrays(model, image, args):
     """Array-native tiled inference: raw corners in tile coordinates, scores, classes, tile counts, offsets."""
     tiles = fpp.tile_grid(image.shape[:2], args.tile, overlap_px=int(0.2 * args.tile), semantics="supervision")
@@ -329,7 +335,7 @@ def e2e_cases(args, report):
         plain = slicer(image)
         row["slicer_boxes"] = len(plain)
         raw = tiles_arrays(model, image, args)
-        merged = fpp.merge_tiles(*raw, method="soft_nms", semantics="supervision")
+        merged = merge_raw(raw, method="soft_nms", semantics="supervision")
         expected = plain.with_soft_nms()
         row["agreement"]["slicer_soft"] = {"equal": bool(np.array_equal(expected.confidence,
                                                                           fsv.with_soft_nms(plain).confidence))}
@@ -340,8 +346,8 @@ def e2e_cases(args, report):
             "slicer_none": lambda: slicer(image),
             "slicer_sv_soft": lambda: slicer(image).with_soft_nms(),
             "slicer_fpp_soft": lambda: fsv.with_soft_nms(slicer(image)),
-            "fpp_tiles_soft": lambda: fpp.merge_tiles(*tiles_arrays(model, image, args), method="soft_nms",
-                                                      semantics="supervision"),
+            "fpp_tiles_soft": lambda: merge_raw(tiles_arrays(model, image, args), method="soft_nms",
+                                                semantics="supervision"),
         }
         samples = interleaved(variants, 1, args.e2e_repeats, sync_names=tuple(variants), sync=cuda_sync)
         row["variants"].update({k: summarize(v) for k, v in samples.items()})

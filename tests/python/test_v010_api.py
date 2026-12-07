@@ -65,7 +65,7 @@ def test_keeper_first_oriented_masks_and_tiles():
         r = fn(b, s, masks=m)
         assert np.array_equal(r.groups.indices[r.groups.indptr[:-1]], r.keep)
         assert r.groups.merged[r.groups.indptr[:-1]].all()
-    r = fpp.merge_tiles(b, s, None, [3], np.zeros((1, 2)), method="greedy_nmm")
+    r = fpp.merge_tiles(b, s, None, tile_counts=[3], tiles=np.zeros((1, 2)), method="greedy_nmm")
     assert np.array_equal(r.groups.indices[r.groups.indptr[:-1]], r.keep)
 
 
@@ -145,7 +145,7 @@ def test_threshold_range(fn, bad):
 def test_merge_tiles_threshold_range(method, bad):
     b, s = _three_boxes()
     with pytest.raises(ValueError, match="threshold"):
-        fpp.merge_tiles(b, s, None, [3], [[0, 0]], method=method, threshold=bad)
+        fpp.merge_tiles(b, s, None, tile_counts=[3], tiles=[[0, 0]], method=method, threshold=bad)
 
 
 @pytest.mark.parametrize("bad", [None, "0.5", True])
@@ -206,3 +206,62 @@ def test_metric_default_follows_semantics():
         assert inspect.signature(fn).parameters["metric"].default is None
         if "semantics" in inspect.signature(fn).parameters:
             assert inspect.signature(fn).parameters["semantics"].default is None
+
+
+def _tiled():
+    b = np.array([[0, 0, 10, 10], [0, 0, 10, 10], [50, 50, 60, 60]], np.float32)
+    return b, np.array([0.9, 0.8, 0.7], np.float32), dict(tile_counts=[2, 1], tiles=np.array([[0, 0], [5, 0]]))
+
+
+def test_merge_tiles_class_ids_optional():
+    b, s, kw = _tiled()
+    assert fpp.merge_tiles(b, s, **kw).class_ids is None
+    assert fpp.merge_tiles(b, s, [0, 0, 1], **kw).class_ids.dtype == np.int64
+
+
+def test_merge_tiles_counts_and_tiles_are_keyword_only():
+    b, s, kw = _tiled()
+    with pytest.raises(TypeError):
+        fpp.merge_tiles(b, s, None, [2, 1], kw["tiles"])
+    with pytest.raises(TypeError):
+        fpp.merge_tiles(b, s, tiles=kw["tiles"])
+
+
+@pytest.mark.parametrize("method,extra", [
+    ("nms", {"sigma": 0.1}), ("nms", {"num_models": 3}), ("soft_nms", {"threshold": 0.01}),
+    ("soft_nms", {"recheck_match": False}), ("greedy_nmm", {"recheck_match": True}), ("wbf", {"sigma": 0.5}),
+    ("greedy_nmm", {"num_models": 2}),
+])
+def test_merge_tiles_rejects_unused(method, extra):
+    b, s, kw = _tiled()
+    with pytest.raises(TypeError, match=next(iter(extra))):
+        fpp.merge_tiles(b, s, method=method, semantics="supervision", **extra, **kw)
+
+
+def test_merge_tiles_unknown_method_lists_all():
+    b, s, kw = _tiled()
+    with pytest.raises(ValueError, match="greedy_nmm.*nmm.*nms.*soft_nms.*wbf"):
+        fpp.merge_tiles(b, s, method="foo", **kw)
+    with pytest.raises(TypeError):
+        fpp.merge_tiles(b, s, method=3, **kw)
+
+
+def test_merge_tiles_image_shape_is_sahi_clamp():
+    b = np.array([[-5, 0, 300, 10]], np.float32)
+    s = np.array([0.9], np.float32)
+    kw = dict(tile_counts=[1], tiles=[[0, 0]])
+    clamped = fpp.merge_tiles(b, s, image_shape=(20, 100), **kw)
+    assert clamped.boxes.tolist() == [[0, 0, 100, 10]]
+    assert fpp.merge_tiles(b, s, **kw).boxes.tolist() == [[0, 0, 300, 10]]
+    tiles = fpp.tile_grid((20, 100), 100, overlap_ratio=0.0)
+    with pytest.raises(ValueError, match="image_shape"):
+        fpp.merge_tiles(b, s, tile_counts=[1], tiles=tiles, image_shape=(20, 100))
+    assert "full_shape" not in inspect.signature(fpp.merge_tiles).parameters
+    assert "tile_offsets" not in inspect.signature(fpp.merge_tiles).parameters
+
+
+def test_merge_tiles_overloads_give_the_method_result_type():
+    b, s, kw = _tiled()
+    assert isinstance(fpp.merge_tiles(b, s, method="nms", **kw), fpp.MergeResult)
+    assert isinstance(fpp.merge_tiles(b, s, method="soft_nms", semantics="supervision", **kw), fpp.SoftNmsResult)
+    assert isinstance(fpp.merge_tiles(b, s, method="wbf", semantics="supervision", **kw), fpp.FusionResult)

@@ -110,7 +110,7 @@ def test_nd_shapes_rejected(name, shape):
     scores = np.array([0.9, 0.8, 0.7])
     with pytest.raises(NotImplementedError, match="weighted_boxes_fusion"):
         if name == "merge_tiles":
-            fpp.merge_tiles(boxes, scores, None, np.array([3]), np.array([[0, 0]]))
+            fpp.merge_tiles(boxes, scores, None, tile_counts=np.array([3]), tiles=np.array([[0, 0]]))
         else:
             getattr(fpp, name)(boxes, scores)
 

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from typing import Literal, overload
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from ._api import (
     without_classes,
@@ -23,9 +26,9 @@ from ._api import (
 )
 from ._checks import check_bool, check_option, check_threshold
 from ._fusion import _check_num_models, _empty_fusion, _sv_fusion_rows
-from ._result import Groups, MergeResult, SoftNmsResult
+from ._result import FusionResult, Groups, MergeResult, SoftNmsResult
 from ._soft_nms import soft_nms as _soft_nms
-from ._tiling import Tiles
+from ._tiling import Tiles, _check_image_shape
 
 _log = logging.getLogger("fastpipo")
 
@@ -90,60 +93,7 @@ def _merge_tiles_raw(
     masks=None,
     image_shape=None,
 ):
-    """Shift per-tile detections to full-image coordinates and merge them.
-
-    ``method`` is ``"greedy_nmm"`` (default), ``"nmm"`` or ``"nms"``. ``metric=None`` is
-    ``"ios"`` for ``greedy_nmm`` and ``nmm`` with SAHI semantics and ``"iou"`` otherwise.
-
-    ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision
-    semantics only, the default for that shape; ``method`` ``"greedy_nmm"``, ``"nms"`` or ``"soft_nms"``; the corners are
-    shifted like ``move_oriented_boxes`` and the result has ``boxes`` ``(K, 4, 2)`` and ``xyxy``). The rows of all tiles are concatenated in
-    tile order. ``tile_counts`` ``(T,)`` gives the rows per tile and ``tile_offsets`` ``(T, 2)``
-    the ``(x, y)`` starting pixel of each tile. Include a full-image prediction as one more
-    tile with offset ``(0, 0)``, listed last, to match SAHI's ``perform_standard_pred``.
-
-    With ``semantics="sahi"`` rows are processed as SAHI does: clamp to ``>= 0``, clamp to
-    ``full_shape`` (height, width) while still in tile coordinates (SAHI's behavior), drop boxes
-    that are not ``x1 < x2`` and ``y1 < y2``, then add the tile offset. Dropped rows never appear in
-    the result. Matching uses the shifted boxes rounded to the boxes dtype (SAHI's float32
-    postprocess array); merging and the returned boxes and scores use float64, as SAHI's
-    ``ObjectPrediction`` values do, so the result is float64 and equals SAHI's bit for bit.
-
-    With ``semantics="supervision"`` rows are processed as ``sv.InferenceSlicer`` does: no clamp
-    and no filter, and the offset is added with NumPy's type promotion (float32 boxes with integer
-    offsets are shifted and merged in float64, as supervision's ``move_boxes`` does).
-    ``full_shape`` must then be None. Scores are returned in the shift dtype (for oriented boxes: as ``Detections.merge`` gives them, see
-    ``docs/semantics.md``), and integer boxes are
-    converted to float32 first (FastPiPo's dtype policy), where supervision would keep integers.
-
-    ``tile_offsets`` may also be a :class:`fastpipo.Tiles` from :func:`fastpipo.tile_grid`. Its
-    ``offsets`` are used, ``semantics`` defaults to ``tiles.semantics``, and ``full_shape`` is taken
-    from ``tiles.image_shape`` for ``"sahi"``. Passing ``full_shape`` together with a ``Tiles``
-    raises ``ValueError``; an explicit ``semantics`` is still honored. Without a ``Tiles``,
-    ``semantics=None`` means ``"sahi"``::
-
-        tiles = fpp.tile_grid(image.shape[:2], 512).with_full_image()
-        # ... run the model on fpp.crop_tiles(image, tiles), concatenate the results ...
-        result = fpp.merge_tiles(boxes, scores, class_ids, counts, tiles)
-
-    ``keep`` and ``groups.indices`` refer to rows of the input. Row order is the tie-break order.
-    ``recheck_match`` applies to ``method="nmm"`` only (see :func:`fastpipo.nmm`).
-
-    ``method="soft_nms"`` and ``method="wbf"`` (supervision semantics only, the default for them) shift the
-    rows as ``InferenceSlicer`` does and then apply ``sv.box_soft_non_max_suppression`` (``sigma``; for oriented
-    corners ``sv.oriented_box_soft_non_max_suppression``, whose scores are float64) or
-    ``sv.box_weighted_box_fusion`` (``threshold`` is its ``iou_threshold``, plus ``num_models``). They
-    return a :class:`fastpipo.SoftNmsResult` (decayed ``scores`` in input order, ``keep`` all rows) or a
-    :class:`fastpipo.FusionResult`; ``metric`` defaults to ``"iou"`` for them. ``wbf`` rejects boxes with
-    ``x2 < x1`` or ``y2 < y1`` and negative scores, as supervision does.
-
-    ``masks=`` (methods ``"nms"``, ``"greedy_nmm"`` and ``"soft_nms"``, supervision semantics, also for a ``Tiles`` built with
-    the SAHI layout: only its offsets are used) is a list with one
-    entry per tile: ``(n_t, h_t, w_t)`` bool or :class:`fastpipo.CropMasks` of that tile, ``n_t = tile_counts[t]``.
-    The masks are moved to the full image ``image_shape=(H, W)`` (taken from a ``Tiles``), clipped at its border as
-    ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds the moved
-    masks of the result rows, dense when every tile entry was dense and a ``CropMasks`` otherwise.
-    """
+    """merge_tiles with the validated, defaulted parameters (see `merge_tiles`)."""
     class_agnostic = check_bool(class_agnostic, "class_agnostic")
     _reject_nd(boxes, "merge_tiles")
     tile_sizes = None
@@ -163,13 +113,13 @@ def _merge_tiles_raw(
             threshold, method, metric, class_agnostic, semantics, sigma, num_models,
         )
     if image_shape is not None:
-        raise ValueError("image_shape is only used with masks=")
+        raise ValueError("internal: image_shape reaches the mask path only")
     semantics_from_tiles = False
     sahi_layout = isinstance(tile_offsets, Tiles) and tile_offsets.semantics == "sahi"
     if isinstance(tile_offsets, Tiles):
         tiles = tile_offsets
         if full_shape is not None:
-            raise ValueError("full_shape is taken from the Tiles (tiles.image_shape); do not pass it")
+            raise ValueError("image_shape is taken from the Tiles (tiles.image_shape); do not pass it")
         semantics_from_tiles = semantics is None
         if semantics is None:
             semantics = tiles.semantics
@@ -222,7 +172,7 @@ def _merge_tiles_raw(
     _check_finite(b, s)
     if semantics == "supervision":
         if full_shape is not None:
-            raise ValueError("full_shape is not used with semantics='supervision' (InferenceSlicer does not clamp)")
+            raise ValueError("image_shape is not used with semantics='supervision' (InferenceSlicer does not clamp)")
         raw = _validate_offsets(tile_offsets, counts.shape[0])
         dtype = np.result_type(b.dtype, raw.dtype)
         if dtype not in (np.float32, np.float64):
@@ -248,7 +198,7 @@ def _merge_tiles_raw(
     if full_shape is not None:
         height, width = full_shape
         if not (height > 0 and width > 0):
-            raise ValueError(f"full_shape must be positive (height, width), got {full_shape}")
+            raise ValueError(f"image_shape must be positive (height, width), got {full_shape}")
     if n == 0:
         return _empty_result(np.float64)
 
@@ -288,13 +238,117 @@ def _merge_tiles_raw(
     )
 
 
-def merge_tiles(*args, **kw):
-    r = _merge_tiles_raw(*args, **kw)
-    class_ids = args[2] if len(args) > 2 else kw.get("class_ids")
+_TILE_METHODS = ("greedy_nmm", "nmm", "nms", "soft_nms", "wbf")
+# parameter -> the only method that uses it (threshold: every method except soft_nms)
+_METHOD_ONLY = {"recheck_match": "nmm", "sigma": "soft_nms", "num_models": "wbf"}
+
+
+@overload
+def merge_tiles(
+    boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
+    tiles: Tiles | ArrayLike, method: Literal["greedy_nmm", "nmm", "nms"] = "greedy_nmm",
+    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
+    class_agnostic: bool = False, semantics: str | None = None, recheck_match: bool | None = None,
+    sigma: None = None, num_models: None = None, masks: Sequence | None = None,
+) -> MergeResult: ...
+
+
+@overload
+def merge_tiles(
+    boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
+    tiles: Tiles | ArrayLike, method: Literal["soft_nms"], image_shape: tuple[int, int] | None = None,
+    threshold: None = None, metric: str | None = None, class_agnostic: bool = False, semantics: str | None = None,
+    recheck_match: None = None, sigma: float | None = None, num_models: None = None, masks: Sequence | None = None,
+) -> SoftNmsResult: ...
+
+
+@overload
+def merge_tiles(
+    boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
+    tiles: Tiles | ArrayLike, method: Literal["wbf"], image_shape: tuple[int, int] | None = None,
+    threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
+    semantics: str | None = None, recheck_match: None = None, sigma: None = None, num_models: int | None = None,
+    masks: Sequence | None = None,
+) -> FusionResult: ...
+
+
+def merge_tiles(
+    boxes, scores, class_ids=None, *, tile_counts, tiles, method="greedy_nmm", image_shape=None, threshold=None,
+    metric=None, class_agnostic=False, semantics=None, recheck_match=None, sigma=None, num_models=None, masks=None,
+):
+    """Shift per-tile detections to full-image coordinates and merge them.
+
+    ``boxes`` is ``(N, 4)`` xyxy in tile coordinates, or ``(N, 4, 2)`` oriented corners (supervision semantics
+    only, the default for that shape; the corners are shifted like ``move_oriented_boxes``). The rows of all tiles
+    are concatenated in tile order. ``tile_counts`` ``(T,)`` gives the rows per tile. ``tiles`` is a
+    :class:`fastpipo.Tiles` from :func:`fastpipo.tile_grid` or an array ``(T, 2)`` of the ``(x, y)`` starting pixel
+    of each tile. Include a full-image prediction as one more tile with offset ``(0, 0)``, listed last, to match
+    SAHI's ``perform_standard_pred``. ``class_ids`` is optional (``None`` gives ``class_ids=None`` in the result).
+
+    ``method`` is ``"greedy_nmm"`` (default), ``"nmm"``, ``"nms"``, ``"soft_nms"`` or ``"wbf"``. A parameter that
+    the method does not use raises ``TypeError``: ``recheck_match`` is for ``"nmm"`` (default True), ``sigma``
+    for ``"soft_nms"`` (default 0.5), ``num_models`` for ``"wbf"``, and ``threshold`` (default 0.5) for every
+    method except ``"soft_nms"``. ``metric=None`` is ``"ios"`` for ``greedy_nmm`` and ``nmm`` with SAHI
+    semantics and ``"iou"`` otherwise.
+
+    With ``semantics="sahi"`` rows are processed as SAHI does: clamp to ``>= 0``, clamp to ``image_shape``
+    (height, width) while still in tile coordinates (SAHI's behavior), drop boxes that are not ``x1 < x2`` and
+    ``y1 < y2``, then add the tile offset. Dropped rows never appear in the result. Matching uses the shifted
+    boxes rounded to the boxes dtype (SAHI's float32 postprocess array); merging and the returned boxes and scores
+    use float64, as SAHI's ``ObjectPrediction`` values do, so the result is float64 and equals SAHI's bit for bit.
+    Without ``image_shape`` nothing is clamped to the image.
+
+    With ``semantics="supervision"`` rows are processed as ``sv.InferenceSlicer`` does: no clamp and no filter, and
+    the offset is added with NumPy's type promotion (float32 boxes with integer offsets are shifted and merged in
+    float64, as supervision's ``move_boxes`` does). ``image_shape`` must then be None (except with ``masks=``).
+    Scores are returned in the shift dtype (for oriented boxes: as ``Detections.merge`` gives them, see
+    ``docs/semantics.md``), and integer boxes are converted to float32 first (FastPiPo's dtype policy).
+
+    With a :class:`fastpipo.Tiles`, ``semantics`` defaults to ``tiles.semantics`` and ``image_shape`` is taken from
+    ``tiles.image_shape``; passing ``image_shape`` as well raises ``ValueError``; an explicit ``semantics`` is
+    still honored. Without a ``Tiles``, ``semantics=None`` means ``"sahi"``::
+
+        tiles = fpp.tile_grid(image.shape[:2], 512).with_full_image()
+        # ... run the model on fpp.crop_tiles(image, tiles), concatenate the results ...
+        result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles)
+
+    ``keep`` and ``groups.indices`` refer to rows of the input. Row order follows the result class
+    (`MergeResult`, `SoftNmsResult`, `FusionResult`).
+
+    ``method="soft_nms"`` and ``method="wbf"`` (supervision semantics only, the default for them) shift the rows
+    as ``InferenceSlicer`` does and then apply ``sv.box_soft_non_max_suppression`` (for oriented corners
+    ``sv.oriented_box_soft_non_max_suppression``, whose scores are float64) or ``sv.box_weighted_box_fusion``.
+    They return a :class:`fastpipo.SoftNmsResult` or a :class:`fastpipo.FusionResult`. ``wbf`` rejects boxes with
+    ``x2 < x1`` or ``y2 < y1`` and negative scores, as supervision does.
+
+    ``masks=`` (methods ``"nms"``, ``"greedy_nmm"`` and ``"soft_nms"``, supervision semantics, also for a
+    ``Tiles`` built with the SAHI layout: only its offsets are used) is a list with one entry per tile:
+    ``(n_t, h_t, w_t)`` bool or :class:`fastpipo.CropMasks` of that tile, ``n_t = tile_counts[t]``. The masks are
+    moved to the full image ``image_shape=(H, W)`` (taken from a ``Tiles``, required otherwise), clipped at its
+    border as ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds
+    the moved masks of the result rows, dense when every tile entry was dense and a ``CropMasks`` otherwise.
+    """
+    method = check_option(method, "method", _TILE_METHODS)
+    given = {"recheck_match": recheck_match, "sigma": sigma, "num_models": num_models}
+    for name, only in _METHOD_ONLY.items():
+        if given[name] is not None and method != only:
+            raise TypeError(f"{name} applies to method={only!r} only, not method={method!r}")
+    if threshold is not None and method == "soft_nms":
+        raise TypeError("threshold does not apply to method='soft_nms' (use sigma)")
+    threshold = 0.5 if threshold is None else threshold
+    recheck_match = True if recheck_match is None else recheck_match
+    sigma = 0.5 if sigma is None else sigma
+    sahi_clamp = masks is None and image_shape is not None
+    if sahi_clamp:
+        image_shape = _check_image_shape(image_shape)
+    r = _merge_tiles_raw(
+        boxes, scores, class_ids, tile_counts, tiles,
+        full_shape=image_shape if sahi_clamp else None,
+        image_shape=image_shape if masks is not None else None,
+        threshold=threshold, method=method, metric=metric, class_agnostic=class_agnostic, semantics=semantics,
+        recheck_match=recheck_match, sigma=sigma, num_models=num_models, masks=masks,
+    )
     return without_classes(r, class_ids) if isinstance(r, MergeResult) else r
-
-
-merge_tiles.__doc__ = _merge_tiles_raw.__doc__
 
 
 def _merge_soft_wbf(
@@ -303,7 +357,7 @@ def _merge_soft_wbf(
 ):
     """merge_tiles for soft-NMS and WBF: supervision's shift, then the array functions of supervision."""
     if full_shape is not None:
-        raise ValueError("full_shape is not used with semantics='supervision' (InferenceSlicer does not clamp)")
+        raise ValueError("image_shape is not used with semantics='supervision' (InferenceSlicer does not clamp)")
     metric = "iou" if metric is None else metric
     metric_code = _METRIC_CODES[check_option(metric, "metric", tuple(_METRIC_CODES), lower=True)]
     b = _prepare_boxes(boxes)
@@ -392,7 +446,7 @@ def _merge_tiles_masks(
         raise ValueError(f"masks= supports method 'nms', 'greedy_nmm' and 'soft_nms', got {method!r}")
     _mask_merge.resolve_semantics(semantics)
     if full_shape is not None:
-        raise ValueError("full_shape is not used with masks= (supervision semantics; use image_shape)")
+        raise ValueError("image_shape is required with masks= (it is not a SAHI clamp there)")
     if image_shape is None:
         raise ValueError("masks= needs image_shape=(height, width) of the full image")
     H, W = _image_shape(image_shape)

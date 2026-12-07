@@ -130,9 +130,7 @@ def test_merge_tiles_nms():
     # two tiles, the second shifted by 5 px so that the duplicate lines up with the first
     boxes = np.array([[5, 0, 15, 10], [0, 0, 10, 10]], np.float32)
     scores = np.array([0.9, 0.8], np.float32)
-    r = fpp.merge_tiles(
-        boxes, scores, None, [1, 1], [[0, 0], [5, 0]], method="nms", threshold=0.5
-    )
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=[1, 1], tiles=[[0, 0], [5, 0]], method="nms", threshold=0.5)
     assert r.keep.tolist() == [0]
     assert r.boxes.tolist() == [[5, 0, 15, 10]]
     assert r.groups.indices.tolist() == [0, 1]

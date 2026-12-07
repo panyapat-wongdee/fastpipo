@@ -47,10 +47,7 @@ def test_merge_tiles_matches_sahi(dataset, metric, agnostic, size, method, backe
         preds, metric, threshold, agnostic, method
     )
 
-    r = fpp.merge_tiles(
-        boxes, scores, classes, counts, offsets, full_shape=IMAGE_HW, method=method,
-        threshold=threshold, metric=metric, class_agnostic=agnostic,
-    )
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=threshold, metric=metric, class_agnostic=agnostic)
     if method == "nms":
         assert r.keep.tolist() == [int(kept[k]) for k in groups]
         assert np.array_equal(r.boxes.astype(np.float64), ref_boxes)
@@ -144,10 +141,7 @@ def test_merge_tiles_matches_inference_slicer(dataset, threshold, metric, filt, 
     assert np.array_equal(raw, raw2)
     assert len(expected) < len(plain)  # the filter did something
 
-    r = fpp.merge_tiles(
-        raw[:, :4], raw[:, 4], raw[:, 5], counts, offsets, method=method, semantics="supervision",
-        threshold=threshold, metric=metric,
-    )
+    r = fpp.merge_tiles(raw[:, :4], raw[:, 4], raw[:, 5], tile_counts=counts, tiles=offsets, method=method, semantics="supervision", threshold=threshold, metric=metric)
     assert len(expected) == len(r.keep)
     o = np.argsort(r.keep) if method == "nms" else slice(None)  # supervision's NMS filter keeps input order
     assert expected.xyxy.dtype == r.boxes.dtype == np.float64
@@ -170,13 +164,13 @@ def test_merge_tiles_supervision_does_not_clamp_or_filter():
     # 196/225 unclamped (suppressed) but would be an exact duplicate after SAHI's clamp.
     boxes = np.array([[-5, -5, 10, 10], [7, 7, 7, 30], [-4, -4, 10, 10]], dtype=np.float32)
     scores = np.array([0.9, 0.8, 0.7], dtype=np.float32)
-    r = fpp.merge_tiles(boxes, scores, None, [3], [[100, 50]], method="nms", semantics="supervision")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=[3], tiles=[[100, 50]], method="nms", semantics="supervision")
     assert r.keep.tolist() == [0, 1]  # nothing clamped, the zero-width box is kept, not dropped
     assert r.boxes.dtype == np.float64
     assert r.boxes.tolist() == [[95, 45, 110, 60], [107, 57, 107, 80]]
-    with pytest.raises(ValueError, match="full_shape"):
-        fpp.merge_tiles(boxes, scores, None, [3], [[0, 0]], full_shape=(100, 100), semantics="supervision")
-    same_dtype = fpp.merge_tiles(boxes, scores, None, [3], np.array([[100, 50]], np.float32), semantics="supervision")
+    with pytest.raises(ValueError, match="image_shape"):
+        fpp.merge_tiles(boxes, scores, None, tile_counts=[3], tiles=[[0, 0]], image_shape=(100, 100), semantics="supervision")
+    same_dtype = fpp.merge_tiles(boxes, scores, None, tile_counts=[3], tiles=np.array([[100, 50]], np.float32), semantics="supervision")
     assert same_dtype.boxes.dtype == np.float32  # float32 + float32 offsets stays float32, as in NumPy
 
 
@@ -196,10 +190,7 @@ def test_merge_tiles_soft_nms_matches_slicer(dataset, agnostic, metric):
     expected = box_soft_non_max_suppression(
         np.hstack(columns), sigma=0.5, overlap_metric=OverlapMetric.from_value(metric)
     )
-    r = fpp.merge_tiles(
-        raw[:, :4], raw[:, 4], raw[:, 5].astype(np.int64), counts, offsets, method="soft_nms", semantics="supervision",
-        metric=metric, class_agnostic=agnostic, sigma=0.5,
-    )
+    r = fpp.merge_tiles(raw[:, :4], raw[:, 4], raw[:, 5].astype(np.int64), tile_counts=counts, tiles=offsets, method="soft_nms", semantics="supervision", metric=metric, class_agnostic=agnostic, sigma=0.5)
     assert r.scores.dtype == expected.dtype and np.array_equal(r.scores, expected)
     assert r.keep.tolist() == list(range(len(expected)))
     # the same through the adapter on the slicer's detections
@@ -229,10 +220,7 @@ def test_merge_tiles_wbf_matches_slicer(dataset, agnostic, num_models):
     if not agnostic:
         columns.append(plain.class_id[rows][:, None])
     expected = box_weighted_box_fusion(np.hstack(columns), iou_threshold=0.5, num_models=num_models)
-    r = fpp.merge_tiles(
-        raw[rows, :4], raw[rows, 4], raw[rows, 5].astype(np.int64), new_counts, offsets, method="wbf",
-        semantics="supervision", threshold=0.5, class_agnostic=agnostic, num_models=num_models,
-    )
+    r = fpp.merge_tiles(raw[rows, :4], raw[rows, 4], raw[rows, 5].astype(np.int64), tile_counts=new_counts, tiles=offsets, method="wbf", semantics="supervision", threshold=0.5, class_agnostic=agnostic, num_models=num_models)
     got = np.hstack([r.boxes, r.scores[:, None]] + ([] if agnostic else [r.class_ids[:, None].astype(r.boxes.dtype)]))
     assert got.dtype == expected.dtype and np.array_equal(got, expected)
     assert r.groups.indptr[-1] == len(rows)

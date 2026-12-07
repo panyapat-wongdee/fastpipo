@@ -100,9 +100,7 @@ def test_sahi_array_entry_point_and_merge_tiles():
     arr = np.array([[*A, 0.9, 0], [*B, 0.8, 0], [*C, 0.7, 0]], np.float32)
     r = fpp.sahi.nmm(arr, threshold=0.5, metric="iou")
     assert r.keep.tolist() == [0] and members(r, 0) == [1, 2]
-    t = fpp.merge_tiles(
-        arr[:, :4], arr[:, 4], arr[:, 5], [3], [[0, 0]], method="nmm", threshold=0.5, metric="iou"
-    )
+    t = fpp.merge_tiles(arr[:, :4], arr[:, 4], arr[:, 5], tile_counts=[3], tiles=[[0, 0]], method="nmm", threshold=0.5, metric="iou")
     assert t.keep.tolist() == [0] and t.groups.indices.tolist() == [0, 1, 2]
 
 

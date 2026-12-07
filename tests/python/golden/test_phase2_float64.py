@@ -54,10 +54,7 @@ def test_the_case_separates_float32_and_float64_phase2(backend):
 def test_merge_tiles_is_bit_exact(method, backend):
     preds, _ = sahi_inputs()
     expected = ref.sahi_post(method, preds, "iou", THRESHOLD, True)
-    r = fpp.merge_tiles(
-        TILE, SCORES, None, [3], OFFSETS, full_shape=IMAGE_HW, method=method, threshold=THRESHOLD,
-        metric="iou", class_agnostic=True,
-    )
+    r = fpp.merge_tiles(TILE, SCORES, None, tile_counts=[3], tiles=OFFSETS, image_shape=IMAGE_HW, method=method, threshold=THRESHOLD, metric="iou", class_agnostic=True)
     b, s, _, _ = as_arrays(expected)
     assert r.groups.merged.tolist() == [True, True, True]
     assert np.array_equal(r.boxes, b) and np.array_equal(r.scores, s)
@@ -120,8 +117,5 @@ def test_random_shifted_tiles_are_bit_exact(backend):
         for method in ("greedy_nmm", "nmm"):
             expected = ref.sahi_post(method, preds, metric, 0.5, False)
             b, s, c, _ = as_arrays(expected)
-            r = fpp.merge_tiles(
-                boxes, scores, classes, counts, offsets, full_shape=IMAGE_HW, method=method,
-                threshold=0.5, metric=metric,
-            )
+            r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=0.5, metric=metric)
             assert np.array_equal(r.boxes, b) and np.array_equal(r.scores, s) and np.array_equal(r.class_ids, c)

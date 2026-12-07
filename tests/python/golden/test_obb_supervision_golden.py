@@ -155,11 +155,10 @@ def test_obb_merge_tiles_matches_slicer_filter(dtype, offset_dtype):
     for method in ("greedy_nmm", "nms"):
         if method == "greedy_nmm":
             ref = merged.with_nmm(threshold=0.4, overlap_metric=OverlapMetric.IOS)
-            got = fpp.merge_tiles(corners, all_scores, classes, counts, offsets, threshold=0.4, metric="ios")
+            got = fpp.merge_tiles(corners, all_scores, classes, tile_counts=counts, tiles=offsets, threshold=0.4, metric="ios")
         else:
             ref = merged.with_nms(threshold=0.4, overlap_metric=OverlapMetric.IOU)
-            got = fpp.merge_tiles(corners, all_scores, classes, counts, offsets, threshold=0.4, metric="iou",
-                                  method="nms")
+            got = fpp.merge_tiles(corners, all_scores, classes, tile_counts=counts, tiles=offsets, threshold=0.4, metric="iou", method="nms")
         if method == "nms":  # supervision's NMS filter keeps input order
             o = np.argsort(got.keep)
         else:

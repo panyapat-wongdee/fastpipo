@@ -105,5 +105,5 @@ def test_threshold_range_and_nmm_errors():
 def test_merge_tiles_supervision():
     boxes = np.array([[0, 0, 10, 10], [0, 0, 10, 5]], np.float32)
     scores = np.array([0.9, 0.6], np.float32)
-    r = fpp.merge_tiles(boxes, scores, None, [1, 1], [[0, 0], [0, 0]], threshold=0.5, metric="iou", semantics="supervision")
+    r = fpp.merge_tiles(boxes, scores, None, tile_counts=[1, 1], tiles=[[0, 0], [0, 0]], threshold=0.5, metric="iou", semantics="supervision")
     assert r.keep.tolist() == [0] and r.scores[0] == pytest.approx(0.8, abs=1e-6)

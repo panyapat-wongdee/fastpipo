@@ -65,10 +65,7 @@ def compare_tiles(raw, counts, offsets, metric, threshold, agnostic, record_prop
     ref_boxes, ref_scores, ref_classes = ref.sahi_merged_from_predictions(preds, metric, threshold, agnostic)
     flagged = set()  # phase 2 uses SAHI's float64 coordinates: every keeper must match exactly
 
-    r = fpp.merge_tiles(
-        boxes, scores, classes, counts, offsets, full_shape=IMAGE_HW,
-        threshold=threshold, metric=metric, class_agnostic=agnostic,
-    )
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, threshold=threshold, metric=metric, class_agnostic=agnostic)
 
     # SAHI indices refer to `preds`; map them back to input rows.
     assert r.keep.tolist() == [int(kept[k]) for k in groups]

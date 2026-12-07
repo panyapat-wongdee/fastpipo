@@ -69,4 +69,4 @@ def test_malformed_shape_reports_the_shape_first(shape, semantics):
 
 def test_malformed_shape_in_merge_tiles_reports_the_shape_first():
     with pytest.raises(ValueError, match=r"must have shape \(N, 4\) or \(N, 4, 2\)"):
-        fpp.merge_tiles(np.zeros((2, 4, 3), np.float32), S, None, [2], [[0, 0]], semantics="sahi")
+        fpp.merge_tiles(np.zeros((2, 4, 3), np.float32), S, None, tile_counts=[2], tiles=[[0, 0]], semantics="sahi")

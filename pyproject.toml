@@ -65,3 +65,9 @@ manylinux-aarch64-image = "manylinux_2_28"
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
 junit_family = "xunit1"
+
+[tool.mypy]
+# `python -m mypy python/fastpipo`: the stub of the extension is generated at build time, so the source tree has
+# no `_core.pyi`; the extension is typed as Any here.
+ignore_missing_imports = true
+files = ["python/fastpipo"]

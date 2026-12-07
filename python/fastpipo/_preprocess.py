@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, cast
 
 import numpy as np
 
-from . import _core
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._checks import check_bool, check_int, check_option
 from ._meta import BatchMeta, ImageMeta
 from ._normalize import Normalize, Quantize, resolve_normalize
@@ -23,7 +24,7 @@ _SRC_CHANNELS = {
     ("gray", "gray"): (0,), ("gray", "rgb"): (0, 0, 0), ("gray", "bgr"): (0, 0, 0),
 }
 _PIL_MODES = {"RGB": "rgb", "RGBA": "rgba", "L": "gray"}
-_OUT_DTYPES = {"float32": np.float32, "float16": np.float16, "uint8": np.uint8, "int8": np.int8}
+_OUT_DTYPES: dict[str, Any] = {"float32": np.float32, "float16": np.float16, "uint8": np.uint8, "int8": np.int8}
 _OUT_KIND = {"float32": "f32", "float16": "f16", "uint8": "u8", "int8": "i8"}
 _IN_KIND = {np.dtype(np.uint8): "u8", np.dtype(np.uint16): "u16", np.dtype(np.float32): "f32"}
 
@@ -72,7 +73,7 @@ class Preprocessor:
         if not isinstance(resize, _Mode):
             raise TypeError("resize must be one of fpp.Resize, Letterbox, ResizeShorter, ResizeCrop, NoResize or None")
         self.workers = check_int(workers, "workers", minimum=1)
-        self._pool = None
+        self._pool: ThreadPoolExecutor | None = None
         if quantize is not None and not isinstance(quantize, Quantize):
             raise TypeError(f"quantize must be an fpp.Quantize or None, got {type(quantize).__name__}")
 
@@ -122,7 +123,7 @@ class Preprocessor:
 
         self._pad_mean, self._pad_px = self._resolve_pad(resize.pad_value)
         if self._consts is not None:
-            self._pad_out_const = self._pad_out(self._pad_px, *self._consts)
+            self._pad_out_const: list[float] | None = self._pad_out(self._pad_px, *self._consts)
         else:
             self._pad_out_const = None
 
@@ -309,7 +310,6 @@ class Preprocessor:
         if self.workers == 1 or n < 2:
             return [fn(i) for i in range(n)]
         if self._pool is None:
-            from concurrent.futures import ThreadPoolExecutor
 
             self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="fastpipo")
         return list(self._pool.map(fn, range(n)))
@@ -337,7 +337,7 @@ class Preprocessor:
     @classmethod
     def from_dict(cls, d: dict) -> "Preprocessor":
         return cls(
-            resize=resize_from_dict(d["resize"]),
+            resize=cast(Any, resize_from_dict(d["resize"])),
             normalize=Normalize.from_dict(d["normalize"]),
             input_order=d["input_order"],
             output_order=d["output_order"],

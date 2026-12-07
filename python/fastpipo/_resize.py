@@ -142,7 +142,7 @@ class _Mode:
         raise NotImplementedError
 
     def to_dict(self) -> dict:
-        d = {"kind": self.kind}
+        d: dict[str, Any] = {"kind": self.kind}
         for k, v in self._params().items():
             d[k] = list(v) if isinstance(v, tuple) else v
         d["pad_value"] = list(self.pad_value) if isinstance(self.pad_value, tuple) else self.pad_value

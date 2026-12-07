@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -58,7 +59,7 @@ def check_int(value, name: str, minimum: int | None = None) -> int:
     return out
 
 
-def check_option(value, name: str, choices: Sequence[str], *, lower: bool = False) -> str:
+def check_option(value: object, name: str, choices: Sequence[str], *, lower: bool = False) -> Any:
     """One of ``choices`` (``str`` only). ``lower=True`` accepts any letter case."""
     if not isinstance(value, str):
         raise TypeError(f"{name} must be a str, got {type(value).__name__}")

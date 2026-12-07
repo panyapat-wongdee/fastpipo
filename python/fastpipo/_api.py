@@ -11,7 +11,7 @@ import numpy.typing as npt
 
 from ._masks import CropMasks
 from . import _types
-from . import _core, _obb
+from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._checks import check_bool, check_option, check_real, check_threshold
 from ._result import Groups, MergeResult, permute_rows, with_keeper
 
@@ -107,8 +107,11 @@ def _nms_order(b, s, c, class_agnostic, keep) -> np.ndarray:
 
 
 def _nms_reorder(r: MergeResult, class_agnostic) -> MergeResult:
-    """`r` with its rows in the `nms` order (supervision's NMS returns input order natively)."""
-    env = r.xyxy if r.xyxy is not None else r.boxes
+    """`r` with its rows in the `nms` order (supervision's NMS returns input order natively).
+
+    The key is the corner envelope for oriented boxes, whatever ``weight_boxes`` the caller gave.
+    """
+    env = _obb.corner_envelope(r.boxes) if r.boxes.ndim == 3 else r.boxes
     order = _nms_order(env, r.scores, r.class_ids, class_agnostic, r.keep)
     return permute_rows(r, order)
 
@@ -206,7 +209,8 @@ def _resolve_semantics(semantics, oriented):
 
 
 def _run_core_obb(
-    b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight_xyxy=None, score_dtype=None
+    b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight_xyxy=None, score_dtype=None,
+    reorder=True,
 ):
     """Oriented-box core call plus the NumPy corner merge for greedy NMM (validated inputs).
 
@@ -242,7 +246,7 @@ def _run_core_obb(
         groups=result.groups,
         xyxy=np.ascontiguousarray(weight[keep]),
     )
-    return _nms_reorder(out, class_agnostic) if method == "nms" else out
+    return _nms_reorder(out, class_agnostic) if method == "nms" and reorder else out
 
 
 def _prepare_weight_xyxy(weight_boxes, n, oriented):
@@ -272,6 +276,7 @@ def _run_core(
     semantics="sahi",
     recheck_match=True,
     phase2=None,
+    reorder=True,
 ) -> MergeResult:
     """Call the C++ core on validated, contiguous arrays (no validation here).
 
@@ -307,7 +312,7 @@ def _run_core(
         keep=keep,
         groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)),
     )
-    return _nms_reorder(out, class_agnostic) if method == "nms" and semantics == "supervision" else out
+    return _nms_reorder(out, class_agnostic) if method == "nms" and semantics == "supervision" and reorder else out
 
 
 def _merge_impl(*args, **kw) -> MergeResult:
@@ -338,6 +343,7 @@ def _merge_raw(
     masks=None,
     mask_output=True,
     native=True,
+    reorder=True,
 ) -> MergeResult:
     class_agnostic = check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
@@ -348,7 +354,7 @@ def _merge_raw(
         if method == "nms":
             return _mask_merge.run_nms(
                 boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
-                class_agnostic=class_agnostic, semantics=semantics, build_masks=mask_output,
+                class_agnostic=class_agnostic, semantics=semantics, build_masks=mask_output, reorder=reorder,
             )
         return _mask_merge.run_greedy_nmm(
             boxes, scores, class_ids, masks, threshold=threshold, metric=metric,
@@ -367,9 +373,12 @@ def _merge_raw(
     _check_finite(b, s)
     weight = _prepare_weight_xyxy(weight_boxes, n, b.ndim == 3)
     if b.ndim == 3:
-        return _run_core_obb(b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight)
+        return _run_core_obb(
+            b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight, reorder=reorder
+        )
     return _run_core(
-        b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2
+        b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2,
+        reorder,
     )
 
 

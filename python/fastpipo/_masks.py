@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from . import _core
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 
 _log = logging.getLogger("fastpipo")
 

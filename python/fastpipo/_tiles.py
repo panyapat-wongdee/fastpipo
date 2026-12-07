@@ -249,8 +249,8 @@ _METHOD_ONLY = {"recheck_match": "nmm", "sigma": "soft_nms", "num_models": "wbf"
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["greedy_nmm", "nmm", "nms"] = "greedy_nmm",
-    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
-    class_agnostic: bool = False, semantics: str | None = None, recheck_match: bool | None = None,
+    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: _types.Metric | None = None,
+    class_agnostic: bool = False, semantics: _types.Semantics | None = None, recheck_match: bool | None = None,
     sigma: None = None, num_models: None = None, masks: Sequence | None = None,
 ) -> MergeResult: ...
 
@@ -259,8 +259,9 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["soft_nms"], image_shape: tuple[int, int] | None = None,
-    threshold: None = None, metric: str | None = None, class_agnostic: bool = False, semantics: str | None = None,
-    recheck_match: None = None, sigma: float | None = None, num_models: None = None, masks: Sequence | None = None,
+    threshold: None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
+    semantics: _types.SoftSemantics | None = None, recheck_match: None = None, sigma: float | None = None,
+    num_models: None = None, masks: Sequence | None = None,
 ) -> SoftNmsResult: ...
 
 
@@ -268,15 +269,28 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["wbf"], image_shape: tuple[int, int] | None = None,
-    threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
-    semantics: str | None = None, recheck_match: None = None, sigma: None = None, num_models: int | None = None,
-    masks: Sequence | None = None,
+    threshold: float | None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
+    semantics: _types.FusionSemantics | None = None, recheck_match: None = None, sigma: None = None,
+    num_models: int | None = None, masks: Sequence | None = None,
 ) -> FusionResult: ...
 
 
+@overload
 def merge_tiles(
-    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *, tile_counts: npt.ArrayLike, tiles: Tiles | npt.ArrayLike, method: _types.TileMethod = "greedy_nmm", image_shape: tuple[int, int] | None = None, threshold: float | None = None,
-    metric: _types.Metric | None = None, class_agnostic: bool = False, semantics: _types.Semantics | _types.SoftSemantics | None = None, recheck_match: bool | None = None, sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
+    boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
+    tiles: Tiles | ArrayLike, method: str, image_shape: tuple[int, int] | None = None,
+    threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
+    semantics: str | None = None, recheck_match: bool | None = None, sigma: float | None = None,
+    num_models: int | None = None, masks: Sequence | None = None,
+) -> MergeResult | SoftNmsResult | FusionResult: ...
+
+
+def merge_tiles(
+    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *,
+    tile_counts: npt.ArrayLike, tiles: Tiles | npt.ArrayLike, method: str = "greedy_nmm",
+    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
+    class_agnostic: bool = False, semantics: str | None = None, recheck_match: bool | None = None,
+    sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult:
     """Shift per-tile detections to full-image coordinates and merge them.
 

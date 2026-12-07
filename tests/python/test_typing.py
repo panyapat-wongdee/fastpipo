@@ -80,3 +80,13 @@ def test_py_typed_and_stub_installed():
 
     assert (pathlib.Path(fastpipo.__file__).parent / "py.typed").exists()
     assert (pathlib.Path(_core.__file__).parent / "_core.pyi").exists()  # next to the compiled module
+
+
+def test_package_passes_mypy():
+    """The package type-checks (the extension is typed as Any in the source tree: its stub is built with the wheel)."""
+    api = pytest.importorskip("mypy.api")
+    root = pathlib.Path(fastpipo.__file__).resolve().parents[2]
+    if not (root / "pyproject.toml").exists():
+        pytest.skip("not a source tree (installed wheel)")
+    out, err, status = api.run(["--config-file", str(root / "pyproject.toml"), str(root / "python" / "fastpipo")])
+    assert status == 0, out + err

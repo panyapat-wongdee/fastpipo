@@ -6,7 +6,7 @@ import logging
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Iterator
+from typing import Any, Iterator, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -138,7 +138,7 @@ class ImageMeta:
             _pair("resized_shape", d["resized_shape"], int),
             _pair("scale", d["scale"], float),
             _pair("crop", d["crop"], int),
-            tuple(int(x) for x in pad),
+            cast("tuple[int, int, int, int]", tuple(int(x) for x in pad)),
             _pair("batch_pad", d["batch_pad"], int),
             _pair("output_shape", d["output_shape"], int),
         )
@@ -224,4 +224,4 @@ class BatchMeta(Sequence):
 
     @classmethod
     def from_dict(cls, d: dict) -> "BatchMeta":
-        return cls(ImageMeta.from_dict(x) for x in d["images"])
+        return cls([ImageMeta.from_dict(x) for x in d["images"]])

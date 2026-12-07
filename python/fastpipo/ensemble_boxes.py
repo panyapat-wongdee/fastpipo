@@ -22,6 +22,7 @@ LICENSES/ensemble-boxes.txt, which the wheel and the sdist ship.
 from __future__ import annotations
 
 import collections.abc as abc
+import typing
 
 import logging
 import math
@@ -210,7 +211,7 @@ def weighted_boxes_fusion(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",
@@ -234,7 +235,7 @@ def weighted_boxes_fusion(
     return result.boxes, result.scores, _round_joined_labels(result.class_ids, result.groups)
 
 
-def non_maximum_weighted(boxes_list: abc.Sequence[npt.ArrayLike], scores_list: abc.Sequence[npt.ArrayLike], labels_list: abc.Sequence[npt.ArrayLike], weights: abc.Sequence[float] | None = None, iou_thr: float = 0.55, skip_box_thr: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def non_maximum_weighted(boxes_list: abc.Sequence[npt.ArrayLike], scores_list: abc.Sequence[npt.ArrayLike], labels_list: abc.Sequence[npt.ArrayLike], weights: typing.Any = None, iou_thr: float = 0.55, skip_box_thr: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Non-maximum weighted fusion, ensemble-boxes 1.0.11 semantics. Returns float32 ``(boxes, scores, labels)``."""
     weights = _weights_array(weights, len(boxes_list))
     weights = _checked_weights(weights)
@@ -284,7 +285,7 @@ def weighted_boxes_fusion_experimental(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",
@@ -397,7 +398,7 @@ def _nms_visit_order(scores, codes):
     return np.concatenate(parts).astype(np.int64)
 
 
-def nms_method(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], method: int = 3, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def nms_method(boxes: typing.Any, scores: typing.Any, labels: typing.Any, method: int = 3, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: typing.Any = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """NMS (``method=3``), linear (1) or Gaussian (2) soft-NMS, ensemble-boxes 1.0.11 semantics."""
     _not_nan("iou_thr", iou_thr)
     _not_nan("sigma", sigma)
@@ -443,7 +444,7 @@ def nms_method(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.Arra
     if method == 3:
         if boxes.dtype == np.float16 or scores.dtype == np.float16:
             raise NotImplementedError("float16")  # numba has no float16 support; the reference fails the same way
-        from . import _core
+        from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 
         work = boxes if boxes.dtype in (np.float32, np.float64) else boxes.astype(np.float64)
         work = np.ascontiguousarray(work[:, :4])  # extra columns are kept in the output only
@@ -464,12 +465,12 @@ def nms_method(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.Arra
     return boxes[keep], out_scores[keep], labels[keep]
 
 
-def nms(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], iou_thr: float = 0.5, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def nms(boxes: typing.Any, scores: typing.Any, labels: typing.Any, iou_thr: float = 0.5, weights: typing.Any = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Standard NMS, ensemble-boxes 1.0.11 semantics."""
     return nms_method(boxes, scores, labels, method=3, iou_thr=iou_thr, weights=weights)
 
 
-def soft_nms(boxes: abc.Sequence[npt.ArrayLike], scores: abc.Sequence[npt.ArrayLike], labels: abc.Sequence[npt.ArrayLike], method: int = 2, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: abc.Sequence[float] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def soft_nms(boxes: typing.Any, scores: typing.Any, labels: typing.Any, method: int = 2, iou_thr: float = 0.5, sigma: float = 0.5, thresh: float = 0.001, weights: typing.Any = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Soft-NMS (``method`` 1 linear, 2 Gaussian), ensemble-boxes 1.0.11 semantics."""
     return nms_method(boxes, scores, labels, method=method, iou_thr=iou_thr, sigma=sigma, thresh=thresh, weights=weights)
 
@@ -614,7 +615,7 @@ def weighted_boxes_fusion_rotated(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",
@@ -639,7 +640,7 @@ def weighted_boxes_fusion_quadrangle(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",
@@ -777,7 +778,7 @@ def weighted_boxes_fusion_1d(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",
@@ -807,7 +808,7 @@ def weighted_boxes_fusion_3d(
     boxes_list: abc.Sequence[npt.ArrayLike],
     scores_list: abc.Sequence[npt.ArrayLike],
     labels_list: abc.Sequence[npt.ArrayLike],
-    weights: abc.Sequence[float] | None = None,
+    weights: typing.Any = None,
     iou_thr: float = 0.55,
     skip_box_thr: float = 0.0,
     conf_type: str = "avg",

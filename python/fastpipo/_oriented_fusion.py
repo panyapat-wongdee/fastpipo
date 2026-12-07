@@ -19,7 +19,7 @@ from math import isfinite
 
 import numpy as np
 
-from . import _core
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._fusion import (
     _F32_DIVISION,
     _eb_rescale,

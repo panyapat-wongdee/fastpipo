@@ -347,3 +347,40 @@ def test_obb_benchmark_core_result_uses_the_public_groups_layout():
     merged = _obb.merge_groups(corners, env, det.confidence, core)
     want = fpp.greedy_nmm(corners, det.confidence, det.class_id, threshold=bench_obb.THRESHOLD, metric="iou")
     assert np.array_equal(merged.boxes, want.boxes) and len(merged.boxes) == 2
+
+
+def test_internal_nms_without_reorder_keeps_core_order():
+    from fastpipo import _api
+
+    b, s, c = _four_boxes()
+    r = _api._merge_impl("nms", b, s, c, semantics="supervision", reorder=False)
+    assert r.keep.tolist() == [0, 1, 2, 3]  # supervision's core order is input order
+    assert _api._merge_impl("nms", b, s, c, semantics="supervision").keep.tolist() == [1, 3, 2, 0]
+
+
+def test_supervision_adapter_accepts_boolean_thresholds():
+    sv = pytest.importorskip("supervision")
+    b, s, c = _four_boxes()
+    det = sv.Detections(xyxy=b, confidence=s, class_id=c)
+    for fn, name in ((fpp.supervision.with_nms, "with_nms"), (fpp.supervision.with_nmm, "with_nmm")):
+        for value in (True, False):
+            got, want = fn(det, threshold=value), getattr(det, name)(threshold=value)
+            assert np.array_equal(got.xyxy, want.xyxy) and np.array_equal(got.confidence, want.confidence)
+
+
+def test_type_hints_resolve_without_supervision_imported_by_the_module():
+    import typing
+
+    for name in fpp.supervision.__all__:
+        typing.get_type_hints(getattr(fpp.supervision, name))  # no localns: must not raise NameError
+
+
+def test_oriented_nms_order_ignores_weight_boxes():
+    from fastpipo import _api
+
+    base = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], np.float64)
+    corners = np.stack([base, base + [100, 0], base + [200, 0]])
+    s = np.array([0.5, 0.5, 0.5])  # tied scores: the corner envelope decides the order
+    weights = np.array([[300, 0, 310, 10], [0, 0, 10, 10], [100, 0, 110, 10]], np.float64)
+    weighted = _api._merge_impl("nms", corners, s, weight_boxes=weights)
+    assert weighted.keep.tolist() == fpp.nms(corners, s).keep.tolist() == [0, 1, 2]

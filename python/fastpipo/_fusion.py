@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _types
-from . import _core
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import (
     _METRICS,
     _as_numeric,

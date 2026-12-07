@@ -10,7 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _types
-from . import _core
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._checks import check_option, check_real
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta

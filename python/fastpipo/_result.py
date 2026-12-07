@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
+
+from ._masks import CropMasks
 
 
 @dataclass(frozen=True, eq=False)
@@ -74,7 +77,7 @@ class MergeResult:
     keep: np.ndarray
     groups: Groups
     xyxy: np.ndarray | None = None
-    masks: object | None = None
+    masks: np.ndarray | CropMasks | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -91,7 +94,7 @@ class SoftNmsResult:
 
     scores: np.ndarray
     keep: np.ndarray
-    masks: object | None = None
+    masks: np.ndarray | CropMasks | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -171,7 +174,7 @@ def permute_rows(r: MergeResult, order: np.ndarray) -> MergeResult:
     np.cumsum(sizes, out=indptr[1:])
     gather = np.repeat(r.groups.indptr[:-1][order] - indptr[:-1], sizes) + np.arange(indptr[-1], dtype=np.int64)
     groups = Groups(indptr=indptr, indices=r.groups.indices[gather], merged=r.groups.merged[gather])
-    masks = r.masks
+    masks: Any = r.masks
     if masks is not None:
         masks = masks.select(order) if hasattr(masks, "select") else masks[order]
     return MergeResult(

@@ -41,6 +41,9 @@ groups than in 0.9.
 
 - `py.typed`, annotations on every public function and class, and the stub `_core.pyi` for the extension (generated at
   build time). `check_dist.py` fails when a wheel lacks `py.typed` or the stub.
+- The package type-checks with mypy (`[tool.mypy]` in `pyproject.toml`; `tests/python/test_typing.py` runs it when mypy is
+  installed). `typing.get_type_hints` resolves for every public function of `fastpipo.supervision` without importing
+  supervision. `with_nms` and `with_nmm` accept boolean thresholds as supervision does.
 - Docstrings on the result classes (the fields were comments); the note that float32 coordinates above 2**24 lose
   precision.
 

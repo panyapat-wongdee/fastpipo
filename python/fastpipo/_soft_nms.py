@@ -13,7 +13,7 @@ import numpy.typing as npt
 
 from ._masks import CropMasks
 from . import _types
-from . import _core, _obb
+from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import (
     _METRICS,
     _as_numeric,

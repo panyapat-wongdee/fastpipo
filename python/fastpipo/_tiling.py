@@ -178,7 +178,7 @@ def _sahi_auto_params(height: int, width: int):
 
     if resolution == "low":
         split_row = split_col = 1
-        ratio = 1
+        ratio: float = 1
     else:
         slide, ratio = {"medium": (1, 0.8), "high": (2, 0.4), "ultra-high": (4, 0.4)}[resolution]
         if orientation == "vertical":
@@ -241,7 +241,7 @@ def tile_grid(
 
     ``order`` says how every pair argument is read: ``"hw"`` is (height, width), ``"wh"`` is (width, height), as
     ``sv.InferenceSlicer(slice_wh=..., overlap_wh=...)`` takes them. A pair without ``order`` raises
-    ``TypeError``; scalars need none.
+    ``TypeError``; scalars need none (``order`` is ignored for them).
     """
     height, width = _check_image_shape(image_shape)
     if order is not None:

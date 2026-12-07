@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
-project(fastpipo LANGUAGES CXX)
+project(fastpipo VERSION 0.11.0 LANGUAGES CXX)
+
+include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +23,8 @@ add_library(fastpipo STATIC
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(fastpipo PUBLIC cxx_std_17)
 set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -31,9 +34,16 @@ set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # overlap (the linker keeps one of several identical inline copies).
 if(MSVC)
   target_compile_options(fastpipo PUBLIC /fp:precise)
+  target_compile_options(fastpipo PRIVATE /W4)
 else()
   target_compile_options(fastpipo PUBLIC -ffp-contract=off)
   target_compile_options(fastpipo PRIVATE -Wall -Wextra)
+endif()
+
+# CI turns warnings into errors on the core library only (never on the tests or the extension).
+option(FASTPIPO_WARNINGS_AS_ERRORS "Treat warnings in the core library as errors" OFF)
+if(FASTPIPO_WARNINGS_AS_ERRORS)
+  target_compile_options(fastpipo PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)
 endif()
 
 option(FASTPIPO_BUILD_TESTS "Build the C++ unit tests (fetches Catch2)" OFF)
@@ -42,6 +52,40 @@ option(FASTPIPO_BUILD_PYTHON "Build the Python extension" ON)
 if(FASTPIPO_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests/cpp)
+endif()
+
+# ---- install rules for C++ users (find_package(fastpipo)); the Python build never enables them ----
+if(PROJECT_IS_TOP_LEVEL AND NOT FASTPIPO_BUILD_PYTHON)
+  set(_fastpipo_install_default ON)
+else()
+  set(_fastpipo_install_default OFF)
+endif()
+option(FASTPIPO_INSTALL "Install the C++ library, headers and CMake package" ${_fastpipo_install_default})
+
+if(FASTPIPO_INSTALL)
+  include(CMakePackageConfigHelpers)
+  set(FASTPIPO_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/fastpipo")
+
+  install(TARGETS fastpipo EXPORT fastpipoTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(DIRECTORY include/fastpipo DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(EXPORT fastpipoTargets
+    NAMESPACE fastpipo::
+    DESTINATION ${FASTPIPO_INSTALL_CMAKEDIR})
+
+  configure_package_config_file(
+    cmake/fastpipoConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfig.cmake"
+    INSTALL_DESTINATION ${FASTPIPO_INSTALL_CMAKEDIR})
+  # 0.x: the API may change between minor versions, so a request for 0.11 accepts 0.11.x only.
+  write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMinorVersion)
+  install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfigVersion.cmake"
+    DESTINATION ${FASTPIPO_INSTALL_CMAKEDIR})
 endif()
 
 if(NOT FASTPIPO_BUILD_PYTHON)

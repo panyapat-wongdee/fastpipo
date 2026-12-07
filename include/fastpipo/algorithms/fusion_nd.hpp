@@ -17,8 +17,8 @@ namespace fastpipo {
 //
 // Clusters come back per bucket in creation order, buckets in the order of `order`.
 struct EbFusionNd {
-    std::vector<double> boxes;  // K * 2 * D: a singleton keeps its float64 row, a joined cluster
-                                // holds the float32-rounded row of `get_weighted_box`
+    std::vector<double> boxes;   // K * 2 * D: a singleton keeps its float64 row, a joined cluster
+                                 // holds the float32-rounded row of `get_weighted_box`
     std::vector<double> scores;  // K: the row's score before the rescale, in its storage dtype
     std::vector<double>
         weights;  // K: the weight sum of a joined cluster, the row weight otherwise (1D); 0 for 3D

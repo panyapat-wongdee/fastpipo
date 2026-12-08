@@ -24,8 +24,9 @@ Top-down pose and RTMO. No golden or bit-exact value changed: every new paramete
 
 ### Notes
 
+- `row_argmax` and `gaussian_reflect` have an AVX2 clone chosen at run time (comparisons and non-fused float64 arithmetic: the bits equal the baseline build's); the Gaussian kernel is 4 times faster than scipy's. `pack` throws `std::invalid_argument` for `f64_arith` with input or output types it does not cover.
 - Joints at location -1 (score <= 0) are decoded per box: transformers called with several boxes lets them read the previous box's maps, which
-  `decode_vitpose` never does. `decode_rtmo` returns no rows where rtmlib returns one all-zero row, and visits tied scores in descending row order where rtmlib's unstable `argsort` is machine-dependent. `decode_simcc` is not faster than rtmlib's per-box loop.
+  `decode_vitpose` never does. `decode_rtmo` returns no rows where rtmlib returns one all-zero row, and visits tied scores in descending row order where rtmlib's unstable `argsort` is machine-dependent. `decode_simcc` is on par with rtmlib's per-box loop.
 - The transformers-rule goldens (crop bound, `decode_vitpose`) run only where scipy and transformers are installed (the `golden-ml` job, NumPy 2.x).
 - Flip test-time augmentation and 3D SimCC are not implemented (on request); rotation, `target_sizes` and a supervision adapter are not planned.
 

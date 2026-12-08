@@ -532,7 +532,7 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout of `fpp.oks_nms(visibility_threshold=)`.
 - Joints at location -1 (score <= 0) are decoded inside each box, so a result never depends on the other boxes of the call; transformers
   called with several boxes differs for those joints only (`docs/semantics.md`). `decode_rtmo` returns no rows where rtmlib returns one zero row.
-- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is not faster than rtmlib's loop; the input path and RTMO are
+- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop; the input path, the transformers ViTPose rule and RTMO are faster
   (`benchmarks/results/v0.15/README.md`, level 3 not measured).
 
 ## Semantics

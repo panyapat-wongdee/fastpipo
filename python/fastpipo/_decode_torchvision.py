@@ -8,6 +8,7 @@ rules"). The RPN stage of Faster R-CNN is not reproduced: the caller passes the 
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -64,8 +65,6 @@ def _resize_boxes(boxes: np.ndarray, new: tuple[int, int], orig: tuple[int, int]
 
 
 def _to_output_frame(results, image_sizes, original_sizes, meta):
-    import dataclasses
-
     if original_sizes is not None:
         return [
             r if r.boxes.shape[0] == 0 else dataclasses.replace(r, boxes=_resize_boxes(r.boxes, o, s))
@@ -377,6 +376,98 @@ def decode_ssd(
             )
         )
     return _to_output_frame(results, sizes, originals, meta)
+
+
+def _prepare_heatmaps(logits: Any, rows: int) -> np.ndarray:
+    arr = _prepare_raw(logits, "keypoint_logits", 4, " (sum of detections, keypoints, height, width)")
+    if arr.shape[0] != rows:
+        raise ValueError(f"keypoint_logits has {arr.shape[0]} rows but the detections hold {rows} boxes")
+    if arr.shape[1] == 0 or arr.shape[2] == 0 or arr.shape[3] == 0:
+        raise ValueError(f"keypoint_logits must not have an empty keypoint or spatial axis, got {arr.shape}")
+    return arr
+
+
+def _roi_keypoints(maps: np.ndarray, box: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """``heatmaps_to_keypoints`` for one ROI: `maps` `(nk, H, W)`, `box` xyxy float32 -> `(nk, 3)` and `(nk,)`."""
+    one = np.float32(1)
+    width = np.maximum(box[2] - box[0], one)
+    height = np.maximum(box[3] - box[1], one)
+    roi_w, roi_h = int(np.ceil(width)), int(np.ceil(height))
+    pos, value = _core.heatmap_argmax(maps, roi_h, roi_w)
+    x_int, y_int = pos % roi_w, pos // roi_w
+    half = np.float32(0.5)
+    x = (x_int.astype(np.float32) + half) * (width / np.float32(roi_w)) + box[0]
+    y = (y_int.astype(np.float32) + half) * (height / np.float32(roi_h)) + box[1]
+    return np.stack([x, y, np.ones_like(x)], axis=1), value
+
+
+def _resize_points(points: np.ndarray, new: tuple[int, int], orig: tuple[int, int]) -> np.ndarray:
+    """torchvision's ``resize_keypoints``: x times ``float32(new_w) / float32(orig_w)``, y likewise."""
+    out = points.copy()
+    out[..., 0] = points[..., 0] * (np.float32(new[1]) / np.float32(orig[1]))
+    out[..., 1] = points[..., 1] * (np.float32(new[0]) / np.float32(orig[0]))
+    return out
+
+
+def decode_keypoint_rcnn(
+    keypoint_logits: npt.ArrayLike,
+    detections: Sequence[DetectionResult],
+    image_sizes: Sequence[Sequence[int]],
+    *,
+    original_sizes: Sequence[Sequence[int]] | None = None,
+    meta: ImageMeta | BatchMeta | None = None,
+) -> list[DetectionResult]:
+    """Decode the keypoint stage of torchvision's Keypoint R-CNN (``keypointrcnn_inference``).
+
+    ``keypoint_logits`` is ``(sum K_i, nk, H, W)``, the ``KeypointRCNNPredictor`` output (already upsampled to 56 x 56
+    by the model) for the boxes of ``detections``, rows split per image by the number of boxes of each entry.
+    ``detections`` are the results of :func:`decode_faster_rcnn` called without ``original_sizes`` and ``meta`` (boxes in
+    the model-input frame; a plain box list is not accepted: the box stage produces them). ``image_sizes`` are the
+    ``(height, width)`` of each image after the model's resize, as for the box decoders.
+
+    Per ROI as ``heatmaps_to_keypoints``: width and height clamped to at least 1 and rounded up, the map upsampled
+    bicubically (``align_corners=False``) to that size, the argmax of each keypoint's map, ``x = (x_int + 0.5) *
+    (width / ceil(width)) + x1`` (likewise y), visibility 1. The upsampling is fused with the argmax in C++ and
+    reproduces torch's CPU kernel bit for bit on x86-64 builds (docs/semantics.md). A ROI above 2**26 cells raises.
+
+    Returns copies of ``detections`` with ``keypoints`` ``(K_i, nk, 3)`` float32 (x, y, 1) and ``keypoint_scores``
+    ``(K_i, nk)`` float32 (the upsampled map value at the argmax). ``original_sizes=`` maps boxes and keypoints back
+    with ``resize_boxes`` and ``resize_keypoints`` (ratios ``float32(new) / float32(orig)``); ``meta=`` maps both
+    like ``decode_yolo(meta=)`` (boxes ``to_original(clip=True)``, keypoints ``points_to_original(clip=True)``); passing
+    both raises.
+    """
+    if isinstance(detections, (str, bytes)) or not isinstance(detections, Sequence):
+        raise TypeError("detections must be a sequence of DetectionResult, one per image")
+    for i, d in enumerate(detections):
+        if not isinstance(d, DetectionResult):
+            raise TypeError(f"detections[{i}] must be a DetectionResult, got {type(d).__name__}")
+        if d.boxes.ndim != 2 or d.boxes.shape[1] != 4:
+            raise ValueError(f"detections[{i}].boxes must have shape (K, 4), got {d.boxes.shape} (oriented boxes are not supported)")
+    originals = _check_output_frame(original_sizes, meta, len(detections))
+    sizes = _check_image_sizes(image_sizes, len(detections))
+    maps = _prepare_heatmaps(keypoint_logits, sum(d.boxes.shape[0] for d in detections))
+    nk = maps.shape[1]
+    results = []
+    start = 0
+    for d in detections:
+        n = d.boxes.shape[0]
+        points = np.zeros((n, nk, 3), np.float32)
+        scores = np.zeros((n, nk), np.float32)
+        boxes = np.ascontiguousarray(d.boxes, dtype=np.float32)
+        for j in range(n):
+            points[j], scores[j] = _roi_keypoints(maps[start + j], boxes[j])
+        start += n
+        results.append(dataclasses.replace(d, keypoints=points, keypoint_scores=scores))
+    if originals is not None:
+        return [
+            dataclasses.replace(
+                r,
+                boxes=r.boxes if r.boxes.shape[0] == 0 else _resize_boxes(r.boxes, o, s),
+                keypoints=_resize_points(r.keypoints, o, s) if r.keypoints is not None else None,
+            )
+            for r, s, o in zip(results, sizes, originals)
+        ]
+    return _map_boxes(results, meta)
 
 
 def decode_faster_rcnn(

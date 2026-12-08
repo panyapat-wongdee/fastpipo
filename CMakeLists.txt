@@ -23,6 +23,7 @@ add_library(fastpipo STATIC
   src/core/scores.cpp
   src/core/tv_nms.cpp
   src/core/oks_nms.cpp
+  src/core/heatmaps.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

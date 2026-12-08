@@ -130,6 +130,99 @@ def probe_soft_exp() -> None:
         print(f"soft_exp sigma={sigma}: 2,000,000 values, max ulp {int(ulp.max())}, differing {int((ulp > 0).sum())}")
 
 
+# ---- torch bicubic (Keypoint R-CNN heatmaps); run with the ML environment (torch installed) ----
+#
+# Finding (torch 2.11 CPU, x86-64): torch's float32 bicubic is reproduced bit for bit by the formula in
+# `include/fastpipo/decode/heatmaps.hpp`: the source index and some of the cubic-coefficient and tap-sum
+# steps are fused multiply-adds (the compiler contracted them), so a plain float32 evaluation differs in
+# most outputs by a few ulp. `probe_bicubic` runs both a plain and the fused NumPy emulation.
+
+
+def _fma32(a, b, c):
+    # exact for float32 products (24 + 24 bits fit in a double); the sum rounds twice at worst
+    return (np.asarray(a, np.float64) * np.asarray(b, np.float64) + np.asarray(c, np.float64)).astype(np.float32)
+
+
+def _axis(in_size, out_size, fused):
+    f = np.float32
+    A, one = f(-0.75), f(1)
+    d = np.arange(out_size)
+    scale = f(in_size) / f(out_size)
+    half_d = d.astype(f) + f(0.5)
+    src = _fma32(scale, half_d, f(-0.5)) if fused else scale * half_d - f(0.5)
+    idx = np.minimum(np.floor(src).astype(np.int64), in_size - 1)
+    lam = np.clip(src - idx.astype(f), f(0), f(1)).astype(f)
+
+    def c1(x):
+        u = _fma32(f(A + f(2)), x, f(-(A + f(3)))) if fused else (f(A + f(2)) * x - f(A + f(3))).astype(f)
+        return ((u * x).astype(f) * x + one).astype(f)
+
+    def c2(x):
+        if fused:
+            u = _fma32(A, x, f(-(f(5) * A)))
+            v = _fma32(u, x, f(f(8) * A))
+            return (v * x + f(-(f(4) * A))).astype(f)
+        return ((((A * x - f(5) * A) * x + f(8) * A) * x) - f(4) * A).astype(f)
+
+    x1, x2 = lam, (one - lam).astype(f)
+    w = np.stack([c2((x1 + one).astype(f)), c1(x1), c1(x2), c2((x2 + one).astype(f))], axis=1)
+    taps = np.clip(idx[:, None] - 1 + np.arange(4)[None, :], 0, in_size - 1)
+    return taps, w
+
+
+def _pass(x, taps, w, axis, fused):
+    g = [np.take(x, taps[:, j], axis=axis) for j in range(4)]
+    shape = [1, 1, 1]
+    shape[axis] = -1
+    ws = [w[:, j].reshape(shape) for j in range(4)]
+    if fused:
+        out = _fma32(g[0], ws[0], (g[1] * ws[1]).astype(np.float32))
+        out = _fma32(g[2], ws[2], out)
+        return _fma32(g[3], ws[3], out)
+    out = (g[0] * ws[0]).astype(np.float32)
+    for j in range(1, 4):
+        out = (out + g[j] * ws[j]).astype(np.float32)
+    return out
+
+
+def bicubic_candidate(x, out_h, out_w, fused):
+    ty, wy = _axis(x.shape[1], out_h, fused)
+    tx, wx = _axis(x.shape[2], out_w, fused)
+    return _pass(_pass(x, tx, wx, 2, fused), ty, wy, 1, fused)
+
+
+def probe_bicubic() -> None:
+    """Does the NumPy emulation (plain or fused) reproduce torch's CPU float32 bicubic bit for bit?"""
+    import torch
+    import torch.nn.functional as F
+
+    rng = np.random.default_rng(5)
+    sizes = [(1, 1), (1, 7), (3, 3), (10, 20), (28, 28), (56, 56), (57, 89), (112, 200), (300, 150), (600, 400)]
+    for fused in (False, True):
+        bad = total = 0
+        for oh, ow in sizes:
+            x = rng.normal(0, 3, (4, 56, 56)).astype(np.float32)
+            ref = F.interpolate(torch.from_numpy(x)[:, None], size=(oh, ow), mode="bicubic", align_corners=False)[:, 0].numpy()
+            got = bicubic_candidate(x, oh, ow, fused)
+            bad += int((got.view(np.int32) != ref.view(np.int32)).sum())
+            total += ref.size
+        print(f"bicubic fused={fused}: {bad} of {total} values differ from torch {torch.__version__}")
+
+
+def probe_argmax_ties() -> None:
+    """torch `argmax(dim=1)` on a flattened map with ties: the first index?"""
+    import torch
+
+    rng = np.random.default_rng(6)
+    bad = 0
+    for n in (10, 100, 1000, 3136, 90000):
+        x = np.round(rng.normal(0, 1, (17, n)) * 4).astype(np.float32) / 4
+        got = torch.from_numpy(x).argmax(dim=1).numpy()
+        want = x.argmax(axis=1)  # NumPy: first maximum
+        bad += int((got != want).sum())
+    print(f"argmax_ties: {bad} of {17 * 5} rows differ from the first maximum")
+
+
 PROBES = {k[len("probe_"):]: v for k, v in globals().items() if k.startswith("probe_")}
 
 if __name__ == "__main__":

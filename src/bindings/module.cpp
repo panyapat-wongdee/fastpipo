@@ -21,6 +21,7 @@
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
+#include "fastpipo/decode/heatmaps.hpp"
 #include "fastpipo/decode/scores.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
@@ -485,6 +486,28 @@ nb::tuple soft_oks_nms_py(Kpts<T> kpts, Vec<std::int64_t> order, Vec<double> sco
     }
     const std::size_t m = keep.size();
     return nb::make_tuple(wrap(std::move(keep), {m}), wrap(std::move(kept_scores), {m}));
+}
+
+// Fused bicubic upsampling and argmax of one ROI's heatmaps `(nk, h, w)` to `out_h x out_w`.
+nb::tuple heatmap_argmax_py(
+    nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu> maps,
+    std::int64_t out_h, std::int64_t out_w) {
+    constexpr std::int64_t kMaxCells = std::int64_t{1} << 26;  // far above any real ROI (600 x 600)
+    if (out_h < 1 || out_w < 1 || out_h > kMaxCells || out_w > kMaxCells ||
+        out_h * out_w > kMaxCells)
+        throw std::invalid_argument("the upsampled ROI must have 1 to 2**26 cells, got " +
+                                    std::to_string(out_h) + " x " + std::to_string(out_w));
+    const std::size_t nk = maps.shape(0), h = maps.shape(1), w = maps.shape(2);
+    if (h == 0 || w == 0)
+        throw std::invalid_argument("heatmaps must have at least one row and column");
+    std::vector<std::int64_t> pos(nk);
+    std::vector<float> value(nk);
+    {
+        nb::gil_scoped_release release;
+        heatmap_argmax(maps.data(), static_cast<std::int64_t>(nk), static_cast<std::int64_t>(h),
+                       static_cast<std::int64_t>(w), out_h, out_w, pos.data(), value.data());
+    }
+    return nb::make_tuple(wrap(std::move(pos), {nk}), wrap(std::move(value), {nk}));
 }
 
 template <typename T>
@@ -1173,6 +1196,8 @@ NB_MODULE(_core, m) {
           nb::arg("scores"), nb::arg("score_f32"), nb::arg("areas"), nb::arg("vars"),
           nb::arg("sigma"), nb::arg("max_det"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));
+    m.def("heatmap_argmax", &heatmap_argmax_py, nb::arg("maps"), nb::arg("out_h"),
+          nb::arg("out_w"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
           nb::arg("order").none() = nb::none());

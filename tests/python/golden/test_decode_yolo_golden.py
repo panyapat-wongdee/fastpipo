@@ -254,3 +254,21 @@ def test_obb_meta_matches_scale_boxes():
     ).numpy()
     assert np.array_equal(mapped.boxes[:, :4], ref)
     assert np.array_equal(mapped.boxes[:, 4], raw.boxes[:, 4])
+
+
+def test_decode_yolo_obb_with_channels_between_the_classes_and_the_angle():
+    """Ultralytics takes the angle from the last channel; channels in between come back as `extra`."""
+    rng = np.random.default_rng(8)
+    nc, between = 3, 2
+    base = make_obb(rng, 1, nc, 2500)  # (1, 4 + nc + 1, A), angle last
+    mid = rng.normal(0, 1, (1, between, base.shape[2])).astype(np.float32)
+    pred = np.concatenate([base[:, :4 + nc], mid, base[:, 4 + nc:]], 1)
+    out, idx = reference(pred, rotated=True, nc=nc)
+    (ours,) = fpp.decode_yolo(pred, rotated=True, num_classes=nc)
+    o = out[0].numpy()  # x, y, w, h, conf, cls, mid..., angle
+    ambiguous = compare(
+        ours, o[:, [0, 1, 2, 3, -1]], o[:, 4], o[:, 5], idx[0].numpy(),
+        near=_obb_near(base[0], nc, {}, 0.5), ref_extra=o[:, 6:-1],
+    )
+    assert ours.extra is not None and ours.extra.shape == (len(ours.scores), between)
+    print(f"obb with extra channels: {ambiguous} ambiguous row(s)")

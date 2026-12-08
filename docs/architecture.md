@@ -160,6 +160,19 @@ The merge driver and its goldens are untouched: keypoints are carried by the fun
 in the two OKS functions. NumPy runs the box and point mapping; C++ runs the two O(N^2) and per-pixel kernels. mmpose 1.3.2 is the
 reference, loaded from its pinned wheel in the tests only.
 
+## Top-down pose and RTMO (v0.15)
+
+| Piece | Where |
+| --- | --- |
+| Crop geometry of both references (rtmlib `bbox_xyxy2cs` / `top_down_affine`, transformers `box_to_center_and_scale` / `get_warp_matrix`) run per box with the references' operand types; `TopDownMeta`; `top_down_crop` (lazy `cv2.warpAffine`, the transformers out-of-image mask) | `python/fastpipo/_top_down.py` |
+| `row_argmax` (first maximum per row: SimCC axes, flattened heatmaps) and `gaussian_reflect` (scipy's reflect-mode Gaussian, centre tap then pairs from the outermost, float64 accumulation, float32 storage per axis) | `include/fastpipo/decode/pose.hpp`, `src/core/pose.cpp` |
+| `decode_simcc`, `decode_vitpose` (the DARK step runs per box with the references' NumPy calls and shapes) | `python/fastpipo/_top_down.py` |
+| rtmlib's NMS (`+ 1` areas, `ovr <= threshold` in T) and `decode_rtmo` | `include/fastpipo/algorithms/rtmlib_nms.hpp`, `src/core/rtmlib_nms.cpp`, `python/fastpipo/_decode_detect.py` |
+| `Normalize(arithmetic="float64")`: a float64 uint8 table in `pack` (`PackParams::f64_arith`) | `include/fastpipo/preprocess/pack.hpp` |
+
+C++ does the exact comparisons and loops; NumPy runs the DARK linear algebra, `np.log`, `np.linalg.inv` and the coordinate maps with the
+references' expressions (bit-exactness, as in v0.5). rtmlib and transformers are never imported by the package; the tests load rtmlib from its pinned wheel.
+
 ## Preprocessing (v0.7)
 
 | Piece | Where |

@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.14.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.15.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -501,7 +501,39 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
   in the goldens); soft OKS kept scores agreed within 6.25 float32 ulp in the goldens (bound 8; NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore); YOLO-pose keypoints equal
   `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the
   goldens ran on (the kernel reproduces its fused multiply-adds; another torch build may round differently, see
-  `docs/semantics.md`). Top-down pose (affine crop, SimCC, ViTPose) is v0.15.
+  `docs/semantics.md`).
+
+## Top-down pose and RTMO
+
+Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose (SimCC), ViTPose and RTMO, each equal to its
+reference (rtmlib 0.0.16, transformers 5.26). Speed is a by-product (`benchmarks/results/v0.15/README.md`); the gate is equality.
+The crop pixels come from `cv2.warpAffine`: install `opencv-python` or `opencv-python-headless` (FastPiPo does not depend on it). rtmlib's
+`model_input_size` is `(w, h)`; FastPiPo's `input_size` is `(h, w)`.
+
+```python
+# rtmlib-style: crop per box, float64 normalization, model, SimCC decode
+crops, meta = fpp.top_down_crop(image_bgr, boxes_xyxy, input_size=(256, 192), rule="rtmlib")
+pre = fpp.Preprocessor(resize=None, normalize=fpp.Normalize(1.0, (123.675, 116.28, 103.53), (58.395, 57.12, 57.375), arithmetic="float64"),
+                       input_order="bgr", output_order="bgr")
+batch, _ = pre(list(crops))                              # (N, 3, 256, 192) float32, the bits rtmlib feeds the model
+pose = fpp.decode_simcc(simcc_x, simcc_y, meta)           # pose.keypoints (N, K, 2), pose.scores (N, K)
+
+# transformers ViTPose: COCO xywh boxes, RGB image, fused normalization constants
+crops, meta = fpp.top_down_crop(image_rgb, boxes_xywh, input_size=(256, 192), rule="transformers", box_format="xywh")
+pre = fpp.Preprocessor(resize=None, normalize=fpp.Normalize.transformers(proc.image_mean, proc.image_std), input_order="rgb", output_order="rgb")
+pose = fpp.decode_vitpose(heatmaps, meta)                 # the rule follows meta.rule ("rtmlib" blurs with cv2)
+
+# RTMO: Letterbox(floor) is rtmlib's preprocessing; ratio= or meta= undoes it
+pre = fpp.Preprocessor(resize=fpp.Letterbox(640, center=False, pad_value=114, rounding="floor"), normalize=fpp.Normalize(),
+                       input_order="bgr", output_order="bgr")
+dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoints, keypoint_scores per image
+```
+
+- `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout of `fpp.oks_nms(visibility_threshold=)`.
+- Joints at location -1 (score <= 0) are decoded inside each box, so a result never depends on the other boxes of the call; transformers
+  called with several boxes differs for those joints only (`docs/semantics.md`). `decode_rtmo` returns no rows where rtmlib returns one zero row.
+- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is not faster than rtmlib's loop; the input path and RTMO are
+  (`benchmarks/results/v0.15/README.md`, level 3 not measured).
 
 ## Semantics
 

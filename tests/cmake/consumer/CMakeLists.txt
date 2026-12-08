@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 project(fastpipo_consumer LANGUAGES CXX)
 
-find_package(fastpipo 0.14 CONFIG REQUIRED)
+find_package(fastpipo 0.15 CONFIG REQUIRED)
 
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE fastpipo::fastpipo)

@@ -2,6 +2,32 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.15.0 - unreleased
+
+Top-down pose and RTMO. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps today's result.
+
+### Added
+
+- **Top-down crops:** `fpp.TopDownMeta.from_boxes` (centers, scales and affine matrices per person box) and `fpp.top_down_crop` (one
+  crop per box, `cv2.warpAffine` imported lazily; cv2 is not a dependency), with `rule="rtmlib"` (bit-exact with rtmlib 0.0.16 for
+  the same OpenCV build) or `rule="transformers"` (geometry bit-exact with `VitPoseImageProcessor` 5.26; the crop within 1 level per
+  pixel of scipy's). `TopDownMeta.points_to_original`, `to_dict`, `from_dict`.
+- **Model input:** `Normalize(arithmetic="float64")` (rtmlib's float64 constants, rounded once to float32; uint8 input) and
+  `Normalize.transformers(image_mean, image_std)` (the fused rescale and normalize constants), both bit-exact with their reference.
+- **Decoders:** `fpp.decode_simcc` (RTMPose, RTMW, DWPose; bit-exact with rtmlib 0.0.16), `fpp.decode_vitpose` (`rule` from the meta:
+  transformers 5.26 with scipy's Gaussian, or rtmlib with `cv2.GaussianBlur`; bit-exact with each), `fpp.decode_rtmo` (rtmlib's
+  `RTMO.postprocess`), and `fpp.PoseResult`. `Letterbox(rounding="floor")` reproduces rtmlib's `int()` resized size.
+- C++: `row_argmax`, `gaussian_reflect` (`include/fastpipo/decode/pose.hpp`; bit-exact with scipy 1.18.1) and `rtmlib_nms`
+  (`include/fastpipo/algorithms/rtmlib_nms.hpp`).
+- Tests load rtmlib 0.0.16 from the pinned wheel (`requirements-rtmlib.txt`, `FASTPIPO_RTMLIB_WHEEL`); CI downloads it with a hash and requires
+  it. `scipy==1.18.1` joins `requirements-ml.txt`. `benchmarks/python/probe_top_down.py`, `bench_top_down.py` and `benchmarks/results/v0.15/`.
+
+### Notes
+
+- Joints at location -1 (score <= 0) are decoded per box: transformers called with several boxes lets them read the previous box's maps, which
+  `decode_vitpose` never does. `decode_rtmo` returns no rows where rtmlib returns one all-zero row. `decode_simcc` is not faster than rtmlib's per-box loop.
+- Flip test-time augmentation and 3D SimCC are not implemented (on request); rotation, `target_sizes` and a supervision adapter are not planned.
+
 ## 0.14.0 - unreleased
 
 Keypoints and pose post-processing. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps

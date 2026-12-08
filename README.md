@@ -436,7 +436,7 @@ backend there (`docs/semantics.md`).
 SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member.
 FastPiPo reproduces this release behavior by default. `recheck_match=False` gives the behavior of
 SAHI PR #1524, released in SAHI 0.14.2 (4 Dec 2026), which merges every member. FastPiPo's defaults and golden
-tests stay on SAHI 0.14.1 until v0.16, where the default is decided. `FastNMMPostprocess` follows whichever
+tests stay on SAHI 0.14.1 until v0.17, where the default is decided. `FastNMMPostprocess` follows whichever
 behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)` forces the PR behavior
 inside `get_sliced_prediction`.
 

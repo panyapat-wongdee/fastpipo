@@ -18,9 +18,11 @@ keyword-only and its default keeps today's result.
   decoders also take `original_sizes=` (`resize_boxes`).
 - **`fpp.grid_anchors` and `fpp.ssd_default_boxes`:** torchvision's `AnchorGenerator` and `DefaultBoxGenerator`, bit for bit, for exports
   that contain no anchors.
-- **`fpp.nms(semantics="torchvision", max_det=)`:** `torchvision.ops.nms` / `batched_nms` exactly (IoU strictly above the threshold,
-  stable score order, both branches of `batched_nms`), in torchvision's row order with `groups`. `max_det` keeps the first rows of
-  any semantics. HBB and IoU only.
+- **`fpp.nms(semantics="torchvision", max_det=)`:** `torchvision.ops.nms` / `batched_nms` (IoU strictly above the threshold, stable
+  score order, torchvision's CPU rule for `batched_nms`: class offsets up to 1,000 boxes, one NMS per class above), in
+  torchvision's row order with `groups`. Exact with distinct scores; above 1,000 boxes with tied scores the keep set is equal and
+  the order of tied rows is not (torchvision re-sorts the keepers with an unstable sort). `max_det` keeps the first rows of any
+  semantics. HBB and IoU only.
 - C++: `tv_nms` (`include/fastpipo/algorithms/tv_nms.hpp`), `scan_channel_major` and `scan_topk` (`include/fastpipo/decode/scores.hpp`).
 - `benchmarks/python/probe_decode.py` (tie orders and activation ulp distances of the references), `bench_decode.py` and
   `benchmarks/results/v0.13/`.
@@ -29,8 +31,11 @@ keyword-only and its default keeps today's result.
 
 - Scores that pass through an activation agree with torch within 4 ulp (sigmoid) or 8 ulp (softmax), not bit for bit: torch's
   vectorized `exp` depends on the CPU. Selection-only results, anchors, DETR and FCOS boxes are bit-exact; the `BoxCoder` boxes agree
-  within 2 ulp of their largest coordinate. torch's `topk` and `argsort` order on tied scores is undefined; FastPiPo uses ascending
-  index. `docs/semantics.md` ("v0.13 decoding rules") has every rule and the probes behind it.
+  within 2 ulp of their largest coordinate. torch's `topk`, `argsort` and the sort inside `batched_nms` (above 1,000 boxes) order
+  tied scores in an undefined way; FastPiPo uses ascending index. With heavily tied scores (INT8 or fp16 heads) the decoders return
+  the same number of rows and the same score sequence as the reference but can pick other tied rows (78% to 100% of the rows
+  identical in the goldens with logits rounded to 1/4 and 1/16); the cut after NMS (`max_det`) is affected when more than 1,000
+  boxes reach `batched_nms`. `docs/semantics.md` ("v0.13 decoding rules") has every rule and the probes behind it. The rotated NMS of `decode_yolo(rotated=True)` compares every candidate with every higher-scored one, as the reference does, so its worst case is quadratic in the candidates (it stops at the first `max_det` survivors).
 - Keypoints and OKS NMS moved to v0.14; the roadmap after it is renumbered (decision log, 7 and 8 Dec 2026).
 
 ## 0.12.0 - unreleased

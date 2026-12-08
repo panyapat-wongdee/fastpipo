@@ -352,3 +352,60 @@ def test_decode_faster_rcnn_original_sizes_match_postprocess(models):
     (ours,) = fpp.decode_faster_rcnn(logits, reg, proposals, sizes, original_sizes=originals)
     want = resize_reference(models["faster"], torch.from_numpy(plain.boxes), sizes[0], originals[0]).numpy()
     assert len(plain.scores) > 0 and np.array_equal(ours.boxes, want)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Tied scores (INT8-like logits). torch's topk and sort order on ties is undefined and FastPiPo's is ascending index, so
+# the rows can differ where scores tie. What must hold: the same number of rows, the same score sequence (within the
+# activation bound), and most rows identical.
+
+MIN_COMMON = 0.7  # measured: 0.78 (RetinaNet, logits rounded to 1/4) to 1.0
+
+
+def tie_check(ours, ref, index, score_ulp):
+    ok = {(int(i), int(c)) for i, c in zip(ours.index, ours.class_ids)}
+    rk = {(int(i), int(c)) for i, c in zip(index, ref["labels"].numpy())}
+    assert len(ours.scores) == len(ref["scores"]) > 0
+    assert np.all(ulp_distance(ours.scores, ref["scores"].numpy()) <= score_ulp), "score sequence"
+    share = len(ok & rk) / len(rk)
+    print(f"tied scores: {len(ok & rk)} of {len(rk)} rows identical")
+    assert share >= MIN_COMMON
+
+
+@pytest.mark.parametrize("levels", [4, 16])
+def test_tied_scores_retinanet(models, levels):
+    rng = np.random.default_rng(11)
+    sizes = [(480, 640)]
+    anchors, ls, logits, reg = make_retina(rng, sizes, (480, 640), level_shift=-2.5)
+    logits = (np.round(logits * levels) / levels).astype(np.float32)
+    ref, index = retina_reference(models["retina"], anchors, ls, logits, reg, sizes, 0.05, 0.5, 300, 1000)
+    tie_check(fpp.decode_retinanet(logits, reg, anchors[0].numpy(), ls, sizes)[0], ref[0], index[0], S_SIGMOID)
+
+
+@pytest.mark.parametrize("levels", [4, 16])
+def test_tied_scores_fcos(models, levels):
+    rng = np.random.default_rng(11)
+    sizes = [(480, 640)]
+    anchors, ls, logits, ctr, reg = make_fcos(rng, sizes, (480, 640))
+    logits, ctr = (np.round(a * levels) / levels for a in (logits, ctr))
+    logits, ctr = logits.astype(np.float32), ctr.astype(np.float32)
+    ref, index = fcos_reference(models["fcos"], anchors, ls, logits, ctr, reg, sizes, 0.2, 0.6, 100, 1000)
+    tie_check(fpp.decode_fcos(logits, reg, ctr, anchors[0].numpy(), ls, sizes)[0], ref[0], index[0], S_FCOS)
+
+
+@pytest.mark.parametrize("levels", [4, 16])
+def test_tied_scores_ssd(models, levels):
+    rng = np.random.default_rng(11)
+    anchors, logits, reg = make_ssd(rng, 1)
+    logits = (np.round(logits * levels) / levels).astype(np.float32)
+    ref, index = ssd_reference(models["ssd"], anchors, logits, reg, [(300, 300)], 0.01, 0.45, 200, 400)
+    tie_check(fpp.decode_ssd(logits, reg, anchors[0].numpy(), [(300, 300)])[0], ref[0], index[0], S_SOFTMAX)
+
+
+@pytest.mark.parametrize("levels", [4, 16])
+def test_tied_scores_faster_rcnn(models, levels):
+    rng = np.random.default_rng(11)
+    proposals, logits, reg = make_faster(rng, [1000])
+    logits = (np.round(logits * levels) / levels).astype(np.float32)
+    ref, index = faster_reference(models["faster"], proposals, logits, reg, [(600, 800)], 0.05, 0.5, 100)
+    tie_check(fpp.decode_faster_rcnn(logits, reg, proposals, [(600, 800)])[0], ref[0], index[0], S_SOFTMAX)

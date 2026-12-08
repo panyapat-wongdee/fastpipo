@@ -33,12 +33,14 @@ def _prepare_raw(values: Any, name: str, ndim: int, hint: str = "") -> np.ndarra
         raise TypeError(f"{name} must be a numeric array, got dtype {arr.dtype}")
     if arr.ndim != ndim:
         raise ValueError(f"{name} must have {ndim} dimensions, got shape {arr.shape}{hint}")
-    if arr.dtype != np.float32:
-        _log.debug("%s: converting dtype %s to float32", name, arr.dtype)
-        arr = arr.astype(np.float32)
-    if not arr.flags["C_CONTIGUOUS"]:
-        _log.debug("%s: copying non-contiguous input to a contiguous array", name)
-        arr = np.ascontiguousarray(arr)
+    converting, copying = arr.dtype != np.float32, not arr.flags["C_CONTIGUOUS"]
+    if converting or copying:
+        what = " and ".join(
+            ([f"converting dtype {arr.dtype} to float32"] if converting else [])
+            + (["copying non-contiguous input to a contiguous array"] if copying else [])
+        )
+        _log.debug("%s: %s", name, what)
+        arr = np.ascontiguousarray(arr, dtype=np.float32)  # one pass for both
     if not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} contains NaN or inf")
     return arr
@@ -51,10 +53,15 @@ def _check_classes(classes: npt.ArrayLike | None) -> np.ndarray | None:
     if arr.ndim != 1:
         raise ValueError(f"classes must be a 1-D sequence of class ids, got shape {arr.shape}")
     if arr.dtype.kind == "f":
-        if not np.all(arr == np.round(arr)):
-            raise ValueError("classes must be integer-valued")
+        if not np.all(np.isfinite(arr)) or not np.all(arr == np.round(arr)):
+            raise ValueError("classes must be finite and integer-valued")
     elif arr.dtype.kind not in "iu":
         raise TypeError(f"classes must be integers, got dtype {arr.dtype}")
+    if arr.size and (
+        (arr.dtype.kind == "f" and (arr.min() < -(2.0**63) or arr.max() >= 2.0**63))
+        or (arr.dtype == np.uint64 and arr.max() > np.iinfo(np.int64).max)
+    ):
+        raise ValueError("classes must fit in int64")
     return arr.astype(np.int64)
 
 
@@ -109,6 +116,7 @@ def _map_boxes(
 
 
 _EPS = np.float32(1e-7)
+_MAX_COUNT = 2**62  # nanobind takes int64: a count above the candidates is the same as one at this bound
 
 
 def _covariance(boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -141,24 +149,34 @@ def _probiou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.float32(1) - hd
 
 
-def _fast_nms(boxes: np.ndarray, scores: np.ndarray, threshold: float, block: int = 256) -> np.ndarray:
+def _fast_nms(
+    boxes: np.ndarray, scores: np.ndarray, threshold: float, limit: int | None = None, block: int = 128
+) -> np.ndarray:
     """Ultralytics' ``TorchNMS.fast_nms`` with ``batch_probiou`` on xywhr boxes: input indices in score-descending
     order (ties by input index) of the boxes that no higher-scored box overlaps with probiou ``>`` threshold.
 
-    A box is dropped by any earlier box, suppressed or not, so every pair is evaluated; rows are processed in blocks
-    to keep the memory at ``block * N`` floats.
+    A box is dropped by any earlier box, suppressed or not, so a box's fate depends only on the boxes before it.
+    Columns are processed in blocks against all earlier rows, and the scan stops once `limit` survivors are known
+    (the first `limit` survivors are what a ``max_det`` cut keeps). Memory is ``N * block`` floats.
     """
     n = boxes.shape[0]
     order = np.argsort(-scores, kind="stable")
     sorted_boxes = np.ascontiguousarray(boxes[order])
-    dropped = np.zeros(n, np.bool_)
-    cols = np.arange(n)
+    thr = np.float32(threshold)
+    survivors: list[np.ndarray] = []
+    found = 0
     for start in range(0, n, block):
         stop = min(start + block, n)
-        ious = _probiou(sorted_boxes[start:stop], sorted_boxes)
-        later = cols[None, :] > np.arange(start, stop)[:, None]
-        dropped |= ((ious > np.float32(threshold)) & later).any(0)
-    return order[~dropped]
+        # element [i, j] is probiou(box i, box j) for i < stop, as batch_probiou(boxes, boxes)[i, j]
+        ious = _probiou(sorted_boxes[:stop], sorted_boxes[start:stop])
+        earlier = np.arange(stop)[:, None] < np.arange(start, stop)[None, :]
+        alive = ~((ious > thr) & earlier).any(0)
+        survivors.append(order[start:stop][alive])
+        found += int(alive.sum())
+        if limit is not None and found >= limit:
+            break
+    kept = np.concatenate(survivors) if survivors else np.zeros(0, np.int64)
+    return kept if limit is None else kept[:limit]
 
 
 def decode_yolo(
@@ -191,7 +209,11 @@ def decode_yolo(
     class_agnostic``, ``nc -> num_classes``. Not reproduced: ``max_time_img`` (a machine-dependent time limit).
 
     ``rotated=True`` decodes YOLO-OBB ``(B, 4 + nc + 1, A)`` (last channel the angle); ``boxes`` are then ``(K, 5)``
-    xywhr. ``meta=`` (``ImageMeta`` for one image, ``BatchMeta`` for a batch) maps boxes to the original image with
+    xywhr and channels between the classes and the angle, if any, come back in ``extra``. The rotated NMS compares every
+    candidate with every higher-scored one (probiou), so its worst case grows with the square of the number of
+    candidates (one dense cluster where few boxes survive: 0.15 s for 3,000 candidates, 1.1 s for 8,000, 17 s for the
+    default ``max_nms=30000``). The scan stops at the first ``max_det`` survivors, which is milliseconds when the
+    boxes are spread out; a lower ``max_nms`` bounds the worst case. ``meta=`` (``ImageMeta`` for one image, ``BatchMeta`` for a batch) maps boxes to the original image with
     ``meta.to_original(clip=True)``; ``extra`` is not mapped.
 
     Inputs: NumPy arrays or anything ``np.asarray`` accepts. float32 C-contiguous is used as is; other dtypes are
@@ -218,7 +240,7 @@ def decode_yolo(
     nc = channels - 4 - tail if num_classes is None else num_classes
     if nc > channels - 4 - tail:
         raise ValueError(f"num_classes={nc} needs at least {4 + nc + tail} channels, prediction has {channels}")
-    extra_cols = 0 if rotated else channels - 4 - nc
+    extra_cols = channels - 4 - nc - tail  # rotated: the channels between the classes and the angle
     two = np.float32(2)
     offset_scale = np.float32(0 if class_agnostic else max_wh)
 
@@ -236,17 +258,17 @@ def decode_yolo(
             anchor, cls, score = anchor[top], cls[top], score[top]
         xywh = np.ascontiguousarray(img[:4, anchor].T)
         if rotated:
-            boxes = np.ascontiguousarray(np.concatenate([xywh, img[4 + nc, anchor][:, None]], 1))
+            boxes = np.ascontiguousarray(np.concatenate([xywh, img[-1, anchor][:, None]], 1))  # the angle is last
             shifted = boxes.copy()
             shifted[:, :2] += (cls.astype(np.float32) * offset_scale)[:, None]
-            kept = _fast_nms(shifted, score, iou_threshold)[:max_det]
+            kept = _fast_nms(shifted, score, iou_threshold, max_det)
             results.append(
                 DetectionResult(
                     boxes=np.ascontiguousarray(boxes[kept]),
                     scores=np.ascontiguousarray(score[kept]),
                     class_ids=cls[kept],
                     index=anchor[kept],
-                    extra=None,
+                    extra=np.ascontiguousarray(img[4 + nc : channels - 1, anchor[kept]].T) if extra_cols else None,
                 )
             )
             continue
@@ -322,8 +344,12 @@ def _detr_inputs(logits, boxes, target_sizes, meta, min_channels):
     scale = None
     if target_sizes is not None:
         ts = np.asarray(target_sizes)
-        if ts.dtype.kind not in "iuf" or ts.shape != (lg.shape[0], 2):
+        if ts.dtype.kind not in "iuf":
+            raise TypeError(f"target_sizes must be numeric (height, width) pairs, got dtype {ts.dtype}")
+        if ts.shape != (lg.shape[0], 2):
             raise ValueError(f"target_sizes must have shape ({lg.shape[0]}, 2) of (height, width), got {ts.shape}")
+        if not np.all(np.isfinite(ts)) or not np.all(ts > 0):
+            raise ValueError("target_sizes must be finite and positive")
         ts = ts.astype(np.float32)
         scale = np.stack([ts[:, 1], ts[:, 0], ts[:, 1], ts[:, 0]], 1)
     elif meta is not None:
@@ -410,7 +436,7 @@ def decode_detr_topk(
         top_k = check_int(top_k, "top_k", 1)
     lg, bx, scale = _detr_inputs(logits, boxes, target_sizes, meta, 1)
     queries, classes = lg.shape[1], lg.shape[2]
-    k = queries if top_k is None else top_k
+    k = queries if top_k is None else min(top_k, _MAX_COUNT)  # a larger k keeps every candidate
     corners = _center_to_corners(bx, scale)
     results = []
     for i in range(lg.shape[0]):

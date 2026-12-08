@@ -3,8 +3,8 @@
 Rows are keyed by ``(index, class)``. A key present on one side only, or two common keys in a different relative
 order, is allowed only when ``near(index)`` says the reference's own choice there is ambiguous (a score within a
 threshold's tolerance, an IoU at the NMS threshold, scores that tie at a top-k, ``max_nms`` or ``max_det`` cut).
-Such rows are counted and returned, not failures; a result in which more than half of the rows are ambiguous
-fails, so generators must keep scores spread out. Values of the common rows must agree: scores within `score_ulp` ulp, boxes bit-exact or (`box_ulp`) within that many ulp
+Such rows are counted and returned, not failures; a result in which more than `max_ambiguous` (10%, measured: 0 in
+nearly every case) of the rows are ambiguous fails, so generators must keep scores spread out. Values of the common rows must agree: scores within `score_ulp` ulp, boxes bit-exact or (`box_ulp`) within that many ulp
 of the box's largest coordinate.
 """
 
@@ -39,6 +39,7 @@ def compare(
     box_ulp: int = 0,
     near: Callable[[int], bool] = lambda _i: False,
     ref_extra=None,
+    max_ambiguous: float = 0.1,
 ) -> int:
     """Assert `ours` (a DetectionResult) equals the reference rows; return the number of ambiguous rows."""
     rb, rs = _to_numpy(ref_boxes).astype(np.float32), _to_numpy(ref_scores).astype(np.float32)
@@ -69,7 +70,7 @@ def compare(
         if ref_extra is not None:
             assert np.array_equal(ours.extra[po], _to_numpy(ref_extra)[pr]), f"extra of row {k}"
     total = max(len(ok), len(rk), 1)
-    assert len(ambiguous) * 2 <= total, f"{len(ambiguous)} of {total} rows are ambiguous; spread the scores out"
+    assert len(ambiguous) <= max_ambiguous * total, f"{len(ambiguous)} of {total} rows are ambiguous; spread the scores out"
     return len(ambiguous)
 
 

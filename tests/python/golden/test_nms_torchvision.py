@@ -112,3 +112,19 @@ def test_tv_nms_ties_follow_torchvision():
         fpp.nms(far, flat, threshold=0.5, semantics="torchvision").keep.tolist()
         == tv_ops.nms(torch.from_numpy(far), torch.from_numpy(flat), 0.5).tolist()
     )
+
+
+def test_tied_scores_above_1000_boxes_keep_the_same_set_in_another_order():
+    """torchvision's per-class branch (above 1,000 boxes) re-sorts the keepers with an unstable sort: with tied scores the
+    keep set is equal and the order is not reproducible (docs/semantics.md). Up to 1,000 boxes the order is exact."""
+    rng = np.random.default_rng(1)
+    for n, exact in ((800, True), (1500, False)):
+        xy = rng.random((n, 2), dtype=np.float32) * 400
+        boxes = np.concatenate([xy, xy + 40], 1).astype(np.float32)
+        scores = (np.round(rng.random(n) * 6) / 6).astype(np.float32)  # 7 distinct values
+        classes = rng.integers(0, 4, n)
+        expected = tv_ops.batched_nms(torch.from_numpy(boxes), torch.from_numpy(scores), torch.from_numpy(classes), 0.5)
+        got = fpp.nms(boxes, scores, classes, threshold=0.5, semantics="torchvision").keep
+        assert sorted(got.tolist()) == sorted(expected.tolist())
+        if exact:
+            assert got.tolist() == expected.tolist()

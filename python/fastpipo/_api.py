@@ -570,8 +570,10 @@ def nms(
     ``semantics="torchvision"`` reproduces ``torchvision.ops.batched_nms`` (``ops.nms`` for ``class_agnostic`` or
     without class ids) for ``(N, 4)`` boxes with the IoU metric: a box is suppressed when its IoU is strictly above
     the threshold, rows are ordered by score descending with ties by input index, and the class-aware path follows
-    both branches of torchvision (class offset up to 1,000 boxes, one NMS per class above). ``masks=``, oriented
-    boxes and ``metric="ios"`` raise ``ValueError``.
+    torchvision's CPU rule: the class-offset trick up to 1,000 boxes, one NMS per class above. Above 1,000 boxes
+    torchvision re-sorts the keepers with an unstable sort, so with tied scores the keep set is equal and the order
+    of the tied rows is not reproducible (a GPU run of torchvision switches branches at 25,000 boxes instead).
+    ``masks=``, oriented boxes and ``metric="ios"`` raise ``ValueError``.
 
     ``max_det`` keeps at most that many rows (the first ones in the row order of the semantics); ``None`` keeps
     all. The groups of the dropped rows are dropped with them.

@@ -221,3 +221,48 @@ def test_rotated_meta_keeps_the_angle_and_does_not_clip():
     want[:, 2:4] = want[:, 2:4] / np.float32(0.5)
     assert np.array_equal(mapped.boxes, want)  # the second box lies outside the image and is not clipped
     assert mapped.boxes[:, 4].tolist() == raw.boxes[:, 4].tolist()
+
+
+# ---- review fixes ----
+
+
+def test_rotated_reads_the_angle_from_the_last_channel_and_keeps_the_channels_between():
+    # layout: xywh, 1 class, 2 extra channels, angle
+    pred = make_obb([(50, 50, 40, 10, 0.9, 7.0, 8.0, 0.3), (150, 150, 40, 10, 0.8, 9.0, 10.0, 1.0)])
+    (r,) = fpp.decode_yolo(pred, rotated=True, num_classes=1)
+    assert r.boxes[:, 4].tolist() == pytest.approx([0.3, 1.0], rel=1e-6)
+    assert r.extra is not None and r.extra.tolist() == [[7, 8], [9, 10]]
+
+
+def test_classes_must_fit_in_int64():
+    pred = np.zeros((1, 6, 10), np.float32)
+    for bad in ([1e30], [2.0**63], np.array([2**63], dtype=np.uint64)):
+        with pytest.raises(ValueError, match="int64"):
+            fpp.decode_yolo(pred, classes=bad)
+        with pytest.raises(ValueError, match="int64"):
+            fpp.decode_end2end(np.zeros((1, 3, 6), np.float32), classes=bad)
+
+
+def test_rotated_max_det_stops_early_and_equals_the_prefix_of_the_full_result():
+    rng = np.random.default_rng(3)
+    n = 1500
+    xy = rng.random((n, 2)) * 400
+    pred = np.concatenate([xy, rng.random((n, 2)) * 30 + 10, rng.random((n, 3)) * 0.5 + 0.3, rng.random((n, 1))], 1)
+    pred = np.ascontiguousarray(pred.astype(np.float32).T[None])
+    (full,) = fpp.decode_yolo(pred, rotated=True, num_classes=3, max_det=10_000)
+    assert len(full.scores) > 40
+    for k in (1, 7, 40):
+        (cut,) = fpp.decode_yolo(pred, rotated=True, num_classes=3, max_det=k)
+        assert cut.index.tolist() == full.index[:k].tolist()
+        assert np.array_equal(cut.boxes, full.boxes[:k])
+
+
+def test_non_contiguous_float16_is_converted_in_one_copy(caplog):
+    import logging
+
+    base = np.random.default_rng(0).random((1, 12, 50), dtype=np.float32).astype(np.float16)
+    strided = np.ascontiguousarray(base.transpose(0, 2, 1)).transpose(0, 2, 1)
+    assert not strided.flags["C_CONTIGUOUS"]
+    with caplog.at_level(logging.DEBUG, logger="fastpipo"):
+        fpp.decode_yolo(strided)
+    assert len([r for r in caplog.records if r.name == "fastpipo"]) == 1

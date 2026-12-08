@@ -44,13 +44,13 @@ def reference(pred, **kw):
     return out, idx
 
 
-def check(ours, out, idx, nc, extra, near=lambda _i: False):
+def check(ours, out, idx, nc, extra, near=lambda _i: False, max_ambiguous=0.1):
     ambiguous = 0
     for r, o, i in zip(ours, out, idx):
         o = o.numpy()
         ambiguous += compare(
             r, o[:, :4], o[:, 4], o[:, 5], i.numpy(), near=near,
-            ref_extra=o[:, 6:] if extra else None,
+            ref_extra=o[:, 6:] if extra else None, max_ambiguous=max_ambiguous,
         )
         if extra:
             assert r.extra is not None and r.extra.shape == (len(r.scores), extra)
@@ -114,7 +114,7 @@ def test_decode_yolo_quantized_scores_at_a_max_nms_cut(opts):
     def near(anchor):
         return bool(tied & set(cls[:, anchor].tolist()))
 
-    ambiguous = check(ours, out, idx, 80, 0, near)
+    ambiguous = check(ours, out, idx, 80, 0, near, max_ambiguous=0.5)
     print(f"quantized {opts}: {ambiguous} ambiguous row(s) of {len(out[0])}")
 
 

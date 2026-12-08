@@ -435,7 +435,7 @@ d = dets[0]
 detections = sv.Detections(xyxy=d.boxes, confidence=d.scores, class_id=d.class_ids)
 masks = fpp.masks_from_prototypes(protos, d.extra, d.boxes, meta)    # YOLO-seg: extra holds the 32 coefficients
 
-# NMS with torchvision's rule, and a cap on the rows
+# NMS with torchvision's rule (exact with distinct scores; see Equality below for ties), and a cap on the rows
 keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5, max_det=300).keep
 ```
 
@@ -448,8 +448,10 @@ keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5,
   until v0.14.
 - Equality: selection-only results (YOLO, end-to-end, anchors, DETR and FCOS boxes) are bit-exact. Scores that pass through
   an activation agree with torch within a measured bound (sigmoid 4 ulp, softmax 8 ulp): torch's vectorized `exp` depends on the
-  CPU, so the last bits cannot be copied. Rows that tie with another candidate at a top-k or `max_nms` cut can come out in a
-  different order than torch's undefined one; the goldens count them. `docs/semantics.md` lists every rule.
+  CPU, so the last bits cannot be copied. Where scores tie (INT8 or fp16 heads) torch's `topk`, `argsort` and the unstable sort
+  of `batched_nms` above 1,000 boxes have no defined order: FastPiPo orders ties by ascending index, returns the same number of rows
+  and the same score sequence, but can pick other tied rows at a top-k, `max_nms` or `max_det` cut (78% to 100% of the rows
+  identical in the goldens with logits rounded to 1/4 and 1/16). `docs/semantics.md` lists every rule.
 - Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting, keypoint heatmaps.
 
 ## Semantics

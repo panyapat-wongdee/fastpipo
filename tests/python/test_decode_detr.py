@@ -109,3 +109,24 @@ def test_detr_limits_with_zero_queries():
     assert len(r.scores) == 0
     (t,) = fpp.decode_detr_topk(np.zeros((1, 0, 4), np.float32), np.zeros((1, 0, 4), np.float32))
     assert len(t.scores) == 0
+
+
+# ---- review fixes ----
+
+
+@pytest.mark.parametrize("bad", [[(np.nan, 10)], [(0, 10)], [(-5, 10)], [(10, np.inf)]])
+def test_target_sizes_must_be_finite_and_positive(bad):
+    with pytest.raises(ValueError, match="target_sizes"):
+        fpp.decode_detr(np.zeros((1, 3, 3), np.float32), boxes_for(3), target_sizes=bad)
+
+
+def test_target_sizes_rejects_bool_and_names_the_dtype():
+    with pytest.raises(TypeError, match="target_sizes"):
+        fpp.decode_detr(np.zeros((1, 3, 3), np.float32), boxes_for(3), target_sizes=np.ones((1, 2), bool))
+
+
+def test_huge_top_k_means_every_candidate():
+    logits = np.array([[[5, 4, -9], [-9, -9, 6]]], np.float32)
+    (a,) = fpp.decode_detr_topk(logits, boxes_for(2), score_threshold=0.5, top_k=10**30)
+    (b,) = fpp.decode_detr_topk(logits, boxes_for(2), score_threshold=0.5, top_k=1000)
+    assert a.index.tolist() == b.index.tolist() and len(a.scores) == 3

@@ -63,5 +63,10 @@ Speed is a by-product. Single-machine numbers on synthetic tensors, not final.
   1.17x on two runs of the same case; the finite scan of the 2.8 million inputs costs 0.7 ms of the 3.5 ms), and the DETR decoders
   work on 300 queries, where Python overhead dominates (1.2x to 1.3x). The large gains are in the dense heads (RetinaNet 3.8x,
   Faster R-CNN 2.9x to 3.7x, SSD 2.0x), where the reference activates and sorts the whole tensor.
+- `decode_yolo_obb` is shown at 3,000 spread-out candidates. The rotated NMS compares every candidate with every higher-scored one,
+  as Ultralytics does, so its worst case is quadratic. FastPiPo stops at the first `max_det` survivors: with spread-out boxes that is
+  milliseconds at any size; with one dense cluster where few boxes survive it took 0.15 s at 3,000 candidates, 1.1 s at 8,000 and
+  16.5 s at the default `max_nms=30000` (one run each, same host; Ultralytics took 13.4 s at 8,000 on a loaded host in the
+  review). A lower `max_nms` bounds the worst case.
 - Scores and boxes of these calls agree with the reference as described in `docs/semantics.md`; the benchmark does not check them
   (the goldens do).

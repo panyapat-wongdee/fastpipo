@@ -18,7 +18,7 @@ import numpy.typing as npt
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import tv_batched_nms
 from ._checks import check_int, check_threshold
-from ._decode_detect import _empty, _map_boxes, _prepare_raw
+from ._decode_detect import _MAX_COUNT, _empty, _map_boxes, _prepare_raw
 from ._meta import BatchMeta, ImageMeta
 from ._result import DetectionResult
 
@@ -153,7 +153,12 @@ def _anchors_per_image(anchors: Any, batch: int, n: int) -> list[np.ndarray]:
 
 
 def _level_bounds(level_sizes: Any, n: int) -> list[tuple[int, int]]:
-    sizes = [check_int(s, "level_sizes entry", 1) for s in level_sizes]
+    try:
+        sizes = [check_int(s, "level_sizes entry", 1) for s in level_sizes]
+    except TypeError as exc:
+        if "level_sizes entry" in str(exc):
+            raise
+        raise ValueError("level_sizes must be a sequence with the number of anchors of each level") from None
     if sum(sizes) != n:
         raise ValueError(f"level_sizes sums to {sum(sizes)} but the head outputs have {n} anchors")
     ends = np.cumsum(sizes)
@@ -239,11 +244,15 @@ def decode_retinanet(
     in ``decode_yolo``; not both. Defaults are the ``retinanet_resnet50_fpn`` ones. Parameter names:
     ``score_thresh -> score_threshold``, ``nms_thresh -> iou_threshold``, ``detections_per_img -> max_det``.
     Scores agree with torch within 4 ulp, boxes within 2 ulp (``exp``).
+
+    Tied scores (INT8 or fp16 heads): torch's ``topk`` and the sort inside ``batched_nms`` order ties in an undefined way;
+    FastPiPo orders them by ascending index, so the result has the same number of rows and score sequence as the reference
+    but can contain other tied rows at a cut.
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     iou_threshold = check_threshold(iou_threshold, "iou_threshold")
     max_det = check_int(max_det, "max_det", 1)
-    topk_candidates = check_int(topk_candidates, "topk_candidates", 1)
+    topk_candidates = min(check_int(topk_candidates, "topk_candidates", 1), _MAX_COUNT)
     originals = _check_output_frame(original_sizes, meta, np.shape(cls_logits)[0] if np.ndim(cls_logits) else 0)
     logits, reg, _, per_anchors, bounds, sizes = _dense_head(
         cls_logits, bbox_regression, anchors, level_sizes, image_sizes
@@ -277,11 +286,15 @@ def decode_fcos(
     sigmoid(ctrness))``; boxes come from ``BoxLinearCoder(normalize_by_size=True)`` (distances from the anchor center,
     scaled by the anchor size; bit-exact). Defaults are the ``fcos_resnet50_fpn`` ones. Scores agree with torch
     within 8 ulp.
+
+    Tied scores (INT8 or fp16 heads): torch's ``topk`` and the sort inside ``batched_nms`` order ties in an undefined way;
+    FastPiPo orders them by ascending index, so the result has the same number of rows and score sequence as the reference
+    but can contain other tied rows at a cut.
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     iou_threshold = check_threshold(iou_threshold, "iou_threshold")
     max_det = check_int(max_det, "max_det", 1)
-    topk_candidates = check_int(topk_candidates, "topk_candidates", 1)
+    topk_candidates = min(check_int(topk_candidates, "topk_candidates", 1), _MAX_COUNT)
     originals = _check_output_frame(original_sizes, meta, np.shape(cls_logits)[0] if np.ndim(cls_logits) else 0)
     logits, reg, ctr, per_anchors, bounds, sizes = _dense_head(
         cls_logits, bbox_regression, anchors, level_sizes, image_sizes, bbox_ctrness, "bbox_ctrness"
@@ -315,11 +328,15 @@ def decode_ssd(
     Defaults are those of ``ssd300_vgg16``. ``ssdlite320_mobilenet_v3_large`` overrides them with
     ``score_threshold=0.001``, ``iou_threshold=0.55``, ``max_det=300`` and ``topk_candidates=300``. Scores agree
     with torch within 8 ulp, boxes within 2 ulp.
+
+    Tied scores (INT8 or fp16 heads): torch's ``topk`` and the sort inside ``batched_nms`` order ties in an undefined way;
+    FastPiPo orders them by ascending index, so the result has the same number of rows and score sequence as the reference
+    but can contain other tied rows at a cut.
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     iou_threshold = check_threshold(iou_threshold, "iou_threshold")
     max_det = check_int(max_det, "max_det", 1)
-    topk_candidates = check_int(topk_candidates, "topk_candidates", 1)
+    topk_candidates = min(check_int(topk_candidates, "topk_candidates", 1), _MAX_COUNT)
     logits = _prepare_raw(cls_logits, "cls_logits", 3, " (B, anchors, classes)")
     batch, n, classes = logits.shape
     if classes < 2:
@@ -384,6 +401,10 @@ def decode_faster_rcnn(
     ``proposals[i]``. The RPN stage is not reproduced. Mask R-CNN and Keypoint R-CNN box stages are the same.
     ``original_sizes=`` and ``meta=`` as in ``decode_retinanet``. Scores agree with torch within 8 ulp, boxes within
     2 ulp.
+
+    Tied scores (INT8 or fp16 heads): torch's ``topk`` and the sort inside ``batched_nms`` order ties in an undefined way;
+    FastPiPo orders them by ascending index, so the result has the same number of rows and score sequence as the reference
+    but can contain other tied rows at a cut.
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     iou_threshold = check_threshold(iou_threshold, "iou_threshold")
@@ -395,7 +416,10 @@ def decode_faster_rcnn(
     reg = _prepare_raw(box_regression, "box_regression", 2)
     if reg.shape != (rows, 4 * classes):
         raise ValueError(f"box_regression must have shape {(rows, 4 * classes)} (4 values per class), got {reg.shape}")
-    props = [_prepare_raw(p, f"proposals[{i}]", 2) for i, p in enumerate(proposals)]
+    props = [
+        _prepare_raw(np.zeros((0, 4), np.float32) if np.size(p) == 0 else p, f"proposals[{i}]", 2)
+        for i, p in enumerate(proposals)
+    ]
     for i, p in enumerate(props):
         if p.shape[1] != 4:
             raise ValueError(f"proposals[{i}] must have shape (R, 4), got {p.shape}")

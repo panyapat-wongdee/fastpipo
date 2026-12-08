@@ -157,3 +157,31 @@ def test_tv_input_policy_and_mixed_batch():
         assert np.array_equal(a.index, b.index) and np.array_equal(a.boxes, b.boxes)
     per_image = fpp.decode_retinanet(logits, reg, [anchors, anchors], [100, 100], [(400, 400)] * 2)
     assert np.array_equal(per_image[1].boxes, ref[1].boxes)
+
+
+# ---- review fixes ----
+
+
+def test_faster_rcnn_accepts_empty_proposals_in_any_empty_form():
+    logits = np.array([[0, 5]], np.float32)
+    reg = np.zeros((1, 8), np.float32)
+    props = [np.array([[0, 0, 50, 50]], np.float32)]
+    for empty in ([], [[]], np.zeros((0, 4), np.float32)):
+        a, b = fpp.decode_faster_rcnn(logits, reg, props + [empty], [(60, 60), (60, 60)])
+        assert len(a.scores) == 1 and len(b.scores) == 0
+
+
+def test_huge_topk_candidates_means_every_candidate():
+    logits, reg = head([[-9, 4], [-9, 2], [3, -9]])
+    (a,) = fpp.decode_retinanet(logits, reg, ANCHORS, [3], [(120, 120)], topk_candidates=2**70)
+    (b,) = fpp.decode_retinanet(logits, reg, ANCHORS, [3], [(120, 120)], topk_candidates=10_000)
+    assert a.index.tolist() == b.index.tolist()
+    (c,) = fpp.decode_ssd(np.array([[[0.0, 5.0], [0.0, -5.0]]], np.float32), np.zeros((1, 2, 4), np.float32),
+                          ANCHORS[:2], [(120, 120)], topk_candidates=2**63)
+    assert c.index.tolist() == [0]
+
+
+def test_level_sizes_must_be_a_sequence_of_ints():
+    logits, reg = head([[-9, 4], [-9, 2], [3, -9]])
+    with pytest.raises(ValueError, match="level_sizes"):
+        fpp.decode_retinanet(logits, reg, ANCHORS, None, [(120, 120)])

@@ -9,8 +9,8 @@ import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
-from ._checks import check_real
-from ._result import Groups, MergeResult, with_keeper
+from ._checks import check_int, check_real, check_real_type
+from ._result import Groups, MergeResult, SoftNmsResult, with_keeper
 
 _log = logging.getLogger("fastpipo")
 
@@ -170,3 +170,48 @@ def oks_nms(
         groups=_groups_by_order(keep, by, order),
         keypoints=kept,
     )
+
+
+def soft_oks_nms(
+    keypoints: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    *,
+    sigma: float = 0.9,
+    max_det: int | None = 20,
+    areas: npt.ArrayLike | None = None,
+    sigmas: npt.ArrayLike | None = None,
+    visibility_threshold: float | None = None,
+) -> SoftNmsResult:
+    """Soft OKS NMS of one image's pose instances, equal to mmpose 1.3.2 ``soft_oks_nms``.
+
+    Each step keeps the highest-scoring instance, multiplies the scores of the others by
+    ``exp(-oks ** 2 / sigma)`` (the reference's Gaussian; ``sigma`` is its ``thr``) and re-sorts them.
+    The OKS and its arguments are those of `oks_nms`.
+
+    Args:
+        keypoints, scores, areas, sigmas, visibility_threshold: as `oks_nms`.
+        sigma: Gaussian denominator, default 0.9; used as float32 (the reference divides a float32 array).
+        max_det: stop after this many kept instances, default 20 (mmpose's ``max_dets``); None keeps all.
+
+    Returns:
+        `SoftNmsResult`: ``keep`` in the order instances were kept, ``scores`` their rescored values at
+        keep time (in ``keep`` order, scores dtype), ``keypoints`` the kept rows.
+    """
+    sigma = check_real_type(sigma, "sigma")
+    sig32 = float(np.float32(sigma))
+    if not (np.isfinite(sig32) and sig32 > 0):
+        raise ValueError(f"sigma must be positive and finite as a float32, got {sigma!r}")
+    limit = -1 if max_det is None else check_int(max_det, "max_det", 1)
+    k = _prepare_keypoints(keypoints)
+    n = k.shape[0]
+    s = _prepare_real(scores, n, "scores")
+    a = _prepare_real(areas, n, "areas") if areas is not None else _fallback_areas(k)
+    v = _prepare_vars(sigmas, k.shape[1])
+    vis = _check_visibility(visibility_threshold, k.shape[2])
+    order = _processing_order(s)
+    fn = _core.soft_oks_nms_f32 if k.dtype == np.float32 else _core.soft_oks_nms_f64
+    keep, kept = fn(
+        k, order, np.ascontiguousarray(s, dtype=np.float64), s.dtype == np.float32,
+        np.ascontiguousarray(a, dtype=np.float64), v, sigma, limit, vis, a.dtype == np.float32,
+    )
+    return SoftNmsResult(scores=kept.astype(s.dtype), keep=keep, keypoints=np.ascontiguousarray(k[keep]))

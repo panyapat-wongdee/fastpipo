@@ -37,4 +37,16 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
                                   std::size_t n, double threshold, const OksParams& p,
                                   std::vector<std::int64_t>* suppressed_by);
 
+// Soft OKS NMS (Gaussian). `order` is the initial processing order (the caller sorts by score);
+// `scores[i]` are the input scores (exact widenings when `score_f32`). Each step keeps the head of
+// the queue, rescores the rest with `score * exp(-oks^2 / float32(sigma))` (float32 `exp`, the
+// product rounded to float when `score_f32`) and re-sorts the rest by descending score, ties by
+// descending queue position (the reference's `argsort()[::-1]`, stable). Stops after `max_det` kept
+// instances (-1 = all). `kept_scores` (optional) receives the head's score at the time it was kept.
+template <typename T>
+std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
+                                       const double* scores, bool score_f32, const double* areas,
+                                       std::size_t n, double sigma, std::int64_t max_det,
+                                       const OksParams& p, std::vector<double>* kept_scores);
+
 }  // namespace fastpipo

@@ -117,11 +117,15 @@ class SoftNmsResult:
             when None), in input order.
         masks: the `keep` rows of the `masks=` input in `keep` order (dense or `CropMasks`); None
             without masks.
+        keypoints: the `keep` rows of the `keypoints=` input in `keep` order; None without keypoints.
+            `fpp.soft_oks_nms` always sets it, and its `scores` are the rescored values at the time each
+            row was kept, in `keep` order (not input order).
     """
 
     scores: np.ndarray
     keep: np.ndarray
     masks: np.ndarray | CropMasks | None = None
+    keypoints: np.ndarray | None = None
 
 
 @dataclass(frozen=True, eq=False)

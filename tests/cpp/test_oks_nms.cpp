@@ -204,3 +204,78 @@ TEST_CASE("oks_nms empty and single input", "[oks_nms]") {
     const std::int64_t o[1] = {0};
     CHECK(oks_nms<double>(k, o, a, 1, 0.5, params(vars), &by) == std::vector<std::int64_t>{0});
 }
+
+TEST_CASE("soft_oks_nms rescores the queue with the float32 Gaussian", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[2 * 2] = {0, 0, 0.5, 0};
+    const double areas[2] = {1, 1};
+    const double scores[2] = {0.9, 0.8};
+    const std::vector<std::int64_t> order = identity(2);
+    const float ov = static_cast<float>(oks<double>(k, k + 2, 1.0, 1.0, params(vars)));
+    const float w = std::exp(-(ov * ov) / 0.9f);
+    std::vector<double> kept;
+    const auto keep = soft_oks_nms<double>(k, order.data(), scores, false, areas, 2, 0.9, -1,
+                                           params(vars), &kept);
+    REQUIRE(keep == std::vector<std::int64_t>{0, 1});
+    CHECK(kept[0] == 0.9);
+    CHECK(kept[1] == 0.8 * static_cast<double>(w));
+}
+
+TEST_CASE("soft_oks_nms re-sorts after rescoring", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    // 0 and 1 coincide, 2 is far away: 1 drops below 2 after 0 is kept
+    const double k[3 * 2] = {0, 0, 0, 0, 100, 0};
+    const double areas[3] = {1, 1, 1};
+    const double scores[3] = {0.9, 0.85, 0.5};
+    std::vector<double> kept;
+    const auto keep = soft_oks_nms<double>(k, identity(3).data(), scores, false, areas, 3, 0.9, -1,
+                                           params(vars), &kept);
+    CHECK(keep == std::vector<std::int64_t>{0, 2, 1});
+    CHECK(kept[1] == 0.5);  // far instance: oks 0, weight exactly 1
+}
+
+TEST_CASE("soft_oks_nms stops at max_det", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[3 * 2] = {0, 0, 50, 0, 100, 0};
+    const double areas[3] = {1, 1, 1};
+    const double scores[3] = {0.9, 0.8, 0.7};
+    CHECK(soft_oks_nms<double>(k, identity(3).data(), scores, false, areas, 3, 0.9, 2, params(vars),
+                               nullptr)
+              .size() == 2);
+    CHECK(soft_oks_nms<double>(k, identity(3).data(), scores, false, areas, 3, 0.9, 0, params(vars),
+                               nullptr)
+              .empty());
+}
+
+TEST_CASE("soft_oks_nms rounds the product to float32 for float32 scores", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[2 * 2] = {0, 0, 0.5, 0};
+    const double areas[2] = {1, 1};
+    const float s1 = 0.7f;
+    const double scores[2] = {0.9f, static_cast<double>(s1)};
+    const float ov = static_cast<float>(oks<double>(k, k + 2, 1.0, 1.0, params(vars)));
+    const float w = std::exp(-(ov * ov) / 0.9f);
+    std::vector<double> kept;
+    soft_oks_nms<double>(k, identity(2).data(), scores, true, areas, 2, 0.9, -1, params(vars),
+                         &kept);
+    CHECK(kept[1] == static_cast<double>(s1 * w));
+}
+
+TEST_CASE("soft_oks_nms ties re-sort by descending queue position", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[4 * 2] = {0, 0, 100, 0, 200, 0, 300, 0};
+    const double areas[4] = {1, 1, 1, 1};
+    const double scores[4] = {0.9, 0.5, 0.5,
+                              0.5};  // far apart: weights are exactly 1, scores stay tied
+    const auto keep = soft_oks_nms<double>(k, identity(4).data(), scores, false, areas, 4, 0.9, -1,
+                                           params(vars), nullptr);
+    // every step reverses the tied tail again: [1 2 3] -> [3 2 1], then [2 1] -> [1 2]
+    CHECK(keep == std::vector<std::int64_t>{0, 3, 1, 2});
+}
+
+TEST_CASE("soft_oks_nms empty input", "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    CHECK(soft_oks_nms<double>(nullptr, nullptr, nullptr, false, nullptr, 0, 0.9, 20, params(vars),
+                               nullptr)
+              .empty());
+}

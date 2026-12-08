@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 namespace fastpipo {
 namespace {
@@ -97,6 +98,52 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
     return keep;
 }
 
+template <typename T>
+std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
+                                       const double* scores, bool score_f32, const double* areas,
+                                       std::size_t n, double sigma, std::int64_t max_det,
+                                       const OksParams& p, std::vector<double>* kept_scores) {
+    std::vector<std::int64_t> keep;
+    std::vector<std::int64_t> queue(order, order + n);
+    std::vector<double> sc(n);
+    for (std::size_t q = 0; q < n; ++q) sc[q] = scores[queue[q]];
+    const float sig = static_cast<float>(sigma);
+    const std::size_t stride = p.k * p.d;
+    std::vector<std::size_t> idx;
+    std::vector<std::int64_t> next_queue;
+    std::vector<double> next_scores, rescored;
+    while (!queue.empty() && (max_det < 0 || static_cast<std::int64_t>(keep.size()) < max_det)) {
+        const std::size_t i = static_cast<std::size_t>(queue[0]);
+        keep.push_back(queue[0]);
+        if (kept_scores) kept_scores->push_back(sc[0]);
+        const std::size_t m = queue.size() - 1;
+        rescored.resize(m);
+        for (std::size_t q = 0; q < m; ++q) {
+            const std::size_t j = static_cast<std::size_t>(queue[q + 1]);
+            const float ov = static_cast<float>(
+                oks<T>(kpts + i * stride, kpts + j * stride, areas[i], areas[j], p));
+            const float w = std::exp(-(ov * ov) / sig);
+            rescored[q] = score_f32 ? static_cast<double>(static_cast<float>(sc[q + 1]) * w)
+                                    : sc[q + 1] * static_cast<double>(w);
+        }
+        idx.resize(m);
+        std::iota(idx.begin(), idx.end(), std::size_t{0});
+        std::sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
+            if (rescored[a] != rescored[b]) return rescored[a] > rescored[b];
+            return a > b;
+        });
+        next_queue.resize(m);
+        next_scores.resize(m);
+        for (std::size_t q = 0; q < m; ++q) {
+            next_queue[q] = queue[idx[q] + 1];
+            next_scores[q] = rescored[idx[q]];
+        }
+        queue.swap(next_queue);
+        sc.swap(next_scores);
+    }
+    return keep;
+}
+
 template double oks<float>(const float*, const float*, double, double, const OksParams&);
 template double oks<double>(const double*, const double*, double, double, const OksParams&);
 template std::vector<std::int64_t> oks_nms<float>(const float*, const std::int64_t*, const double*,
@@ -105,5 +152,14 @@ template std::vector<std::int64_t> oks_nms<float>(const float*, const std::int64
 template std::vector<std::int64_t> oks_nms<double>(const double*, const std::int64_t*,
                                                    const double*, std::size_t, double,
                                                    const OksParams&, std::vector<std::int64_t>*);
+
+template std::vector<std::int64_t> soft_oks_nms<float>(const float*, const std::int64_t*,
+                                                       const double*, bool, const double*,
+                                                       std::size_t, double, std::int64_t,
+                                                       const OksParams&, std::vector<double>*);
+template std::vector<std::int64_t> soft_oks_nms<double>(const double*, const std::int64_t*,
+                                                        const double*, bool, const double*,
+                                                        std::size_t, double, std::int64_t,
+                                                        const OksParams&, std::vector<double>*);
 
 }  // namespace fastpipo

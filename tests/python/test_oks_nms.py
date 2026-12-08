@@ -160,3 +160,68 @@ def test_non_contiguous_input_is_copied():
     a = fpp.oks_nms(kpts, np.linspace(1, 0, 6))
     b = fpp.oks_nms(view, np.linspace(1, 0, 6))
     assert np.array_equal(a.keep, b.keep)
+
+
+# ---- soft OKS NMS ----
+
+
+def test_soft_keeps_all_by_default_cut_at_20():
+    kpts = skeletons(30, seed=4, spread=300)
+    r = fpp.soft_oks_nms(kpts, np.linspace(1, 0, 30))
+    assert r.keep.shape == (20,)
+    assert r.keypoints.shape == (20, 17, 2)
+    assert np.array_equal(r.keypoints, kpts[r.keep])
+    all_rows = fpp.soft_oks_nms(kpts, np.linspace(1, 0, 30), max_det=None)
+    assert all_rows.keep.shape == (30,) and sorted(all_rows.keep.tolist()) == list(range(30))
+
+
+def test_soft_rescores_and_resorts():
+    k = skeletons(1)
+    kpts = np.concatenate([k, k, skeletons(1, seed=8) + 900])
+    r = fpp.soft_oks_nms(kpts, [0.9, 0.85, 0.5], max_det=None)
+    assert r.keep.tolist() == [0, 2, 1]  # the duplicate of 0 falls below the far instance
+    assert r.scores[0] == 0.9 and r.scores[1] == 0.5
+    assert r.scores[2] == pytest.approx(0.85 * np.exp(-1.0 / 0.9), rel=1e-6)
+
+
+def test_soft_score_dtypes():
+    kpts = skeletons(6, seed=5, spread=60)
+    assert fpp.soft_oks_nms(kpts, np.linspace(1, 0, 6, dtype=np.float32)).scores.dtype == np.float32
+    assert fpp.soft_oks_nms(kpts, np.linspace(1, 0, 6)).scores.dtype == np.float64
+    assert fpp.soft_oks_nms(kpts, np.arange(6)).scores.dtype == np.float64
+
+
+def test_soft_empty_and_single():
+    r = fpp.soft_oks_nms(np.zeros((0, 17, 2), np.float32), np.zeros(0, np.float32))
+    assert r.keep.shape == (0,) and r.scores.shape == (0,) and r.scores.dtype == np.float32
+    assert r.keypoints.shape == (0, 17, 2)
+    r = fpp.soft_oks_nms(skeletons(1), [0.3])
+    assert r.keep.tolist() == [0] and r.scores.tolist() == pytest.approx([0.3])
+
+
+@pytest.mark.parametrize(
+    "kwargs, exc",
+    [
+        (dict(sigma=0.0), ValueError),
+        (dict(sigma=-1.0), ValueError),
+        (dict(sigma=float("nan")), ValueError),
+        (dict(sigma=float("inf")), ValueError),
+        (dict(sigma=1e-60), ValueError),  # zero as float32
+        (dict(sigma=True), TypeError),
+        (dict(sigma="0.9"), TypeError),
+        (dict(max_det=0), ValueError),
+        (dict(max_det=-1), ValueError),
+        (dict(max_det=True), TypeError),
+        (dict(max_det=2.5), TypeError),
+        (dict(keypoints=np.zeros((3, 17))), ValueError),
+        (dict(scores=[1.0, 2.0]), ValueError),
+        (dict(areas=[1.0, 2.0]), ValueError),
+        (dict(sigmas=np.zeros(17)), ValueError),
+        (dict(visibility_threshold=0.5), ValueError),
+    ],
+)
+def test_soft_validation(kwargs, exc):
+    args = dict(keypoints=np.zeros((3, 17, 2)), scores=[1.0, 2.0, 3.0])
+    args.update(kwargs)
+    with pytest.raises(exc):
+        fpp.soft_oks_nms(**args)

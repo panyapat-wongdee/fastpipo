@@ -685,6 +685,14 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 - **Area promotion** (`probe area_promotion`). The denominator `(a_g + a_d) / 2 + np.spacing(1)` is float64 for float32 and float64 areas on NumPy 2.5.4 and 1.26.4. For float32 areas the sum `a_g + a_d` rounds to float32 first (the halving is exact), on both versions. The kernel takes this as the `area_f32` flag, set when the `areas` array is float32; the flag does not depend on the NumPy version.
 - **Pairwise sum** (`probe pairwise_sum`). The sum of the float64 `exp(-e)` terms equals NumPy's `add.reduce` order (sequential below 8, eight accumulators up to 128, halves above) bit for bit for K = 7, 8, 9, 17, 133 and 200 on 20,000 random vectors each (both NumPy versions).
 
+### Soft OKS NMS (`fpp.soft_oks_nms`)
+
+- `soft_oks_nms`: order `scores.argsort()[::-1]`, `scores = scores[order]`; each step takes the head `i`, computes the OKS of the rest against it (float32), then `scores = scores[1:] * np.exp(-overlap ** 2 / thr)` and re-sorts the rest with `argsort()[::-1]`; it stops at `max_dets` kept (default 20). `thr` is a Python float, so the division and the `exp` run in **float32** (`float32(thr)` in the denominator); the product with the scores is float64 for float64 scores and float32 for float32 scores. FastPiPo names `thr` `sigma` (default 0.9), as `fpp.soft_nms` does.
+- Every re-sort visits tied scores in descending queue position (the stable reversed order, as for the first sort). A tie at a re-sort is ambiguous against mmpose.
+- `scores` of the result are the scores the kept rows had at keep time (mmpose returns only the indices), in `keep` order and the dtype of the input scores.
+- **`S_SOFT_OKS = 8`.** NumPy's float32 `exp` (SIMD) differs from libm `expf` by at most 2 ulp (`probe soft_exp`: 2,000,000 values in `[-1/sigma, 0]`, 40 % of them differ, on both NumPy versions). Each kept row has been rescored by every earlier kept row it overlaps, so the errors add: the worst kept score over 37 golden cases (N up to 2,000, up to 500 rescorings) differs from mmpose's by 6.25 float32 ulp (relative to the score, in units of 2^-23). The bound is that value rounded up to an even number; below the cap of 16.
+- In the goldens a `keep` mismatch is ambiguous only when the two highest rescored scores of some step lie within `4 * S_SOFT_OKS` float32 ulp of each other.
+
 ### Criterion of the golden tests
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.

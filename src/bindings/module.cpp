@@ -469,6 +469,25 @@ nb::tuple oks_nms_py(Kpts<T> kpts, Vec<std::int64_t> order, Vec<double> areas, V
 }
 
 template <typename T>
+nb::tuple soft_oks_nms_py(Kpts<T> kpts, Vec<std::int64_t> order, Vec<double> scores, bool score_f32,
+                          Vec<double> areas, Vec<double> vars, double sigma, std::int64_t max_det,
+                          std::optional<double> visibility_threshold, bool area_f32) {
+    const std::size_t n = kpts.shape(0);
+    if (scores.shape(0) != n)
+        throw std::invalid_argument("scores must have one entry per instance");
+    const OksParams p = oks_params<T>(kpts, order, areas, vars, visibility_threshold, area_f32);
+    std::vector<std::int64_t> keep;
+    std::vector<double> kept_scores;
+    {
+        nb::gil_scoped_release release;
+        keep = soft_oks_nms<T>(kpts.data(), order.data(), scores.data(), score_f32, areas.data(), n,
+                               sigma, max_det, p, &kept_scores);
+    }
+    const std::size_t m = keep.size();
+    return nb::make_tuple(wrap(std::move(keep), {m}), wrap(std::move(kept_scores), {m}));
+}
+
+template <typename T>
 nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
                                                std::optional<ClassVec> class_ids, double iou_thr,
                                                int pair_search, std::optional<ClassVec> order) {
@@ -1145,6 +1164,14 @@ NB_MODULE(_core, m) {
           nb::arg("area_f32"));
     m.def("oks_nms_f64", &oks_nms_py<double>, nb::arg("kpts"), nb::arg("order"), nb::arg("areas"),
           nb::arg("vars"), nb::arg("threshold"), nb::arg("visibility_threshold").none(),
+          nb::arg("area_f32"));
+    m.def("soft_oks_nms_f32", &soft_oks_nms_py<float>, nb::arg("kpts"), nb::arg("order"),
+          nb::arg("scores"), nb::arg("score_f32"), nb::arg("areas"), nb::arg("vars"),
+          nb::arg("sigma"), nb::arg("max_det"), nb::arg("visibility_threshold").none(),
+          nb::arg("area_f32"));
+    m.def("soft_oks_nms_f64", &soft_oks_nms_py<double>, nb::arg("kpts"), nb::arg("order"),
+          nb::arg("scores"), nb::arg("score_f32"), nb::arg("areas"), nb::arg("vars"),
+          nb::arg("sigma"), nb::arg("max_det"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,

@@ -114,6 +114,22 @@ def probe_oks_mmpose_tie() -> None:
         print(f"oks_nms ties N={n}: first kept index {int(keep[0])} (descending index would be {n - 1})")
 
 
+def probe_soft_exp() -> None:
+    """ULP distance between NumPy's float32 `exp` and libm `expf` on [-1/sigma, 0] (soft OKS rescore)."""
+    import ctypes
+
+    libm = ctypes.CDLL("libm.so.6")
+    libm.expf.restype = ctypes.c_float
+    libm.expf.argtypes = [ctypes.c_float]
+    rng = np.random.default_rng(4)
+    for sigma in (0.9, 0.5):
+        x = (-rng.uniform(0, 1.0 / sigma, 2_000_000)).astype(np.float32)
+        a = np.exp(x)
+        b = np.array([libm.expf(float(v)) for v in x], dtype=np.float32)
+        ulp = np.abs(a.view(np.int32).astype(np.int64) - b.view(np.int32).astype(np.int64))
+        print(f"soft_exp sigma={sigma}: 2,000,000 values, max ulp {int(ulp.max())}, differing {int((ulp > 0).sum())}")
+
+
 PROBES = {k[len("probe_"):]: v for k, v in globals().items() if k.startswith("probe_")}
 
 if __name__ == "__main__":

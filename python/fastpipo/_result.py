@@ -81,6 +81,29 @@ class MergeResult:
 
 
 @dataclass(frozen=True, eq=False)
+class DetectionResult:
+    """Detections of one image decoded from raw detector outputs (`decode_*`).
+
+    Rows are in the order of the reference post-processing. Results compare by identity, not by value.
+
+    Attributes:
+        boxes: `(K, 4)` float32 xyxy; YOLO-OBB: `(K, 5)` float32 xywhr as Ultralytics returns it.
+        scores: `(K,)` float32.
+        class_ids: `(K,)` int64.
+        index: `(K,)` int64, the source row within the image (anchor, query, or the row of `proposals[i]`
+            for Faster R-CNN) of each detection, to gather anything else exported per row.
+        extra: `(K, E)` float32 or None: the extra channels of the YOLO layout (mask coefficients, keypoint
+            values), row-aligned. `meta=` does not map them: keypoints stay in the model-input frame.
+    """
+
+    boxes: np.ndarray
+    scores: np.ndarray
+    class_ids: np.ndarray
+    index: np.ndarray
+    extra: np.ndarray | None = None
+
+
+@dataclass(frozen=True, eq=False)
 class SoftNmsResult:
     """Result of `soft_nms`.
 

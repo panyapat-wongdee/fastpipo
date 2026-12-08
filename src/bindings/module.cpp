@@ -19,6 +19,7 @@
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
+#include "fastpipo/decode/scores.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/masks/bilinear.hpp"
@@ -358,6 +359,24 @@ nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, Index
                            weights.data(), static_cast<SelectMode>(mode));
     }
     return nb::make_tuple(wrap(std::move(r.scores), {n}), wrap(std::move(r.layout), {n}));
+}
+
+nb::tuple scan_channel_major_py(
+    nb::ndarray<const float, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu> pred,
+    float threshold, std::int64_t num_classes, bool multi_label) {
+    const auto channels = static_cast<std::int64_t>(pred.shape(0));
+    const auto anchors = static_cast<std::int64_t>(pred.shape(1));
+    if (num_classes < 1 || 4 + num_classes > channels)
+        throw std::invalid_argument("num_classes must be in [1, channels - 4]");
+    Candidates c;
+    {
+        nb::gil_scoped_release release;
+        c = scan_channel_major(pred.data() + 4 * pred.shape(1), num_classes, anchors, threshold,
+                               multi_label);
+    }
+    const std::size_t k = c.anchor.size();
+    return nb::make_tuple(wrap(std::move(c.anchor), {k}), wrap(std::move(c.cls), {k}),
+                          wrap(std::move(c.score), {k}));
 }
 
 template <typename T>
@@ -1037,6 +1056,8 @@ NB_MODULE(_core, m) {
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("i"), nb::arg("j"), nb::arg("weights"),
           nb::arg("mode") = 0);
+    m.def("scan_channel_major", &scan_channel_major_py, nb::arg("pred"), nb::arg("threshold"),
+          nb::arg("num_classes"), nb::arg("multi_label"));
     m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),

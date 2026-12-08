@@ -623,3 +623,13 @@ There is no reference for decoding masks of a cropped input, so this rule is Fas
 - `1 / (1 + exp(-x))` in float32 NumPy vs `torch.sigmoid`: at most 4 ulp on 2,000,000 values in [-12, 12]. `S_SIGMOID = 4`.
 - Max-subtracted float32 NumPy softmax vs `torch.softmax`: at most 7 ulp over 92 classes and 6 over 81 classes. `S_SOFTMAX = 8` (rounded up to an even number).
 - Both are below the cap of 16 ulp.
+
+### Ultralytics YOLO and end-to-end decoding (`fpp.decode_yolo`, `fpp.decode_end2end`; reference `non_max_suppression` 8.4.222)
+
+- Input is `(B, 4 + nc + E, A)`, rows `cx, cy, w, h`, class scores, extra channels. `nc = C - 4` unless `num_classes` is given; the channels after `4 + nc` are `E` extra channels. float32 is the compute dtype; float16, float64 and integer input is converted to float32 first (the goldens feed the reference the same float32 values).
+- Candidate rule: the best class score `> score_threshold` (float32 compare, as torch compares a float32 tensor with a Python float). Best class is the first maximal class on ties; with `multi_label=True` (and `nc > 1`) every `(anchor, class)` with score `> score_threshold`, anchor-major then class ascending.
+- `xywh -> xyxy`: `xy - wh / 2` and `xy + wh / 2` in float32 (bit-exact). The `classes` filter keeps rows whose class is listed. If more than `max_nms` rows remain, the `max_nms` highest scores are kept in score-descending order (ties by ascending anchor index; torch's `argsort` order on ties is undefined, so tied rows at a cut and the NMS order of tied rows are ambiguous in the goldens).
+- NMS: boxes shifted by `class * max_wh` (0 when `class_agnostic`) in float32, then torchvision's `nms` rule on the shifted boxes (stable score order, suppress when IoU `>` threshold), then the first `max_det` rows. Rows come back in that order. `index` is the anchor.
+- Result rows (boxes, scores, `extra`, labels, index, order) are bit-exact with the reference, except the tied-score ambiguity above.
+- End-to-end `(B, N, 6 + E)`: rows with score `> score_threshold` and a class in `classes`, the first `max_det` in model order. Boxes are the model's xyxy as given.
+- Not reproduced: `max_time_img` (a machine-dependent time limit).

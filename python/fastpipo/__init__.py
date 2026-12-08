@@ -4,6 +4,7 @@ from . import ensemble_boxes, sahi, supervision
 from ._api import greedy_nmm, nmm, nms
 from ._classify import classify
 from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_masks
+from ._decode_detect import decode_end2end, decode_yolo
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
@@ -13,6 +14,7 @@ from ._preprocess import Preprocessor
 from ._resize import Letterbox, NoResize, Resize, ResizeCrop, ResizeShorter
 from ._result import (
     ClassifyResult,
+    DetectionResult,
     FusionResult,
     Groups,
     MergeResult,
@@ -41,6 +43,7 @@ __all__ = [
     "MergeResult",
     "SoftNmsResult",
     "ClassifyResult",
+    "DetectionResult",
     "CropMasks",
     "MultiLabel",
     "Tiles",
@@ -51,6 +54,8 @@ __all__ = [
     "resize_masks",
     "semantic_masks",
     "crop_tiles",
+    "decode_end2end",
+    "decode_yolo",
     "tile_grid",
     "box_iou",
     "greedy_nmm",

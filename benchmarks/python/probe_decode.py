@@ -68,7 +68,7 @@ def probe_nms_inverted() -> None:
 
 def probe_batched_nms() -> None:
     rng = np.random.default_rng(1)
-    for n in (3999, 4000, 4001):
+    for n in (999, 1000, 1001):  # the switch is on numel = 4 * n > 4000
         xy = rng.random((n, 2), dtype=np.float32) * 300
         wh = rng.random((n, 2), dtype=np.float32) * 30 + 5
         boxes = torch.from_numpy(np.concatenate([xy, xy + wh], 1).astype(np.float32))
@@ -79,7 +79,7 @@ def probe_batched_nms() -> None:
         trick = ops.nms(boxes + offsets[:, None], scores, 0.5)
         print(f"batched_nms n={n}: equals coordinate trick: {bool(torch.equal(got, trick))}")
     # tie order of the vanilla branch: equal scores across classes
-    n = 4001
+    n = 1001
     boxes = torch.zeros(n, 4)
     boxes[:, 0] = torch.arange(n, dtype=torch.float32) * 10
     boxes[:, 2] = boxes[:, 0] + 1

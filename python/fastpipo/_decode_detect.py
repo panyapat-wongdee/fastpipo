@@ -68,8 +68,24 @@ def _empty(boxes_cols: int, extra_cols: int | None) -> DetectionResult:
     )
 
 
-def _map_boxes(results: list[DetectionResult], meta: ImageMeta | BatchMeta | None) -> list[DetectionResult]:
-    """`results` with boxes mapped to the original image by ``meta.to_original(clip=True)`` (HBB boxes)."""
+def _map_xywhr(boxes: np.ndarray, meta: ImageMeta) -> np.ndarray:
+    """xywhr boxes to the original image as Ultralytics' ``scale_boxes(xywh=True)``: subtract the pad from the
+    center, divide x and w by the x scale and y and h by the y scale; the angle is unchanged and nothing is clipped."""
+    ox, oy = (np.float32(v) for v in meta._offsets())
+    sx, sy = (np.float32(v) for v in meta.scale)
+    out = boxes.copy()
+    out[:, 0] = (boxes[:, 0] - ox) / sx
+    out[:, 1] = (boxes[:, 1] - oy) / sy
+    out[:, 2] = boxes[:, 2] / sx
+    out[:, 3] = boxes[:, 3] / sy
+    return out
+
+
+def _map_boxes(
+    results: list[DetectionResult], meta: ImageMeta | BatchMeta | None, rotated: bool = False
+) -> list[DetectionResult]:
+    """`results` with boxes mapped to the original image: ``meta.to_original(clip=True)`` for HBB boxes, the
+    ``scale_boxes(xywh=True)`` rule for xywhr boxes (`rotated`)."""
     if meta is None:
         return results
     if isinstance(meta, ImageMeta):
@@ -82,9 +98,67 @@ def _map_boxes(results: list[DetectionResult], meta: ImageMeta | BatchMeta | Non
         raise ValueError(f"meta describes {len(metas)} image(s), the batch has {len(results)}")
     out = []
     for r, m in zip(results, metas):
-        boxes = r.boxes if r.boxes.shape[0] == 0 else m.to_original(r.boxes, clip=True).astype(np.float32, copy=False)
+        if r.boxes.shape[0] == 0:
+            boxes = r.boxes
+        elif rotated:
+            boxes = _map_xywhr(r.boxes, m)
+        else:
+            boxes = m.to_original(r.boxes, clip=True).astype(np.float32, copy=False)
         out.append(dataclasses.replace(r, boxes=boxes))
     return out
+
+
+_EPS = np.float32(1e-7)
+
+
+def _covariance(boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Gaussian covariance terms ``a, b, c`` of xywhr boxes, each ``(N, 1)`` (Ultralytics' operation order)."""
+    a = boxes[:, 2:3] * boxes[:, 2:3] / np.float32(12)
+    b = boxes[:, 3:4] * boxes[:, 3:4] / np.float32(12)
+    angle = boxes[:, 4:5]
+    cos, sin = np.cos(angle), np.sin(angle)
+    cos2, sin2 = cos * cos, sin * sin
+    return a * cos2 + b * sin2, a * sin2 + b * cos2, (a - b) * cos * sin
+
+
+def _probiou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Probabilistic IoU of every pair of xywhr boxes, ``(N, M)`` float32, as ``batch_probiou`` computes it
+    (float32 operations in the reference's order; ``cos``, ``sin``, ``exp`` and ``log`` are NumPy's)."""
+    x1, y1 = a[:, 0:1], a[:, 1:2]
+    x2, y2 = b[:, 0][None], b[:, 1][None]
+    a1, b1, c1 = _covariance(a)
+    a2, b2, c2 = (v[:, 0][None] for v in _covariance(b))
+    sa, sb, sc = a1 + a2, b1 + b2, c1 + c2
+    det = sa * sb - sc * sc
+    denom = det + _EPS
+    t1 = ((sa * ((y1 - y2) * (y1 - y2)) + sb * ((x1 - x2) * (x1 - x2))) / denom) * np.float32(0.25)
+    t2 = ((sc * (x2 - x1) * (y1 - y2)) / denom) * np.float32(0.5)
+    g1 = np.maximum(a1 * b1 - c1 * c1, np.float32(0))
+    g2 = np.maximum(a2 * b2 - c2 * c2, np.float32(0))
+    t3 = np.log(det / (np.float32(4) * np.sqrt(g1 * g2) + _EPS) + _EPS) * np.float32(0.5)
+    bd = np.clip(t1 + t2 + t3, _EPS, np.float32(100))
+    hd = np.sqrt(np.float32(1) - np.exp(-bd) + _EPS)
+    return np.float32(1) - hd
+
+
+def _fast_nms(boxes: np.ndarray, scores: np.ndarray, threshold: float, block: int = 256) -> np.ndarray:
+    """Ultralytics' ``TorchNMS.fast_nms`` with ``batch_probiou`` on xywhr boxes: input indices in score-descending
+    order (ties by input index) of the boxes that no higher-scored box overlaps with probiou ``>`` threshold.
+
+    A box is dropped by any earlier box, suppressed or not, so every pair is evaluated; rows are processed in blocks
+    to keep the memory at ``block * N`` floats.
+    """
+    n = boxes.shape[0]
+    order = np.argsort(-scores, kind="stable")
+    sorted_boxes = np.ascontiguousarray(boxes[order])
+    dropped = np.zeros(n, np.bool_)
+    cols = np.arange(n)
+    for start in range(0, n, block):
+        stop = min(start + block, n)
+        ious = _probiou(sorted_boxes[start:stop], sorted_boxes)
+        later = cols[None, :] > np.arange(start, stop)[:, None]
+        dropped |= ((ious > np.float32(threshold)) & later).any(0)
+    return order[~dropped]
 
 
 def decode_yolo(
@@ -135,16 +209,16 @@ def decode_yolo(
     class_filter = _check_classes(classes)
     if num_classes is not None:
         num_classes = check_int(num_classes, "num_classes", 1)
-    if rotated:
-        raise NotImplementedError("decode_yolo(rotated=True) is not implemented yet")
     pred = _prepare_raw(prediction, "prediction", 3, " (pass a single image as x[None])")
     channels = pred.shape[1]
-    if channels < 5:
-        raise ValueError(f"prediction has {channels} channels; expected 4 box channels plus at least 1 class")
-    nc = channels - 4 if num_classes is None else num_classes
-    if nc > channels - 4:
-        raise ValueError(f"num_classes={nc} needs at least {4 + nc} channels, prediction has {channels}")
-    extra_cols = channels - 4 - nc
+    tail = 1 if rotated else 0  # the angle channel of YOLO-OBB comes after the class scores
+    if channels < 5 + tail:
+        what = "4 box channels, at least 1 class and the angle" if rotated else "4 box channels plus at least 1 class"
+        raise ValueError(f"prediction has {channels} channels; expected {what}" + (" for rotated=True" if rotated else ""))
+    nc = channels - 4 - tail if num_classes is None else num_classes
+    if nc > channels - 4 - tail:
+        raise ValueError(f"num_classes={nc} needs at least {4 + nc + tail} channels, prediction has {channels}")
+    extra_cols = 0 if rotated else channels - 4 - nc
     two = np.float32(2)
     offset_scale = np.float32(0 if class_agnostic else max_wh)
 
@@ -155,12 +229,27 @@ def decode_yolo(
             keep = np.isin(cls, class_filter)
             anchor, cls, score = anchor[keep], cls[keep], score[keep]
         if anchor.shape[0] == 0:
-            results.append(_empty(4, extra_cols if extra_cols else None))
+            results.append(_empty(5 if rotated else 4, extra_cols if extra_cols else None))
             continue
         if anchor.shape[0] > max_nms:
             top = np.argsort(-score, kind="stable")[:max_nms]
             anchor, cls, score = anchor[top], cls[top], score[top]
         xywh = np.ascontiguousarray(img[:4, anchor].T)
+        if rotated:
+            boxes = np.ascontiguousarray(np.concatenate([xywh, img[4 + nc, anchor][:, None]], 1))
+            shifted = boxes.copy()
+            shifted[:, :2] += (cls.astype(np.float32) * offset_scale)[:, None]
+            kept = _fast_nms(shifted, score, iou_threshold)[:max_det]
+            results.append(
+                DetectionResult(
+                    boxes=np.ascontiguousarray(boxes[kept]),
+                    scores=np.ascontiguousarray(score[kept]),
+                    class_ids=cls[kept],
+                    index=anchor[kept],
+                    extra=None,
+                )
+            )
+            continue
         xy, half = xywh[:, :2], xywh[:, 2:] / two
         xyxy = np.empty_like(xywh)
         xyxy[:, :2] = xy - half
@@ -177,7 +266,7 @@ def decode_yolo(
                 extra=np.ascontiguousarray(img[4 + nc :, anchor].T) if extra_cols else None,
             )
         )
-    return _map_boxes(results, meta)
+    return _map_boxes(results, meta, rotated)
 
 
 def decode_end2end(

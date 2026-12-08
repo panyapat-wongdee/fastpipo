@@ -163,3 +163,94 @@ def test_yolo_float16_input_matches_float32_reference():
     out, idx = reference(pred.astype(np.float32), nc=80)
     ours = fpp.decode_yolo(pred, num_classes=80)
     assert check(ours, out, idx, 80, 0) == 0
+
+
+# ---- YOLO-OBB ----
+
+
+def make_obb(rng, batch, nc, anchors, hot=0.1):
+    n_clusters = max(anchors // 50, 5)
+    centers = rng.random((batch, n_clusters, 2)) * [600, 440] + 20
+    which = rng.integers(0, n_clusters, (batch, anchors))
+    xy = np.take_along_axis(centers, which[..., None], 1) + rng.normal(0, 5, (batch, anchors, 2))
+    wh = np.stack([rng.random((batch, anchors)) * 60 + 20, rng.random((batch, anchors)) * 20 + 8], 2)
+    angle = rng.random((batch, anchors, 1)) * 1.2 - 0.3
+    scores = rng.random((batch, anchors, nc)) ** 6 * 0.2
+    pick = rng.integers(0, nc, (batch, anchors))
+    strong = rng.random((batch, anchors)) < hot
+    high = rng.random((batch, anchors)) * 0.75 + 0.25
+    np.put_along_axis(scores, pick[..., None], np.where(strong, high, 0.1)[..., None], 2)
+    pred = np.concatenate([xy, wh, scores, angle], 2).astype(np.float32)
+    return np.ascontiguousarray(pred.transpose(0, 2, 1))
+
+
+def _obb_near(pred_img, nc, opts, thr):
+    """Anchors that have a pair within 1e-5 of the probiou threshold with another candidate (ambiguous)."""
+    from ultralytics.utils.metrics import batch_probiou
+
+    cls_scores = pred_img[4 : 4 + nc]
+    best, cls = cls_scores.max(0), cls_scores.argmax(0)
+    cand = np.flatnonzero(best > opts.get("score_threshold", 0.25))
+    boxes = np.concatenate([pred_img[:4, cand].T, pred_img[4 + nc, cand][:, None]], 1).copy()
+    if not opts.get("class_agnostic"):
+        boxes[:, :2] += (cls[cand] * 7680).astype(np.float32)[:, None]
+    pr = batch_probiou(torch.from_numpy(boxes), torch.from_numpy(boxes)).numpy()
+    close = np.abs(pr - thr) < 1e-5
+    np.fill_diagonal(close, False)
+    bad = set(cand[np.flatnonzero(close.any(0) | close.any(1))].tolist())
+    return lambda anchor: anchor in bad
+
+
+@pytest.mark.parametrize("opts", [{}, {"class_agnostic": True}, {"max_det": 9}, {"classes": [0, 2]}, {"iou_threshold": 0.3}],
+                         ids=str)
+@pytest.mark.parametrize("batch, nc, anchors", [(2, 1, 3000), (2, 15, 3000)])
+def test_decode_yolo_obb_matches_ultralytics(batch, nc, anchors, opts):
+    pred = make_obb(np.random.default_rng(4), batch, nc, anchors)
+    if opts.get("classes") and max(opts["classes"]) >= nc:
+        pytest.skip("class filter beyond the class count")
+    out, idx = reference(pred, rotated=True, **_ref_kwargs(opts, nc))
+    ours = fpp.decode_yolo(pred, rotated=True, num_classes=nc, **opts)
+    assert sum(len(r.scores) for r in ours) > 0
+    thr = opts.get("iou_threshold", 0.5)
+    ambiguous = 0
+    for img, r, o, i in zip(pred, ours, out, idx):
+        o = o.numpy()
+        ambiguous += compare(r, o[:, [0, 1, 2, 3, 6]], o[:, 4], o[:, 5], i.numpy(), near=_obb_near(img, nc, opts, thr))
+    print(f"obb {opts} nc={nc}: {ambiguous} ambiguous row(s)")
+
+
+def test_probiou_ulp_against_ultralytics():
+    from ultralytics.utils.metrics import batch_probiou
+    from decode_compare import ulp_distance
+    from fastpipo._decode_detect import _probiou
+
+    rng = np.random.default_rng(2)
+    b = np.concatenate(
+        [rng.random((400, 2)) * 30, rng.random((400, 2)) * 40 + 4, rng.random((400, 1)) * 3.1 - 1.5], 1
+    ).astype(np.float32)
+    ref = batch_probiou(torch.from_numpy(b), torch.from_numpy(b)).numpy()
+    mine = _probiou(b, b)
+    off = ~np.eye(len(b), dtype=bool)  # identical boxes cancel to ~1e-7 inside the formula: a few 1e-5 apart
+    worst = int(ulp_distance(ref, mine)[off].max())
+    print(f"probiou: max ulp vs torch {worst} off the diagonal, max abs diff {np.abs(ref - mine)[off].max():.3g}")
+    assert np.abs(ref - mine)[off].max() < 1e-5
+    assert np.abs(ref - mine).max() < 1e-4
+
+
+def test_obb_meta_matches_scale_boxes():
+    from ultralytics.utils import ops
+
+    meta = fpp.ImageMeta(
+        orig_shape=(333, 517), resized_shape=(224, 352), scale=(352 / 517, 224 / 333), crop=(0, 0),
+        pad=(0, 48, 0, 48), batch_pad=(0, 0), output_shape=(320, 352),
+    )
+    pred = make_obb(np.random.default_rng(6), 1, 4, 2000, hot=0.05)
+    pred[:, :2] *= 0.5
+    (raw,) = fpp.decode_yolo(pred, rotated=True, num_classes=4)
+    (mapped,) = fpp.decode_yolo(pred, rotated=True, num_classes=4, meta=meta)
+    ref = ops.scale_boxes(
+        (320, 352), torch.from_numpy(raw.boxes[:, :4].copy()), (333, 517),
+        ratio_pad=((meta.scale[1], meta.scale[0]), (0, 48)), xywh=True,
+    ).numpy()
+    assert np.array_equal(mapped.boxes[:, :4], ref)
+    assert np.array_equal(mapped.boxes[:, 4], raw.boxes[:, 4])

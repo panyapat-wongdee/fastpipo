@@ -633,3 +633,10 @@ There is no reference for decoding masks of a cropped input, so this rule is Fas
 - Result rows (boxes, scores, `extra`, labels, index, order) are bit-exact with the reference, except the tied-score ambiguity above.
 - End-to-end `(B, N, 6 + E)`: rows with score `> score_threshold` and a class in `classes`, the first `max_det` in model order. Boxes are the model's xyxy as given.
 - Not reproduced: `max_time_img` (a machine-dependent time limit).
+
+### YOLO-OBB (`fpp.decode_yolo(rotated=True)`; reference `non_max_suppression(rotated=True)`)
+
+- Input `(B, 4 + nc + 1, A)`: `cx, cy, w, h`, class scores, angle (radians) last. `nc = C - 5` unless `num_classes` is given. Boxes stay xywhr (`(K, 5)`, angle last, as Ultralytics returns `x, y, w, h` and the angle channel); nothing is converted to xyxy and `extra` is `None`.
+- The class offset `class * max_wh` is added to `x` and `y` only. Suppression is `TorchNMS.fast_nms` with `batch_probiou`: rows sorted by score descending, and a row is dropped when **any** earlier row (suppressed or not) has probiou `>` the threshold with it. This differs from greedy NMS: a suppressed box still suppresses.
+- probiou is evaluated in float32 in Ultralytics' operation order with NumPy's `cos`, `sin`, `exp`, `log` and `sqrt`. It is not bit-exact with torch: on 400 random xywhr boxes the largest absolute difference off the diagonal is 8e-7; two identical boxes cancel inside the formula and differ by up to 7e-5 (their value is about 0.9995). A pair within 1e-5 of the threshold is "ambiguous" in the goldens.
+- `meta=` maps as `ops.scale_boxes(..., xywh=True)`: `x` and `y` lose the pad and divide by the per-axis scale, `w` and `h` divide by the per-axis scale, the angle is unchanged, nothing is clipped.

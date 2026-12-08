@@ -172,3 +172,52 @@ def test_end2end_filters_by_score_class_and_max_det():
         fpp.decode_end2end(pred[..., :5])
 
 
+
+
+# ---- YOLO-OBB (rotated=True) ----
+
+
+def make_obb(rows):
+    """rows: (cx, cy, w, h, *class_scores, angle) -> (1, C, A) float32."""
+    return make_pred(rows)
+
+
+def test_rotated_hand_checked():
+    pred = make_obb(
+        [
+            (50, 50, 40, 10, 0.9, 0.0, 0.3),
+            (50, 50, 40, 10, 0.8, 0.0, 0.3),  # identical box and class: suppressed
+            (50, 50, 40, 10, 0.0, 0.7, 0.3),  # same box, other class: kept
+            (50, 50, 40, 10, 0.6, 0.0, 1.5),  # same center, rotated by 1.2 rad: kept (low probiou)
+        ]
+    )
+    (r,) = fpp.decode_yolo(pred, rotated=True)
+    assert r.index.tolist() == [0, 2, 3] and r.class_ids.tolist() == [0, 1, 0]
+    assert r.boxes.shape == (3, 5) and r.boxes.dtype == np.float32
+    assert r.boxes.tolist()[0] == pytest.approx([50, 50, 40, 10, 0.3], rel=1e-6)
+    assert r.extra is None
+    (a,) = fpp.decode_yolo(pred, rotated=True, class_agnostic=True)
+    assert a.index.tolist() == [0, 3]
+
+
+def test_rotated_needs_a_class_and_an_angle_channel():
+    with pytest.raises(ValueError, match="rotated"):
+        fpp.decode_yolo(np.zeros((1, 5, 10), np.float32), rotated=True)
+    with pytest.raises(ValueError, match="num_classes"):
+        fpp.decode_yolo(np.zeros((1, 7, 10), np.float32), rotated=True, num_classes=3)
+
+
+def test_rotated_meta_keeps_the_angle_and_does_not_clip():
+    meta = fpp.ImageMeta(
+        orig_shape=(100, 200), resized_shape=(50, 100), scale=(0.5, 0.5), crop=(0, 0),
+        pad=(4, 10, 0, 10), batch_pad=(0, 0), output_shape=(70, 104),
+    )
+    pred = make_obb([(30, 30, 40, 20, 0.9, 0.1, 0.7), (200, 5, 20, 20, 0.0, 0.8, -0.2)])
+    (raw,) = fpp.decode_yolo(pred, rotated=True)
+    (mapped,) = fpp.decode_yolo(pred, rotated=True, meta=meta)
+    want = raw.boxes.copy()
+    want[:, 0] = (want[:, 0] - np.float32(4)) / np.float32(0.5)
+    want[:, 1] = (want[:, 1] - np.float32(10)) / np.float32(0.5)
+    want[:, 2:4] = want[:, 2:4] / np.float32(0.5)
+    assert np.array_equal(mapped.boxes, want)  # the second box lies outside the image and is not clipped
+    assert mapped.boxes[:, 4].tolist() == raw.boxes[:, 4].tolist()

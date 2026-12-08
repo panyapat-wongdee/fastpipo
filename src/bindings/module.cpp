@@ -529,6 +529,22 @@ nb::tuple row_argmax_py(nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::devi
     return nb::make_tuple(wrap(std::move(index), {rows}), wrap(std::move(value), {rows}));
 }
 
+// scipy's gaussian_filter(reflect) of (maps, h, w) float32 maps; weights[j] is the weight at
+// distance j.
+nb::ndarray<nb::numpy, float> gaussian_reflect_py(
+    nb::ndarray<const float, nb::ndim<3>, nb::c_contig, nb::device::cpu> maps,
+    nb::ndarray<const double, nb::ndim<1>, nb::c_contig, nb::device::cpu> weights) {
+    const std::size_t m = maps.shape(0), h = maps.shape(1), w = maps.shape(2);
+    if (weights.shape(0) == 0) throw std::invalid_argument("weights must have radius + 1 entries");
+    const std::size_t radius = weights.shape(0) - 1;
+    std::vector<float> out(m * h * w);
+    if (m * h * w > 0) {
+        nb::gil_scoped_release release;
+        gaussian_reflect(maps.data(), out.data(), m, h, w, weights.data(), radius);
+    }
+    return wrap(std::move(out), {m, h, w});
+}
+
 template <typename T>
 nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
                                                std::optional<ClassVec> class_ids, double iou_thr,
@@ -1225,6 +1241,7 @@ NB_MODULE(_core, m) {
           nb::arg("area_f32"));
     m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));
     m.def("row_argmax_f64", &row_argmax_py<double>, nb::arg("a"));
+    m.def("gaussian_reflect_f32", &gaussian_reflect_py, nb::arg("maps"), nb::arg("weights"));
     m.def("heatmap_argmax", &heatmap_argmax_py, nb::arg("maps"), nb::arg("out_h"),
           nb::arg("out_w"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),

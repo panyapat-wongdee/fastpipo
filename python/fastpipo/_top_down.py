@@ -17,7 +17,7 @@ import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
-from ._checks import check_option, check_real_type
+from ._checks import check_int, check_option, check_real, check_real_type
 from ._resize import _hw
 from ._result import PoseResult
 from ._types import BoxFormat, TopDownRule
@@ -27,8 +27,8 @@ _log = logging.getLogger("fastpipo")
 _RULES = ("rtmlib", "transformers")
 _FORMATS = ("xyxy", "xywh")
 _CV2_MESSAGE = (
-    "Cropping and the rtmlib matrices need OpenCV. Install one of 'opencv-python' or 'opencv-python-headless' "
-    "(not both)."
+    "This top-down function needs OpenCV (crops, the rtmlib matrices, the rtmlib ViTPose blur). Install one of "
+    "'opencv-python' or 'opencv-python-headless' (not both)."
 )
 
 
@@ -405,3 +405,151 @@ def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMe
     keypoints = keypoints / np.array((in_w, in_h)) * meta.scales[:, None, :]
     keypoints = keypoints + meta.centers[:, None, :] - meta.scales[:, None, :] / 2
     return PoseResult(keypoints, vals)
+
+
+# ---- ViTPose heatmaps --------------------------------------------------------------------------------------------------
+
+
+def _prepare_heatmaps(a: Any) -> np.ndarray:
+    """`(N, K, H, W)` float32 C-contiguous, finite, H and W >= 2. An empty list or a `(0,)` array is N = 0."""
+    arr = _as_numeric(a, "heatmaps")
+    if arr.shape == (0,):
+        arr = arr.reshape(0, 0, 2, 2)
+    if arr.ndim != 4:
+        raise ValueError(f"heatmaps must have shape (N, K, H, W), got {arr.shape}")
+    if arr.shape[0] > 0 and (arr.shape[1] == 0 or arr.shape[2] < 2 or arr.shape[3] < 2):
+        raise ValueError(
+            f"heatmaps must have K >= 1 and H, W >= 2 (both references divide by size - 1), got {arr.shape}"
+        )
+    if arr.dtype != np.float32:
+        _log.debug("heatmaps: converting dtype %s to float32", arr.dtype)
+        arr = arr.astype(np.float32)
+    if not arr.flags.c_contiguous:
+        _log.debug("heatmaps: copying non-contiguous input to a contiguous array")
+        arr = np.ascontiguousarray(arr)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("heatmaps contain NaN or inf")
+    return arr
+
+
+def _gaussian_weights(radius: int) -> np.ndarray:
+    """scipy's `_gaussian_kernel1d(sigma=0.8, order=0, radius)` from the centre outward (`weights[j]` at distance j)."""
+    sigma2 = 0.8 * 0.8
+    x = np.arange(-radius, radius + 1)
+    phi = np.exp(-0.5 / sigma2 * x**2)
+    phi = phi / phi.sum()
+    return np.ascontiguousarray(phi[radius:])
+
+
+def _blur(maps: np.ndarray, rule: str, kernel: int) -> np.ndarray:
+    """`(N, K, H, W)` float32 blurred copy: scipy's Gaussian (transformers) or cv2's (rtmlib)."""
+    n, k, h, w = maps.shape
+    if rule == "transformers":
+        radius = (kernel - 1) // 2
+        return _core.gaussian_reflect_f32(maps.reshape(n * k, h, w), _gaussian_weights(radius)).reshape(n, k, h, w)
+    cv2 = _cv2()
+    out = np.empty_like(maps)
+    flat_in, flat_out = maps.reshape(n * k, h, w), out.reshape(n * k, h, w)
+    for i in range(n * k):
+        flat_out[i] = cv2.GaussianBlur(flat_in[i], (kernel, kernel), 0)
+    return out
+
+
+def _initial_coords(maps: np.ndarray, threshold: float) -> tuple[np.ndarray, np.ndarray]:
+    """First maximum of each map: `(N, K, 2)` float32 pixel coordinates (-1 where the score is not above the threshold)
+    and the `(N, K, 1)` float32 scores, with the references' own expressions."""
+    n, k, h, w = maps.shape
+    idx, val = _row_argmax(maps.reshape(n * k, h * w))
+    scores = val.reshape(n, k, 1)
+    coords = np.tile(idx.reshape(n, k, 1), (1, 1, 2)).astype(np.float32)
+    coords[:, :, 0] = coords[:, :, 0] % w
+    coords[:, :, 1] = coords[:, :, 1] // w
+    coords = np.where(np.tile(scores, (1, 1, 2)) > threshold, coords, -1)
+    return coords, scores
+
+
+def _dark_row(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
+    """DARK refinement of one box (`blurred` `(K, H, W)`, `coords` `(K, 2)`), the code of both references with B = 1.
+
+    A keypoint at -1 reads the padded maps at negative flat indices, which wrap inside this box's own maps (D4).
+    """
+    k, h, w = blurred.shape
+    maps = np.log(np.clip(blurred[None], 0.001, 50))
+    padded = np.pad(maps, ((0, 0), (0, 0), (1, 1), (1, 1)), mode="edge").flatten()
+    c = coords[None].copy()
+    index = c[..., 0] + 1 + (c[..., 1] + 1) * (w + 2)
+    index += (w + 2) * (h + 2) * np.arange(0, k).reshape(-1, k)
+    index = index.astype(int).reshape(-1, 1)
+    i_ = padded[index]
+    ix1 = padded[index + 1]
+    iy1 = padded[index + w + 2]
+    ix1y1 = padded[index + w + 3]
+    ix1_y1_ = padded[index - w - 3]
+    ix1_ = padded[index - 1]
+    iy1_ = padded[index - 2 - w]
+    dx = 0.5 * (ix1 - ix1_)
+    dy = 0.5 * (iy1 - iy1_)
+    derivative = np.concatenate([dx, dy], axis=1).reshape(1, k, 2, 1)
+    dxx = ix1 - 2 * i_ + ix1_
+    dyy = iy1 - 2 * i_ + iy1_
+    dxy = 0.5 * (ix1y1 - ix1 - iy1 + i_ + i_ - ix1_ - iy1_ + ix1_y1_)
+    hessian = np.concatenate([dxx, dxy, dxy, dyy], axis=1).reshape(1, k, 2, 2)
+    hessian = np.linalg.inv(hessian + np.finfo(np.float32).eps * np.eye(2))
+    c -= np.einsum("ijmn,ijnk->ijmk", hessian, derivative).squeeze()
+    return c[0]
+
+
+def _transformers_map(coords: np.ndarray, center: np.ndarray, scale: np.ndarray, h: int, w: int) -> np.ndarray:
+    """`transform_preds` of VitPoseImageProcessor for one box (`scale` in units of 200 pixels)."""
+    scale = scale * 200.0
+    scale_y = scale[1] / (h - 1.0)
+    scale_x = scale[0] / (w - 1.0)
+    target = np.ones_like(coords)
+    target[:, 0] = coords[:, 0] * scale_x + center[0] - scale[0] * 0.5
+    target[:, 1] = coords[:, 1] * scale_y + center[1] - scale[1] * 0.5
+    return target
+
+
+def decode_vitpose(
+    heatmaps: npt.ArrayLike, meta: TopDownMeta, *, kernel: int = 11, score_threshold: float = 0.0
+) -> PoseResult:
+    """Decode ViTPose heatmaps ``(N, K, H, W)`` to image coordinates (argmax, DARK refinement, map back).
+
+    The rule comes from ``meta.rule``. ``"transformers"`` equals ``VitPoseImageProcessor.keypoints_from_heatmaps``
+    (scipy's ``gaussian_filter(sigma=0.8, radius=(kernel - 1) // 2)``; float32 keypoints); ``"rtmlib"`` equals
+    rtmlib's ``ViTPose.postprocess`` (``cv2.GaussianBlur((kernel, kernel), 0)``, sigma 2.0 for kernel 11, then the
+    UDP map back with ``size - 1``; float64 keypoints; needs OpenCV). A joint whose maximum is not above 0 (above
+    ``score_threshold`` for rtmlib) is at location -1 before the refinement and keeps its score; callers filter on the
+    score. Each box is refined on its own: transformers called with several boxes lets such a joint read the maps of the
+    previous box, which this function never does (it equals the references called per box). ``score_threshold`` applies
+    to the rtmlib rule only (transformers' ``threshold`` returns ragged lists: mask ``scores > t`` instead). The
+    input array is not modified.
+    """
+    if not isinstance(meta, TopDownMeta):
+        raise TypeError(f"meta must be an fpp.TopDownMeta, got {type(meta).__name__}")
+    kernel = check_int(kernel, "kernel", minimum=1)
+    if kernel % 2 == 0:
+        raise ValueError(f"kernel must be odd, got {kernel}")
+    threshold = check_real(score_threshold, "score_threshold")
+    if not math.isfinite(threshold):
+        raise ValueError(f"score_threshold must be finite, got {score_threshold!r}")
+    if meta.rule == "transformers" and threshold != 0.0:
+        raise ValueError("score_threshold applies to the rtmlib rule only (mask scores > t instead)")
+    maps = _prepare_heatmaps(heatmaps)
+    n, k, h, w = maps.shape
+    if n != len(meta):
+        raise ValueError(f"heatmaps has {n} rows but the meta has {len(meta)} boxes")
+    if n == 0:
+        return PoseResult(np.empty((0, k, 2), np.float32 if meta.rule == "transformers" else np.float64), np.empty((0, k), np.float32))
+    blurred = _blur(maps, meta.rule, kernel)
+    coords, scores = _initial_coords(maps, 0.0 if meta.rule == "transformers" else threshold)
+    refined = np.stack([_dark_row(blurred[i], coords[i]) for i in range(n)])
+    if meta.rule == "transformers":
+        keypoints = np.stack(
+            [_transformers_map(refined[i], meta.centers[i], meta.scales[i], h, w) for i in range(n)]
+        )
+    else:
+        scale, center = meta.scales[:, None, :], meta.centers[:, None, :]
+        keypoints = refined / (np.array([w, h]) - 1) * scale
+        keypoints = keypoints + center - scale / 2
+    return PoseResult(keypoints, np.squeeze(scores, axis=2))

@@ -11,7 +11,7 @@ from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._keypoints import oks_nms, soft_oks_nms
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
-from ._top_down import TopDownMeta, decode_simcc, top_down_crop
+from ._top_down import TopDownMeta, decode_simcc, decode_vitpose, top_down_crop
 from ._pairwise import box_iou, mask_iou
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
@@ -68,6 +68,7 @@ __all__ = [
     "decode_detr_topk",
     "decode_end2end",
     "decode_simcc",
+    "decode_vitpose",
     "decode_faster_rcnn",
     "decode_fcos",
     "decode_keypoint_rcnn",

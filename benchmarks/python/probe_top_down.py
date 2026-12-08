@@ -62,6 +62,34 @@ def probe_argmax() -> None:
     print("argmax: first maximum on ties, over axis=1 and over a flattened (N, K, H*W) map")
 
 
+def kernel_weights(radius: int, sigma: float = 0.8) -> np.ndarray:
+    """scipy's `_gaussian_kernel1d(sigma, 0, radius)` (the full symmetric kernel, length 2 * radius + 1)."""
+    x = np.arange(-radius, radius + 1)
+    phi = np.exp(-0.5 / (sigma * sigma) * x**2)
+    return phi / phi.sum()
+
+
+def probe_blur() -> None:
+    """The C++ reflect Gaussian kernel against scipy.ndimage.gaussian_filter(sigma=0.8, radius=5) on float32 maps."""
+    from scipy.ndimage import gaussian_filter
+
+    import fastpipo._core as core  # type: ignore[import-not-found]
+
+    rng = np.random.default_rng(0)
+    weights = kernel_weights(5)[5:].copy()
+    for h, w in ((64, 48), (1, 1), (2, 3), (64, 1), (1, 9), (96, 72)):
+        count = 10000 if h * w < 1000 else 1000
+        maps = (rng.random((count, h, w)) * rng.choice([1.0, 20.0, 1e-3], (count, 1, 1))).astype(np.float32)
+        maps -= rng.choice([0.0, 0.3], (count, 1, 1)).astype(np.float32)
+        got = core.gaussian_reflect_f32(maps, weights)
+        want = np.stack([gaussian_filter(m, sigma=0.8, radius=(5, 5), axes=(0, 1)) for m in maps])
+        diff = got != want
+        ulp = 0
+        if diff.any():
+            ulp = int(np.abs(got.view(np.int32).astype(np.int64) - want.view(np.int32).astype(np.int64)).max())
+        print(f"blur {h}x{w}: {count} maps, {int(diff.sum())} of {got.size} values differ, worst {ulp} ulp")
+
+
 if __name__ == "__main__":
     for name in sys.argv[1:] or ["argmax"]:
-        {"crop": probe_crop, "argmax": probe_argmax}[name]()
+        {"crop": probe_crop, "argmax": probe_argmax, "blur": probe_blur}[name]()

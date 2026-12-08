@@ -435,13 +435,14 @@ ThresholdWindow window_of(const float* src, std::ptrdiff_t stride, const DecodeG
                           const Axis& y, const Axis& x, float threshold) {
     const bool nearest = g.mode != Interp::Bilinear;
     const double thr = static_cast<double>(threshold);
+    constexpr double kMargin = 1.0 / 1048576.0;  // 2^-20, exact
     std::int32_t ya0 = g.win_h, ya1 = -1, xa0 = g.win_w, xa1 = -1;
     for (std::int32_t r = 0; r < g.win_h; ++r) {
         const float* row = src + static_cast<std::ptrdiff_t>(r) * stride;
         std::int32_t first = -1, last = -1;
         for (std::int32_t c = 0; c < g.win_w; ++c) {
             const double v = static_cast<double>(row[c]);
-            if ((nearest ? v : v + std::ldexp(std::fabs(v), -20)) > thr) {
+            if ((nearest ? v : v + std::fabs(v) * kMargin) > thr) {
                 if (first < 0) first = c;
                 last = c;
             }

@@ -4,7 +4,8 @@ Rows are keyed by ``(index, class)``. A key present on one side only, or two com
 order, is allowed only when ``near(index)`` says the reference's own choice there is ambiguous (a score within a
 threshold's tolerance, an IoU at the NMS threshold, scores that tie at a top-k, ``max_nms`` or ``max_det`` cut).
 Such rows are counted and returned, not failures; a result in which more than half of the rows are ambiguous
-fails, so generators must keep scores spread out. Values of the common rows must agree within the ulp bounds.
+fails, so generators must keep scores spread out. Values of the common rows must agree: scores within `score_ulp` ulp, boxes bit-exact or (`box_ulp`) within that many ulp
+of the box's largest coordinate.
 """
 
 from __future__ import annotations
@@ -61,9 +62,31 @@ def compare(
     for k in common_o:
         po, pr = pos_o[k], pos_r[k]
         assert ulp_distance(ours.scores[po : po + 1], rs[pr : pr + 1])[0] <= score_ulp, f"score of row {k}"
-        assert np.all(ulp_distance(ours.boxes[po], rb[pr]) <= box_ulp), f"box of row {k}"
+        # exact at box_ulp = 0; else within box_ulp ulp of the box's largest coordinate (a coordinate that results from
+        # a cancellation, such as ctr - w / 2, is off by whole ulps of its own magnitude)
+        allowed = box_ulp * np.spacing(np.float32(np.max(np.abs(rb[pr])))) if box_ulp else 0.0
+        assert np.all(np.abs(ours.boxes[po].astype(np.float64) - rb[pr]) <= allowed), f"box of row {k}"
         if ref_extra is not None:
             assert np.array_equal(ours.extra[po], _to_numpy(ref_extra)[pr]), f"extra of row {k}"
     total = max(len(ok), len(rk), 1)
     assert len(ambiguous) * 2 <= total, f"{len(ambiguous)} of {total} rows are ambiguous; spread the scores out"
     return len(ambiguous)
+
+
+def near_function(scores: np.ndarray, threshold: float, ulp: int) -> Callable[[int], bool]:
+    """`near(row)` for a ``(rows, classes)`` matrix of reference scores.
+
+    A row is ambiguous when one of its scores lies within 1e-6 of `threshold`, or within `ulp` ulp of another
+    candidate's score (the order of such scores can differ between torch and NumPy or C++ activations).
+    """
+    flat = np.asarray(scores, dtype=np.float32).reshape(-1)
+    cand = np.sort(flat[flat > np.float32(threshold) - np.float32(1e-6)])
+    gap = ulp_distance(cand[:-1], cand[1:]) <= ulp if cand.size > 1 else np.zeros(0, bool)
+    tied = np.unique(np.concatenate([cand[:-1][gap], cand[1:][gap]]))
+    matrix = np.asarray(scores, dtype=np.float32)
+
+    def near(row: int) -> bool:
+        v = matrix[row]
+        return bool(np.any(np.abs(v - threshold) < 1e-6) or np.any(np.isin(v, tied)))
+
+    return near

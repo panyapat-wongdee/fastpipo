@@ -721,6 +721,11 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 - The score and the position are bit-exact in the golden tests (batch of 2 images, 58 boxes between 1 and 600 px with a sub-pixel, an inverted and a one-pixel box, 56 x 56 / 28 x 28 / 64 x 48 maps, 1 to 17 keypoints); no ambiguity exemption is used.
 - A ROI above 2**26 upsampled cells raises `ValueError` (torch would need the memory; no real ROI is near it).
 
+### supervision adapter (`fastpipo.supervision.key_points_with_nms`, `key_points_with_oks_nms`; reference supervision 0.32.3 `KeyPoints.with_nms`)
+
+- `key_points_with_nms` is bit-exact with `KeyPoints.with_nms` (golden: IoU and IoS, class-aware and agnostic, `visible` given or not, skeletons with zero and NaN joints and with no valid joint, float32 and float64 confidences, thresholds 0.3 to 0.8). A skeleton's box is the extent of its valid keypoints (x and y finite and not both zero, and `visible` when set), float32, the zero box when none is valid, then supervision's box NMS (`semantics="supervision"`); survivors stay in input order through `key_points.select`. A missing `detection_confidence` or `class_id`, non-float confidences or a threshold outside [0, 1] go to supervision's own method, so the error is supervision's.
+- `key_points_with_oks_nms` has no supervision reference: it is `fpp.oks_nms` (or `soft_oks_nms` with `soft=True`, `threshold` as `sigma`) on `xy[..., :2]`, with `detection_confidence` as scores, the box area of each skeleton as the OKS scale and `keypoint_confidence` as the third column when `visibility_threshold` is set. Survivors stay in input order; `soft=True` replaces `detection_confidence` by the rescored value at keep time (as `Detections.with_soft_nms` replaces the confidence). A NaN joint raises, since OKS needs finite keypoints. `max_det` other than the default raises `TypeError` unless `soft=True`.
+
 ### Criterion of the golden tests
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.

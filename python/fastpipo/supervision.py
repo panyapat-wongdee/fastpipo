@@ -17,24 +17,30 @@ Typical use with ``InferenceSlicer``::
 
 from __future__ import annotations
 
+import dataclasses
 import types
 import typing
 
 import numpy as np
 
 from . import _api, _masks
+from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
 from ._fusion import _sv_fusion_rows
 from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb
 
 if typing.TYPE_CHECKING:
     import supervision as _sv
 else:  # the annotations resolve at runtime without importing supervision
-    _sv = types.SimpleNamespace(Detections=typing.Any, OverlapMetric=typing.Any, CompactMask=typing.Any)
+    _sv = types.SimpleNamespace(
+        Detections=typing.Any, OverlapMetric=typing.Any, CompactMask=typing.Any, KeyPoints=typing.Any
+    )
 
 __all__ = [
     "box_soft_non_max_suppression",
     "box_weighted_box_fusion",
     "from_compact_mask",
+    "key_points_with_nms",
+    "key_points_with_oks_nms",
     "oriented_box_soft_non_max_suppression",
     "to_compact_mask",
     "with_nmm",
@@ -510,3 +516,116 @@ def to_compact_mask(crops: _masks.CropMasks) -> _sv.CompactMask:
         np.array(crops.offsets, dtype=np.int32).reshape(-1, 2),
         (int(crops.image_shape[0]), int(crops.image_shape[1])),
     )
+
+
+# ---- keypoints (v0.14) ----
+
+
+def _keypoint_boxes(key_points) -> np.ndarray:
+    """The box of each skeleton as ``KeyPoints.with_nms`` builds it: float32 extent of the valid keypoints (x and y
+    finite and not both zero, and ``visible`` when set); a skeleton without a valid keypoint gets the zero box."""
+    xy = key_points.xy[..., :2]
+    valid = ~np.all(xy == 0, axis=-1) & np.isfinite(xy).all(axis=-1)
+    if key_points.visible is not None:
+        valid = valid & key_points.visible
+    has_valid = valid.any(axis=1)
+    x_min = np.min(np.where(valid, xy[..., 0], np.inf), axis=1, initial=np.inf)
+    y_min = np.min(np.where(valid, xy[..., 1], np.inf), axis=1, initial=np.inf)
+    x_max = np.max(np.where(valid, xy[..., 0], -np.inf), axis=1, initial=-np.inf)
+    y_max = np.max(np.where(valid, xy[..., 1], -np.inf), axis=1, initial=-np.inf)
+    boxes = np.stack([x_min, y_min, x_max, y_max], axis=1).astype(np.float32)
+    boxes[~has_valid] = 0.0
+    return boxes
+
+
+def _box_areas(key_points) -> np.ndarray:
+    """Area of each skeleton's box in float64, the OKS scale (as ``CocoMetric`` uses a box area)."""
+    b = _keypoint_boxes(key_points).astype(np.float64)
+    return (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
+
+
+def key_points_with_nms(
+    key_points: _sv.KeyPoints,
+    threshold: float = 0.5,
+    class_agnostic: bool = False,
+    overlap_metric: str | _sv.OverlapMetric = "IOU",
+) -> _sv.KeyPoints:
+    """``key_points.with_nms(...)`` computed by FastPiPo (supervision 0.32.3 semantics).
+
+    Box NMS on the box of each skeleton's valid keypoints (see ``KeyPoints.with_nms``); the survivors keep the
+    input order and come from ``key_points.select``. Inputs FastPiPo does not take (a missing
+    ``detection_confidence`` or ``class_id``, non-float confidences, a threshold outside [0, 1]) go to
+    supervision's own method, so errors are supervision's.
+    """
+    if len(key_points) == 0:
+        return key_points
+    conf, cid = key_points.detection_confidence, key_points.class_id
+    delegate = (
+        conf is None
+        or conf.dtype not in _FLOATS
+        or (not class_agnostic and (cid is None or cid.dtype.kind not in "iu"))
+        or isinstance(threshold, (bool, np.bool_))
+        or not isinstance(threshold, (int, float, np.integer, np.floating))
+        or not 0.0 <= threshold <= 1.0
+    )
+    if delegate:
+        from supervision.detection.utils.iou_and_nms import OverlapMetric
+
+        return key_points.with_nms(
+            threshold=threshold, class_agnostic=class_agnostic, overlap_metric=OverlapMetric.from_value(overlap_metric)
+        )
+    r = _api._merge_impl(
+        "nms",
+        _keypoint_boxes(key_points),
+        conf,
+        None if class_agnostic else cid,
+        threshold=threshold,
+        metric=_metric_name(overlap_metric),
+        class_agnostic=bool(class_agnostic),
+        semantics="supervision",
+        reorder=False,
+    )
+    return key_points.select(np.sort(r.keep))  # supervision keeps the input order
+
+
+def key_points_with_oks_nms(
+    key_points: _sv.KeyPoints,
+    threshold: float = 0.9,
+    *,
+    sigmas: typing.Any = None,
+    visibility_threshold: float | None = None,
+    soft: bool = False,
+    max_det: int | None = 20,
+) -> _sv.KeyPoints:
+    """OKS NMS of a ``sv.KeyPoints`` (class-agnostic), the mmpose rule of :func:`fastpipo.oks_nms`.
+
+    The scores are ``detection_confidence`` (required), the keypoints ``xy[..., :2]`` and the OKS scale the area of
+    each skeleton's box (the valid keypoints, as ``KeyPoints.with_nms``). ``visibility_threshold`` counts keypoint
+    pairs whose ``keypoint_confidence`` (required then) is above it. Joints must be finite: a NaN joint raises
+    ``ValueError``. The survivors keep the input order, as ``with_nms``. ``soft=True`` runs :func:`fastpipo.soft_oks_nms`
+    with ``threshold`` as its ``sigma`` and ``max_det`` (default 20, ``None`` keeps every row) and puts the rescored
+    scores, as at keep time, into ``detection_confidence``, as ``Detections.with_soft_nms`` does. No supervision
+    reference exists; the tests compare with the array functions.
+    """
+    if not soft and max_det != 20:
+        raise TypeError("max_det applies to soft=True only")
+    if len(key_points) == 0:
+        return key_points
+    conf = key_points.detection_confidence
+    if conf is None:
+        raise ValueError("KeyPoints detection_confidence must be given for OKS NMS to be executed.")
+    xy = np.asarray(key_points.xy[..., :2])
+    if visibility_threshold is not None:
+        if key_points.keypoint_confidence is None:
+            raise ValueError("KeyPoints keypoint_confidence must be given when visibility_threshold is set.")
+        xy = np.concatenate([xy, np.asarray(key_points.keypoint_confidence).astype(xy.dtype, copy=False)[..., None]], axis=2)
+    areas = _box_areas(key_points)
+    if soft:
+        r = _soft_oks_nms(
+            xy, conf, sigma=threshold, max_det=max_det, areas=areas, sigmas=sigmas, visibility_threshold=visibility_threshold
+        )
+        order = np.argsort(r.keep, kind="stable")
+        selected = key_points.select(r.keep[order])
+        return dataclasses.replace(selected, detection_confidence=r.scores[order].astype(conf.dtype, copy=False))
+    nr = _oks_nms(xy, conf, threshold=threshold, areas=areas, sigmas=sigmas, visibility_threshold=visibility_threshold)
+    return key_points.select(np.sort(nr.keep))

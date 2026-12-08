@@ -136,6 +136,11 @@ jobs:
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
           echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
+      - name: Download the rtmlib 0.0.16 wheel (reference for the top-down pose goldens, never installed)
+        shell: bash
+        run: |
+          python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
+          echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run the tests against the installed wheel
         # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
@@ -150,7 +155,7 @@ jobs:
         shell: bash
     env:
       # The list of ci.yml; the model runtimes are not installed on these platforms.
-      FASTPIPO_REQUIRE_REFERENCES: sahi,supervision,numba,ensemble_boxes,hypothesis,shapely,cv2,mmpose
+      FASTPIPO_REQUIRE_REFERENCES: sahi,supervision,numba,ensemble_boxes,hypothesis,shapely,cv2,mmpose,rtmlib
       FASTPIPO_EXPECT_AVX2: ${{ matrix.expect_avx2 }}
     strategy:
       fail-fast: false
@@ -186,6 +191,11 @@ jobs:
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
           echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
+      - name: Download the rtmlib 0.0.16 wheel (reference for the top-down pose goldens, never installed)
+        shell: bash
+        run: |
+          python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
+          echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run the tests against the installed wheel
         # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider

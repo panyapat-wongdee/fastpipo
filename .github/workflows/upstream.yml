@@ -43,5 +43,10 @@ jobs:
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
           echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
+      - name: Download the rtmlib 0.0.16 wheel (reference for the top-down pose goldens, never installed)
+        shell: bash
+        run: |
+          python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
+          echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider

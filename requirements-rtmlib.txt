@@ -1,0 +1,5 @@
+# Reference for the top-down pose goldens (tests/python/golden/rtmlib_reference.py). The wheel is only downloaded and
+# read, never installed: rtmlib needs opencv-contrib-python and onnxruntime, which conflict with the pinned test tools.
+#   python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d <dir>
+#   FASTPIPO_RTMLIB_WHEEL=<dir>/rtmlib-0.0.16-py3-none-any.whl
+rtmlib==0.0.16 --hash=sha256:ba932b25f7d264d7ec4837545c5e7c392001f48b53e22e514cb1497882389eaa

@@ -734,3 +734,16 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 ### Criterion of the golden tests
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.
+
+## v0.15 top-down rules (references rtmlib 0.0.16 and transformers 5.26.0; probes in `benchmarks/python/probe_top_down.py`)
+
+### Crop geometry and crops (`fpp.TopDownMeta`, `fpp.top_down_crop`)
+
+- **Same expressions, same dtypes, per box.** Both references mix NumPy scalars, arrays and Python floats, and NumPy 1.26 and 2.x promote `float32 scalar * Python float` differently (float64 and float32). `TopDownMeta.from_boxes` therefore runs each reference's own sequence of operations on one box at a time, so the bits match on both NumPy versions; goldens cover float32 arrays, float64 arrays and Python lists.
+- **rtmlib rule** (`pose_estimation/pre_processings.py`): `center = (x1 + x2, y1 + y2) * 0.5`, `scale = (x2 - x1, y2 - y1) * padding`, aspect fix `w > h * ratio ? (w, w / ratio) : (h * ratio, h)` with `ratio = in_w / in_h`, then `get_warp_matrix(rot=0)`: three float32 point pairs into `cv2.getAffineTransform` (float64 matrix). Centers and scales keep the dtype of the box array (a list of floats is float64; integer boxes give float64). `model_input_size` of rtmlib is `(w, h)`; FastPiPo's `input_size` is `(h, w)`.
+- **transformers rule** (`VitPoseImageProcessor`): COCO `(x, y, w, h)` boxes; `center` and `scale` float32 (`scale = (w, h) / 200 * padding` after the model's aspect fix), matrix from `get_warp_matrix(0, center * 2, (in_w, in_h) - 1, scale * 200)` stored as float32 and widened to float64 in `matrices`.
+- **Degenerate boxes.** A box with zero width and height, or a negative width or height, raises `ValueError` (both references would divide by zero or build a singular or mirrored matrix). A box thin in one axis is valid: the aspect fix gives it a positive scale.
+- **rtmlib crop**: `cv2.warpAffine(INTER_LINEAR)`, border 0, as rtmlib calls it. Bit-exact for the same OpenCV build (OpenCV 5.1 computes in float; 4.x uses fixed point and can differ by several levels, so goldens pin `opencv-python==5.1.0.95`). A box entirely outside the image gives an all-zero crop.
+- **transformers crop** (probe `crop`, 1,002 random boxes inside, across and outside a 480 x 640 image, 192 x 256 crops): scipy's `mode="constant"` returns 0 for any sample outside `[0, n - 1]`, while cv2 blends the one-pixel fringe with the border value (differences up to 253 on boxes across the border). `top_down_crop` sets every pixel whose source position (inverse matrix, float64) lies outside `[0, W - 1] x [0, H - 1]` to 0. Result: at most 1 level per pixel on every box, and the fraction of values off by 1 is 5.8e-6 (inside), 3.6e-6 (across) and 0 (outside); the golden allows 1e-4. Differences come from scipy computing in float64 and cv2 in float32. uint8 images only.
+- `points_to_original` inverts each row's matrix in float64 (`np.linalg.inv`); within 1e-9 of `cv2.invertAffineTransform`.
+- **argmax ties** (probe `argmax`): `np.argmax` returns the first maximum on both reference paths (SimCC rows, flattened ViTPose maps).

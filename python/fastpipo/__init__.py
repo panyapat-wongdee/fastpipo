@@ -11,6 +11,7 @@ from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._keypoints import oks_nms, soft_oks_nms
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
+from ._top_down import TopDownMeta, top_down_crop
 from ._pairwise import box_iou, mask_iou
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
@@ -50,6 +51,7 @@ __all__ = [
     "CropMasks",
     "MultiLabel",
     "Tiles",
+    "TopDownMeta",
     "classify",
     "mask_iou",
     "oks_nms",
@@ -59,6 +61,7 @@ __all__ = [
     "resize_masks",
     "semantic_masks",
     "crop_tiles",
+    "top_down_crop",
     "decode_detr",
     "decode_detr_topk",
     "decode_end2end",

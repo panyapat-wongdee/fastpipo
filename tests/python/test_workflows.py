@@ -28,6 +28,8 @@ def test_jobs_that_run_the_python_tests_download_the_mmpose_wheel():
             checked += 1
             assert "requirements-mmpose.txt" in text, f"{path.name}: job {name!r} runs the goldens without the mmpose wheel"
             assert "FASTPIPO_MMPOSE_WHEEL" in text, f"{path.name}: job {name!r} does not export FASTPIPO_MMPOSE_WHEEL"
+            assert "requirements-rtmlib.txt" in text, f"{path.name}: job {name!r} runs the goldens without the rtmlib wheel"
+            assert "FASTPIPO_RTMLIB_WHEEL" in text, f"{path.name}: job {name!r} does not export FASTPIPO_RTMLIB_WHEEL"
     assert checked >= 7
 
 
@@ -41,3 +43,4 @@ def test_the_required_references_name_mmpose_where_the_wheel_is_downloaded():
             if value in ("", "all"):
                 continue
             assert "mmpose" in value.split(","), f"{path.name}: {value!r} lacks mmpose"
+            assert "rtmlib" in value.split(","), f"{path.name}: {value!r} lacks rtmlib"

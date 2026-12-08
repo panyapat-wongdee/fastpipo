@@ -2,6 +2,7 @@
 
 from . import ensemble_boxes, sahi, supervision
 from ._api import greedy_nmm, nmm, nms
+from ._anchors import grid_anchors, ssd_default_boxes
 from ._classify import classify
 from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_masks
 from ._decode_detect import decode_detr, decode_detr_topk, decode_end2end, decode_yolo
@@ -61,10 +62,12 @@ __all__ = [
     "tile_grid",
     "box_iou",
     "greedy_nmm",
+    "grid_anchors",
     "nmm",
     "nms",
     "non_maximum_weighted",
     "soft_nms",
+    "ssd_default_boxes",
     "weighted_boxes_fusion",
     "merge_tiles",
     "ensemble_boxes",

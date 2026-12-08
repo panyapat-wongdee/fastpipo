@@ -1,0 +1,526 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      4.7,
+      2.96,
+      3.03
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.5",
+      "torch": "2.11.0+cpu",
+      "torchvision": "0.26.0+cpu",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": null,
+      "fastpipo": "0.13.0"
+    },
+    "git_commit": "8fd3182",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 1,
+    "cuda_visible_devices": null,
+    "gpu": null,
+    "loadavg_end": [
+      3.13,
+      2.85,
+      2.98
+    ]
+  },
+  "config": {
+    "repeat": 10,
+    "warmup": 2,
+    "threads": 1,
+    "note": "record only, no speed claim, synthetic raw tensors",
+    "part": "all",
+    "libs": {
+      "torch": "2.11.0+cpu",
+      "torchvision": "0.26.0+cpu",
+      "transformers": "5.26.0"
+    }
+  },
+  "results": [
+    {
+      "level": "kernel",
+      "name": "yolo_score_scan",
+      "case": "(84, 8400) float32",
+      "stats": {
+        "fastpipo_scan_best_class": {
+          "median_ms": 0.31740032136440277,
+          "p95_ms": 0.3498468548059463,
+          "mean_ms": 0.32346732914447784,
+          "min_ms": 0.31141191720962524,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_scan_multi_label": {
+          "median_ms": 0.33642351627349854,
+          "p95_ms": 0.3484627231955528,
+          "mean_ms": 0.33640414476394653,
+          "min_ms": 0.32581016421318054,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_amax_transpose_max": {
+          "median_ms": 0.9197313338518143,
+          "p95_ms": 0.9564373642206192,
+          "mean_ms": 0.9183354675769806,
+          "min_ms": 0.8903443813323975,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "yolo_score_scan",
+      "case": "(84, 33600) float32",
+      "stats": {
+        "fastpipo_scan_best_class": {
+          "median_ms": 1.1668950319290161,
+          "p95_ms": 1.1912088841199875,
+          "mean_ms": 1.168004423379898,
+          "min_ms": 1.1435449123382568,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_scan_multi_label": {
+          "median_ms": 1.1984463781118393,
+          "p95_ms": 1.254742592573166,
+          "mean_ms": 1.208808273077011,
+          "min_ms": 1.1820420622825623,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_amax_transpose_max": {
+          "median_ms": 2.8489697724580765,
+          "p95_ms": 2.892397716641426,
+          "mean_ms": 2.847428619861603,
+          "min_ms": 2.780236303806305,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "nms_rule",
+      "case": "2000 boxes",
+      "stats": {
+        "fastpipo_tv_nms": {
+          "median_ms": 3.4586526453495026,
+          "p95_ms": 3.6605235189199448,
+          "mean_ms": 3.4851539880037308,
+          "min_ms": 3.3398382365703583,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_nms": {
+          "median_ms": 8.9058056473732,
+          "p95_ms": 9.105979837477207,
+          "mean_ms": 8.915655314922333,
+          "min_ms": 8.650809526443481,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "nms_rule",
+      "case": "10000 boxes",
+      "stats": {
+        "fastpipo_tv_nms": {
+          "median_ms": 66.83323346078396,
+          "p95_ms": 89.14805389940734,
+          "mean_ms": 70.75893543660641,
+          "min_ms": 66.00639596581459,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_nms": {
+          "median_ms": 232.7705603092909,
+          "p95_ms": 240.4991602525115,
+          "mean_ms": 233.64992775022984,
+          "min_ms": 229.0162891149521,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "sigmoid_topk_level",
+      "case": "(30000, 91)",
+      "stats": {
+        "fastpipo_scan_topk_sigmoid": {
+          "median_ms": 3.3077560365200043,
+          "p95_ms": 3.3397655934095383,
+          "mean_ms": 3.3019065856933594,
+          "min_ms": 3.2494105398654938,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_sigmoid_threshold_topk": {
+          "median_ms": 15.60206152498722,
+          "p95_ms": 15.834958665072918,
+          "mean_ms": 15.63614122569561,
+          "min_ms": 15.41743054986,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "sigmoid_topk_level",
+      "case": "(120000, 91)",
+      "stats": {
+        "fastpipo_scan_topk_sigmoid": {
+          "median_ms": 11.785594746470451,
+          "p95_ms": 13.898032903671261,
+          "mean_ms": 12.151778489351273,
+          "min_ms": 11.55165582895279,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_sigmoid_threshold_topk": {
+          "median_ms": 79.32471297681332,
+          "p95_ms": 81.11507277935743,
+          "mean_ms": 79.45893406867981,
+          "min_ms": 78.21056246757507,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 8400) default, 89 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 0.9078606963157654,
+          "p95_ms": 0.9476348757743835,
+          "mean_ms": 0.9143006056547165,
+          "min_ms": 0.8824467658996582,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 1.3841316103935242,
+          "p95_ms": 1.4323396608233452,
+          "mean_ms": 1.3847891241312027,
+          "min_ms": 1.3395175337791443,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 8400) multi_label, 89 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 0.9318199008703232,
+          "p95_ms": 0.957818329334259,
+          "mean_ms": 0.9272843599319458,
+          "min_ms": 0.8931457996368408,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 1.4376826584339142,
+          "p95_ms": 1.473507098853588,
+          "mean_ms": 1.4303144067525864,
+          "min_ms": 1.387331634759903,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 8400) default, 674 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 1.4552492648363113,
+          "p95_ms": 1.506509818136692,
+          "mean_ms": 1.4491178095340729,
+          "min_ms": 1.395002007484436,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 2.470392733812332,
+          "p95_ms": 2.546956203877926,
+          "mean_ms": 2.470088005065918,
+          "min_ms": 2.4038925766944885,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 8400) multi_label, 674 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 1.4707725495100021,
+          "p95_ms": 1.5968333929777145,
+          "mean_ms": 1.4928702265024185,
+          "min_ms": 1.423615962266922,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 2.540048211812973,
+          "p95_ms": 2.611534297466278,
+          "mean_ms": 2.547209709882736,
+          "min_ms": 2.4890415370464325,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 33600) default, 340 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 3.4598615020513535,
+          "p95_ms": 4.0244679898023605,
+          "mean_ms": 3.4702394157648087,
+          "min_ms": 2.924025058746338,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 3.370346501469612,
+          "p95_ms": 4.930616915225983,
+          "mean_ms": 3.935457766056061,
+          "min_ms": 3.2220929861068726,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo",
+      "case": "(84, 33600) multi_label, 340 candidates",
+      "stats": {
+        "fastpipo_decode_yolo": {
+          "median_ms": 3.032086417078972,
+          "p95_ms": 4.2983515188097945,
+          "mean_ms": 3.3496685326099396,
+          "min_ms": 2.909090369939804,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression": {
+          "median_ms": 3.5550501197576523,
+          "p95_ms": 4.82336301356554,
+          "mean_ms": 3.8168180733919144,
+          "min_ms": 3.4556537866592407,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_yolo_obb",
+      "case": "(20, 3000)",
+      "stats": {
+        "fastpipo_decode_yolo_obb": {
+          "median_ms": 1.08378566801548,
+          "p95_ms": 1.107456348836422,
+          "mean_ms": 1.0695058852434158,
+          "min_ms": 1.0120198130607605,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_non_max_suppression_obb": {
+          "median_ms": 3.157489001750946,
+          "p95_ms": 3.2855505123734474,
+          "mean_ms": 3.1864769756793976,
+          "min_ms": 3.1026341021060944,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_detr",
+      "case": "300 queries, 92 logits",
+      "stats": {
+        "fastpipo_decode_detr": {
+          "median_ms": 0.5362071096897125,
+          "p95_ms": 0.5647879093885422,
+          "mean_ms": 0.5376048386096954,
+          "min_ms": 0.5149766802787781,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_DetrImageProcessor": {
+          "median_ms": 0.6265994161367416,
+          "p95_ms": 0.7536394521594045,
+          "mean_ms": 0.6403248757123947,
+          "min_ms": 0.5865283310413361,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_detr_topk",
+      "case": "300 queries, 80 classes",
+      "stats": {
+        "fastpipo_decode_detr_topk": {
+          "median_ms": 0.673411414027214,
+          "p95_ms": 0.7056068629026413,
+          "mean_ms": 0.6687503308057785,
+          "min_ms": 0.6371960043907166,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_RTDetrImageProcessor": {
+          "median_ms": 0.8994489908218384,
+          "p95_ms": 0.9485621005296707,
+          "mean_ms": 0.9088791906833649,
+          "min_ms": 0.8804351091384888,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_retinanet",
+      "case": "800x1088, 163206 anchors x 91 classes, 4493 after NMS (uncapped)",
+      "stats": {
+        "fastpipo_decode_retinanet": {
+          "median_ms": 30.054889619350433,
+          "p95_ms": 32.14769437909126,
+          "mean_ms": 30.475391075015068,
+          "min_ms": 29.445696622133255,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_postprocess_detections": {
+          "median_ms": 114.90124464035034,
+          "p95_ms": 127.45843902230263,
+          "mean_ms": 117.21310392022133,
+          "min_ms": 112.81025782227516,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_fcos",
+      "case": "800x1088, 18134 anchors x 91 classes",
+      "stats": {
+        "fastpipo_decode_fcos": {
+          "median_ms": 16.529466956853867,
+          "p95_ms": 17.11859591305256,
+          "mean_ms": 16.298696398735046,
+          "min_ms": 15.230383723974228,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_postprocess_detections": {
+          "median_ms": 26.180604472756386,
+          "p95_ms": 34.32640284299849,
+          "mean_ms": 27.376801148056984,
+          "min_ms": 24.70845729112625,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_ssd",
+      "case": "300x300, 8732 anchors x 91 classes",
+      "stats": {
+        "fastpipo_decode_ssd": {
+          "median_ms": 52.30843275785446,
+          "p95_ms": 60.534230619668946,
+          "mean_ms": 53.304826095700264,
+          "min_ms": 50.020117312669754,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_postprocess_detections": {
+          "median_ms": 105.87383806705475,
+          "p95_ms": 115.95895271748303,
+          "mean_ms": 107.63142220675945,
+          "min_ms": 103.8740873336792,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_faster_rcnn",
+      "case": "300 proposals x 91 classes",
+      "stats": {
+        "fastpipo_decode_faster_rcnn": {
+          "median_ms": 2.5144387036561966,
+          "p95_ms": 2.5901751592755318,
+          "mean_ms": 2.5157973170280457,
+          "min_ms": 2.4261847138404846,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_postprocess_detections": {
+          "median_ms": 9.182443842291832,
+          "p95_ms": 9.502679854631424,
+          "mean_ms": 9.203999117016792,
+          "min_ms": 9.001143276691437,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_faster_rcnn",
+      "case": "1000 proposals x 91 classes",
+      "stats": {
+        "fastpipo_decode_faster_rcnn": {
+          "median_ms": 5.251526832580566,
+          "p95_ms": 5.594687536358833,
+          "mean_ms": 5.30671626329422,
+          "min_ms": 4.985470324754715,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_postprocess_detections": {
+          "median_ms": 15.241950750350952,
+          "p95_ms": 16.42167493700981,
+          "mean_ms": 15.241353958845139,
+          "min_ms": 14.293204993009567,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    }
+  ]
+}

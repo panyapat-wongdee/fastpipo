@@ -1,0 +1,206 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <numeric>
+#include <random>
+#include <vector>
+
+#include "fastpipo/algorithms/oks_nms.hpp"
+
+using namespace fastpipo;
+using Catch::Approx;
+
+namespace {
+
+OksParams params(const std::vector<double>& vars, std::size_t d = 2, bool vis = false,
+                 double vt = 0.0, bool area_f32 = false) {
+    return OksParams{vars.data(), vars.size(), d, vis, vt, area_f32};
+}
+
+// The reference's sums in NumPy's pairwise order, written independently of the library.
+double pairwise_ref(const double* a, std::size_t n) {
+    if (n < 8) {
+        double r = 0.0;
+        for (std::size_t i = 0; i < n; ++i) r += a[i];
+        return r;
+    }
+    if (n <= 128) {
+        double r[8];
+        for (int j = 0; j < 8; ++j) r[j] = a[j];
+        std::size_t i = 8;
+        for (; i < n - (n % 8); i += 8)
+            for (int j = 0; j < 8; ++j) r[j] += a[i + j];
+        double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; ++i) res += a[i];
+        return res;
+    }
+    std::size_t n2 = n / 2;
+    n2 -= n2 % 8;
+    return pairwise_ref(a, n2) + pairwise_ref(a + n2, n - n2);
+}
+
+}  // namespace
+
+TEST_CASE("oks of one joint at the same point is 1", "[oks]") {
+    const std::vector<double> vars{1.0};
+    const float g[2] = {3.0f, 4.0f};
+    CHECK(oks<float>(g, g, 5.0, 5.0, params(vars)) == 1.0);
+}
+
+TEST_CASE("oks hand value, K = 1", "[oks]") {
+    const std::vector<double> vars{1.0};  // sigma 0.5
+    const double g[2] = {0.0, 0.0}, x[2] = {1.0, 0.0};
+    // e = 1 / 1 / (1 + eps) / 2, oks = exp(-e), stored as float32
+    const double want = static_cast<double>(static_cast<float>(std::exp(-0.5)));
+    CHECK(oks<double>(g, x, 1.0, 1.0, params(vars)) == Approx(want).margin(1e-7));
+    CHECK(oks<double>(g, x, 1.0, 1.0, params(vars)) ==
+          static_cast<double>(static_cast<float>(oks<double>(g, x, 1.0, 1.0, params(vars)))));
+}
+
+TEST_CASE("oks eps term keeps zero areas finite", "[oks]") {
+    const std::vector<double> vars{0.01};
+    const double g[2] = {0.0, 0.0}, same[2] = {0.0, 0.0}, far[2] = {1.0, 1.0};
+    CHECK(oks<double>(g, same, 0.0, 0.0, params(vars)) == 1.0);  // 0 / eps = 0, exp(0) = 1
+    CHECK(oks<double>(g, far, 0.0, 0.0, params(vars)) == 0.0);   // exp(-huge) = 0
+}
+
+TEST_CASE("oks is stored as float32", "[oks]") {
+    const std::vector<double> vars{1.0};
+    const double g[2] = {0.0, 0.0}, x[2] = {0.3, 0.1};
+    const double v = oks<double>(g, x, 1.0, 1.0, params(vars));
+    CHECK(v == static_cast<double>(static_cast<float>(v)));
+}
+
+TEST_CASE("oks float32 coordinates square and add in float32", "[oks]") {
+    const std::vector<double> vars{0.04};
+    const float g[2] = {0.1f, 0.2f}, x[2] = {0.7f, 0.9f};
+    const float dx = x[0] - g[0], dy = x[1] - g[1];
+    const float s = dx * dx + dy * dy;
+    const double e =
+        static_cast<double>(s) / 0.04 / (2.0 + std::numeric_limits<double>::epsilon()) / 2;
+    CHECK(oks<float>(g, x, 2.0, 2.0, params(vars)) ==
+          static_cast<double>(static_cast<float>(std::exp(-e))));
+}
+
+TEST_CASE("oks float32 areas round the area sum to float", "[oks]") {
+    const std::vector<double> vars{1.0};
+    const double g[2] = {0.0, 0.0}, x[2] = {1.0, 1.0};
+    const double ag = 0.1f, ax = 0.2f;  // exact floats
+    const double sum32 =
+        static_cast<double>(static_cast<float>(static_cast<float>(ag) + static_cast<float>(ax)));
+    const double e = 2.0 / 1.0 / (sum32 / 2 + std::numeric_limits<double>::epsilon()) / 2;
+    CHECK(oks<double>(g, x, ag, ax, params(vars, 2, false, 0.0, true)) ==
+          static_cast<double>(static_cast<float>(std::exp(-e))));
+}
+
+TEST_CASE("oks visibility filter counts pairs above the threshold in both instances", "[oks]") {
+    const std::vector<double> vars{1.0, 1.0, 1.0};
+    // d = 3: x, y, visibility
+    const double g[9] = {0, 0, 0.9, 0, 0, 0.1, 5, 5, 0.9};
+    const double x[9] = {0, 0, 0.9, 9, 9, 0.9, 5, 5, 0.2};
+    // only joint 0 counts (joint 1: g below, joint 2: x below)
+    CHECK(oks<double>(g, x, 1.0, 1.0, params(vars, 3, true, 0.5)) == 1.0);
+    // the threshold is a strict `>`: a visibility equal to it does not count
+    CHECK(oks<double>(g, x, 1.0, 1.0, params(vars, 3, true, 0.9)) == 0.0);
+    // no counted pair gives 0, never a division by zero
+    CHECK(oks<double>(g, x, 1.0, 1.0, params(vars, 3, true, 5.0)) == 0.0);
+}
+
+TEST_CASE("oks visibility threshold compares in the keypoint dtype", "[oks]") {
+    const std::vector<double> vars{1.0};
+    const float g[3] = {0.0f, 0.0f, 0.3f}, x[3] = {0.0f, 0.0f, 0.3f};
+    // float32(0.3) is not > 0.3 as a float32 comparison (equal), although > as doubles
+    CHECK(oks<float>(g, x, 1.0, 1.0, params(vars, 3, true, 0.3)) == 0.0);
+}
+
+TEST_CASE("oks sum follows the pairwise order", "[oks]") {
+    std::mt19937_64 rng(5);
+    std::uniform_real_distribution<double> u(0.0, 30.0);
+    for (std::size_t k : {7u, 8u, 9u, 17u, 133u, 200u}) {
+        std::vector<double> vars(k, 0.0625);
+        for (int rep = 0; rep < 200; ++rep) {
+            std::vector<double> g(2 * k), x(2 * k);
+            for (auto& v : g) v = u(rng);
+            for (auto& v : x) v = u(rng);
+            std::vector<double> terms(k);
+            for (std::size_t j = 0; j < k; ++j) {
+                const double dx = x[2 * j] - g[2 * j], dy = x[2 * j + 1] - g[2 * j + 1];
+                const double s = dx * dx + dy * dy;
+                terms[j] =
+                    std::exp(-(s / vars[j] / (500.0 + std::numeric_limits<double>::epsilon()) / 2));
+            }
+            const double want = static_cast<double>(
+                static_cast<float>(pairwise_ref(terms.data(), k) / static_cast<double>(k)));
+            CHECK(oks<double>(g.data(), x.data(), 500.0, 500.0, params(vars)) == want);
+        }
+    }
+}
+
+namespace {
+
+std::vector<std::int64_t> identity(std::size_t n) {
+    std::vector<std::int64_t> v(n);
+    std::iota(v.begin(), v.end(), 0);
+    return v;
+}
+
+}  // namespace
+
+TEST_CASE("oks_nms keeps rows with oks <= threshold in the queue", "[oks_nms]") {
+    const std::vector<double> vars{1.0};
+    // instances: 0 at x=0, 1 at x=0 (oks 1 with 0), 2 far
+    const double k[3 * 2] = {0, 0, 0, 0, 100, 0};
+    const double areas[3] = {1, 1, 1};
+    std::vector<std::int64_t> by;
+    const auto keep = oks_nms<double>(k, identity(3).data(), areas, 3, 0.5, params(vars), &by);
+    REQUIRE(keep == std::vector<std::int64_t>{0, 2});
+    CHECK(by == std::vector<std::int64_t>{-1, 0, -1});
+}
+
+TEST_CASE("oks_nms threshold compares in float32 like the reference", "[oks_nms]") {
+    const std::vector<double> vars{1.0};
+    // oks stored as float32 equals float32(thr) exactly; float32(0.8) > 0.8 as doubles, so a double
+    // comparison would suppress the row and the reference keeps it
+    const double thr = 0.8;
+    REQUIRE(static_cast<double>(static_cast<float>(thr)) > thr);
+    // find a distance whose oks rounds to float32(0.8)
+    double lo = 0.0, hi = 5.0;
+    const double g[2] = {0, 0};
+    auto o = [&](double d) {
+        const double x[2] = {d, 0};
+        return oks<double>(g, x, 1.0, 1.0, params(vars));
+    };
+    for (int i = 0; i < 200; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        (o(mid) > static_cast<double>(static_cast<float>(thr)) ? lo : hi) = mid;
+    }
+    const double d = hi;
+    REQUIRE(o(d) == static_cast<double>(static_cast<float>(thr)));
+    const double k[4] = {0, 0, d, 0};
+    const double areas[2] = {1, 1};
+    const auto keep = oks_nms<double>(k, identity(2).data(), areas, 2, thr, params(vars), nullptr);
+    CHECK(keep.size() == 2);
+}
+
+TEST_CASE("oks_nms processes rows in the given order", "[oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[3 * 2] = {0, 0, 0, 0, 0, 0};
+    const double areas[3] = {1, 1, 1};
+    const std::int64_t order[3] = {2, 0, 1};
+    std::vector<std::int64_t> by;
+    const auto keep = oks_nms<double>(k, order, areas, 3, 0.5, params(vars), &by);
+    REQUIRE(keep == std::vector<std::int64_t>{2});
+    CHECK(by == std::vector<std::int64_t>{2, 2, -1});
+}
+
+TEST_CASE("oks_nms empty and single input", "[oks_nms]") {
+    const std::vector<double> vars{1.0};
+    std::vector<std::int64_t> by;
+    CHECK(oks_nms<double>(nullptr, nullptr, nullptr, 0, 0.5, params(vars), &by).empty());
+    CHECK(by.empty());
+    const double k[2] = {1, 1}, a[1] = {1};
+    const std::int64_t o[1] = {0};
+    CHECK(oks_nms<double>(k, o, a, 1, 0.5, params(vars), &by) == std::vector<std::int64_t>{0});
+}

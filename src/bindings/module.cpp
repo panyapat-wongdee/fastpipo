@@ -4,6 +4,7 @@
 #include <nanobind/stl/vector.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
@@ -16,6 +17,7 @@
 
 #include "fastpipo/algorithms/fusion.hpp"
 #include "fastpipo/algorithms/fusion_nd.hpp"
+#include "fastpipo/algorithms/oks_nms.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
@@ -419,6 +421,51 @@ nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
     }
     const std::size_t k = keep.size();
     return nb::make_tuple(wrap(std::move(keep), {k}), wrap(std::move(by), {n}));
+}
+
+template <typename T>
+using Kpts = nb::ndarray<const T, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu>;
+
+// Shared checks of the OKS kernels: shapes, a permutation `order`, positive finite `vars`.
+template <typename T>
+OksParams oks_params(const Kpts<T>& kpts, const Vec<std::int64_t>& order, const Vec<double>& areas,
+                     const Vec<double>& vars, std::optional<double> visibility_threshold,
+                     bool area_f32) {
+    const std::size_t n = kpts.shape(0), k = kpts.shape(1), d = kpts.shape(2);
+    if (k == 0 || (d != 2 && d != 3))
+        throw std::invalid_argument("keypoints must have K >= 1 and D of 2 or 3");
+    if (order.shape(0) != n || areas.shape(0) != n)
+        throw std::invalid_argument("order and areas must have one entry per instance");
+    if (vars.shape(0) != k) throw std::invalid_argument("vars must have one entry per keypoint");
+    if (visibility_threshold && d != 3)
+        throw std::invalid_argument("visibility_threshold needs keypoints with D = 3");
+    std::vector<std::uint8_t> seen(n, 0);
+    for (std::size_t q = 0; q < n; ++q) {
+        const std::int64_t v = order.data()[q];
+        if (v < 0 || static_cast<std::size_t>(v) >= n || seen[static_cast<std::size_t>(v)])
+            throw std::invalid_argument("order must be a permutation of the instance indices");
+        seen[static_cast<std::size_t>(v)] = 1;
+    }
+    for (std::size_t j = 0; j < k; ++j)
+        if (!(vars.data()[j] > 0.0) || !std::isfinite(vars.data()[j]))
+            throw std::invalid_argument("vars must be positive and finite");
+    return OksParams{
+        vars.data(), k, d, visibility_threshold.has_value(), visibility_threshold.value_or(0.0),
+        area_f32};
+}
+
+template <typename T>
+nb::tuple oks_nms_py(Kpts<T> kpts, Vec<std::int64_t> order, Vec<double> areas, Vec<double> vars,
+                     double threshold, std::optional<double> visibility_threshold, bool area_f32) {
+    const std::size_t n = kpts.shape(0);
+    const OksParams p = oks_params<T>(kpts, order, areas, vars, visibility_threshold, area_f32);
+    std::vector<std::int64_t> keep, by;
+    {
+        nb::gil_scoped_release release;
+        keep = oks_nms<T>(kpts.data(), order.data(), areas.data(), n, threshold, p, &by);
+    }
+    const std::size_t m = keep.size();
+    return nb::make_tuple(wrap(std::move(keep), {m}), wrap(std::move(by), {n}));
 }
 
 template <typename T>
@@ -1093,6 +1140,12 @@ NB_MODULE(_core, m) {
           nb::arg("threshold"));
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
+    m.def("oks_nms_f32", &oks_nms_py<float>, nb::arg("kpts"), nb::arg("order"), nb::arg("areas"),
+          nb::arg("vars"), nb::arg("threshold"), nb::arg("visibility_threshold").none(),
+          nb::arg("area_f32"));
+    m.def("oks_nms_f64", &oks_nms_py<double>, nb::arg("kpts"), nb::arg("order"), nb::arg("areas"),
+          nb::arg("vars"), nb::arg("threshold"), nb::arg("visibility_threshold").none(),
+          nb::arg("area_f32"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
           nb::arg("order").none() = nb::none());

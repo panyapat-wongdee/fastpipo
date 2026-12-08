@@ -8,6 +8,7 @@ from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_
 from ._decode_detect import decode_detr, decode_detr_topk, decode_end2end, decode_yolo
 from ._decode_torchvision import decode_faster_rcnn, decode_fcos, decode_retinanet, decode_ssd
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
+from ._keypoints import oks_nms
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 from ._pairwise import box_iou, mask_iou
@@ -51,6 +52,7 @@ __all__ = [
     "Tiles",
     "classify",
     "mask_iou",
+    "oks_nms",
     "masks_from_prototypes",
     "paste_masks",
     "resize_masks",

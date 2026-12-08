@@ -664,3 +664,27 @@ Defaults are those of the builders (`fasterrcnn_resnet50_fpn`, `retinanet_resnet
 - **Back to the original image**: `original_sizes=` applies `resize_boxes` (`ratio = float32(original) / float32(image_size)` per axis, multiply; bit-exact with `GeneralizedRCNNTransform.postprocess`); `meta=` applies `meta.to_original(clip=True)`; both together raise `ValueError`.
 - **Tied scores** (INT8 or fp16 heads): torch's `topk` and the sort inside `batched_nms` above 1,000 boxes order ties in an undefined way; FastPiPo orders them by ascending index. With logits rounded to 1/4 and 1/16 the decoders return the same number of rows and the same score sequence as torchvision, and 78% (RetinaNet, 1/4) to 100% of the rows are identical (`test_tied_scores_*` in `tests/python/golden/test_decode_torchvision_golden.py`). The `max_det` cut after NMS is affected when more than 1,000 boxes reach `batched_nms`.
 - Not reproduced: the RPN stage of Faster R-CNN (pass the proposals), Mask R-CNN mask pasting, Keypoint R-CNN heatmaps.
+
+## v0.14 keypoint rules (reference mmpose 1.3.2 `evaluation/functional/nms.py`; probes in `benchmarks/python/probe_keypoints.py`)
+
+The reference file is loaded from the pinned wheel by `tests/python/golden/mmpose_reference.py` (sha256 in `requirements-mmpose.txt`); mmpose is never installed. mmpose's last release is 1.3.2 (7 Dec 2024) and stays the reference so the goldens stay stable.
+
+### OKS NMS (`fpp.oks_nms`)
+
+- `oks_iou`: `vars = (2 * sigmas) ** 2` in float64; per keypoint `e = (dx² + dy²) / vars / ((a_g + a_d) / 2 + np.spacing(1)) / 2`; the result is `sum(exp(-e)) / count`, stored in a float32 array. A `visibility_threshold` keeps pairs whose third values are both `>` it (a strict comparison in the keypoint dtype: `float32(0.3) > 0.3` is false for a float32 array); count 0 gives 0.
+- `dx`, `dy`, their squares and their sum are computed in the keypoint dtype (float32 stays float32) and widened at the division by `vars`. The kernel is compiled with `-ffp-contract=off`, so the float32 square-and-add has no fused multiply-add.
+- `oks_nms`: order `scores.argsort()[::-1]`; keep the head, keep the others with `oks <= thr` where the comparison is **float32** against `float32(thr)` (a float32 array against a Python float compares in float32 on NumPy 1.26 and 2.x). `float32(0.8) > 0.8`, so an OKS stored as `float32(0.8)` stays in the queue at `thr = 0.8`. The default `threshold=0.9` is `CocoMetric`'s `nms_thr`; `oks_nms` itself has none.
+- `areas=None` uses `CocoMetric`'s fallback, `(max x - min x) * (max y - min y)` over the instance's keypoints, in float64.
+- Scores and areas keep float32 or float64 (an exception to "scores take the boxes dtype"): the rounding of `(a_g + a_d)` for float32 areas and the dtype of the soft rescore decide bits in the reference.
+- Result `boxes` are the keypoint extents; `keypoints` are the kept rows; `groups` list, per keeper, the instances it removed in processing order.
+
+### Probed facts
+
+- **Tie order** (`probe tie_order`). `scores.argsort()[::-1]` visits tied scores in descending input index when all scores are equal and N is at most 17 (both NumPy 2.5.4 and 1.26.4). With all scores equal and N = 100 or 5,000 it is descending on NumPy 2.5.4 and not on 1.26.4; with four distinct values it equals the stable reversed order on neither (quicksort and AVX-512 argsort are unstable). FastPiPo's rule is fixed: score descending, ties by descending input index (`np.argsort(kind="stable")[::-1]`). Golden tests use distinct scores; an all-tied case is compared only where this machine's `argsort` matches the rule.
+- **`exp`** (`probe exp`). libm `exp` differs from NumPy's float64 `exp` on 5 % of elements (`math.exp` against `np.exp`, 1.7 million values), but the float32-stored mean of 17 terms differed in none of 100,000 pairs (the worst float64 gap of a mean was 2.2e-16, far below the float32 spacing). The kernel uses libm `exp`; a pair whose float32 OKS lands exactly on a rounding boundary can differ, so goldens count OKS values within 1e-6 of the threshold as ambiguous.
+- **Area promotion** (`probe area_promotion`). The denominator `(a_g + a_d) / 2 + np.spacing(1)` is float64 for float32 and float64 areas on NumPy 2.5.4 and 1.26.4. For float32 areas the sum `a_g + a_d` rounds to float32 first (the halving is exact), on both versions. The kernel takes this as the `area_f32` flag, set when the `areas` array is float32; the flag does not depend on the NumPy version.
+- **Pairwise sum** (`probe pairwise_sum`). The sum of the float64 `exp(-e)` terms equals NumPy's `add.reduce` order (sequential below 8, eight accumulators up to 128, halves above) bit for bit for K = 7, 8, 9, 17, 133 and 200 on 20,000 random vectors each (both NumPy versions).
+
+### Criterion of the golden tests
+
+`keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.

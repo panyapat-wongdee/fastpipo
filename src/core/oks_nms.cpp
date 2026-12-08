@@ -1,0 +1,109 @@
+#include "fastpipo/algorithms/oks_nms.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace fastpipo {
+namespace {
+
+// NumPy's float64 `add.reduce` over a contiguous array: below 8 elements left to right, up to 128
+// eight accumulators combined as ((r0+r1)+(r2+r3))+((r4+r5)+(r6+r7)) then the tail, above 128 two
+// halves split at n/2 rounded down to a multiple of 8 (docs/semantics.md, "Where NumPy stays in
+// charge").
+double pairwise_sum(const double* a, std::size_t n) {
+    if (n < 8) {
+        double r = 0.0;
+        for (std::size_t i = 0; i < n; ++i) r += a[i];
+        return r;
+    }
+    if (n <= 128) {
+        double r[8];
+        for (int j = 0; j < 8; ++j) r[j] = a[j];
+        std::size_t i = 8;
+        const std::size_t end = n - (n % 8);
+        for (; i < end; i += 8)
+            for (int j = 0; j < 8; ++j) r[j] += a[i + j];
+        double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; ++i) res += a[i];
+        return res;
+    }
+    std::size_t n2 = n / 2;
+    n2 -= n2 % 8;
+    return pairwise_sum(a, n2) + pairwise_sum(a + n2, n - n2);
+}
+
+constexpr double kSpacing1 = std::numeric_limits<double>::epsilon();  // np.spacing(1)
+
+}  // namespace
+
+template <typename T>
+double oks(const T* g, const T* x, double area_g, double area_x, const OksParams& p) {
+    double sum_area;
+    if (p.area_f32)
+        sum_area = static_cast<double>(
+            static_cast<float>(static_cast<float>(area_g) + static_cast<float>(area_x)));
+    else
+        sum_area = area_g + area_x;
+    const double denom = sum_area / 2 + kSpacing1;
+    const T vt = static_cast<T>(p.visibility_threshold);
+    double stack[256];
+    std::vector<double> heap;
+    double* terms = stack;
+    if (p.k > 256) {
+        heap.resize(p.k);
+        terms = heap.data();
+    }
+    std::size_t count = 0;
+    for (std::size_t j = 0; j < p.k; ++j) {
+        const T* gj = g + j * p.d;
+        const T* xj = x + j * p.d;
+        if (p.use_visibility && !(gj[2] > vt && xj[2] > vt)) continue;
+        const T dx = xj[0] - gj[0];
+        const T dy = xj[1] - gj[1];
+        const T sq = static_cast<T>(static_cast<T>(dx * dx) + static_cast<T>(dy * dy));
+        const double e = static_cast<double>(sq) / p.vars[j] / denom / 2;
+        terms[count++] = std::exp(-e);
+    }
+    if (count == 0) return 0.0;
+    const double mean = pairwise_sum(terms, count) / static_cast<double>(count);
+    return static_cast<double>(static_cast<float>(mean));
+}
+
+template <typename T>
+std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, const double* areas,
+                                  std::size_t n, double threshold, const OksParams& p,
+                                  std::vector<std::int64_t>* suppressed_by) {
+    if (suppressed_by) suppressed_by->assign(n, -1);
+    std::vector<std::int64_t> keep;
+    std::vector<std::int64_t> queue(order, order + n), next;
+    const float thr = static_cast<float>(threshold);
+    const std::size_t stride = p.k * p.d;
+    while (!queue.empty()) {
+        const std::size_t i = static_cast<std::size_t>(queue[0]);
+        keep.push_back(queue[0]);
+        next.clear();
+        for (std::size_t q = 1; q < queue.size(); ++q) {
+            const std::size_t j = static_cast<std::size_t>(queue[q]);
+            const float v = static_cast<float>(
+                oks<T>(kpts + i * stride, kpts + j * stride, areas[i], areas[j], p));
+            if (v <= thr)
+                next.push_back(queue[q]);
+            else if (suppressed_by)
+                (*suppressed_by)[j] = static_cast<std::int64_t>(i);
+        }
+        queue.swap(next);
+    }
+    return keep;
+}
+
+template double oks<float>(const float*, const float*, double, double, const OksParams&);
+template double oks<double>(const double*, const double*, double, double, const OksParams&);
+template std::vector<std::int64_t> oks_nms<float>(const float*, const std::int64_t*, const double*,
+                                                  std::size_t, double, const OksParams&,
+                                                  std::vector<std::int64_t>*);
+template std::vector<std::int64_t> oks_nms<double>(const double*, const std::int64_t*,
+                                                   const double*, std::size_t, double,
+                                                   const OksParams&, std::vector<std::int64_t>*);
+
+}  // namespace fastpipo

@@ -69,6 +69,9 @@ class MergeResult:
             default). None for axis-aligned results.
         masks: `(K, H, W)` bool or `CropMasks`, as the `masks=` input: the kept masks (NMS) or the union
             of each group (greedy NMM). None when no masks were given.
+        keypoints: `(K, N_kpt, D)` keypoints of the output rows, the `keypoints=` input rows at `keep` (a
+            greedy NMM group keeps its keeper's keypoints, they are never merged); `fpp.oks_nms` always sets
+            it. None when no keypoints were given.
     """
 
     boxes: np.ndarray
@@ -78,6 +81,7 @@ class MergeResult:
     groups: Groups
     xyxy: np.ndarray | None = None
     masks: np.ndarray | CropMasks | None = None
+    keypoints: np.ndarray | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -191,7 +195,7 @@ class ClassifyResult:
 
 
 def permute_rows(r: MergeResult, order: np.ndarray) -> MergeResult:
-    """`r` with output row `order[i]` moved to position `i` (boxes, scores, classes, keep, xyxy, groups, masks)."""
+    """`r` with output row `order[i]` moved to position `i` (boxes, scores, classes, keep, xyxy, groups, masks, keypoints)."""
     sizes = np.diff(r.groups.indptr)[order]
     indptr = np.zeros(order.shape[0] + 1, dtype=np.int64)
     np.cumsum(sizes, out=indptr[1:])
@@ -208,4 +212,5 @@ def permute_rows(r: MergeResult, order: np.ndarray) -> MergeResult:
         groups=groups,
         xyxy=None if r.xyxy is None else np.ascontiguousarray(r.xyxy[order]),
         masks=masks,
+        keypoints=None if r.keypoints is None else np.ascontiguousarray(r.keypoints[order]),
     )

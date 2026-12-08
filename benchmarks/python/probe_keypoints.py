@@ -1,0 +1,122 @@
+"""Probes behind the v0.14 keypoint rules (docs/semantics.md, "v0.14 keypoint rules").
+
+Each probe prints one verdict line. Run: `python benchmarks/python/probe_keypoints.py [probe ...]`.
+The mmpose probes need FASTPIPO_MMPOSE_WHEEL (the mmpose 1.3.2 wheel).
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "python" / "golden"))
+
+
+def _mmpose():
+    import mmpose_reference
+
+    return mmpose_reference.load()
+
+
+def probe_tie_order() -> None:
+    """Order of equal scores in `scores.argsort()[::-1]` (mmpose's order), per N."""
+    rng = np.random.default_rng(0)
+    for n in (10, 16, 17, 100, 5000):
+        for dtype in (np.float32, np.float64):
+            scores = np.full(n, 0.5, dtype)
+            order = scores.argsort()[::-1]
+            descending = bool(np.array_equal(order, np.arange(n)[::-1]))
+            mixed = rng.integers(0, 4, n).astype(dtype)
+            got = mixed.argsort()[::-1]
+            stable = np.argsort(mixed, kind="stable")[::-1]
+            print(
+                f"tie_order N={n} {np.dtype(dtype).name}: all-equal descending-index={descending}; "
+                f"4 distinct values equal to stable reversed={bool(np.array_equal(got, stable))}"
+            )
+
+
+def probe_exp() -> None:
+    """Does libm exp (math.exp) instead of np.exp change the float32-stored mean of exp(-e)?"""
+    rng = np.random.default_rng(1)
+    pairs, differ_exp, differ_f32, worst = 0, 0, 0, 0.0
+    for _ in range(100):
+        e = rng.exponential(0.3, size=(100_000, 17))
+        a = np.exp(-e)
+        b = np.array([[math.exp(-v) for v in row] for row in e[:1000]])
+        differ_exp += int((a[:1000] != b).sum())
+        sa = np.stack([np.sum(r) for r in a[:1000]]) / 17
+        sb = np.stack([np.sum(r) for r in b]) / 17
+        differ_f32 += int((sa.astype(np.float32) != sb.astype(np.float32)).sum())
+        pairs += 1000
+        worst = max(worst, float(np.abs(sa - sb).max()))
+    print(
+        f"exp: {pairs} pairs (K=17): float64 exp elements differing {differ_exp}; "
+        f"float32-stored mean differing {differ_f32}; worst float64 gap {worst:.3g}"
+    )
+
+
+def probe_area_promotion() -> None:
+    """Dtype of the denominator `(a_g + a_d) / 2 + np.spacing(1)` for float32 and float64 area scalars."""
+    for dtype in (np.float32, np.float64):
+        a = np.array([3.3, 4.4], dtype)
+        d = (a[0] + a[1]) / 2 + np.spacing(1)
+        half = (a[0] + a[1]) / 2
+        print(f"area_promotion numpy {np.__version__} {np.dtype(dtype).name}: half={type(half).__name__} denominator={type(d).__name__}")
+
+
+def _pairwise(a: np.ndarray) -> float:
+    n = a.shape[0]
+    if n < 8:
+        res = 0.0
+        for i in range(n):
+            res += float(a[i])
+        return res
+    if n <= 128:
+        r = [float(a[i]) for i in range(8)]
+        i = 8
+        while i < n - (n % 8):
+            for j in range(8):
+                r[j] += float(a[i + j])
+            i += 8
+        res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]))
+        while i < n:
+            res += float(a[i])
+            i += 1
+        return res
+    n2 = n // 2
+    n2 -= n2 % 8
+    return _pairwise(a[:n2]) + _pairwise(a[n2:])
+
+
+def probe_pairwise_sum() -> None:
+    rng = np.random.default_rng(2)
+    for k in (7, 8, 9, 17, 133, 200):
+        bad = 0
+        for _ in range(20000):
+            x = np.exp(-rng.exponential(0.5, k))
+            bad += int(np.sum(x) != _pairwise(x))
+        print(f"pairwise_sum K={k}: {bad} of 20000 differ from the reimplementation")
+
+
+def probe_oks_mmpose_tie() -> None:
+    """mmpose's own tie order on tied scores against the stable rule, via oks_nms on identical poses."""
+    mm = _mmpose()
+    rng = np.random.default_rng(3)
+    for n in (10, 16, 17, 100):
+        base = rng.uniform(0, 100, (17, 2))
+        kpts = np.concatenate([base[None] + rng.normal(0, 30, (n, 1, 2)), np.zeros((n, 17, 1))], axis=2).astype(np.float32)
+        db = [{"keypoints": kpts[i], "score": 0.5, "area": 100.0} for i in range(n)]
+        keep = mm.oks_nms(db, 0.99)
+        print(f"oks_nms ties N={n}: first kept index {int(keep[0])} (descending index would be {n - 1})")
+
+
+PROBES = {k[len("probe_"):]: v for k, v in globals().items() if k.startswith("probe_")}
+
+if __name__ == "__main__":
+    names = sys.argv[1:] or list(PROBES)
+    for name in names:
+        PROBES[name]()

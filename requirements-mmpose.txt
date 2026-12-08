@@ -1,0 +1,5 @@
+# Reference for the OKS goldens (tests/python/golden/mmpose_reference.py). The wheel is only downloaded and read,
+# never installed: mmpose needs mmcv and mmengine at runtime, which the tests do not use.
+#   python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d <dir>
+#   FASTPIPO_MMPOSE_WHEEL=<dir>/mmpose-1.3.2-py2.py3-none-any.whl
+mmpose==1.3.2 --hash=sha256:70a77b4e5fc96a9295012ab0505b975f192b22372b2f59e3110200c1462576b6

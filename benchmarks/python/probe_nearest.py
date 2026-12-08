@@ -44,6 +44,7 @@ def rule_cv2(n_in: int, n_out: int) -> np.ndarray:
 
 def main() -> None:
     bad = {"torch": 0, "torch_plain": 0, "cv2": 0}
+    differ = 0  # pairs where the torch rule and the cv2 rule choose a different source index somewhere
     total = 0
     for n_in in range(1, 301):
         for n_out in range(1, 1201):
@@ -53,9 +54,11 @@ def main() -> None:
             bad["torch"] += not np.array_equal(t, rule_torch(n_in, n_out))
             bad["torch_plain"] += not np.array_equal(t, rule_torch_plain(n_in, n_out))
             bad["cv2"] += not np.array_equal(c, rule_cv2(n_in, n_out))
+            differ += not np.array_equal(t, c)
     print(f"size pairs: {total}")
     for name, count in bad.items():
         print(f"{name}: {count} mismatching pairs")
+    print(f"torch and cv2 pick a different source index in {differ} of {total} pairs ({100 * differ / total:.2f}%)")
 
 
 if __name__ == "__main__":

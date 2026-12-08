@@ -797,8 +797,8 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     std::vector<std::uint8_t> out(n * ch * cw);
     {
         nb::gil_scoped_release release;
-        masks::decode_threshold(maps.data(), ci0, ci1, g, static_cast<float>(threshold), out.data(),
-                                bounds ? bounds->data() : nullptr, fill ? 1 : 0);
+        masks::decode_threshold(maps.data(), ci0, ci1, g, masks::float_threshold(threshold),
+                                out.data(), bounds ? bounds->data() : nullptr, fill ? 1 : 0);
     }
     return wrap(std::move(out), {n, ch, cw});
 }
@@ -818,7 +818,7 @@ nb::tuple decode_threshold_crops_py(FloatCube maps, std::int64_t mid_h, std::int
     masks::OwnedCrops oc;
     {
         nb::gil_scoped_release release;
-        oc = masks::decode_threshold_crops(maps.data(), cn, g, static_cast<float>(threshold),
+        oc = masks::decode_threshold_crops(maps.data(), cn, g, masks::float_threshold(threshold),
                                            fill ? 1 : 0);
     }
     const std::size_t nd = oc.data.size();
@@ -848,7 +848,7 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     {
         nb::gil_scoped_release release;
         masks::paste_threshold(padded.data(), psize, boxes.data(), ci0, ci1, cH, cW,
-                               static_cast<float>(threshold), out.data());
+                               masks::float_threshold(threshold), out.data());
     }
     return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
 }

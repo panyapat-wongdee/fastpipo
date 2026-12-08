@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
@@ -42,6 +43,25 @@ void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, s
 void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
                       float threshold, std::uint8_t* out, const std::int32_t* bounds = nullptr,
                       std::uint8_t fill = 0);
+
+// A double threshold as the float32 the kernels compare with: round to nearest, and +-infinity from
+// the value where that rounding overflows (a plain cast is undefined behavior beyond the float
+// range).
+inline float float_threshold(double t) {
+    constexpr double kOverflow =
+        3.4028235677973366e38;  // FLT_MAX plus half an ulp: ties to infinity
+    if (t >= kOverflow) return std::numeric_limits<float>::infinity();
+    if (t <= -kOverflow) return -std::numeric_limits<float>::infinity();
+    return static_cast<float>(t);
+}
+
+// Rows [r0, r1) and columns [c0, c1) of the placed (out_h, out_w) result outside which a map cannot
+// have `value > threshold` (empty when r1 <= r0 or c1 <= c0). Conservative under the rounding of
+// the resize kernel; see `threshold_window` in masks.cpp for the argument.
+struct ThresholdWindow {
+    std::int32_t r0, r1, c0, c1;
+};
+ThresholdWindow decode_threshold_window(const float* map, const DecodeGeometry& g, float threshold);
 
 // The tight crops (as `dense_to_crops`) of the `value > threshold` masks of `n` maps, with the
 // canvas of `g` as the image; equal to `dense_to_crops(decode_threshold(...))` field for field.

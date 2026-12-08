@@ -26,15 +26,28 @@ def _boxes(x, name: str) -> np.ndarray:
     a = np.asarray(x)
     if a.dtype.kind not in "iuf":
         raise TypeError(f"{name} must hold real numbers (integer or float), got dtype {a.dtype}")
-    if a.dtype.kind in "iu" and a.dtype.itemsize == 8 and a.size:
-        if int(a.min()) < -_EXACT_INT or int(a.max()) > _EXACT_INT:
+    if a.dtype.kind == "f" and not np.isfinite(a).all():
+        raise ValueError(f"{name} contain NaN or inf")
+    return a
+
+
+def _beyond_float64_integers(a: np.ndarray) -> bool:
+    """True for a 64-bit integer array with a value float64 cannot hold exactly."""
+    if a.dtype.kind not in "iu" or a.dtype.itemsize < 8 or not a.size:
+        return False
+    return int(a.min()) < -_EXACT_INT or int(a.max()) > _EXACT_INT
+
+
+def _check_exact_integers(pa: np.ndarray, pb: np.ndarray, kind: str) -> None:
+    """supervision takes an exact integer path that FastPiPo does not reproduce: HBB when both inputs are
+    integer arrays, OBB for each integer array; otherwise it casts to float64 as FastPiPo does."""
+    both_int = pa.dtype.kind in "iu" and pb.dtype.kind in "iu"
+    for name, a in (("a", pa), ("b", pb)):
+        if _beyond_float64_integers(a) and (kind == "obb" or both_int):
             raise ValueError(
                 f"{name} has integer coordinates beyond 2**53, which float64 cannot hold exactly; "
                 "supervision has a special exact path there that FastPiPo does not reproduce"
             )
-    if a.dtype.kind == "f" and not np.isfinite(a).all():
-        raise ValueError(f"{name} contain NaN or inf")
-    return a
 
 
 def _kind_of(a: np.ndarray, name: str) -> str:
@@ -65,7 +78,8 @@ def _check_out(out, shape: tuple[int, int], dtype, inputs: tuple) -> np.ndarray:
     if not out.flags.c_contiguous or not out.flags.writeable:
         raise ValueError("out must be a C-contiguous, writable array")
     for x in inputs:
-        if isinstance(x, np.ndarray) and np.may_share_memory(out, x):
+        arrays = (x.data, x.indptr, x.offsets, x.shapes) if isinstance(x, CropMasks) else (x,)
+        if any(isinstance(arr, np.ndarray) and np.may_share_memory(out, arr) for arr in arrays):
             raise ValueError("out must not share memory with the inputs")
     return out
 
@@ -130,13 +144,16 @@ def box_iou(a: npt.ArrayLike, b: npt.ArrayLike, *, metric: _types.Metric = "iou"
     code = _metric_code(metric)
     same = isinstance(a, np.ndarray) and a is b
     pa, pb = _boxes(a, "a"), _boxes(b, "b")
-    if pa.shape == (0,) and pb.ndim in (2, 3):  # an empty list has no trailing shape: take the other's
+    if pa.shape == (0,) and pb.shape == (0,):  # two empty lists: no kind, take the HBB default
+        pa, pb = pa.reshape(0, 4), pb.reshape(0, 4)
+    elif pa.shape == (0,) and pb.ndim in (2, 3):  # an empty list has no trailing shape: take the other's
         pa = pa.reshape((0,) + pb.shape[1:])
-    if pb.shape == (0,) and pa.ndim in (2, 3):
+    elif pb.shape == (0,) and pa.ndim in (2, 3):
         pb = pb.reshape((0,) + pa.shape[1:])
     ka, kb = _kind_of(pa, "a"), _kind_of(pb, "b")
     if ka != kb:
         raise ValueError(f"a and b must have the same kind of shape, (N, 4) or (N, 4, 2), got {pa.shape} and {pb.shape}")
+    _check_exact_integers(pa, pb, ka)
     n, m = pa.shape[0], pb.shape[0]
     result = np.float32 if ka == "hbb" else np.float64
     if out is not None:

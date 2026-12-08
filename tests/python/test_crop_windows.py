@@ -108,3 +108,31 @@ def test_empty_input_gives_empty_crops():
     m = meta((30, 40), (30, 40), (30, 40))
     crop = fpp.resize_masks(np.zeros((0, 6, 8), np.float32), m, threshold=0.0, output="crop")
     assert len(crop) == 0 and crop.image_shape == (30, 40)
+
+
+def test_a_large_value_elsewhere_does_not_widen_the_windows():
+    """One sentinel pixel (-1e9) must not turn every window into the whole image."""
+    import time
+
+    n, size, h, w = 40, 160, 1080, 1920
+    m = meta((h, w), (h, w), (h, w))
+    x = np.full((n, size, size), -5.0, np.float32)
+    x[:, 60:80, 60:80] = 5.0
+    x[:, 0, 0] = -1e9
+    fpp.resize_masks(x[:2], m, threshold=0.0, chain="direct", output="crop")  # warm up
+
+    def best(fn):
+        times = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            fn()
+            times.append(time.perf_counter() - t0)
+        return min(times)
+
+    crop = best(lambda: fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop"))
+    dense = best(lambda: fpp.resize_masks(x, m, threshold=0.0, chain="direct"))
+    assert crop < 0.5 * dense, (crop, dense)
+    same_crops(
+        fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct", output="crop"),
+        fpp.CropMasks.from_dense(fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct")),
+    )

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -519,4 +520,39 @@ TEST_CASE("cross_overlaps equals mask_overlap on the concatenated set, zero-area
     const OwnedCrops none = dense_to_crops(dense.data(), 0, h, w);
     std::vector<double> nothing;
     cross_overlaps(none.view(h, w), b, Metric::IoU, CountType::F32, nothing.data());
+}
+
+TEST_CASE("float_threshold narrows a double without undefined behavior past the float range") {
+    const double fmax = static_cast<double>(std::numeric_limits<float>::max());
+    CHECK(float_threshold(0.5) == 0.5f);
+    CHECK(float_threshold(-3.3) == static_cast<float>(-3.3));
+    CHECK(float_threshold(fmax) == std::numeric_limits<float>::max());
+    CHECK(float_threshold(-fmax) == std::numeric_limits<float>::lowest());
+    // between FLT_MAX and the rounding limit the value still rounds to FLT_MAX, as numpy does
+    CHECK(float_threshold(std::nextafter(fmax, INFINITY)) == std::numeric_limits<float>::max());
+    CHECK(float_threshold(1e39) == INFINITY);
+    CHECK(float_threshold(-1e39) == -INFINITY);
+    CHECK(float_threshold(1e300) == INFINITY);
+    CHECK(float_threshold(3.4028235677973366e38) == INFINITY);  // the rounding tie goes to infinity
+    CHECK(float_threshold(std::nextafter(3.4028235677973366e38, 0.0)) ==
+          std::numeric_limits<float>::max());
+}
+
+TEST_CASE("decode_threshold_crops is not widened by a large value elsewhere in the map") {
+    // a 3x3 blob above the threshold, and one huge negative pixel far away: the window stays on the
+    // blob
+    const int n = 40, out = 400;
+    std::vector<float> map(static_cast<std::size_t>(n) * n, -5.0f);
+    for (int y = 10; y < 13; ++y)
+        for (int x = 10; x < 13; ++x) map[y * n + x] = 5.0f;
+    map[0] = -1e9f;
+    DecodeGeometry g{n, n, n, n, 0, 0, n, n, out, out};
+    const OwnedCrops oc = decode_threshold_crops(map.data(), 1, g, 0.0f, 0);
+    check_crops_equal(oc, dense_crops(map, 1, g, 0.0f, 0));
+    // a window that reached the corner would still tighten to the blob, so check the window itself
+    const ThresholdWindow w = decode_threshold_window(map.data(), g, 0.0f);
+    CHECK(w.r0 >= 80);
+    CHECK(w.r1 <= 160);
+    CHECK(w.c0 >= 80);
+    CHECK(w.c1 <= 160);
 }

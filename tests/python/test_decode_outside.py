@@ -168,3 +168,22 @@ def test_prototypes_fill_only_inside_the_boxes():
     assert np.array_equal(got_f, np.stack([in0 & rect, in1 & rect]))
     crop = fpp.masks_from_prototypes(protos, coef, boxes, m, outside=True, output="crop")
     assert np.array_equal(crop.to_dense(), got_t)
+
+
+def test_direct_chain_with_a_crop_names_the_chain_before_outside():
+    with pytest.raises(ValueError, match="direct") as e:
+        fpp.resize_masks(ramp(), M1, threshold=0.0, chain="direct")
+    assert "needs outside" not in str(e.value)
+    with pytest.raises(ValueError, match="direct"):
+        fpp.semantic_masks(ramp(2), M1, chain="direct")
+
+
+def test_thresholds_beyond_the_float_range_behave_as_infinity():
+    x = ramp()
+    for out in ("dense", "crop"):
+        hi = fpp.resize_masks(x, M1, threshold=1e39, outside=False, output=out)
+        lo = fpp.resize_masks(x, M1, threshold=-1e39, outside=False, output=out)
+        hi = hi.to_dense() if out == "crop" else hi
+        lo = lo.to_dense() if out == "crop" else lo
+        assert not hi.any()
+        assert lo[:, :, 2:6].all() and not lo[:, :, :2].any()

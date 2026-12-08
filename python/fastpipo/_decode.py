@@ -39,7 +39,7 @@ def _check_mode(mode: str) -> int:
     return _MODES[check_option(mode, "mode", tuple(_MODES))]
 
 
-def _image_meta(meta, outside=None) -> ImageMeta:
+def _image_meta(meta, outside=None, chain: str = "two_step") -> ImageMeta:
     """One `ImageMeta`, from an `ImageMeta` or a one-image `BatchMeta`.
 
     A `ResizeCrop` meta (`crop != (0, 0)`) is accepted only with `outside=`, which fills the part of the
@@ -51,6 +51,8 @@ def _image_meta(meta, outside=None) -> ImageMeta:
         meta = meta[0]
     if not isinstance(meta, ImageMeta):
         raise TypeError(f"meta must be an ImageMeta or BatchMeta, got {type(meta).__name__}")
+    if tuple(meta.crop) != (0, 0) and chain == "direct":
+        raise ValueError(_DIRECT_CROP)
     if tuple(meta.crop) != (0, 0) and outside is None:
         raise ValueError(
             "mask decoding of a ResizeCrop meta (meta.crop is not (0, 0)) needs outside=: the pixels the crop "
@@ -107,6 +109,10 @@ def _float_maps(a, name: str) -> np.ndarray:
 
 
 _NO_PLACEMENT = (0, 0, -1, -1)
+_DIRECT_CROP = (
+    "chain='direct' has no crop rule (Hugging Face post-processing does not know the crop); "
+    "use chain='two_step' for a ResizeCrop meta"
+)
 
 
 def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[tuple, tuple]:
@@ -121,10 +127,7 @@ def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[tup
     cropped = tuple(meta.crop) != (0, 0)
     if chain == "direct":
         if cropped:
-            raise ValueError(
-                "chain='direct' has no crop rule (Hugging Face post-processing does not know the crop); "
-                "use chain='two_step' for a ResizeCrop meta"
-            )
+            raise ValueError(_DIRECT_CROP)
         if any(meta.pad) or any(meta.batch_pad):
             raise ValueError(
                 "chain='direct' has no padding rule (Hugging Face post-processing does not remove "
@@ -157,14 +160,14 @@ def _semantic_one(maps: np.ndarray, meta, threshold, chain: str, mode: int, outs
     c, h, w = maps.shape
     if c == 1:
         fill = _check_outside_bool(outside)
-        m = _image_meta(meta, fill)
+        m = _image_meta(meta, fill, chain)
         if threshold is None:
             raise ValueError("a single-channel map needs `threshold` (class labels need C >= 2)")
         thr = _finite(threshold)
         g, place = _geometry(m, chain, (h, w))
         return _core.decode_threshold(maps, *g, thr, 0, 1, None, mode, *place, bool(fill))[0].view(np.bool_)
     label = _check_outside_label(outside)
-    m = _image_meta(meta, label)
+    m = _image_meta(meta, label, chain)
     if threshold is not None:
         raise ValueError("`threshold` is only for single-channel maps; C >= 2 returns class labels")
     g, place = _geometry(m, chain, (h, w))
@@ -222,7 +225,7 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
         raise ValueError(f"masks must have shape (N, h, w), got {x.shape}")
     thr = _finite(threshold)
     fill = _check_outside_bool(outside)
-    m = _image_meta(meta, fill)
+    m = _image_meta(meta, fill, chain)
     n, h, w = x.shape
     out_h, out_w = (int(v) for v in m.orig_shape)
     if n == 0:

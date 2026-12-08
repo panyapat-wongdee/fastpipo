@@ -85,6 +85,25 @@ def test_integers_beyond_2_pow_53_raise():
     assert fpp.box_iou(ok, ok)[0, 0] == 1.0
 
 
+def test_two_empty_lists_are_an_empty_hbb_matrix():
+    got = fpp.box_iou([], [])
+    assert got.shape == (0, 0) and got.dtype == np.float32
+    assert fpp.box_iou([], B).shape == (0, 2) and fpp.box_iou(A, []).shape == (3, 0)
+
+
+def test_integers_beyond_2_pow_53_only_matter_when_supervision_is_exact():
+    big = np.array([[0, 0, 2**60, 2**60]], np.int64)
+    floats = np.array([[0.0, 0.0, 2.0**59, 2.0**59]])
+    # HBB: supervision uses its exact path only when both inputs are integers; with a float input it casts
+    assert fpp.box_iou(big, floats)[0, 0] == np.float32(0.25)
+    with pytest.raises(ValueError, match="2\\*\\*53"):
+        fpp.box_iou(big, big)
+    # OBB: supervision subtracts integer corners exactly, which float64 cannot reproduce
+    corners = np.array([[[0, 0], [2**60, 0], [2**60, 2**60], [0, 2**60]]], np.int64)
+    with pytest.raises(ValueError, match="2\\*\\*53"):
+        fpp.box_iou(corners, corners.astype(np.float64))
+
+
 @pytest.mark.parametrize("n,m", [(0, 3), (3, 0), (0, 0)])
 def test_empty_inputs(n, m):
     a = np.zeros((n, 4), np.float32)
@@ -215,3 +234,12 @@ def test_mask_iou_out_rules():
             fpp.mask_iou(a, b, out=bad)
     with pytest.raises(TypeError, match="out"):
         fpp.mask_iou(a, b, out=[[0.0] * 3] * 5)
+
+
+def test_mask_iou_out_must_not_share_memory_with_crop_arrays():
+    crops = fpp.CropMasks.from_dense(_dense(1, 3))
+    assert crops.indptr.shape == (4,)
+    out = crops.indptr.view(np.float64)[:3].reshape(3, 1)  # overlaps the int64 indptr buffer
+    other = fpp.CropMasks.from_dense(_dense(2, 2))
+    with pytest.raises(ValueError, match="out"):
+        fpp.mask_iou(crops, other, out=out)

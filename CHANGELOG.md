@@ -11,7 +11,7 @@ IoU/IoS. No golden or bit-exact value changed: every new parameter is keyword-on
 
 - **`mode=` for `resize_masks` and `semantic_masks`:** `"bilinear"` (default, unchanged), `"nearest"` (torch
   `interpolate(mode="nearest")`) and `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`). The two nearest rules pick a
-  different source pixel for 6.9% of size pairs (probe `benchmarks/python/probe_nearest.py`), so both exist. Both equal their
+  different source pixel for 7.26% of size pairs (26,135 of 360,000 for source 1-300 and target 1-1,200 px; probe `benchmarks/python/probe_nearest.py`), so both exist. Both equal their
   references exactly with no ambiguous pixels (goldens against cv2 and torch), and a Mask2Former instance chain (two
   `resize_masks` calls) is checked against transformers.
 - **`outside=` for `resize_masks`, `masks_from_prototypes` and `semantic_masks`:** accepts a `ResizeCrop` meta and fills the

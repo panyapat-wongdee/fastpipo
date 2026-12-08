@@ -414,72 +414,80 @@ void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const
 namespace {
 
 // Conservative window of the placed result where `value > threshold` can hold, as output rows
-// [r0, r1) and columns [c0, c1) of the (out_h, out_w) result; r1 <= r0 means nothing can.
+// [r0, r1) and columns [c0, c1) of the (out_h, out_w) result.
 //
-// The result at (r, c) reads the source window pixels (y.i0[r] | y.i1[r], x.i0[c] | x.i1[c]) of the
-// mid map `src`. If all four are <= s the output is <= threshold, provided s = threshold - margin
-// covers the rounding of the kernel fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d)):
-// with R the largest |source| and u = 2^-24, the weights satisfy w0 + w1 and h0 + h1 in [1 - u, 1 +
-// u] (each is a float32 rounding of a value in [0, 1]), so the exact weighted sum of values <= s is
-// at most s + u R. The roundings of w1 * b, of the first fma, of h1 * bot and of the last fma are
-// four relative errors of at most u on magnitudes of at most (1 + 2u) R, so they add at most 4 u R
-// plus u R for the weights of the second level and u R for the first. The computed value is
-// therefore below s + 8 u R. margin = 2^-20 R = 16 u R leaves a factor 2. Nearest copies a source
-// value (a + (+-0)), so its margin is 0 and a pixel is active exactly when `value > threshold`. The
-// window of each axis is the output indices whose source range meets the active source bounding box
-// (the source indices of an axis are non-decreasing, so they form one range).
-struct Window {
-    std::int32_t r0, r1, c0, c1;
-};
-
-Window threshold_window(const float* src, std::ptrdiff_t stride, const DecodeGeometry& g,
-                        const Axis& y, const Axis& x, float threshold) {
-    double margin = 0.0;
-    if (g.mode == Interp::Bilinear) {
-        float big = 0.0f;
-        for (std::int32_t r = 0; r < g.win_h; ++r) {
-            const float* row = src + static_cast<std::ptrdiff_t>(r) * stride;
-            for (std::int32_t c = 0; c < g.win_w; ++c) big = std::max(big, std::fabs(row[c]));
-        }
-        margin = std::ldexp(static_cast<double>(big), -20);
-    }
-    const double s = static_cast<double>(threshold) - margin;
+// Output (r, c) reads the source window pixels (y.i0[r] | y.i1[r], x.i0[c] | x.i1[c]) of the mid
+// map `src` (a 2 x 2 block, 1 x 1 for nearest). Let x be the largest of the four values. Every step
+// of the kernel fma(h0, fma(w0, a, w1 * b), h1 * fma(w0, c, w1 * d)) is monotone in its inputs (the
+// weights are >= 0 and rounding is monotone), so the result is at most the result for four copies
+// of x. That is x times weights that sum to 1 within u = 2^-24 (each weight is a float32 rounding
+// of a value in [0, 1]), through four roundings of relative size at most u, so it is below x + 8 u
+// |x| = x + 2^-21 |x|. The block can only reach `value > threshold` when x + 2^-20 |x| > threshold
+// (a factor 2 of slack), which is a condition on each source pixel alone: g(v) = v + 2^-20 |v|
+// increases with v, so max g(v) over the block is g(x). A value far from the threshold in magnitude
+// (a -1e9 sentinel) therefore does not widen the window. Nearest copies a source value (a + (+-0)),
+// so its pixel is active exactly when `value > threshold`. The block of output (r, c) is the one at
+// (y.i0[r], x.i0[c]) (i1 is i0 or i0 + 1), so an active source pixel p activates the blocks whose
+// top-left corner is p, p - (0, 1), p - (1, 0) or p - (1, 1), and the window of each axis is the
+// output indices whose i0 meets the range of those corners (the i0 of an axis is non-decreasing, so
+// they form one range).
+ThresholdWindow window_of(const float* src, std::ptrdiff_t stride, const DecodeGeometry& g,
+                          const Axis& y, const Axis& x, float threshold) {
+    const bool nearest = g.mode != Interp::Bilinear;
+    const double thr = static_cast<double>(threshold);
     std::int32_t ya0 = g.win_h, ya1 = -1, xa0 = g.win_w, xa1 = -1;
     for (std::int32_t r = 0; r < g.win_h; ++r) {
         const float* row = src + static_cast<std::ptrdiff_t>(r) * stride;
         std::int32_t first = -1, last = -1;
-        for (std::int32_t c = 0; c < g.win_w; ++c)
-            if (static_cast<double>(row[c]) > s) {
+        for (std::int32_t c = 0; c < g.win_w; ++c) {
+            const double v = static_cast<double>(row[c]);
+            if ((nearest ? v : v + std::ldexp(std::fabs(v), -20)) > thr) {
                 if (first < 0) first = c;
                 last = c;
             }
+        }
         if (first < 0) continue;
         ya0 = std::min(ya0, r);
         ya1 = r;
         xa0 = std::min(xa0, first);
         xa1 = std::max(xa1, last);
     }
-    Window w{0, 0, 0, 0};
+    ThresholdWindow w{0, 0, 0, 0};
     if (ya1 < 0) return w;
+    // block corners: p, p - 1 in a bilinear axis, p alone for nearest
+    const std::int32_t back = nearest ? 0 : 1;
+    const std::int32_t by0 = std::max(ya0 - back, 0), by1 = ya1;
+    const std::int32_t bx0 = std::max(xa0 - back, 0), bx1 = xa1;
     auto range = [](const Axis& a, std::int32_t n, std::int32_t lo, std::int32_t hi,
                     std::int32_t& first, std::int32_t& last) {
         first = n;
         last = -1;
         for (std::int32_t j = 0; j < n; ++j)
-            if (a.i1[j] >= lo && a.i0[j] <= hi) {
+            if (a.i0[j] >= lo && a.i0[j] <= hi) {
                 first = std::min(first, j);
                 last = j;
             }
     };
     std::int32_t rl, cl;
-    range(y, g.out_h, ya0, ya1, w.r0, rl);
-    range(x, g.out_w, xa0, xa1, w.c0, cl);
+    range(y, g.out_h, by0, by1, w.r0, rl);
+    range(x, g.out_w, bx0, bx1, w.c0, cl);
     w.r1 = rl + 1;
     w.c1 = cl + 1;
     return w;
 }
 
 }  // namespace
+
+ThresholdWindow decode_threshold_window(const float* map, const DecodeGeometry& g,
+                                        float threshold) {
+    if (g.out_h == 0 || g.out_w == 0) return ThresholdWindow{0, 0, 0, 0};
+    const Axis y = resize_axis(g.win_h, g.out_h, g.mode), x = resize_axis(g.win_w, g.out_w, g.mode);
+    std::vector<float> scratch;
+    std::ptrdiff_t stride = 0;
+    const float* m = stage_one(map, g, scratch, stride);
+    const float* src = m + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+    return window_of(src, stride, g, y, x, threshold);
+}
 
 OwnedCrops decode_threshold_crops(const float* maps, std::int32_t n, const DecodeGeometry& g,
                                   float threshold, std::uint8_t fill) {
@@ -508,13 +516,13 @@ OwnedCrops decode_threshold_crops(const float* maps, std::int32_t n, const Decod
     }
     std::vector<float> scratch, row(static_cast<std::size_t>(g.out_w));
     for (std::int32_t i = 0; i < n; ++i) {
-        Window w{0, 0, 0, 0};
+        ThresholdWindow w{0, 0, 0, 0};
         std::ptrdiff_t stride = 0;
         const float* src = nullptr;
         if (!empty) {
             const float* m = stage_one(maps + i * map_px, g, scratch, stride);
             src = m + static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
-            w = threshold_window(src, stride, g, y, x, threshold);
+            w = window_of(src, stride, g, y, x, threshold);
         }
         if (w.r1 <= w.r0 || w.c1 <= w.c0) {
             append_tight(out, nullptr, 0, 0, 0, 0);

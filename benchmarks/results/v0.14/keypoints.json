@@ -1,0 +1,555 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      3.37,
+      2.95,
+      2.8
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.5",
+      "torch": "2.11.0+cpu",
+      "torchvision": "0.26.0+cpu",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": null,
+      "fastpipo": "0.13.0"
+    },
+    "git_commit": "04266cb",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 1,
+    "cuda_visible_devices": null,
+    "gpu": null,
+    "loadavg_end": [
+      2.03,
+      2.35,
+      2.6
+    ]
+  },
+  "config": {
+    "repeat": 10,
+    "warmup": 2,
+    "slow_repeat": 2,
+    "threads": 1,
+    "note": "record only, no speed claim, synthetic skeletons and heatmaps",
+    "part": "all"
+  },
+  "results": [
+    {
+      "level": "kernel",
+      "name": "oks_nms",
+      "case": "N=100, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_core_oks_nms": {
+          "median_ms": 0.583890825510025,
+          "p95_ms": 0.7017208263278006,
+          "mean_ms": 0.6077755242586136,
+          "min_ms": 0.566679984331131,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 30.76309897005558,
+          "p95_ms": 43.04302819073198,
+          "mean_ms": 32.71826319396496,
+          "min_ms": 29.61624041199684,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "soft_oks_nms",
+      "case": "N=100, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_core_soft_oks_nms": {
+          "median_ms": 0.6342511624097824,
+          "p95_ms": 0.7159478962421417,
+          "mean_ms": 0.6485741585493088,
+          "min_ms": 0.609181821346283,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 30.623914673924446,
+          "p95_ms": 41.58476311713455,
+          "mean_ms": 32.63788782060146,
+          "min_ms": 30.226577073335648,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "oks_nms",
+      "case": "N=1000, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_core_oks_nms": {
+          "median_ms": 52.11290344595909,
+          "p95_ms": 54.50331326574087,
+          "mean_ms": 52.46291123330593,
+          "min_ms": 50.89418590068817,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 2672.0794066786766,
+          "p95_ms": 2779.981048218906,
+          "mean_ms": 2694.4465581327677,
+          "min_ms": 2658.3370864391327,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "soft_oks_nms",
+      "case": "N=1000, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_core_soft_oks_nms": {
+          "median_ms": 6.890943273901939,
+          "p95_ms": 7.0900944992899895,
+          "mean_ms": 6.8930067121982574,
+          "min_ms": 6.615757942199707,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 302.846921607852,
+          "p95_ms": 322.1721686422825,
+          "mean_ms": 306.22455924749374,
+          "min_ms": 297.0990613102913,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "oks_nms",
+      "case": "N=5000, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_core_oks_nms": {
+          "median_ms": 1283.0180563032627,
+          "p95_ms": 1285.90417355299,
+          "mean_ms": 1283.0180563032627,
+          "min_ms": 1279.8112593591213,
+          "n": 2,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 64054.68766577542,
+          "p95_ms": 64241.012349165976,
+          "mean_ms": 64054.68766577542,
+          "min_ms": 63847.66023978591,
+          "n": 2,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "soft_oks_nms",
+      "case": "N=5000, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_core_soft_oks_nms": {
+          "median_ms": 35.605479031801224,
+          "p95_ms": 35.83190441131592,
+          "mean_ms": 35.605479031801224,
+          "min_ms": 35.3538952767849,
+          "n": 2,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 1506.2730871140957,
+          "p95_ms": 1513.0415510386229,
+          "mean_ms": 1506.2730871140957,
+          "min_ms": 1498.7525716423988,
+          "n": 2,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "heatmap_argmax",
+      "case": "17 maps 56x56 -> 50x50",
+      "stats": {
+        "fastpipo_core_heatmap_argmax": {
+          "median_ms": 0.5073565989732742,
+          "p95_ms": 1.165724545717238,
+          "mean_ms": 0.6297815591096878,
+          "min_ms": 0.5003511905670166,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_interpolate_argmax": {
+          "median_ms": 0.8335430175065994,
+          "p95_ms": 0.865032896399498,
+          "mean_ms": 0.832299143075943,
+          "min_ms": 0.7958859205245972,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "heatmap_argmax",
+      "case": "17 maps 56x56 -> 200x200",
+      "stats": {
+        "fastpipo_core_heatmap_argmax": {
+          "median_ms": 4.495760425925255,
+          "p95_ms": 4.642972722649574,
+          "mean_ms": 4.52425554394722,
+          "min_ms": 4.449710249900818,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_interpolate_argmax": {
+          "median_ms": 9.972823783755302,
+          "p95_ms": 10.439374297857285,
+          "mean_ms": 10.032876208424568,
+          "min_ms": 9.744584560394287,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "heatmap_argmax",
+      "case": "17 maps 56x56 -> 600x600",
+      "stats": {
+        "fastpipo_core_heatmap_argmax": {
+          "median_ms": 34.71740894019604,
+          "p95_ms": 35.463503934443,
+          "mean_ms": 34.776657074689865,
+          "min_ms": 34.19049456715584,
+          "n": 10,
+          "noisy": false
+        },
+        "torch_interpolate_argmax": {
+          "median_ms": 87.67600543797016,
+          "p95_ms": 91.16781000047922,
+          "mean_ms": 87.84708455204964,
+          "min_ms": 85.7517160475254,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "oks_nms",
+      "case": "N=100, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_oks_nms": {
+          "median_ms": 1.0502804070711136,
+          "p95_ms": 1.0616661980748177,
+          "mean_ms": 1.0356355458498,
+          "min_ms": 0.9852834045886993,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 28.368983417749405,
+          "p95_ms": 29.29433323442936,
+          "mean_ms": 28.471139073371887,
+          "min_ms": 27.87172794342041,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "soft_oks_nms",
+      "case": "N=100, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_soft_oks_nms": {
+          "median_ms": 0.9064357727766037,
+          "p95_ms": 0.9524434804916382,
+          "mean_ms": 0.9168904274702072,
+          "min_ms": 0.8984468877315521,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 27.749503031373024,
+          "p95_ms": 28.335544653236866,
+          "mean_ms": 27.732688188552856,
+          "min_ms": 26.960376650094986,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "oks_nms",
+      "case": "N=1000, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_oks_nms": {
+          "median_ms": 51.73000507056713,
+          "p95_ms": 53.86043153703213,
+          "mean_ms": 51.94353312253952,
+          "min_ms": 50.75038969516754,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 2585.216587409377,
+          "p95_ms": 2611.195371672511,
+          "mean_ms": 2587.12254203856,
+          "min_ms": 2573.8332867622375,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "soft_oks_nms",
+      "case": "N=1000, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_soft_oks_nms": {
+          "median_ms": 7.266592234373093,
+          "p95_ms": 7.760848477482796,
+          "mean_ms": 7.357976213097572,
+          "min_ms": 7.074303925037384,
+          "n": 10,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 302.56413854658604,
+          "p95_ms": 316.55417438596487,
+          "mean_ms": 303.2498225569725,
+          "min_ms": 295.31487822532654,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "oks_nms",
+      "case": "N=5000, K=17, thr 0.7",
+      "stats": {
+        "fastpipo_oks_nms": {
+          "median_ms": 1284.0520609170198,
+          "p95_ms": 1295.2309934422374,
+          "mean_ms": 1284.0520609170198,
+          "min_ms": 1271.6310247778893,
+          "n": 2,
+          "noisy": false
+        },
+        "mmpose_oks_nms": {
+          "median_ms": 64073.75238277018,
+          "p95_ms": 64572.3601071164,
+          "mean_ms": 64073.75238277018,
+          "min_ms": 63519.74380016327,
+          "n": 2,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "soft_oks_nms",
+      "case": "N=5000, K=17, max_dets 20",
+      "stats": {
+        "fastpipo_soft_oks_nms": {
+          "median_ms": 36.2981203943491,
+          "p95_ms": 36.55938599258661,
+          "mean_ms": 36.2981203943491,
+          "min_ms": 36.007825285196304,
+          "n": 2,
+          "noisy": false
+        },
+        "mmpose_soft_oks_nms": {
+          "median_ms": 1516.1491706967354,
+          "p95_ms": 1525.0822074711323,
+          "mean_ms": 1516.1491706967354,
+          "min_ms": 1506.2235742807388,
+          "n": 2,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_keypoint_rcnn",
+      "case": "10 ROIs, 17 keypoints, torch 1 thread(s)",
+      "stats": {
+        "fastpipo_decode_keypoint_rcnn": {
+          "median_ms": 38.73269446194172,
+          "p95_ms": 39.612193778157234,
+          "mean_ms": 38.791900873184204,
+          "min_ms": 38.20360451936722,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_keypointrcnn_inference": {
+          "median_ms": 74.90187138319016,
+          "p95_ms": 76.57061442732811,
+          "mean_ms": 75.1415241509676,
+          "min_ms": 74.37343150377274,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_keypoint_rcnn",
+      "case": "100 ROIs, 17 keypoints, torch 1 thread(s)",
+      "stats": {
+        "fastpipo_decode_keypoint_rcnn": {
+          "median_ms": 328.6064360290766,
+          "p95_ms": 330.7915024459362,
+          "mean_ms": 328.51483821868896,
+          "min_ms": 325.00356063246727,
+          "n": 10,
+          "noisy": false
+        },
+        "torchvision_keypointrcnn_inference": {
+          "median_ms": 621.5251013636589,
+          "p95_ms": 624.0535074844956,
+          "mean_ms": 621.1072165518999,
+          "min_ms": 618.0737353861332,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "key_points_with_nms",
+      "case": "N=100, K=17",
+      "stats": {
+        "fastpipo_key_points_with_nms": {
+          "median_ms": 0.6560403853654861,
+          "p95_ms": 0.6751120090484619,
+          "mean_ms": 0.6530385464429855,
+          "min_ms": 0.617053359746933,
+          "n": 10,
+          "noisy": false
+        },
+        "supervision_with_nms": {
+          "median_ms": 1.1224020272493362,
+          "p95_ms": 1.1914381757378578,
+          "mean_ms": 1.1367954313755035,
+          "min_ms": 1.1003799736499786,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "key_points_with_nms",
+      "case": "N=1000, K=17",
+      "stats": {
+        "fastpipo_key_points_with_nms": {
+          "median_ms": 2.4124979972839355,
+          "p95_ms": 2.6548920199275017,
+          "mean_ms": 2.4586763232946396,
+          "min_ms": 2.3448169231414795,
+          "n": 10,
+          "noisy": false
+        },
+        "supervision_with_nms": {
+          "median_ms": 40.96920229494572,
+          "p95_ms": 42.14376453310251,
+          "mean_ms": 41.121355816721916,
+          "min_ms": 40.37493094801903,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "seam",
+      "name": "seam",
+      "case": "100 people, 1280x1280, tiles 712, overlap 144 px (20%)",
+      "stats": {},
+      "tally": {
+        "people": 100,
+        "detections": 118,
+        "people_in_two_or_more_tiles": 18,
+        "box_nms_iou0.5": {
+          "kept_rows": 91,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 9
+        },
+        "box_nms_iou0.3": {
+          "kept_rows": 74,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 26
+        },
+        "oks_nms_0.9": {
+          "kept_rows": 104,
+          "people_kept_twice_or_more": 4,
+          "people_lost": 0
+        },
+        "oks_nms_0.5": {
+          "kept_rows": 100,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        },
+        "oks_nms_0.3": {
+          "kept_rows": 100,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        }
+      }
+    },
+    {
+      "level": "seam",
+      "name": "seam",
+      "case": "400 people, 1280x1280, tiles 712, overlap 144 px (20%)",
+      "stats": {},
+      "tally": {
+        "people": 400,
+        "detections": 468,
+        "people_in_two_or_more_tiles": 61,
+        "box_nms_iou0.5": {
+          "kept_rows": 309,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 91
+        },
+        "box_nms_iou0.3": {
+          "kept_rows": 175,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 225
+        },
+        "oks_nms_0.9": {
+          "kept_rows": 420,
+          "people_kept_twice_or_more": 19,
+          "people_lost": 0
+        },
+        "oks_nms_0.5": {
+          "kept_rows": 400,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        },
+        "oks_nms_0.3": {
+          "kept_rows": 400,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,642 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.79,
+      1.87,
+      1.73
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.14.0"
+    },
+    "git_commit": "3fc5c4f",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 1,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      1.53,
+      1.79,
+      1.71
+    ]
+  },
+  "config": {
+    "repeat": 10,
+    "warmup": 2,
+    "slow_repeat": 5,
+    "threads": 1
+  },
+  "results": [
+    {
+      "level": "kernel",
+      "name": "row_argmax",
+      "case": "136 rows x 384",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.11342950165271759,
+          "p95_ms": 0.12370310723781586,
+          "mean_ms": 0.11512227356433868,
+          "min_ms": 0.10806694626808167,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 0.1282673329114914,
+          "p95_ms": 0.15016198158264157,
+          "mean_ms": 0.13194531202316284,
+          "min_ms": 0.12248754501342773,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "row_argmax",
+      "case": "4256 rows x 384",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 2.0335912704467773,
+          "p95_ms": 2.4036401882767677,
+          "mean_ms": 2.1028030663728714,
+          "min_ms": 1.9398555159568787,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 2.11150199174881,
+          "p95_ms": 2.1832019090652466,
+          "mean_ms": 2.1216750144958496,
+          "min_ms": 2.045266330242157,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "gaussian_reflect",
+      "case": "136 maps 64x48, radius 5",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 9.723173454403877,
+          "p95_ms": 12.88862563669681,
+          "mean_ms": 10.234953463077545,
+          "min_ms": 9.450837969779968,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 13.401305302977562,
+          "p95_ms": 13.55311181396246,
+          "mean_ms": 13.360143080353737,
+          "min_ms": 12.998029589653015,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "gaussian_reflect",
+      "case": "1064 maps 64x48, radius 5",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 76.5202771872282,
+          "p95_ms": 84.07019507139921,
+          "mean_ms": 76.18726119399071,
+          "min_ms": 64.36552479863167,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 103.19826193153858,
+          "p95_ms": 113.06326519697903,
+          "mean_ms": 104.76206466555595,
+          "min_ms": 101.44215822219849,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "rtmlib_nms",
+      "case": "N=2000",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 6.123585626482964,
+          "p95_ms": 6.642466410994529,
+          "mean_ms": 6.164470687508583,
+          "min_ms": 5.9242211282253265,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 42.402736842632294,
+          "p95_ms": 49.8240889981389,
+          "mean_ms": 43.58976669609547,
+          "min_ms": 41.22620075941086,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "rtmlib_nms",
+      "case": "N=8400",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 58.46554785966873,
+          "p95_ms": 67.98294559121132,
+          "mean_ms": 60.93825027346611,
+          "min_ms": 57.33954161405563,
+          "n": 5,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 174.10346493124962,
+          "p95_ms": 184.1488093137741,
+          "mean_ms": 175.0560238957405,
+          "min_ms": 166.64404049515724,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "rtmlib input",
+      "case": "N=1, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 1.0278448462486267,
+          "p95_ms": 1.0366929695010185,
+          "mean_ms": 1.0244295001029968,
+          "min_ms": 0.9986311197280884,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 1.8528066575527191,
+          "p95_ms": 1.8698174506425858,
+          "mean_ms": 1.8429554998874664,
+          "min_ms": 1.7982646822929382,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "transformers input",
+      "case": "N=1, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 1.6235578805208206,
+          "p95_ms": 1.855361647903919,
+          "mean_ms": 1.6461733728647232,
+          "min_ms": 1.4827661216259003,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 8.072439581155777,
+          "p95_ms": 8.552741445600986,
+          "mean_ms": 8.061208203434944,
+          "min_ms": 7.401399314403534,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "rtmlib input",
+      "case": "N=8, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 4.606045782566071,
+          "p95_ms": 4.918869398534298,
+          "mean_ms": 4.6417441219091415,
+          "min_ms": 4.481412470340729,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 11.709338054060936,
+          "p95_ms": 12.366431765258312,
+          "mean_ms": 11.774282902479172,
+          "min_ms": 11.22768223285675,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "transformers input",
+      "case": "N=8, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 8.587278425693512,
+          "p95_ms": 9.045306779444218,
+          "mean_ms": 8.624566718935966,
+          "min_ms": 8.296094834804535,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 51.20072513818741,
+          "p95_ms": 53.57041023671627,
+          "mean_ms": 51.479341089725494,
+          "min_ms": 50.05289614200592,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "rtmlib input",
+      "case": "N=32, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 15.45720361173153,
+          "p95_ms": 15.89774638414383,
+          "mean_ms": 15.513952821493149,
+          "min_ms": 15.23645594716072,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 43.113823980093,
+          "p95_ms": 43.68334021419287,
+          "mean_ms": 42.984261363744736,
+          "min_ms": 41.70021787285805,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "transformers input",
+      "case": "N=32, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 28.4560713917017,
+          "p95_ms": 28.77444475889206,
+          "mean_ms": 28.47445122897625,
+          "min_ms": 28.139866888523102,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 206.8746704608202,
+          "p95_ms": 216.64250642061234,
+          "mean_ms": 208.01143683493137,
+          "min_ms": 201.4310210943222,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "rtmlib input",
+      "case": "N=128, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 79.55831475555897,
+          "p95_ms": 297.45752178132506,
+          "mean_ms": 123.02348017692566,
+          "min_ms": 76.96173712611198,
+          "n": 10,
+          "noisy": true
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 191.12027622759342,
+          "p95_ms": 192.7561517804861,
+          "mean_ms": 190.68540446460247,
+          "min_ms": 186.3839589059353,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "transformers input",
+      "case": "N=128, 256x192",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 127.1650530397892,
+          "p95_ms": 180.42548112571237,
+          "mean_ms": 141.1372061818838,
+          "min_ms": 119.07506361603737,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 866.0971373319626,
+          "p95_ms": 894.8944587260485,
+          "mean_ms": 867.4583334475756,
+          "min_ms": 841.5632024407387,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_simcc",
+      "case": "N=1, K=133",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 0.47952495515346527,
+          "p95_ms": 0.49983784556388855,
+          "mean_ms": 0.4783984273672104,
+          "min_ms": 0.45914947986602783,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 0.3111734986305237,
+          "p95_ms": 0.3497390076518058,
+          "mean_ms": 0.3180455416440964,
+          "min_ms": 0.3001019358634949,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_simcc",
+      "case": "N=8, K=133",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 2.027450129389763,
+          "p95_ms": 2.087141014635563,
+          "mean_ms": 2.0305167883634567,
+          "min_ms": 1.97518989443779,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 1.5165656805038452,
+          "p95_ms": 1.5814904123544693,
+          "mean_ms": 1.511337235569954,
+          "min_ms": 1.4472566545009613,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_simcc",
+      "case": "N=32, K=133",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 6.647191941738129,
+          "p95_ms": 6.838907301425934,
+          "mean_ms": 6.690917909145355,
+          "min_ms": 6.559040397405624,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 5.20726665854454,
+          "p95_ms": 5.356416292488575,
+          "mean_ms": 5.235235020518303,
+          "min_ms": 5.128838121891022,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_simcc",
+      "case": "N=128, K=133",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 26.87995135784149,
+          "p95_ms": 27.43697091937065,
+          "mean_ms": 26.918314769864082,
+          "min_ms": 26.440348476171494,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 22.908976301550865,
+          "p95_ms": 23.085931688547134,
+          "mean_ms": 22.876930236816406,
+          "min_ms": 22.34051376581192,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose rtmlib rule",
+      "case": "N=1, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 1.244114711880684,
+          "p95_ms": 1.331821270287037,
+          "mean_ms": 1.2499161064624786,
+          "min_ms": 1.1783204972743988,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 1.103552058339119,
+          "p95_ms": 1.2925097718834875,
+          "mean_ms": 1.1203877627849579,
+          "min_ms": 1.0015256702899933,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose transformers rule",
+      "case": "N=1, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 2.205468714237213,
+          "p95_ms": 2.272743359208107,
+          "mean_ms": 2.186599001288414,
+          "min_ms": 2.0746029913425446,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 2.5429949164390564,
+          "p95_ms": 2.643771469593048,
+          "mean_ms": 2.5456707924604416,
+          "min_ms": 2.4243220686912537,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose rtmlib rule",
+      "case": "N=8, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 6.373723968863487,
+          "p95_ms": 6.57376553863287,
+          "mean_ms": 6.383758038282394,
+          "min_ms": 6.207533180713654,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 6.332604214549065,
+          "p95_ms": 6.497655250132084,
+          "mean_ms": 6.324754282832146,
+          "min_ms": 6.04117289185524,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose transformers rule",
+      "case": "N=8, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 13.906387612223625,
+          "p95_ms": 14.318235404789448,
+          "mean_ms": 13.92282322049141,
+          "min_ms": 13.406548649072647,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 17.990760505199432,
+          "p95_ms": 18.843340687453747,
+          "mean_ms": 18.13339628279209,
+          "min_ms": 17.5284743309021,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose rtmlib rule",
+      "case": "N=32, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 23.335261270403862,
+          "p95_ms": 23.8950589671731,
+          "mean_ms": 23.367798700928688,
+          "min_ms": 22.922277450561523,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 23.424360901117325,
+          "p95_ms": 24.403427354991436,
+          "mean_ms": 23.57870303094387,
+          "min_ms": 22.929616272449493,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_vitpose transformers rule",
+      "case": "N=32, K=17, 64x48",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 53.37236076593399,
+          "p95_ms": 56.17207698523998,
+          "mean_ms": 53.540605306625366,
+          "min_ms": 49.91273954510689,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 71.15662470459938,
+          "p95_ms": 73.24653938412666,
+          "mean_ms": 71.44261300563812,
+          "min_ms": 70.03974169492722,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_rtmo",
+      "case": "N=2000, K=17, score_thr 0.7",
+      "stats": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 1.1493861675262451,
+          "p95_ms": 1.208745315670967,
+          "mean_ms": 1.1577174067497253,
+          "min_ms": 1.1082030832767487,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess": {
+          "median_ms": 8.601956069469452,
+          "p95_ms": 8.85927677154541,
+          "mean_ms": 8.62237811088562,
+          "min_ms": 8.398439735174179,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "full",
+      "name": "decode_rtmo",
+      "case": "N=8400, K=17, score_thr 0.7",
+      "stats": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 6.489776074886322,
+          "p95_ms": 6.978430971503258,
+          "mean_ms": 6.57402016222477,
+          "min_ms": 6.345607340335846,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess": {
+          "median_ms": 26.83468535542488,
+          "p95_ms": 27.88310796022415,
+          "mean_ms": 26.898182556033134,
+          "min_ms": 26.316754519939423,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    }
+  ]
+}

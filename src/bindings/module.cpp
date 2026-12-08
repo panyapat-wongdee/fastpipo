@@ -18,6 +18,7 @@
 #include "fastpipo/algorithms/fusion_nd.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
+#include "fastpipo/algorithms/tv_nms.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/masks/bilinear.hpp"
@@ -357,6 +358,20 @@ nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, Index
                            weights.data(), static_cast<SelectMode>(mode));
     }
     return nb::make_tuple(wrap(std::move(r.scores), {n}), wrap(std::move(r.layout), {n}));
+}
+
+template <typename T>
+nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
+    const std::size_t n = boxes.shape(0);
+    if (scores.shape(0) != n)
+        throw std::invalid_argument("boxes and scores must have the same length");
+    std::vector<std::int64_t> keep, by;
+    {
+        nb::gil_scoped_release release;
+        keep = tv_nms<T>(boxes.data(), scores.data(), n, threshold, &by);
+    }
+    const std::size_t k = keep.size();
+    return nb::make_tuple(wrap(std::move(keep), {k}), wrap(std::move(by), {n}));
 }
 
 template <typename T>
@@ -1022,6 +1037,10 @@ NB_MODULE(_core, m) {
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("i"), nb::arg("j"), nb::arg("weights"),
           nb::arg("mode") = 0);
+    m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("threshold"));
+    m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("threshold"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("iou_thr"), nb::arg("pair_search") = 0,
           nb::arg("order").none() = nb::none());

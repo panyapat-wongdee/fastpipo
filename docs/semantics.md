@@ -606,3 +606,20 @@ There is no reference for decoding masks of a cropped input, so this rule is Fas
 - `CompactMask` (`compact_mask_iou_batch`): the same counts and the same scalar formulas, with pairs whose bounding boxes do not overlap left at 0; the result is float64 and equal to the dense one (the golden tests check both against `mask_iou_batch`).
 - FastPiPo counts the intersection of every pair on the crops (`cross_overlaps`): the crop rectangles are intersected, then the overlapping rows are ANDed eight bytes at a time. Pairs with disjoint rectangles need no pixel work. Dense input is converted to crops first (`CropMasks.from_dense`).
 - N = 0 or M = 0 gives an empty float64 matrix. `out=` follows the rules of `fpp.box_iou` with dtype float64.
+
+## v0.13 decoding rules (verified on torch 2.11, torchvision 0.26.0; probes in `benchmarks/python/probe_decode.py`)
+
+### Probed tie orders and comparisons
+
+- `torchvision.ops.nms` (CPU): scores are sorted descending with a **stable** sort (equal scores keep input order, probe: 5,000 scores rounded to 1/8 give exactly the stable order). `torch.sort(descending=True)` without `stable=True` is not stable, so the kernel is not a plain `torch.sort`. FastPiPo's kernel orders by `(-score, input index)`.
+- A box suppresses a later one when `double(iou) > threshold`, where `iou` is float32 for float32 boxes. IoU equal to the threshold keeps both boxes. A float32 IoU of 0.2 (`0.20000000298023224` as a double) is kept at a threshold of exactly that double and suppressed at the next double below.
+- Areas are `(x2 - x1) * (y2 - y1)` without clamping; the overlap width and height are `max(0, ...)`. Inverted boxes enter the IoU with their unclamped (possibly positive) areas, so `FastPiPo` runs the kernel as written and does not clamp.
+- `batched_nms`: both branches of torchvision 0.26.0 give the coordinate-trick result on CPU for 3,999, 4,000 and 4,001 boxes (the vanilla branch is the per-class loop; its keep set is equal). The trick uses `offsets = class * (boxes.max() + 1)` in the box dtype.
+- `torch.max(dim)` returns the first index on ties; `torch.where(cond)` on `(n, nc)` is row-major (anchor, then class ascending).
+- **`torch.topk` and `torch.argsort(descending=True)` are not stable and their order on ties is not reproducible** (probes on 200,000 values rounded to 1/16 differ from the stable order for k = 100, 1,000 and 5,000; the small case `[0.5, 0.9, 0.5, 0.9, 0.5, 0.1, 0.9]` with k = 4 returns `[3, 6, 1, 4]`). FastPiPo orders ties by ascending index. A tie at a top-k, `max_nms` or `max_det` cut is "ambiguous" in the golden tests (counted, not a failure).
+
+### Activation tolerance
+
+- `1 / (1 + exp(-x))` in float32 NumPy vs `torch.sigmoid`: at most 4 ulp on 2,000,000 values in [-12, 12]. `S_SIGMOID = 4`.
+- Max-subtracted float32 NumPy softmax vs `torch.softmax`: at most 7 ulp over 92 classes and 6 over 81 classes. `S_SOFTMAX = 8` (rounded up to an even number).
+- Both are below the cap of 16 ulp.

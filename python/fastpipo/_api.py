@@ -12,7 +12,7 @@ import numpy.typing as npt
 from ._masks import CropMasks
 from . import _types
 from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_bool, check_option, check_real, check_threshold
+from ._checks import check_bool, check_int, check_option, check_real, check_threshold
 from ._result import Groups, MergeResult, permute_rows, with_keeper
 
 _log = logging.getLogger("fastpipo")
@@ -467,6 +467,87 @@ def nmm(
     )
 
 
+def _tv_core(b, s, threshold):
+    """torchvision's NMS kernel on validated arrays: ``(keep, suppressed_by)``, both int64."""
+    if b.shape[0] == 0:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    fn = _core.tv_nms_f32 if b.dtype == np.float32 else _core.tv_nms_f64
+    return fn(b, s, threshold)
+
+
+def _tv_batched(b, s, c, threshold):
+    """``torchvision.ops.batched_nms`` on validated arrays: ``(keep, suppressed_by)``.
+
+    Up to 1,000 boxes (4,000 numbers, torchvision's CPU limit) the classes are separated by the
+    coordinate trick, ``offset = float(class) * (boxes.max() + 1)`` in the box dtype, and one NMS runs. Above it
+    each class runs its own NMS and the keepers are sorted by score descending (ties by input index).
+    """
+    n = b.shape[0]
+    if c is None or n == 0:
+        return _tv_core(b, s, threshold)
+    if b.size <= 4000:
+        offsets = c.astype(b.dtype) * (b.max() + b.dtype.type(1))
+        return _tv_core(np.ascontiguousarray(b + offsets[:, None]), s, threshold)
+    keep_mask = np.zeros(n, np.bool_)
+    by = np.full(n, -1, np.int64)
+    for cls in np.unique(c):
+        idx = np.flatnonzero(c == cls)
+        keep_c, by_c = _tv_core(np.ascontiguousarray(b[idx]), np.ascontiguousarray(s[idx]), threshold)
+        keep_mask[idx[keep_c]] = True
+        sup = by_c >= 0
+        by[idx[sup]] = idx[by_c[sup]]
+    kept = np.flatnonzero(keep_mask)
+    order = np.argsort(-s[kept], kind="stable")
+    return kept[order].astype(np.int64), by
+
+
+def tv_batched_nms(boxes, scores, class_ids, threshold) -> np.ndarray:
+    """Kept input indices in ``torchvision.ops.batched_nms`` order (``ops.nms`` when ``class_ids`` is None).
+
+    Internal entry point of the decoders; arrays are already validated float32/float64 C-contiguous.
+    """
+    return _tv_batched(boxes, scores, class_ids, threshold)[0]
+
+
+def _tv_groups(keep, by, s) -> Groups:
+    """CSR groups of a torchvision NMS: the rows each keeper suppressed, in rank order."""
+    k = keep.shape[0]
+    sup = np.flatnonzero(by >= 0)
+    sup = sup[np.argsort(-s[sup], kind="stable")]
+    pos_of = np.full(by.shape[0], -1, np.int64)
+    pos_of[keep] = np.arange(k, dtype=np.int64)
+    owner = pos_of[by[sup]]
+    members = sup[np.argsort(owner, kind="stable")]
+    indptr = np.zeros(k + 1, np.int64)
+    np.cumsum(np.bincount(owner, minlength=k), out=indptr[1:])
+    return with_keeper(keep, indptr, members.astype(np.int64), np.zeros(members.shape[0], np.bool_))
+
+
+def _nms_torchvision(boxes, scores, class_ids, threshold, metric, class_agnostic, masks) -> MergeResult:
+    if masks is not None:
+        raise ValueError("semantics='torchvision' does not take masks=")
+    _reject_nd(boxes, "nms")
+    if _is_oriented(boxes):
+        raise ValueError("semantics='torchvision' supports (N, 4) boxes only, not oriented boxes (N, 4, 2)")
+    if metric is not None and check_option(metric, "metric", tuple(_METRICS), lower=True) != "iou":
+        raise ValueError("semantics='torchvision' has the IoU metric only; use metric='iou' (or None)")
+    threshold = check_threshold(threshold)
+    class_agnostic = check_bool(class_agnostic, "class_agnostic")
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    s = _prepare_scores(scores, n, b.dtype)
+    c = _prepare_class_ids(class_ids, n)
+    _check_finite(b, s)
+    keep, by = _tv_batched(b, s, None if class_agnostic else c, threshold)
+    return MergeResult(
+        boxes=np.ascontiguousarray(b[keep]),
+        scores=np.ascontiguousarray(s[keep]),
+        class_ids=np.zeros(keep.shape[0], np.int64) if c is None else np.ascontiguousarray(c[keep]),
+        keep=keep,
+        groups=_tv_groups(keep, by, s),
+    )
+
+
 def nms(
     boxes: npt.ArrayLike,
     scores: npt.ArrayLike,
@@ -475,8 +556,9 @@ def nms(
     threshold: float = 0.5,
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
-    semantics: _types.Semantics | None = None,
+    semantics: _types.NmsSemantics | None = None,
     masks: npt.ArrayLike | CropMasks | None = None,
+    max_det: int | None = None,
 ) -> MergeResult:
     """Non-maximum suppression. Returns the kept rows and, in ``groups``, the boxes each keeper suppressed.
 
@@ -485,20 +567,38 @@ def nms(
     different classes never suppress each other unless ``class_agnostic`` is true. Use ``.keep`` for
     the input indices of the kept boxes.
 
+    ``semantics="torchvision"`` reproduces ``torchvision.ops.batched_nms`` (``ops.nms`` for ``class_agnostic`` or
+    without class ids) for ``(N, 4)`` boxes with the IoU metric: a box is suppressed when its IoU is strictly above
+    the threshold, rows are ordered by score descending with ties by input index, and the class-aware path follows
+    both branches of torchvision (class offset up to 1,000 boxes, one NMS per class above). ``masks=``, oriented
+    boxes and ``metric="ios"`` raise ``ValueError``.
+
+    ``max_det`` keeps at most that many rows (the first ones in the row order of the semantics); ``None`` keeps
+    all. The groups of the dropped rows are dropped with them.
+
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
     ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
 
     Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
     For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
     """
-    return _merge_impl(
-        "nms",
-        boxes,
-        scores,
-        class_ids,
-        threshold=threshold,
-        metric=metric,
-        class_agnostic=class_agnostic,
-        semantics=semantics,
-        masks=masks,
-    )
+    if max_det is not None:
+        max_det = check_int(max_det, "max_det", 1)
+    if isinstance(semantics, str) and semantics == "torchvision":
+        r = _nms_torchvision(boxes, scores, class_ids, threshold, metric, class_agnostic, masks)
+        r = without_classes(r, class_ids)
+    else:
+        r = _merge_impl(
+            "nms",
+            boxes,
+            scores,
+            class_ids,
+            threshold=threshold,
+            metric=metric,
+            class_agnostic=class_agnostic,
+            semantics=semantics,
+            masks=masks,
+        )
+    if max_det is not None and r.keep.shape[0] > max_det:
+        r = permute_rows(r, np.arange(max_det, dtype=np.int64))
+    return r

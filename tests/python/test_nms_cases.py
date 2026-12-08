@@ -135,3 +135,96 @@ def test_merge_tiles_nms():
     assert r.boxes.tolist() == [[5, 0, 15, 10]]
     assert r.groups.indices.tolist() == [0, 1]
     assert r.groups.merged.tolist() == [True, False]
+
+
+# ---- semantics="torchvision" and max_det (v0.13) ----
+
+
+def test_torchvision_semantics_keeps_both_at_equality():
+    assert nms([A, HALF], [0.9, 0.8], semantics="torchvision").tolist() == [0, 1]
+    assert nms([A, [0, 0, 10, 6]], [0.9, 0.8], semantics="torchvision").tolist() == [0]
+
+
+def test_torchvision_semantics_orders_by_score_then_input_index():
+    boxes = [A, FAR, [200, 200, 210, 210]]
+    assert nms(boxes, [0.5, 0.9, 0.5], semantics="torchvision").tolist() == [1, 0, 2]
+    # equal scores of different classes follow the input order, not the class id
+    assert nms(boxes, [0.5, 0.5, 0.5], [2, 1, 0], semantics="torchvision").tolist() == [0, 1, 2]
+
+
+def test_torchvision_semantics_groups_list_suppressed_rows_by_rank():
+    boxes = [A, [0, 0, 10, 9], [0, 0, 10, 8], FAR]
+    r = fpp.nms(
+        np.array(boxes, np.float32), np.array([0.9, 0.7, 0.8, 0.6], np.float32), semantics="torchvision"
+    )
+    assert r.keep.tolist() == [0, 3]
+    assert r.groups.indptr.tolist() == [0, 3, 4]
+    assert r.groups.indices.tolist() == [0, 2, 1, 3]
+    assert r.groups.merged.tolist() == [True, False, False, True]
+
+
+def test_torchvision_semantics_class_aware_and_agnostic():
+    boxes = [A, A]
+    assert nms(boxes, [0.9, 0.8], [0, 1], semantics="torchvision").tolist() == [0, 1]
+    assert nms(boxes, [0.9, 0.8], [0, 1], class_agnostic=True, semantics="torchvision").tolist() == [0]
+
+
+def test_torchvision_semantics_vanilla_branch_above_1000_boxes():
+    # more than 1,000 boxes (4,000 numbers): torchvision switches from the coordinate trick to a per-class loop
+    n = 1100
+    boxes = np.zeros((n, 4), np.float32)
+    boxes[:, 0] = np.arange(n) * 3.0
+    boxes[:, 2] = boxes[:, 0] + 10
+    boxes[:, 3] = 10
+    scores = np.linspace(1, 0.1, n).astype(np.float32)
+    classes = (np.arange(n) % 3).astype(np.int64)
+    r = fpp.nms(boxes, scores, classes, semantics="torchvision")
+    assert r.keep.shape[0] > 0 and np.all(np.diff(r.scores) <= 0)
+    assert r.keep.tolist() == sorted(r.keep.tolist(), key=lambda i: (-scores[i], i))
+
+
+def test_torchvision_semantics_empty_and_validation():
+    r = fpp.nms(np.zeros((0, 4), np.float32), np.zeros(0, np.float32), semantics="torchvision")
+    assert r.keep.shape == (0,) and r.groups.indptr.tolist() == [0]
+    corners = np.zeros((2, 4, 2), np.float32)
+    with pytest.raises(ValueError, match="torchvision"):
+        fpp.nms(corners, np.ones(2, np.float32), semantics="torchvision")
+    with pytest.raises(ValueError, match="torchvision"):
+        fpp.nms(np.zeros((2, 4), np.float32), np.ones(2, np.float32), semantics="torchvision",
+                masks=np.zeros((2, 4, 4), bool))
+    with pytest.raises(ValueError, match="iou"):
+        fpp.nms(np.zeros((2, 4), np.float32), np.ones(2, np.float32), semantics="torchvision", metric="ios")
+    with pytest.raises(ValueError, match="semantics"):
+        fpp.greedy_nmm(np.zeros((2, 4), np.float32), np.ones(2, np.float32), semantics="torchvision")
+
+
+def test_torchvision_semantics_float64_and_nan():
+    b = np.array([A, HALF], np.float64)
+    assert fpp.nms(b, np.array([0.9, 0.8]), semantics="torchvision").keep.tolist() == [0, 1]
+    with pytest.raises(ValueError, match="NaN"):
+        fpp.nms(b, np.array([0.9, np.nan]), semantics="torchvision")
+
+
+@pytest.mark.parametrize("bad, exc", [(0, ValueError), (-1, ValueError), (True, TypeError), (1.5, TypeError)])
+def test_max_det_validation(bad, exc):
+    with pytest.raises(exc):
+        fpp.nms(np.zeros((1, 4), np.float32), np.ones(1, np.float32), max_det=bad)
+
+
+@pytest.mark.parametrize("semantics", ["sahi", "supervision", "torchvision"])
+def test_max_det_is_a_prefix_of_the_uncapped_result(semantics):
+    rng = np.random.default_rng(0)
+    xy = rng.random((60, 2), dtype=np.float32) * 200
+    boxes = np.concatenate([xy, xy + 20], 1).astype(np.float32)
+    scores = rng.random(60, dtype=np.float32)
+    classes = rng.integers(0, 3, 60)
+    full = fpp.nms(boxes, scores, classes, semantics=semantics)
+    assert full.keep.shape[0] > 5
+    cut = fpp.nms(boxes, scores, classes, semantics=semantics, max_det=5)
+    assert cut.keep.tolist() == full.keep[:5].tolist()
+    assert np.array_equal(cut.boxes, full.boxes[:5]) and np.array_equal(cut.class_ids, full.class_ids[:5])
+    members = full.groups.indptr[5]
+    assert cut.groups.indptr.tolist() == full.groups.indptr[:6].tolist()
+    assert cut.groups.indices.tolist() == full.groups.indices[:members].tolist()
+    big = fpp.nms(boxes, scores, classes, semantics=semantics, max_det=10_000)
+    assert big.keep.tolist() == full.keep.tolist()

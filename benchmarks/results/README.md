@@ -7,6 +7,7 @@
 | `v0.1/` | v0.1: NMS, NMM, supervision adapter (function level and end to end), multi-level grid |
 | `v0.8/` | v0.8: mask NMS / NMM / soft-NMS, mask decoders, supervision adapter and SAHI drop-in with masks, end to end with a segmentation model |
 | `v0.12/` | v0.12: pairwise `box_iou` / `mask_iou` against supervision, nearest resize modes against torch and cv2, crop windows of `resize_masks(output="crop")` |
+| `v0.13/` | v0.13: the score scans, torchvision's NMS rule and every decoder against Ultralytics, transformers and torchvision on generated raw tensors (no level 3) |
 
 Each directory has a README with setup, protocol, results and their limits, plus the raw JSON.
 All numbers come from one shared machine and are labeled as such.

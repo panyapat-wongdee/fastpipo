@@ -96,6 +96,12 @@ class Preprocessor:
         self._channels = _OUT_CHANNELS[output_order]
         self._src = _SRC_CHANNELS[(input_order, output_order)]
 
+        self._f64 = self.normalize.arithmetic == "float64"
+        if self._f64 and (dtype != "float32" or quantize is not None):
+            raise ValueError(
+                "Normalize(arithmetic='float64') needs dtype='float32' and no quantize "
+                "(the result is the float64 value rounded once to float32)"
+            )
         if self.normalize.is_per_image:
             self._consts = None
             raw = False
@@ -103,6 +109,8 @@ class Preprocessor:
             self._consts = self.normalize.constants(self._channels)
             d, m, s = self._consts
             raw = bool((d == 1).all() and (m == 0).all() and (s == 1).all())
+            if self._f64:
+                self._consts = self.normalize.constants64(self._channels)
         self._raw = raw
         if dtype == "int8" and quantize is None:
             raise ValueError("dtype='int8' needs quantize=fpp.Quantize(scale, zero_point)")
@@ -241,6 +249,11 @@ class Preprocessor:
 
     def __call__(self, images: Any, *, out: np.ndarray | None = None) -> tuple[np.ndarray, BatchMeta]:
         arrays, labels = self._inspect(images)
+        if self._f64 and arrays and arrays[0].dtype != np.uint8:
+            raise ValueError(
+                f"Normalize(arithmetic='float64') needs uint8 input, got {arrays[0].dtype} "
+                "(the crops of rtmlib and transformers are uint8)"
+            )
         geoms = [self.resize.geometry(a.shape[0], a.shape[1]) for a in arrays]
         H, W = self._batch_size(geoms)
         shape = self._shape(len(arrays), (H, W))
@@ -296,7 +309,7 @@ class Preprocessor:
             if self.dtype == "float16":
                 dst = dst.view(np.uint16)
             kernel(valid, dst, top, left, list(self._src), div.tolist(), mean.tolist(), std.tolist(), pad_out,
-                   q is not None, q.scale if q else 1.0, q.zero_point if q else 0, self.layout == "nchw")
+                   q is not None, q.scale if q else 1.0, q.zero_point if q else 0, self.layout == "nchw", self._f64)
             h, w = a.shape[:2]
             rh, rw = g.resized_shape
             return ImageMeta((h, w), (rh, rw), (rw / w, rh / h), g.crop, (left, top, right + bw, bottom + bh),

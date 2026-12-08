@@ -191,3 +191,100 @@ def test_zero_point_must_fit_a_32_bit_integer():
     for z in (2**40, -(2**40)):
         with pytest.raises(ValueError, match="zero_point"):
             Quantize(1.0, z)
+
+
+# ---- v0.15: float64 arithmetic and the transformers constants --------------------------------------------------------
+
+RTMLIB_MEAN = (123.675, 116.28, 103.53)
+RTMLIB_STD = (58.395, 57.12, 57.375)
+
+
+def _all_values_image():
+    v = np.arange(256, dtype=np.uint8)
+    return np.stack([v, v, v], axis=1).reshape(1, 256, 3).copy()
+
+
+def test_arithmetic_float64_all_uint8():
+    from fastpipo import Preprocessor
+
+    pre = Preprocessor(
+        resize=None,
+        normalize=Normalize(1.0, RTMLIB_MEAN, RTMLIB_STD, arithmetic="float64"),
+        input_order="bgr",
+        output_order="bgr",
+        layout="nhwc",
+    )
+    out, _ = pre([_all_values_image()])
+    x = np.arange(256, dtype=np.uint8)[:, None] * np.ones(3, dtype=np.uint8)
+    want = ((x - np.array(RTMLIB_MEAN)) / np.array(RTMLIB_STD)).astype(np.float32)
+    np.testing.assert_array_equal(out[0, 0], want)
+    plain = Preprocessor(resize=None, normalize=Normalize(1.0, RTMLIB_MEAN, RTMLIB_STD), input_order="bgr", output_order="bgr", layout="nhwc")
+    assert (plain(_all_values_image())[0][0, 0] != want).any()  # float32 arithmetic differs in the last bit
+
+
+def test_arithmetic_default_unchanged():
+    n = Normalize(255, 0.5, 0.5)
+    assert n.arithmetic == "float32"
+    assert n == Normalize(255, 0.5, 0.5, arithmetic="float32")
+    assert n != Normalize(255, 0.5, 0.5, arithmetic="float64")
+    assert Normalize.preset("imagenet", "rgb").arithmetic == "float32"
+
+
+def test_arithmetic_validation():
+    from fastpipo import Preprocessor
+
+    with pytest.raises(ValueError):
+        Normalize(arithmetic="float16")
+    with pytest.raises(TypeError):
+        Normalize(arithmetic=64)
+    n64 = Normalize(1.0, 0.5, 2.0, arithmetic="float64")
+    kw = dict(resize=None, input_order="rgb", output_order="rgb")
+    img16 = np.zeros((2, 2, 3), np.uint16)
+    imgf = np.zeros((2, 2, 3), np.float32)
+    with pytest.raises(ValueError, match="uint16"):
+        Preprocessor(normalize=n64, **kw)([img16])
+    with pytest.raises(ValueError, match="float32"):
+        Preprocessor(normalize=n64, **kw)([imgf])
+    with pytest.raises(ValueError, match="float64"):
+        Preprocessor(normalize=n64, dtype="float16", **kw)
+    with pytest.raises(ValueError, match="float64"):
+        Preprocessor(normalize=n64, dtype="int8", quantize=Quantize(0.1, 0), **kw)
+    with pytest.raises(TypeError):  # presets and per-image statistics keep float32: no keyword
+        Normalize.per_image(arithmetic="float64")  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        Normalize.preset("imagenet", "rgb", arithmetic="float64")  # type: ignore[call-arg]
+
+
+def test_arithmetic_dict_round_trip():
+    n = Normalize(1.0, RTMLIB_MEAN, RTMLIB_STD, arithmetic="float64")
+    d = n.to_dict()
+    assert d["arithmetic"] == "float64"
+    assert Normalize.from_dict(d) == n
+    old = {"kind": "constant", "divisor": 255.0, "mean": 0.5, "std": 0.5}  # dicts written before v0.15
+    assert Normalize.from_dict(old) == Normalize(255.0, 0.5, 0.5)
+    assert "arithmetic" not in Normalize(255.0, 0.5, 0.5).to_dict() or Normalize(255.0, 0.5, 0.5).to_dict()["arithmetic"] == "float32"
+
+
+def test_float64_pad_value_uses_the_float64_expression():
+    from fastpipo import Letterbox, Preprocessor
+
+    n = Normalize(1.0, RTMLIB_MEAN, RTMLIB_STD, arithmetic="float64")
+    pre = Preprocessor(resize=Letterbox(8, pad_value=114), normalize=n, input_order="bgr", output_order="bgr", layout="nhwc")
+    out, _ = pre([np.zeros((2, 4, 3), np.uint8)])
+    want = ((np.float64(114) - np.array(RTMLIB_MEAN)) / np.array(RTMLIB_STD)).astype(np.float32)
+    np.testing.assert_array_equal(out[0, 0, 0], want)
+
+
+def test_transformers_constants():
+    mean, std, rf = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225), 1 / 255
+    n = Normalize.transformers(mean, std)
+    div, m, s = n.constants(3)
+    fused = np.float32(1 / rf)
+    np.testing.assert_array_equal(div, np.ones(3, np.float32))
+    np.testing.assert_array_equal(m, (np.asarray(mean, np.float32) * fused).astype(np.float32))
+    np.testing.assert_array_equal(s, (np.asarray(std, np.float32) * fused).astype(np.float32))
+    assert n.arithmetic == "float32"
+    n2 = Normalize.transformers(mean, std, rescale_factor=1 / 127.5)
+    np.testing.assert_array_equal(n2.constants(3)[1], (np.asarray(mean, np.float32) * np.float32(1 / (1 / 127.5))).astype(np.float32))
+    with pytest.raises(ValueError):
+        Normalize.transformers(mean, std, rescale_factor=0.0)

@@ -722,7 +722,11 @@ void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
              nb::ndarray<Out, nb::ndim<3>, nb::c_contig, nb::device::cpu> dst, long off_y,
              long off_x, std::vector<int> src_channel, std::vector<double> divisor,
              std::vector<double> mean, std::vector<double> stdv, std::vector<double> pad,
-             bool quantize, double q_scale, int q_zero_point, bool nchw) {
+             bool quantize, double q_scale, int q_zero_point, bool nchw, bool f64_arith) {
+    if (f64_arith && !std::is_same_v<In, std::uint8_t>)
+        throw std::invalid_argument("float64 arithmetic needs uint8 input");
+    if (f64_arith && !std::is_same_v<Out, float>)
+        throw std::invalid_argument("float64 arithmetic needs float32 output");
     const std::size_t C = src_channel.size();
     if (C < 1 || C > 4) throw std::invalid_argument("src_channel must have 1 to 4 entries");
     if (divisor.size() != C || mean.size() != C || stdv.size() != C || pad.size() != C)
@@ -746,12 +750,16 @@ void pack_py(nb::ndarray<const In, nb::ndim<3>, nb::device::cpu> src,
     p.q_scale = static_cast<float>(q_scale);
     p.q_zero_point = q_zero_point;
     p.nchw = nchw;
+    p.f64_arith = f64_arith;
     Out padv[4];
     for (std::size_t k = 0; k < C; ++k) {
         p.src_channel[k] = src_channel[k];
         p.divisor[k] = static_cast<float>(divisor[k]);
         p.mean[k] = static_cast<float>(mean[k]);
         p.stdv[k] = static_cast<float>(stdv[k]);
+        p.divisor64[k] = divisor[k];
+        p.mean64[k] = mean[k];
+        p.stdv64[k] = stdv[k];
         padv[k] = pack_pad_value<Out>(pad[k]);
     }
     const int ih = checked_i32(static_cast<std::int64_t>(h), "image height");
@@ -774,7 +782,7 @@ void def_pack(nb::module_& m, const char* name) {
     m.def(name, &pack_py<In, Out>, nb::arg("src"), nb::arg("dst"), nb::arg("off_y"),
           nb::arg("off_x"), nb::arg("src_channel"), nb::arg("divisor"), nb::arg("mean"),
           nb::arg("std"), nb::arg("pad"), nb::arg("quantize"), nb::arg("q_scale"),
-          nb::arg("q_zero_point"), nb::arg("nchw"));
+          nb::arg("q_zero_point"), nb::arg("nchw"), nb::arg("f64_arith") = false);
 }
 
 using BoolCube = nb::ndarray<const bool, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu>;

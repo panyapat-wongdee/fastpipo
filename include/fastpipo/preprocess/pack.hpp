@@ -35,6 +35,14 @@ struct PackParams {
     float q_scale = 1.f;
     int q_zero_point = 0;
     bool nchw = true;
+    // v0.15: uint8 input only. With f64_arith the table is built as
+    //   float((double(v) / divisor64[k] - mean64[k]) / stdv64[k])
+    // (the arithmetic of rtmlib, which normalizes with float64 constants and casts once). The float
+    // fields above are ignored for the table in that case.
+    bool f64_arith = false;
+    double divisor64[4] = {1.0, 1.0, 1.0, 1.0};
+    double mean64[4] = {0.0, 0.0, 0.0, 0.0};
+    double stdv64[4] = {1.0, 1.0, 1.0, 1.0};
 };
 
 // float32 -> IEEE 754 binary16 bits, round to nearest even; overflow gives inf, NaN becomes a quiet
@@ -335,8 +343,12 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
         Out table[4][256];
         for (int k = 0; k < C; ++k) {
             const float d = p.divisor[k], m = p.mean[k], s = p.stdv[k];
+            const double d64 = p.divisor64[k], m64 = p.mean64[k], s64 = p.stdv64[k];
             for (int v = 0; v < 256; ++v)
-                table[k][v] = detail::convert<Out>((static_cast<float>(v) / d - m) / s, quant);
+                table[k][v] = detail::convert<Out>(
+                    p.f64_arith ? static_cast<float>((static_cast<double>(v) / d64 - m64) / s64)
+                                : (static_cast<float>(v) / d - m) / s,
+                    quant);
         }
         // Rows outermost, so one source row stays in cache while every output channel reads it.
         for (int y = 0; y < h; ++y) {

@@ -212,3 +212,31 @@ TEST_CASE("pack clamps out-of-range and NaN the same on every path", "[pack]") {
         }
     }
 }
+
+TEST_CASE("pack float64 arithmetic: the table is the double expression rounded once", "[pack]") {
+    std::vector<std::uint8_t> img(256);
+    for (int v = 0; v < 256; ++v) img[v] = static_cast<std::uint8_t>(v);
+    // rtmlib 0.0.16 RTMPose constants, channel 0
+    constexpr double mean = 123.675, stdv = 58.395;
+    PackParams p;
+    p.out_channels = 1;
+    p.src_channel[0] = 0;
+    p.mean[0] = static_cast<float>(mean);
+    p.stdv[0] = static_cast<float>(stdv);
+    p.f64_arith = true;
+    p.divisor64[0] = 1.0;
+    p.mean64[0] = mean;
+    p.stdv64[0] = stdv;
+    const float pad[1] = {0.f};
+    std::vector<float> got(256), f32(256);
+    pack<std::uint8_t, float>(img.data(), 256, 1, 1, 1, 256, got.data(), 1, 256, 0, 0, pad, p);
+    p.f64_arith = false;
+    pack<std::uint8_t, float>(img.data(), 256, 1, 1, 1, 256, f32.data(), 1, 256, 0, 0, pad, p);
+    int differs = 0;
+    for (int v = 0; v < 256; ++v) {
+        const float want = static_cast<float>((static_cast<double>(v) / 1.0 - mean) / stdv);
+        REQUIRE(got[v] == want);
+        differs += got[v] != f32[v];
+    }
+    REQUIRE(differs > 0);
+}

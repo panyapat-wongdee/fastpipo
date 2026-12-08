@@ -40,6 +40,7 @@ PRESETS: dict[str, tuple[float, dict[str, float], dict[str, float]]] = {
     ),
 }
 
+_ARITHMETIC = ("float32", "float64")
 _ORDERS = {"rgb": ("r", "g", "b"), "bgr": ("b", "g", "r"), "gray": None}
 
 
@@ -84,9 +85,13 @@ class Normalize:
     """``y = (x / divisor - mean) / std``; `mean` and `std` are a scalar or a tuple in output order.
 
     Use :meth:`preset` for named value sets and :meth:`per_image` for statistics of each image.
+    ``arithmetic="float32"`` (the default) computes in float32. ``arithmetic="float64"`` computes in float64 and rounds
+    once to float32, which is what rtmlib does with its float64 constants; it needs uint8 input, float32 output and no
+    quantization (the Preprocessor raises ``ValueError`` otherwise).
     """
 
-    def __init__(self, divisor: float = 1.0, mean: Any = 0.0, std: Any = 1.0):
+    def __init__(self, divisor: float = 1.0, mean: Any = 0.0, std: Any = 1.0, *, arithmetic: str = "float32"):
+        self._arithmetic: str = check_option(arithmetic, "arithmetic", _ARITHMETIC)
         d = _clean("divisor", divisor, positive=True)
         if isinstance(d, tuple):
             raise ValueError("divisor must be a single number")
@@ -125,7 +130,32 @@ class Normalize:
         n._eps = e
         return n
 
+    @classmethod
+    def transformers(cls, image_mean: Any, image_std: Any, rescale_factor: float = 1 / 255) -> "Normalize":
+        """The constants transformers' image processors use: rescale and normalize fused into one float32 step.
+
+        ``mean' = float32(float32(mean) * float32(1 / rescale_factor))`` and likewise for the std, applied to raw
+        pixel values (divisor 1), which gives the bits of ``rescale_and_normalize`` (``VitPoseImageProcessor`` and the
+        other torchvision-backend processors).
+        """
+        rf = _clean("rescale_factor", rescale_factor, positive=True)
+        if isinstance(rf, tuple):
+            raise ValueError("rescale_factor must be a single number")
+        fused = np.float32(1.0 / rf)
+
+        def fuse(name: str, v: Any) -> Any:
+            c = _clean(name, v, positive=name == "image_std")
+            items = c if isinstance(c, tuple) else (c,)
+            out = tuple(float(np.float32(np.float32(x) * fused)) for x in items)
+            return out if isinstance(c, tuple) else out[0]
+
+        return cls(1.0, fuse("image_mean", image_mean), fuse("image_std", image_std))
+
     # ---- values -------------------------------------------------------------------------
+
+    @property
+    def arithmetic(self) -> str:
+        return self._arithmetic
 
     @property
     def is_per_image(self) -> bool:
@@ -150,6 +180,26 @@ class Normalize:
             self._expand("mean", self._mean, out_channels),
             self._expand("std", self._std, out_channels),
         )
+
+    def constants64(self, out_channels: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(divisor, mean, std) as float64 arrays of shape ``(out_channels,)``, for ``arithmetic="float64"``."""
+        if self._per_image:
+            raise ValueError("per-image normalization has no constants; use image_constants(valid)")
+        return (
+            np.full(out_channels, self._divisor, dtype=np.float64),
+            np.asarray(self._expand64("mean", self._mean, out_channels)),
+            np.asarray(self._expand64("std", self._std, out_channels)),
+        )
+
+    @staticmethod
+    def _expand64(name: str, v: float | tuple[float, ...], channels: int) -> np.ndarray:
+        if isinstance(v, tuple):
+            if len(v) == 1:
+                v = v * channels
+            if len(v) != channels:
+                raise ValueError(f"{name} has {len(v)} values but the output has {channels} channels")
+            return np.asarray(v, dtype=np.float64)
+        return np.full(channels, v, dtype=np.float64)
 
     def image_constants(self, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(mean, std) float32 ``(C,)`` of an ``(h, w, C)`` array of valid pixels (float64 statistics, ddof 0)."""
@@ -176,7 +226,10 @@ class Normalize:
         def plain(v):
             return list(v) if isinstance(v, tuple) else v
 
-        return {"kind": "constant", "divisor": self._divisor, "mean": plain(self._mean), "std": plain(self._std)}
+        d = {"kind": "constant", "divisor": self._divisor, "mean": plain(self._mean), "std": plain(self._std)}
+        if self._arithmetic != "float32":  # absent key: float32 (dicts written before v0.15 load unchanged)
+            d["arithmetic"] = self._arithmetic
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "Normalize":
@@ -188,7 +241,7 @@ class Normalize:
         def back(v):
             return tuple(v) if isinstance(v, list) else v
 
-        return cls(d["divisor"], back(d["mean"]), back(d["std"]))
+        return cls(d["divisor"], back(d["mean"]), back(d["std"]), arithmetic=d.get("arithmetic", "float32"))
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Normalize) and self.to_dict() == other.to_dict()
@@ -199,7 +252,8 @@ class Normalize:
     def __repr__(self) -> str:
         if self._per_image:
             return f"Normalize.per_image(per_channel={self._per_channel}, eps={self._eps})"
-        return f"Normalize(divisor={self._divisor}, mean={self._mean}, std={self._std})"
+        extra = "" if self._arithmetic == "float32" else f", arithmetic={self._arithmetic!r}"
+        return f"Normalize(divisor={self._divisor}, mean={self._mean}, std={self._std}{extra})"
 
 
 def json_key(d: dict) -> str:

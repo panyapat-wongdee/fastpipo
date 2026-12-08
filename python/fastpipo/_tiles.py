@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Sequence
 from typing import Literal, overload
@@ -27,6 +28,7 @@ from ._api import (
     _run_core_obb,
 )
 from ._checks import check_bool, check_option, check_threshold
+from ._keypoints import _carried, _prepare_real, oks_nms, soft_oks_nms
 from ._fusion import _check_num_models, _empty_fusion, _sv_fusion_rows
 from ._result import FusionResult, Groups, MergeResult, SoftNmsResult
 from ._soft_nms import soft_nms as _soft_nms
@@ -249,9 +251,10 @@ _METHOD_ONLY = {"recheck_match": "nmm", "sigma": "soft_nms", "num_models": "wbf"
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["greedy_nmm", "nmm", "nms"] = "greedy_nmm",
-    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: _types.Metric | None = None,
+    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: _types.TileMetric | None = None,
     class_agnostic: bool = False, semantics: _types.Semantics | None = None, recheck_match: bool | None = None,
     sigma: None = None, num_models: None = None, masks: Sequence | None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None,
 ) -> MergeResult: ...
 
 
@@ -259,9 +262,10 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["soft_nms"], image_shape: tuple[int, int] | None = None,
-    threshold: None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
+    threshold: None = None, metric: _types.TileMetric | None = None, class_agnostic: bool = False,
     semantics: _types.SoftSemantics | None = None, recheck_match: None = None, sigma: float | None = None,
     num_models: None = None, masks: Sequence | None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None,
 ) -> SoftNmsResult: ...
 
 
@@ -272,6 +276,7 @@ def merge_tiles(
     threshold: float | None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
     semantics: _types.FusionSemantics | None = None, recheck_match: None = None, sigma: None = None,
     num_models: int | None = None, masks: Sequence | None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None,
 ) -> FusionResult: ...
 
 
@@ -282,6 +287,7 @@ def merge_tiles(
     threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
     semantics: str | None = None, recheck_match: bool | None = None, sigma: float | None = None,
     num_models: int | None = None, masks: Sequence | None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult: ...
 
 
@@ -291,6 +297,8 @@ def merge_tiles(
     image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
     class_agnostic: bool = False, semantics: str | None = None, recheck_match: bool | None = None,
     sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
+    keypoints: npt.ArrayLike | None = None, sigmas: npt.ArrayLike | None = None,
+    visibility_threshold: float | None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult:
     """Shift per-tile detections to full-image coordinates and merge them.
 
@@ -343,6 +351,22 @@ def merge_tiles(
     moved to the full image ``image_shape=(H, W)`` (taken from a ``Tiles``, required otherwise), clipped at its
     border as ``InferenceSlicer`` does, and decided on pixels as in :func:`fastpipo.nms`. ``result.masks`` holds
     the moved masks of the result rows, dense when every tile entry was dense and a ``CropMasks`` otherwise.
+
+    ``keypoints=`` (``(N, K, D)``, row-aligned with ``boxes``, in tile coordinates) is shifted by the tile offset of
+    its row (the add is done in float64 and cast back to the keypoint dtype; a keypoint at ``(0, 0)``, which
+    supervision uses for a missing one, is shifted like the others) and returned in ``result.keypoints`` for the
+    result rows. It is carried, never merged: a ``"greedy_nmm"`` group keeps its keeper's keypoints, and
+    ``method="wbf"`` with ``keypoints=`` raises ``ValueError`` (a fused box has no single source row).
+
+    ``metric="oks"`` (methods ``"nms"`` and ``"soft_nms"`` only, needs ``keypoints=``) decides overlap by object
+    keypoint similarity on the full-image keypoints, as :func:`fastpipo.oks_nms` and :func:`fastpipo.soft_oks_nms`
+    do (``threshold`` for ``"nms"``, ``sigma`` for ``"soft_nms"``, both default 0.9; soft-NMS keeps every row), with
+    each row's box area ``(x2 - x1) * (y2 - y1)`` in float64 as the OKS scale. ``sigmas`` and
+    ``visibility_threshold`` are the arguments of those functions and apply to ``metric="oks"`` only. OKS has no
+    class rule: ``class_ids`` need ``class_agnostic=True`` (they are passed through to the result). ``semantics``,
+    ``image_shape``, ``masks`` and oriented boxes raise ``ValueError``. ``result.boxes`` holds the shifted boxes of
+    the result rows. A person cut by a tile border has a partial skeleton whose OKS against the full one can stay
+    under the threshold, so both can survive.
     """
     method = check_option(method, "method", _TILE_METHODS)
     given = {"recheck_match": recheck_match, "sigma": sigma, "num_models": num_models}
@@ -351,6 +375,19 @@ def merge_tiles(
             raise TypeError(f"{name} applies to method={only!r} only, not method={method!r}")
     if threshold is not None and method == "soft_nms":
         raise TypeError("threshold does not apply to method='soft_nms' (use sigma)")
+    oks = isinstance(metric, str) and metric.lower() == "oks"
+    if not oks and (sigmas is not None or visibility_threshold is not None):
+        raise TypeError("sigmas and visibility_threshold apply to metric='oks' only")
+    if keypoints is not None and method == "wbf":
+        raise ValueError("method='wbf' does not take keypoints=: a fused box has no single source row")
+    if oks:
+        if method not in ("nms", "soft_nms"):
+            raise ValueError(f"metric='oks' applies to method='nms' and 'soft_nms' only, not {method!r}")
+        return _merge_tiles_oks(
+            boxes, scores, class_ids, tile_counts, tiles, method, image_shape, class_agnostic, semantics, masks,
+            threshold, sigma, keypoints, sigmas, visibility_threshold,
+        )
+    kp = None if keypoints is None else _carried(keypoints, boxes)
     threshold = 0.5 if threshold is None else threshold
     recheck_match = True if recheck_match is None else recheck_match
     sigma = 0.5 if sigma is None else sigma
@@ -364,7 +401,72 @@ def merge_tiles(
         threshold=threshold, method=method, metric=metric, class_agnostic=class_agnostic, semantics=semantics,
         recheck_match=recheck_match, sigma=sigma, num_models=num_models, masks=masks,
     )
-    return without_classes(r, class_ids) if isinstance(r, MergeResult) else r
+    r = without_classes(r, class_ids) if isinstance(r, MergeResult) else r
+    if kp is not None and not isinstance(r, FusionResult):
+        r = dataclasses.replace(r, keypoints=_shift_keypoints(kp, r.keep, tile_counts, tiles))
+    return r
+
+
+def _tile_offset_array(tiles):
+    return tiles.offsets if isinstance(tiles, Tiles) else tiles
+
+
+def _row_offsets(tile_counts, tiles, n):
+    """`(n, 2)` float64 tile offset of every input row."""
+    counts = _prepare_counts(tile_counts, n)
+    off = _prepare_offsets(_tile_offset_array(tiles), counts.shape[0], np.float64)
+    return np.repeat(off, counts, axis=0)
+
+
+def _shift_keypoints(kpts, rows, tile_counts, tiles):
+    """Keypoints of input `rows` moved to the full image: float64 add of the row's tile offset, cast back."""
+    row_off = _row_offsets(tile_counts, tiles, kpts.shape[0])[rows]
+    out = kpts[rows].astype(np.float64)
+    out[..., 0] += row_off[:, 0][:, None]
+    out[..., 1] += row_off[:, 1][:, None]
+    return np.ascontiguousarray(out.astype(kpts.dtype))
+
+
+def _merge_tiles_oks(
+    boxes, scores, class_ids, tile_counts, tiles, method, image_shape, class_agnostic, semantics, masks, threshold,
+    sigma, keypoints, sigmas, visibility_threshold,
+):
+    """merge_tiles with metric="oks": shift the keypoints, then OKS NMS or soft OKS NMS (box areas as the scale)."""
+    if keypoints is None:
+        raise ValueError("metric='oks' needs keypoints=")
+    if masks is not None:
+        raise ValueError("metric='oks' does not take masks=")
+    if semantics is not None:
+        raise ValueError("metric='oks' takes no semantics (the keypoints are shifted by the tile offsets only)")
+    if image_shape is not None:
+        raise ValueError("image_shape is not used with metric='oks' (nothing is clamped)")
+    _reject_nd(boxes, "merge_tiles")
+    if _is_oriented(boxes):
+        raise ValueError("metric='oks' does not support oriented boxes (N, 4, 2)")
+    class_agnostic = check_bool(class_agnostic, "class_agnostic")
+    if class_ids is not None and not class_agnostic:
+        raise ValueError("metric='oks' has no class rule: pass class_agnostic=True to merge_tiles with class_ids")
+    b = _prepare_boxes(boxes)
+    n = b.shape[0]
+    k = _carried(keypoints, boxes)
+    c = _prepare_class_ids(class_ids, n)
+    s = _prepare_real(scores, n, "scores")
+    row_off = _row_offsets(tile_counts, tiles, n)
+    b64 = b.astype(np.float64)
+    areas = (b64[:, 2] - b64[:, 0]) * (b64[:, 3] - b64[:, 1])
+    moved = _shift_keypoints(k, np.arange(n), tile_counts, tiles)
+    if method == "nms":
+        r = oks_nms(
+            moved, s, threshold=0.9 if threshold is None else threshold, areas=areas, sigmas=sigmas,
+            visibility_threshold=visibility_threshold,
+        )
+        both = np.concatenate([row_off, row_off], axis=1)[r.keep]
+        shifted_boxes = np.ascontiguousarray((b64[r.keep] + both).astype(b.dtype))
+        return dataclasses.replace(r, boxes=shifted_boxes, class_ids=None if c is None else c[r.keep])
+    return soft_oks_nms(
+        moved, s, sigma=0.9 if sigma is None else sigma, max_det=None, areas=areas, sigmas=sigmas,
+        visibility_threshold=visibility_threshold,
+    )
 
 
 def _merge_soft_wbf(

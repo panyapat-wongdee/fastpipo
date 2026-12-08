@@ -57,6 +57,15 @@ def _fallback_areas(kpts: np.ndarray) -> np.ndarray:
     return (k[..., 0].max(axis=1) - k[..., 0].min(axis=1)) * (k[..., 1].max(axis=1) - k[..., 1].min(axis=1))
 
 
+def _carried(keypoints, boxes) -> np.ndarray:
+    """Validated keypoints to carry next to `boxes` (`keypoints=` of `nms`, `greedy_nmm`, `soft_nms`): one row per box."""
+    k = _prepare_keypoints(keypoints)
+    n = np.shape(boxes)[0] if np.ndim(boxes) else 0
+    if k.shape[0] != n:
+        raise ValueError(f"keypoints has length {k.shape[0]}, boxes has length {n}")
+    return k
+
+
 def _prepare_real(values, n: int, name: str) -> np.ndarray:
     """`(n,)` finite float32 or float64 contiguous values; other numeric dtypes become float64."""
     arr = _as_numeric(values, name)

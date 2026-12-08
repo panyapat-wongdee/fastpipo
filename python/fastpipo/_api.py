@@ -397,6 +397,7 @@ def greedy_nmm(
     semantics: _types.Semantics | None = None,
     weight_boxes: npt.ArrayLike | None = None,
     masks: npt.ArrayLike | CropMasks | None = None,
+    keypoints: npt.ArrayLike | None = None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
 
@@ -417,8 +418,15 @@ def greedy_nmm(
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels and merges masks
     by OR, as supervision's ``mask_non_max_merge`` does (``semantics`` resolves to ``"supervision"``;
     ``result.masks`` holds the merged masks in the input form).
+
+    ``keypoints=`` (``(N, K, D)``, one row per box) is carried: ``result.keypoints`` holds the keeper's keypoints of
+    each output row, never merged. The boxes alone decide the overlap.
     """
-    return _merge_impl(
+    if keypoints is not None:
+        from ._keypoints import _carried
+
+        kp = _carried(keypoints, boxes)
+    r = _merge_impl(
         "greedy_nmm",
         boxes,
         scores,
@@ -430,6 +438,7 @@ def greedy_nmm(
         weight_boxes=weight_boxes,
         masks=masks,
     )
+    return r if keypoints is None else dataclasses.replace(r, keypoints=np.ascontiguousarray(kp[r.keep]))
 
 
 def nmm(
@@ -559,6 +568,7 @@ def nms(
     semantics: _types.NmsSemantics | None = None,
     masks: npt.ArrayLike | CropMasks | None = None,
     max_det: int | None = None,
+    keypoints: npt.ArrayLike | None = None,
 ) -> MergeResult:
     """Non-maximum suppression. Returns the kept rows and, in ``groups``, the boxes each keeper suppressed.
 
@@ -581,9 +591,16 @@ def nms(
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides overlap on pixels, as supervision's
     ``mask_non_max_suppression`` does (``semantics`` resolves to ``"supervision"``).
 
+    ``keypoints=`` (``(N, K, D)``, one row per box) is carried: ``result.keypoints`` holds the keypoints of the kept
+    rows. The boxes (or masks) alone decide the overlap; for OKS overlap use :func:`fastpipo.oks_nms`.
+
     Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
     For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
     """
+    if keypoints is not None:
+        from ._keypoints import _carried
+
+        kp = _carried(keypoints, boxes)
     if max_det is not None:
         max_det = check_int(max_det, "max_det", 1)
     if isinstance(semantics, str) and semantics == "torchvision":
@@ -603,4 +620,4 @@ def nms(
         )
     if max_det is not None and r.keep.shape[0] > max_det:
         r = permute_rows(r, np.arange(max_det, dtype=np.int64))
-    return r
+    return r if keypoints is None else dataclasses.replace(r, keypoints=np.ascontiguousarray(kp[r.keep]))

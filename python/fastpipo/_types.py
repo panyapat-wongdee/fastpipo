@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 Metric = Literal["iou", "ios"]
+TileMetric = Literal["iou", "ios", "oks"]
 Semantics = Literal["sahi", "supervision"]
 NmsSemantics = Literal["sahi", "supervision", "torchvision"]
 SoftSemantics = Literal["supervision", "ensemble_boxes"]

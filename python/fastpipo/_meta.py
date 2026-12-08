@@ -35,6 +35,38 @@ def _prepare(boxes: Any) -> np.ndarray:
     return a
 
 
+def _prepare_points(points: Any) -> np.ndarray:
+    a = _as_numeric(points, "points")
+    if a.ndim < 1 or a.shape[-1] < 2:
+        raise ValueError(f"points must have shape (..., D) with D >= 2 (x, y first), got {a.shape}")
+    if a.dtype not in (np.float32, np.float64):
+        _log.debug("meta: converting %s points to float32", a.dtype)
+        a = a.astype(np.float32)
+    if not np.all(np.isfinite(a)):
+        raise ValueError("points contain NaN or inf")
+    return a
+
+
+def _point_col(v: Any, dtype: np.dtype, ndim: int) -> np.ndarray:
+    """A scalar, or a per-instance array (N,) shaped to broadcast over the leading axis of the x/y planes."""
+    p = np.asarray(v, dtype=dtype)
+    return p.reshape((-1,) + (1,) * (ndim - 2)) if p.ndim == 1 else p
+
+
+def _map_points(a: np.ndarray, ox, oy, sx, sy, *, to_original: bool) -> np.ndarray:
+    """`_map` for `(..., D >= 2)` points: only the first two columns move, the rest is copied."""
+    dt = a.dtype
+    ox, oy, sx, sy = (_point_col(v, dt, a.ndim) for v in (ox, oy, sx, sy))
+    out = a.copy()
+    if to_original:
+        out[..., 0] = (a[..., 0] - ox) / sx
+        out[..., 1] = (a[..., 1] - oy) / sy
+    else:
+        out[..., 0] = a[..., 0] * sx + ox
+        out[..., 1] = a[..., 1] * sy + oy
+    return out
+
+
 def _col(v: Any, dtype: np.dtype) -> np.ndarray:
     """A scalar, or a per-box array (N,) as a column that broadcasts over the coordinates of a box."""
     p = np.asarray(v, dtype=dtype)
@@ -116,6 +148,30 @@ class ImageMeta:
         a = _prepare(boxes)
         ox, oy = self._offsets()
         return _map(a, ox, oy, self.scale[0], self.scale[1], to_original=False)
+
+    def points_to_original(self, points: npt.ArrayLike, *, clip: bool = False) -> np.ndarray:
+        """Map points `(..., D >= 2)` from the model input to the original image.
+
+        The first two columns (x, y) move with the offsets and scales of :meth:`to_original`; the others
+        (a keypoint score, a visibility) are copied. ``clip=True`` clamps x to ``[0, w]`` and y to ``[0, h]`` of
+        ``orig_shape``, as Ultralytics' ``clip_coords`` does for keypoints. float32 and float64 keep their dtype,
+        others become float32.
+        """
+        clip = check_bool(clip, "clip")
+        a = _prepare_points(points)
+        ox, oy = self._offsets()
+        out = _map_points(a, ox, oy, self.scale[0], self.scale[1], to_original=True)
+        if clip:
+            h, w = self.orig_shape
+            out[..., 0] = np.clip(out[..., 0], 0, w)
+            out[..., 1] = np.clip(out[..., 1], 0, h)
+        return out
+
+    def points_to_input(self, points: npt.ArrayLike) -> np.ndarray:
+        """Inverse of :meth:`points_to_original` (no clipping)."""
+        a = _prepare_points(points)
+        ox, oy = self._offsets()
+        return _map_points(a, ox, oy, self.scale[0], self.scale[1], to_original=False)
 
     def to_dict(self) -> dict:
         return {
@@ -218,6 +274,34 @@ class BatchMeta(Sequence):
         a = _prepare(boxes)
         _, ox, oy, sx, sy = self._gather(a, image_index)
         return _map(a, ox, oy, sx, sy, to_original=False)
+
+    def points_to_original(
+        self, points: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None, clip: bool = False
+    ) -> np.ndarray:
+        """`ImageMeta.points_to_original` for a batch: ``points`` `(N, ..., D)` with ``image_index`` `(N,)` (one
+        image per leading row, required unless the batch has one image)."""
+        clip = check_bool(clip, "clip")
+        a = _prepare_points(points)
+        m, ox, oy, sx, sy = self._gather(a, image_index)
+        out = _map_points(a, ox, oy, sx, sy, to_original=True)
+        if not clip:
+            return out
+        if m is not None:
+            h: Any = m.orig_shape[0]
+            w: Any = m.orig_shape[1]
+        else:
+            shapes = np.array([im.orig_shape for im in self._images], dtype=np.float64).reshape(-1, 2)
+            idx = np.asarray(image_index).astype(np.int64)
+            h = _point_col(shapes[idx, 0], out.dtype, out.ndim)
+            w = _point_col(shapes[idx, 1], out.dtype, out.ndim)
+        out[..., 0] = np.clip(out[..., 0], 0, w)
+        out[..., 1] = np.clip(out[..., 1], 0, h)
+        return out
+
+    def points_to_input(self, points: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None) -> np.ndarray:
+        a = _prepare_points(points)
+        _, ox, oy, sx, sy = self._gather(a, image_index)
+        return _map_points(a, ox, oy, sx, sy, to_original=False)
 
     def to_dict(self) -> dict:
         return {"images": [m.to_dict() for m in self._images]}

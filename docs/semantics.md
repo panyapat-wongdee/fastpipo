@@ -693,6 +693,17 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 - **`S_SOFT_OKS = 8`.** NumPy's float32 `exp` (SIMD) differs from libm `expf` by at most 2 ulp (`probe soft_exp`: 2,000,000 values in `[-1/sigma, 0]`, 40 % of them differ, on both NumPy versions). Each kept row has been rescored by every earlier kept row it overlaps, so the errors add: the worst kept score over 37 golden cases (N up to 2,000, up to 500 rescorings) differs from mmpose's by 6.25 float32 ulp (relative to the score, in units of 2^-23). The bound is that value rounded up to an even number; below the cap of 16.
 - In the goldens a `keep` mismatch is ambiguous only when the two highest rescored scores of some step lie within `4 * S_SOFT_OKS` float32 ulp of each other.
 
+### Carrying keypoints (`keypoints=`)
+
+- `fpp.nms`, `fpp.greedy_nmm` and `fpp.soft_nms` take `keypoints=` `(N, K, D)`, one row per box, any semantics and box shape. The boxes (or masks) decide the overlap; `result.keypoints` is `keypoints[result.keep]`. A greedy NMM group keeps its **keeper's** keypoints: no reference defines a keypoint merge (invisible joints, per-joint scores), so nothing is averaged or unioned. `nms(max_det=)` cuts the keypoints with the rows.
+- `merge_tiles(keypoints=)` shifts each row's keypoints by its tile offset: the add runs in float64 on x and y and the result is cast back to the keypoint dtype (no reference exists; the box shift of `semantics="supervision"` uses NumPy promotion, which for float32 boxes with integer offsets also ends in a float64 add). Columns after the second (a score, a visibility) are copied. A keypoint at `(0, 0)`, supervision's "missing" marker, is shifted like the others. `keep` refers to input rows, so with `semantics="sahi"` the rows dropped by the clamp never appear and the keypoints stay aligned. `method="wbf"` with `keypoints=` raises `ValueError`.
+- `merge_tiles(metric="oks")` (methods `nms`, `soft_nms`, class-agnostic) runs `oks_nms` or `soft_oks_nms` on the shifted keypoints with each row's box area `(x2 - x1) * (y2 - y1)` in float64 as the scale, as `CocoMetric` does with a box area. Defaults 0.9 (`threshold` or `sigma`), soft-NMS keeps every row. `result.boxes` are the shifted input boxes of the result rows. No shift clamp or filter applies.
+- Known limit: a person cut by a tile border has a partial skeleton; its OKS against the full one can stay under the threshold, so two instances survive.
+
+### Mapping points (`ImageMeta.points_to_original`, `points_to_input`)
+
+`(..., D >= 2)` arrays; the first two columns use the offsets and scales of `to_original` / `to_input` with the same float arithmetic (`(x - ox) / sx`, `x * sx + ox` in the array dtype). `clip=True` clamps x to `[0, w]` and y to `[0, h]` of `orig_shape`. `BatchMeta` takes an `image_index` with one entry per leading row.
+
 ### Criterion of the golden tests
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.

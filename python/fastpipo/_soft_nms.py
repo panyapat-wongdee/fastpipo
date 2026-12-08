@@ -6,6 +6,7 @@ NumPy, on arrays of the dtype the reference uses, so the bits match the referenc
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 
 import numpy as np
@@ -58,6 +59,7 @@ def soft_nms(
     class_agnostic: bool = False,
     semantics: _types.SoftSemantics | None = None,
     masks: npt.ArrayLike | CropMasks | None = None,
+    keypoints: npt.ArrayLike | None = None,
 ) -> SoftNmsResult:
     """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
@@ -73,8 +75,36 @@ def soft_nms(
     ``mask_soft_non_max_suppression`` does (supervision semantics, Gaussian); ``result.masks`` holds the ``keep``
     rows of the masks.
 
+    ``keypoints=`` (``(N, K, D)``, one row per box) is carried: ``result.keypoints`` holds the ``keep`` rows. The boxes
+    alone decide the overlap; for OKS overlap use :func:`fastpipo.soft_oks_nms`.
+
     Returns a `SoftNmsResult` with the decayed ``scores`` (input order) and ``keep`` (see its docs).
     """
+    from ._keypoints import _carried
+
+    kp = None if keypoints is None else _carried(keypoints, boxes)
+    r = _soft_nms_impl(
+        boxes, scores, class_ids, sigma=sigma, decay=decay, threshold=threshold, score_threshold=score_threshold,
+        metric=metric, class_agnostic=class_agnostic, semantics=semantics, masks=masks,
+    )
+    return r if kp is None else dataclasses.replace(r, keypoints=np.ascontiguousarray(kp[r.keep]))
+
+
+def _soft_nms_impl(
+    boxes: npt.ArrayLike,
+    scores: npt.ArrayLike,
+    class_ids: npt.ArrayLike | None = None,
+    *,
+    sigma: float = 0.5,
+    decay: _types.Decay = "gaussian",
+    threshold: float | None = None,
+    score_threshold: float | None = None,
+    metric: _types.Metric | None = None,
+    class_agnostic: bool = False,
+    semantics: _types.SoftSemantics | None = None,
+    masks: npt.ArrayLike | CropMasks | None = None,
+) -> SoftNmsResult:
+    """`soft_nms` without `keypoints=`."""
     class_agnostic = check_bool(class_agnostic, "class_agnostic")
     if masks is not None:
         from . import _mask_merge

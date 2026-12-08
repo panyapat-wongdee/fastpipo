@@ -165,3 +165,10 @@ def test_kernel_changes_the_blur():
         a = fpp.decode_vitpose(maps, make_meta(rule), kernel=3)
         b = fpp.decode_vitpose(maps, make_meta(rule), kernel=11)
         assert not np.array_equal(a.keypoints, b.keypoints)
+
+
+@pytest.mark.parametrize("rule", RULES)
+def test_kernel_has_an_upper_bound(rule):
+    maps, _, _ = blobs()
+    with pytest.raises(ValueError, match="kernel"):
+        fpp.decode_vitpose(maps, make_meta(rule), kernel=100001)

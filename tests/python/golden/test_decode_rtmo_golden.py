@@ -69,8 +69,11 @@ def test_rtmo_bit_exact(n, ratio, seed):
     except AssertionError:
         if not near:
             raise
-        print(f"ambiguous: {near} pairs within 1e-6 of the threshold, result differs")
-        assert near <= 0.1 * n
+        boxes = det[0, :, :4] / np.float32(ratio)
+        _, ref_keep = rt.od_post_processings.multiclass_nms(boxes, det[0, :, 4:5].copy(), nms_thr=0.45, score_thr=0.7)
+        differing = len(set(got.index.tolist()) ^ set(ref_keep.tolist()))
+        print(f"ambiguous: {near} pairs within 1e-6 of the threshold, {differing} kept rows differ")
+        assert near <= 0.1 * n and differing <= 2 * near * 10
     else:
         print(f"n={n} ratio={ratio}: equal, kept {got.index.size}, near-threshold pairs {near}")
 
@@ -97,6 +100,7 @@ def test_rtmo_ties_are_counted_not_failed():
     same = got.keypoints.shape == ref_kpts.shape
     print(f"tied scores: kept {got.index.size} rows, rtmlib {ref_kpts.shape[0]}; same count {same}")
     assert got.index.size > 0
+    assert abs(got.index.size - ref_kpts.shape[0]) <= 0.1 * ref_kpts.shape[0]
 
 
 @pytest.mark.parametrize("hw", [(480, 640), (640, 640), (333, 500), (1080, 1920), (100, 333)])

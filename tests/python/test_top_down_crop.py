@@ -199,3 +199,13 @@ def test_non_contiguous_image_gives_the_same_crop():
     a, _ = fpp.top_down_crop(img, BOXES, input_size=(256, 192), rule="rtmlib")
     b, _ = fpp.top_down_crop(view, BOXES, input_size=(256, 192), rule="rtmlib")
     np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("rule", ["rtmlib", "transformers"])
+def test_sub_ulp_box_raises_value_error(rule):
+    """A box so small its matrix is singular or not finite is rejected up front, not at points_to_original."""
+    with pytest.raises(ValueError, match="too small"):
+        fpp.TopDownMeta.from_boxes(np.array([[10.0, 10.0, 10.0 + 1e-12, 10.0 + 1e-12]]), input_size=IN_SIZE, rule=rule)
+
+
+IN_SIZE = (256, 192)

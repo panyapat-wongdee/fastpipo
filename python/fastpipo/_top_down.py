@@ -24,6 +24,7 @@ from ._types import BoxFormat, TopDownRule
 
 _log = logging.getLogger("fastpipo")
 
+_MAX_KERNEL = 1001  # a Gaussian window wider than any heatmap; larger values only cost memory
 _RULES = ("rtmlib", "transformers")
 _FORMATS = ("xyxy", "xywh")
 _CV2_MESSAGE = (
@@ -222,6 +223,11 @@ class TopDownMeta:
             for i in range(n):
                 c, s, m = _transformers_one(arr[i], in_h, in_w, pad)
                 centers[i], scales[i], matrices[i] = c, s, m
+        if n:
+            det = matrices[:, 0, 0] * matrices[:, 1, 1] - matrices[:, 0, 1] * matrices[:, 1, 0]
+            bad = np.nonzero(~np.isfinite(matrices).all(axis=(1, 2)) | ~np.isfinite(det) | (det == 0) | (np.abs(matrices[:, :, :2]).max(axis=(1, 2)) > 1e7))[0]
+            if bad.size:
+                raise ValueError(f"box {int(bad[0])} is too small: its crop matrix is singular, not finite or magnifies by more than 1e7")
         return cls(centers=centers, scales=scales, matrices=matrices, input_size=(in_h, in_w), rule=rule)
 
     def points_to_original(self, points: npt.ArrayLike) -> np.ndarray:
@@ -528,8 +534,8 @@ def decode_vitpose(
     if not isinstance(meta, TopDownMeta):
         raise TypeError(f"meta must be an fpp.TopDownMeta, got {type(meta).__name__}")
     kernel = check_int(kernel, "kernel", minimum=1)
-    if kernel % 2 == 0:
-        raise ValueError(f"kernel must be odd, got {kernel}")
+    if kernel % 2 == 0 or kernel > _MAX_KERNEL:
+        raise ValueError(f"kernel must be odd and at most {_MAX_KERNEL}, got {kernel}")
     threshold = check_real(score_threshold, "score_threshold")
     if not math.isfinite(threshold):
         raise ValueError(f"score_threshold must be finite, got {score_threshold!r}")

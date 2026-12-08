@@ -143,3 +143,10 @@ def test_float64_outputs_are_decoded():
     det, pose = outputs()
     (a,) = fpp.decode_rtmo(det.astype(np.float64), pose.astype(np.float64))
     assert a.boxes.dtype == np.float32 and a.keypoints.dtype == np.float32
+
+
+def test_zero_dimensional_ratio_is_accepted():
+    det, pose = outputs()
+    (a,) = fpp.decode_rtmo(det, pose, ratio=np.array(2.0))
+    (b,) = fpp.decode_rtmo(det, pose, ratio=2.0)
+    np.testing.assert_array_equal(a.boxes, b.boxes)

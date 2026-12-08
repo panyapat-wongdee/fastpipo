@@ -520,6 +520,8 @@ def _rtmo_ratios(ratio: Any, batch: int) -> list[float] | None:
     """`None`, or one positive finite float per batch row (a single number applies to every row)."""
     if ratio is None:
         return None
+    if isinstance(ratio, np.ndarray) and ratio.ndim == 0:
+        ratio = ratio.item()
     if isinstance(ratio, (list, tuple, np.ndarray)):
         values = [check_real_type(r, "ratio") for r in ratio]
         if len(values) != batch:

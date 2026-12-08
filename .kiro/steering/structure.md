@@ -32,7 +32,7 @@ fastpipo/
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
 │   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel)
-│   ├── decode/scores.hpp       # v0.13: scan_channel_major (YOLO score scan) and scan_topk (activation + threshold + top-k)
+│   ├── decode/scores.hpp       # v0.13: scan_channel_major (YOLO score scan), scan_topk (activation + threshold + top-k) and all_finite (NaN/inf check of raw inputs)
 │   ├── masks/                  # v0.8: crops.hpp (CropSet, dense <-> crops, shift_clip), bilinear.hpp (torch-formula kernel), decode.hpp (argmax / threshold / paste pipelines), overlap.hpp (supervision mask overlap, transitive merge)
 │   ├── detail/cpu.hpp          # v0.11: FASTPIPO_X86_DISPATCH, FASTPIPO_TARGET, decode_cpuid (pure) and cpu_features() for GCC, clang and MSVC
 │   ├── preprocess/pack.hpp     # v0.7 fused pass: channel order, (x / divisor - mean) / std, quantize, pad, NCHW/NHWC; float_to_half
@@ -44,7 +44,7 @@ fastpipo/
 │   ├── core/oriented_fusion.cpp # EbOrientedFusion: reference prefilter, candidate search, member sums, float32 rows
 │   ├── core/fusion_nd.cpp      # eb_fuse_1d, eb_fuse_3d: clustering and fused rows of ensemble-boxes 3D and 1D WBF
 │   ├── core/masks.cpp          # v0.8: everything under include/fastpipo/masks/ (compiled with -O3)
-│   ├── core/scores.cpp         # v0.13: the two score scans (compiled with -O3)
+│   ├── core/scores.cpp         # v0.13: the two score scans and all_finite (compiled with -O3)
 │   ├── core/tv_nms.cpp         # v0.13: tv_nms<float> and tv_nms<double> (compiled with -O3: the module's -Os copy is scalar)
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/bilinear_avx2.hpp  # v0.11: intrinsic AVX2 + FMA bilinear row kernel (what MSVC dispatches to; tested against the baseline loop on Linux)

@@ -23,7 +23,7 @@ keyword-only and its default keeps today's result.
   torchvision's row order with `groups`. Exact with distinct scores; above 1,000 boxes with tied scores the keep set is equal and
   the order of tied rows is not (torchvision re-sorts the keepers with an unstable sort). `max_det` keeps the first rows of any
   semantics. HBB and IoU only.
-- C++: `tv_nms` (`include/fastpipo/algorithms/tv_nms.hpp`), `scan_channel_major` and `scan_topk` (`include/fastpipo/decode/scores.hpp`).
+- C++: `tv_nms` (`include/fastpipo/algorithms/tv_nms.hpp`), `scan_channel_major`, `scan_topk` and `all_finite` (the NaN/inf check of every raw input, `include/fastpipo/decode/scores.hpp`).
 - `benchmarks/python/probe_decode.py` (tie orders and activation ulp distances of the references), `bench_decode.py` and
   `benchmarks/results/v0.13/`.
 

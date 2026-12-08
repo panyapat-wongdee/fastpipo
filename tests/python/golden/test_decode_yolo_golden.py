@@ -81,8 +81,8 @@ def _ref_kwargs(opts, nc):
 @pytest.mark.parametrize("batch, nc, anchors, extra", SHAPES)
 def test_decode_yolo_matches_ultralytics(batch, nc, anchors, extra, opts):
     pred = make_pred(np.random.default_rng(7), batch, nc, anchors, extra)
-    if opts.get("classes") and max(opts["classes"]) >= nc:
-        pytest.skip("class filter beyond the class count")
+    if opts.get("classes"):  # keep the filter valid for few-class models
+        opts = {**opts, "classes": [c for c in opts["classes"] if c < nc] or [0]}
     out, idx = reference(pred, **_ref_kwargs(opts, nc))
     ours = fpp.decode_yolo(pred, num_classes=nc, **opts)
     assert sum(len(r.scores) for r in ours) > 0
@@ -206,8 +206,8 @@ def _obb_near(pred_img, nc, opts, thr):
 @pytest.mark.parametrize("batch, nc, anchors", [(2, 1, 3000), (2, 15, 3000)])
 def test_decode_yolo_obb_matches_ultralytics(batch, nc, anchors, opts):
     pred = make_obb(np.random.default_rng(4), batch, nc, anchors)
-    if opts.get("classes") and max(opts["classes"]) >= nc:
-        pytest.skip("class filter beyond the class count")
+    if opts.get("classes"):  # keep the filter valid for few-class models
+        opts = {**opts, "classes": [c for c in opts["classes"] if c < nc] or [0]}
     out, idx = reference(pred, rotated=True, **_ref_kwargs(opts, nc))
     ours = fpp.decode_yolo(pred, rotated=True, num_classes=nc, **opts)
     assert sum(len(r.scores) for r in ours) > 0

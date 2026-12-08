@@ -379,6 +379,25 @@ nb::tuple scan_channel_major_py(
                           wrap(std::move(c.score), {k}));
 }
 
+nb::tuple scan_topk_py(
+    nb::ndarray<const float, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu> logits,
+    std::optional<Vec<float>> aux, int activation, std::optional<float> threshold, std::int64_t k) {
+    if (activation < 0 || activation > 2) throw std::invalid_argument("invalid activation code");
+    const auto act = static_cast<Activation>(activation);
+    if (act == Activation::SqrtSigmoidProduct && (!aux || aux->shape(0) != logits.shape(0)))
+        throw std::invalid_argument("aux must have one value per row for this activation");
+    TopK t;
+    {
+        nb::gil_scoped_release release;
+        t = scan_topk(logits.data(), aux ? aux->data() : nullptr,
+                      static_cast<std::int64_t>(logits.shape(0)),
+                      static_cast<std::int64_t>(logits.shape(1)), act, threshold.has_value(),
+                      threshold.value_or(0.0f), k);
+    }
+    const std::size_t n = t.flat.size();
+    return nb::make_tuple(wrap(std::move(t.flat), {n}), wrap(std::move(t.score), {n}));
+}
+
 template <typename T>
 nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
     const std::size_t n = boxes.shape(0);
@@ -1058,6 +1077,8 @@ NB_MODULE(_core, m) {
           nb::arg("mode") = 0);
     m.def("scan_channel_major", &scan_channel_major_py, nb::arg("pred"), nb::arg("threshold"),
           nb::arg("num_classes"), nb::arg("multi_label"));
+    m.def("scan_topk", &scan_topk_py, nb::arg("logits"), nb::arg("aux").none(),
+          nb::arg("activation"), nb::arg("threshold").none(), nb::arg("k"));
     m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),

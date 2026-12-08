@@ -307,3 +307,121 @@ def decode_end2end(
             )
         )
     return _map_boxes(results, meta)
+
+
+def _detr_inputs(logits, boxes, target_sizes, meta, min_channels):
+    """Validated ``(logits, boxes, scale)`` of a DETR-family output; `scale` is ``(B, 4)`` or None."""
+    lg = _prepare_raw(logits, "logits", 3, " (pass a single image as x[None])")
+    bx = _prepare_raw(boxes, "boxes", 3, " (pass a single image as x[None])")
+    if bx.shape[2] != 4:
+        raise ValueError(f"boxes must have shape (B, Q, 4) cxcywh, got {bx.shape}")
+    if lg.shape[:2] != bx.shape[:2]:
+        raise ValueError(f"logits {lg.shape} and boxes {bx.shape} must have the same number of queries and images")
+    if lg.shape[2] < min_channels:
+        raise ValueError(f"logits has {lg.shape[2]} classes; expected at least {min_channels}")
+    scale = None
+    if target_sizes is not None:
+        ts = np.asarray(target_sizes)
+        if ts.dtype.kind not in "iuf" or ts.shape != (lg.shape[0], 2):
+            raise ValueError(f"target_sizes must have shape ({lg.shape[0]}, 2) of (height, width), got {ts.shape}")
+        ts = ts.astype(np.float32)
+        scale = np.stack([ts[:, 1], ts[:, 0], ts[:, 1], ts[:, 0]], 1)
+    elif meta is not None:
+        raise ValueError("meta= needs target_sizes=: normalized boxes cannot be mapped to the original image")
+    return lg, bx, scale
+
+
+def _center_to_corners(boxes: np.ndarray, scale: np.ndarray | None) -> np.ndarray:
+    """cxcywh to xyxy as transformers' ``center_to_corners_format`` (``c - 0.5 * size``), then times ``scale``."""
+    half = np.float32(0.5)
+    out = np.empty_like(boxes)
+    out[..., 0] = boxes[..., 0] - half * boxes[..., 2]
+    out[..., 1] = boxes[..., 1] - half * boxes[..., 3]
+    out[..., 2] = boxes[..., 0] + half * boxes[..., 2]
+    out[..., 3] = boxes[..., 1] + half * boxes[..., 3]
+    return out if scale is None else out * scale[:, None, :]
+
+
+def decode_detr(
+    logits: npt.ArrayLike,
+    boxes: npt.ArrayLike,
+    *,
+    score_threshold: float = 0.5,
+    target_sizes: npt.ArrayLike | None = None,
+    meta: ImageMeta | BatchMeta | None = None,
+) -> list[DetectionResult]:
+    """Decode a DETR output (softmax classes, the last one is "no object") into detections.
+
+    ``logits`` is ``(B, Q, C + 1)`` and ``boxes`` ``(B, Q, 4)`` normalized cxcywh, as the model emits them. Equal to
+    transformers' ``DetrImageProcessor.post_process_object_detection`` (5.26.0): softmax over the last axis, the
+    best of the first ``C`` classes, ``cxcywh -> xyxy``, boxes times ``(w, h, w, h)`` of ``target_sizes``
+    (``(B, 2)`` of ``(height, width)``; without it the boxes stay normalized), and the queries with a score
+    ``> score_threshold`` in query order. ``index`` is the query. ``meta=`` (needs ``target_sizes``) maps the
+    boxes to the original image with ``meta.to_original(clip=True)``. Parameter names: ``threshold ->
+    score_threshold``.
+
+    Scores come from a float32 softmax in NumPy and agree with torch's within 8 ulp (docs/semantics.md); boxes are
+    bit-exact. Inputs as in ``decode_yolo``.
+    """
+    score_threshold = check_threshold(score_threshold, "score_threshold")
+    lg, bx, scale = _detr_inputs(logits, boxes, target_sizes, meta, 2)
+    shifted = lg - lg.max(-1, keepdims=True)
+    e = np.exp(shifted)
+    prob = (e / e.sum(-1, keepdims=True))[..., :-1]
+    labels = prob.argmax(-1)
+    scores = np.take_along_axis(prob, labels[..., None], -1)[..., 0]
+    corners = _center_to_corners(bx, scale)
+    results = []
+    for i in range(lg.shape[0]):
+        idx = np.flatnonzero(scores[i] > np.float32(score_threshold)).astype(np.int64)
+        results.append(
+            DetectionResult(
+                boxes=np.ascontiguousarray(corners[i][idx]),
+                scores=np.ascontiguousarray(scores[i][idx]),
+                class_ids=labels[i][idx].astype(np.int64),
+                index=idx,
+            )
+        )
+    return _map_boxes(results, meta)
+
+
+def decode_detr_topk(
+    logits: npt.ArrayLike,
+    boxes: npt.ArrayLike,
+    *,
+    score_threshold: float = 0.5,
+    top_k: int | None = None,
+    target_sizes: npt.ArrayLike | None = None,
+    meta: ImageMeta | BatchMeta | None = None,
+) -> list[DetectionResult]:
+    """Decode a sigmoid DETR output (RT-DETR, RT-DETRv2, D-FINE, Deformable DETR, Conditional DETR).
+
+    ``logits`` is ``(B, Q, C)`` and ``boxes`` ``(B, Q, 4)`` normalized cxcywh. Sigmoid over the logits, the
+    ``top_k`` largest scores over the flattened ``Q * C`` (a query can appear with several classes), then the rows
+    with a score ``> score_threshold``, in score-descending order. ``top_k=None`` means ``Q``
+    (``RTDetrImageProcessor``); Deformable and Conditional DETR processors use 100. ``top_k`` above ``Q * C``
+    is capped. Label ``flat % C``, ``index`` the query ``flat // C``. ``target_sizes`` and ``meta`` as in
+    ``decode_detr``. Equal to transformers 5.26.0 ``post_process_object_detection`` of those processors; ties at the
+    cut follow ascending flat index, where torch's ``topk`` order is not defined. Scores agree with torch within 4
+    ulp.
+    """
+    score_threshold = check_threshold(score_threshold, "score_threshold")
+    if top_k is not None:
+        top_k = check_int(top_k, "top_k", 1)
+    lg, bx, scale = _detr_inputs(logits, boxes, target_sizes, meta, 1)
+    queries, classes = lg.shape[1], lg.shape[2]
+    k = queries if top_k is None else top_k
+    corners = _center_to_corners(bx, scale)
+    results = []
+    for i in range(lg.shape[0]):
+        flat, score = _core.scan_topk(lg[i], None, 1, score_threshold, k)
+        query = flat // classes
+        results.append(
+            DetectionResult(
+                boxes=np.ascontiguousarray(corners[i][query]),
+                scores=score,
+                class_ids=flat % classes,
+                index=query,
+            )
+        )
+    return _map_boxes(results, meta)

@@ -26,4 +26,24 @@ struct Candidates {
 Candidates scan_channel_major(const float* block, std::int64_t num_classes,
                               std::int64_t num_anchors, float threshold, bool multi_label);
 
+// Activation applied by scan_topk before the threshold and the cut.
+//   Identity:           score = x
+//   Sigmoid:            score = 1 / (1 + exp(-x))                       (float32)
+//   SqrtSigmoidProduct: score = sqrt(sigmoid(x) * sigmoid(aux[row]))    (FCOS: class logit,
+//   centerness logit)
+enum class Activation : std::int32_t { Identity = 0, Sigmoid = 1, SqrtSigmoidProduct = 2 };
+
+struct TopK {
+    std::vector<std::int64_t> flat;  // row * cols + col
+    std::vector<float> score;
+};
+
+// Activates the (rows, cols) row-major `logits` (never materialized in full), keeps the elements
+// with score > threshold when `has_threshold`, and returns the `k` largest in score-descending
+// order, ties by ascending flat index (torch.topk's order on ties is not defined;
+// docs/semantics.md). `aux` is read only for SqrtSigmoidProduct (one logit per row). With fewer
+// than `k` candidates all of them are returned.
+TopK scan_topk(const float* logits, const float* aux, std::int64_t rows, std::int64_t cols,
+               Activation act, bool has_threshold, float threshold, std::int64_t k);
+
 }  // namespace fastpipo

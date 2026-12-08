@@ -364,7 +364,7 @@ masks = fpp.resize_masks(mask_logits, crop_meta, threshold=0.0, outside=False)
 labels = fpp.semantic_masks(logits, crop_meta, outside=255)    # a class label for C >= 2
 
 # the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool;
-# resize_masks decodes only a window around each mask for it (24-46x faster than the dense decode on small masks)
+# resize_masks decodes only a window around each mask for it (25-46x faster than the dense decode on small masks)
 
 # pairwise IoU / IoS as the full (N, M) matrix, bit for bit with supervision 0.32.3
 iou = fpp.box_iou(boxes_a, boxes_b)                  # (N, 4) HBB -> float32, (N, 4, 2) OBB corners -> float64

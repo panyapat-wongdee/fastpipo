@@ -24,7 +24,7 @@ IoU/IoS. No golden or bit-exact value changed: every new parameter is keyword-on
 ### Changed
 
 - `resize_masks(output="crop")` decodes one conservative window per mask and returns exactly the crops of the dense
-  result. On small masks (1.6% of the pixels set) it is 24 to 46 times faster than dense decoding plus `CropMasks.from_dense`
+  result. On small masks (1.6% of the pixels set) it is 25 to 46 times faster than dense decoding plus `CropMasks.from_dense`
   (`benchmarks/results/v0.12/README.md`). The window margin accounts for the rounding of the bilinear kernel.
 - The `ResizeCrop` error message of the mask decoders names `outside=`.
 

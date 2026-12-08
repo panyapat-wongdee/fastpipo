@@ -5,8 +5,9 @@ not final.
 
 - Script: `benchmarks/python/bench_masks.py` (`--part iou`, `--part modes`, `--part window`); tables from
   `benchmarks/python/summarize_v0_12.py`. Data: `masks_iou.json`, `masks_modes.json`, `masks_window.json`.
-- Code measured: commit `6408893` (the JSON files say `git_dirty: false`; their `libs.fastpipo` field reads 0.11.0 because the
-  version bump to 0.12.0 came in the next commit and changes no code). Measured on 7 Dec 2026.
+- Code measured: commit `6408893` for `masks_iou.json` and `masks_modes.json` and commit `f434d66` for `masks_window.json` (the
+  window margin changed in between; the JSON files say `git_dirty: false`; their `libs.fastpipo` field reads the version of the
+  installed build, which was 0.11.0 for the first two). Measured on 7 Dec 2026.
 - Machine: Intel Xeon Gold 5218 @ 2.30 GHz (AVX2 and AVX-512; 64 logical CPUs, shared host, load average 2 to 3), Linux 5.4,
   Python 3.12.16, NumPy 2.5.5, torch 2.11.0 (CPU), opencv-python 5.1.0, supervision 0.32.3. FastPiPo is single-threaded; torch
   and cv2 run with 1 thread (`--threads 1`); supervision's mask overlap is a NumPy matmul (BLAS, the host default).
@@ -57,19 +58,19 @@ not final.
 
 | case | what | FastPiPo | reference | speedup |
 | --- | --- | ---: | ---: | ---: |
-| crop_window 100 maps 160x160 -> 1080x1920 bilinear, 1.57% of pixels set | crop window vs dense_then_from_dense | 18.67 (19.53) | 442.94 (450.14) | 23.73x |
-| crop_window 100 maps 160x160 -> 1080x1920 bilinear, 1.57% of pixels set | crop window vs dense_only | 18.67 (19.53) | 422.48 (428.28) | 22.63x |
-| crop_window 100 maps 160x160 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 15.21 (15.30) | 432.84 (468.35) | 28.47x |
-| crop_window 100 maps 160x160 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_only | 15.21 (15.30) | 400.76 (402.31) | 26.36x |
-| crop_window 20 maps 160x160 -> 2160x3840 bilinear, 1.57% of pixels set | crop window vs dense_then_from_dense | 9.06 (10.21) | 361.08 (369.46) | 39.85x |
-| crop_window 20 maps 160x160 -> 2160x3840 bilinear, 1.57% of pixels set | crop window vs dense_only | 9.06 (10.21) | 343.86 (350.27) | 37.95x |
-| crop_window 20 maps 160x160 -> 2160x3840 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 7.55 (12.77) | 347.41 (355.40) | 45.99x |
-| crop_window 20 maps 160x160 -> 2160x3840 nearest, 1.57% of pixels set | crop window vs dense_only | 7.55 (12.77) | 335.69 (340.28) | 44.43x |
-| crop_window 300 maps 80x80 -> 1080x1920 bilinear, 1.56% of pixels set | crop window vs dense_then_from_dense | 34.81 (44.16) | 1287.58 (1295.64) | 36.99x |
-| crop_window 300 maps 80x80 -> 1080x1920 bilinear, 1.56% of pixels set | crop window vs dense_only | 34.81 (44.16) | 1209.48 (1236.81) | 34.74x |
-| crop_window 300 maps 80x80 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 29.56 (33.28) | 1303.48 (1829.96) | 44.10x |
-| crop_window 300 maps 80x80 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_only | 29.56 (33.28) | 1226.50 (1263.80) | 41.50x |
+| crop_window 100 maps 160x160 -> 1080x1920 bilinear, 1.57% of pixels set | crop window vs dense_then_from_dense | 16.84 (17.22) | 430.02 (437.61) | 25.53x |
+| crop_window 100 maps 160x160 -> 1080x1920 bilinear, 1.57% of pixels set | crop window vs dense_only | 16.84 (17.22) | 402.75 (426.98) | 23.91x |
+| crop_window 100 maps 160x160 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 15.79 (16.01) | 439.35 (447.41) | 27.83x |
+| crop_window 100 maps 160x160 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_only | 15.79 (16.01) | 403.34 (411.46) | 25.55x |
+| crop_window 20 maps 160x160 -> 2160x3840 bilinear, 1.57% of pixels set | crop window vs dense_then_from_dense | 8.33 (8.45) | 338.68 (340.18) | 40.65x |
+| crop_window 20 maps 160x160 -> 2160x3840 bilinear, 1.57% of pixels set | crop window vs dense_only | 8.33 (8.45) | 317.85 (318.77) | 38.15x |
+| crop_window 20 maps 160x160 -> 2160x3840 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 7.67 (7.81) | 339.86 (342.71) | 44.32x |
+| crop_window 20 maps 160x160 -> 2160x3840 nearest, 1.57% of pixels set | crop window vs dense_only | 7.67 (7.81) | 319.79 (320.09) | 41.71x |
+| crop_window 300 maps 80x80 -> 1080x1920 bilinear, 1.56% of pixels set | crop window vs dense_then_from_dense | 34.14 (34.30) | 1263.94 (1277.42) | 37.02x |
+| crop_window 300 maps 80x80 -> 1080x1920 bilinear, 1.56% of pixels set | crop window vs dense_only | 34.14 (34.30) | 1195.11 (1196.28) | 35.00x |
+| crop_window 300 maps 80x80 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_then_from_dense | 28.68 (29.33) | 1332.16 (1333.07) | 46.45x |
+| crop_window 300 maps 80x80 -> 1080x1920 nearest, 1.57% of pixels set | crop window vs dense_only | 28.68 (29.33) | 1251.50 (1253.44) | 43.63x |
 
-- The cost now follows the area of the masks, not the image: 24x to 46x faster than the v0.8 crop path and 23x to 44x faster
+- The cost now follows the area of the masks, not the image: 25x to 46x faster than the v0.8 crop path and 24x to 44x faster
   than the dense call, on masks that cover 1.6% of the pixels. Masks that cover the whole image gain nothing (the window is the
-  image); this was not measured.
+  image); this was not measured. A large value elsewhere in a map (a `-1e9` sentinel) does not widen the window (tested in `tests/python/test_crop_windows.py`).

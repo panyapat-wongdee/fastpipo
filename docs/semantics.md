@@ -153,7 +153,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - SAHI switches to NMS/IoU when model confidence < 0.1 unless `force_postprocess_type` is set.
 - SAHI forces NMS for Ultralytics OBB results.
 - The SAHI adapter builds ObjectPrediction only for output boxes, never pair-by-pair like `_apply_merge`.
-- SAHI PR #1524 changes NMM (not greedy NMM) semantics and is released in SAHI 0.14.2. FastPiPo's default stays SAHI 0.14.1 (`recheck_match=True`) until v0.17; `recheck_match=False` is the 0.14.2 behavior.
+- SAHI PR #1524 changes NMM (not greedy NMM) semantics and is released in SAHI 0.14.2. FastPiPo's default stays SAHI 0.14.1 (`recheck_match=True`) until v0.18; `recheck_match=False` is the 0.14.2 behavior.
 
 ## How equality is tested
 

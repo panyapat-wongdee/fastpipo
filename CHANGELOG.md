@@ -2,6 +2,39 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.14.0 - unreleased
+
+Keypoints and pose post-processing. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps
+today's result.
+
+### Added
+
+- **`fpp.oks_nms` and `fpp.soft_oks_nms`:** OKS NMS and soft OKS NMS equal to mmpose 1.3.2 `oks_nms` / `soft_oks_nms` (`keypoints`
+  `(N, K, 2 or 3)`, `areas`, `sigmas`, `visibility_threshold`; defaults 0.9 and `max_det=20`). Keypoints, scores and areas keep float32
+  or float64 as given, the OKS threshold compares as float32, and tied scores are processed in descending index order.
+- **`keypoints=` on `fpp.nms`, `fpp.greedy_nmm` and `fpp.soft_nms`:** `result.keypoints` holds the keypoints of the result rows (a
+  greedy NMM group keeps its keeper's, never merged). `merge_tiles(keypoints=)` shifts them by the tile offset for every method but
+  `"wbf"` (which raises), and `merge_tiles(metric="oks")` decides `"nms"` and `"soft_nms"` by OKS with the box area as the scale
+  (`sigmas=`, `visibility_threshold=`). `MergeResult.keypoints`, `SoftNmsResult.keypoints`.
+- **Pose decoding:** `fpp.decode_yolo(keypoint_shape=(K, D))` and `fpp.decode_end2end(keypoint_shape=)` return `DetectionResult.keypoints`
+  mapped with `meta=` like `ops.scale_coords` (bit-exact, clipped to the image); `fpp.decode_keypoint_rcnn` decodes Keypoint R-CNN heatmaps
+  (`DetectionResult.keypoints` and `keypoint_scores`, `original_sizes=` or `meta=`), bit-exact with torchvision 0.26.0 on the torch build the
+  goldens ran on. `ImageMeta` and `BatchMeta` get `points_to_original(clip=)` and `points_to_input` for any `(..., D >= 2)` points.
+- **supervision:** `fastpipo.supervision.key_points_with_nms` (bit-exact with `KeyPoints.with_nms`) and `key_points_with_oks_nms`.
+- C++: `oks`, `oks_nms`, `soft_oks_nms` (`include/fastpipo/algorithms/oks_nms.hpp`) and `heatmap_argmax` (`include/fastpipo/decode/heatmaps.hpp`).
+- Tests load mmpose 1.3.2's `nms.py` from the pinned wheel (`requirements-mmpose.txt`, `FASTPIPO_MMPOSE_WHEEL`); CI downloads it with a hash and
+  requires it. `benchmarks/python/probe_keypoints.py`, `bench_keypoints.py` and `benchmarks/results/v0.14/`.
+
+### Notes
+
+- The OKS is mmpose's, not COCOeval's. With tied scores mmpose's own order depends on the NumPy build; FastPiPo's is fixed.
+- Soft OKS kept scores agree with mmpose within 8 float32 ulp (NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp, and the errors add along the rescoring chain).
+- The Keypoint R-CNN kernel reproduces the fused multiply-adds of torch 2.11's x86-64 CPU bicubic; another torch build may round differently
+  (the golden `test_bicubic_kernel_is_bit_exact_here` isolates that).
+- A person cut by a tile border can survive twice under OKS (partial skeleton); the seam measurement in `benchmarks/results/v0.14/README.md`
+  counts it on synthetic skeletons.
+- Top-down pose (affine crop, SimCC, ViTPose) is v0.15; the roadmap after it is renumbered (decision log, 8 Dec 2026).
+
 ## 0.13.0 - unreleased
 
 Decoders for raw detector outputs and torchvision's NMS rule. No golden or bit-exact value changed: every new parameter is

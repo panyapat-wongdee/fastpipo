@@ -1,4 +1,4 @@
-# FastPiPo architecture (v0.10)
+# FastPiPo architecture (v0.14)
 
 FastPiPo is a C++17 library with Python bindings for pre- and post-processing of deployed vision models:
 merging of tiled detections (NMS, NMM, greedy NMM, soft-NMS, weighted box fusion on HBB, OBB, 1D and 3D boxes),
@@ -15,11 +15,13 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
                                  python/fastpipo/_mask_merge.py, _masks.py, _decode.py   masks: merge, resize, decode, paste
                                  python/fastpipo/_resize.py, _normalize.py, _preprocess.py, _meta.py   preprocessing, ImageMeta
                                  python/fastpipo/_classify.py    classification post-processing
+                                 python/fastpipo/_keypoints.py   oks_nms(), soft_oks_nms(), keypoint validation and carrying
                                  python/fastpipo/_checks.py, _types.py   shared validators (TypeError / ValueError rule), Literal aliases
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.*: argument checks, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
  C++ core (no Python types)      src/core/merge.cpp              the shared driver for NMS, NMM and greedy NMM
                                  src/core/soft_nms.cpp, fusion*.cpp, oriented_fusion.cpp   soft-NMS and fusion
                                  src/core/masks.cpp, pack.cpp    mask kernels, the fused preprocessing kernel
+                                 src/core/oks_nms.cpp, heatmaps.cpp   OKS NMS and soft OKS NMS, bicubic heatmap upsampling with argmax
                                  src/core/checks.hpp             precondition checks every entry point runs (std::invalid_argument)
                                  include/fastpipo/algorithms/    phase 1 per method
                                  include/fastpipo/geometry/      HBB and OBB metrics, polygon clipping
@@ -142,6 +144,21 @@ C++ scans the raw tensors where they are large and returns only candidates; NumP
 reference's float32 operation order (`+ - * /`, `sqrt` and `exp` of NumPy). The softmax of DETR, SSD and Faster R-CNN is NumPy's;
 the sigmoid of the dense heads is `1 / (1 + exp(-x))` in C++. Neither activation is bit-exact with torch (docs/semantics.md
 gives the measured bound), so the tests compare scores within it and count near-ties as ambiguous.
+
+## Keypoints and pose (v0.14)
+
+| Piece | Where |
+| --- | --- |
+| OKS of two instances (mmpose `oks_iou`: float32 or float64 squares, float64 division, NumPy's pairwise sum, float32 storage), greedy OKS NMS (`<=` against `float32(threshold)`, processing order given by the caller) and soft OKS NMS (float32 Gaussian, re-sort at every step). The merge driver is not used: the loops are mmpose's O(N^2) loops in mmpose's order. Instantiated for float and double in a core `.cpp` (nanobind builds the module at `-Os`) | `include/fastpipo/algorithms/oks_nms.hpp`, `src/core/oks_nms.cpp` |
+| Bicubic upsampling of a ROI's heatmaps fused with the argmax: torch's CPU float32 kernel written with `std::fma` at the steps its compiled kernel fuses, width pass then height pass, only the `h x out_w` intermediate kept | `include/fastpipo/decode/heatmaps.hpp`, `src/core/heatmaps.cpp` |
+| Keypoint arrays `(N, K, D)`: validation and dtype rule, extent boxes and areas, processing order, groups, `fpp.oks_nms`, `fpp.soft_oks_nms` | `python/fastpipo/_keypoints.py` |
+| `keypoints=` of `nms`, `greedy_nmm`, `soft_nms` (rows picked by the result's `keep`), `merge_tiles(keypoints=, metric="oks")` (the tile shift and the call into the OKS functions) | `python/fastpipo/_api.py`, `_soft_nms.py`, `_tiles.py` |
+| `ImageMeta` / `BatchMeta` `points_to_original` and `points_to_input`; `keypoint_shape=` of `decode_yolo` and `decode_end2end`; `decode_keypoint_rcnn` | `python/fastpipo/_meta.py`, `_decode_detect.py`, `_decode_torchvision.py` |
+| `key_points_with_nms` (supervision's box rule) and `key_points_with_oks_nms` | `python/fastpipo/supervision.py` |
+
+The merge driver and its goldens are untouched: keypoints are carried by the functions that already exist and decided by OKS only
+in the two OKS functions. NumPy runs the box and point mapping; C++ runs the two O(N^2) and per-pixel kernels. mmpose 1.3.2 is the
+reference, loaded from its pinned wheel in the tests only.
 
 ## Preprocessing (v0.7)
 

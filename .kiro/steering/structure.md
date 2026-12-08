@@ -1,15 +1,16 @@
 # Project structure
 
-v0.1 to v0.13 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.14 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.13.0)
+├── pyproject.toml              # scikit-build-core config (version 0.14.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
 ├── requirements-ml.txt         # CPU torch, torchvision, ultralytics, transformers for the golden tests that need a model runtime
+├── requirements-mmpose.txt     # v0.14: the mmpose 1.3.2 wheel with its sha256; only downloaded (FASTPIPO_MMPOSE_WHEEL), never installed
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
 ├── CITATION.cff, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE
@@ -31,7 +32,8 @@ fastpipo/
 │   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
-│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel)
+│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel), oks_nms.hpp (v0.14: OKS, OKS NMS and soft OKS NMS, mmpose rules)
+│   ├── decode/heatmaps.hpp     # v0.14: heatmap_argmax (torch's bicubic upsampling fused with the argmax, std::fma at the fused steps)
 │   ├── decode/scores.hpp       # v0.13: scan_channel_major (YOLO score scan), scan_topk (activation + threshold + top-k) and all_finite (NaN/inf check of raw inputs)
 │   ├── masks/                  # v0.8: crops.hpp (CropSet, dense <-> crops, shift_clip), bilinear.hpp (torch-formula kernel), decode.hpp (argmax / threshold / paste pipelines), overlap.hpp (supervision mask overlap, transitive merge)
 │   ├── detail/cpu.hpp          # v0.11: FASTPIPO_X86_DISPATCH, FASTPIPO_TARGET, decode_cpuid (pure) and cpu_features() for GCC, clang and MSVC
@@ -45,6 +47,8 @@ fastpipo/
 │   ├── core/fusion_nd.cpp      # eb_fuse_1d, eb_fuse_3d: clustering and fused rows of ensemble-boxes 3D and 1D WBF
 │   ├── core/masks.cpp          # v0.8: everything under include/fastpipo/masks/ (compiled with -O3)
 │   ├── core/scores.cpp         # v0.13: the two score scans and all_finite (compiled with -O3)
+│   ├── core/oks_nms.cpp        # v0.14: oks, oks_nms, soft_oks_nms for float and double (own file: the module's -Os copy would be slow)
+│   ├── core/heatmaps.cpp       # v0.14: heatmap_argmax
 │   ├── core/tv_nms.cpp         # v0.13: tv_nms<float> and tv_nms<double> (compiled with -O3: the module's -Os copy is scalar)
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/bilinear_avx2.hpp  # v0.11: intrinsic AVX2 + FMA bilinear row kernel (what MSVC dispatches to; tested against the baseline loop on Linux)
@@ -78,27 +82,30 @@ fastpipo/
 │   ├── _mask_merge.py          # nms / greedy_nmm / soft_nms decided on masks (supervision semantics)
 │   ├── _decode_detect.py       # v0.13: decode_yolo (also OBB, probiou), decode_end2end, decode_detr, decode_detr_topk, _prepare_raw, _map_boxes
 │   ├── _decode_torchvision.py  # v0.13: decode_faster_rcnn / retinanet / fcos / ssd, box coders, clipping, resize_boxes
+│   ├── _keypoints.py           # v0.14: oks_nms, soft_oks_nms, keypoint validation (_prepare_keypoints), extent boxes and areas, keypoints= carrying (_carried)
 │   ├── _anchors.py             # v0.13: grid_anchors, ssd_default_boxes (bit-exact with torchvision), _TV_ANCHORS presets
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
 │   ├── cmake/                  # v0.11: run_consumer.sh installs Release and Debug and builds consumer/ (a CMake project that builds against the installed package (find_package, exported FP flag)
-│   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores)
+│   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores, test_oks_nms, test_heatmaps)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_require_references.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_oks_nms.py, test_keypoints_carry.py, test_merge_tiles_keypoints.py, test_decode_keypoint_rcnn.py, test_require_references.py   # no reference library
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
-│       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens
+│       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
+│       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
 │   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
 │   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
 │   │                           # probe_decode.py (v0.13 tie orders and activation ulp distances), bench_decode.py (v0.13), summarize_v0_13.py,
+│   │                           # probe_keypoints.py (v0.14 tie orders, exp, pairwise sum, bicubic fusion pattern), bench_keypoints.py (v0.14), summarize_v0_14.py,
 │   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py, bench_masks.py, check_dist.py (wheel and sdist contents, no C++ install files in a wheel, CMake and pyproject versions equal), bench_simd.py (AVX2 loops against the baseline loops), summarize_v0_7.py, summarize_v0_8.py
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/, v0.12/, v0.13/ (JSON + README.md each)
+│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/, v0.12/, v0.13/, v0.14/ (JSON + README.md each)
 │   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives

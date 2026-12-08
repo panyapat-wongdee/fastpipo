@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.13.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.14.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -444,15 +444,64 @@ keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5,
   `detections_per_img -> max_det`, `threshold -> score_threshold` (DETR). Defaults are the references' defaults (the
   builders' for torchvision; `ssdlite320_mobilenet_v3_large` overrides the SSD ones, see the docstring of `decode_ssd`).
 - `meta=` (`ImageMeta` / `BatchMeta` from `fpp.Preprocessor`) maps boxes to the original image; the torchvision decoders also take
-  `original_sizes=` (`resize_boxes`, bit for bit). `extra` is not mapped: YOLO-pose keypoints stay in the model-input frame
-  until v0.14.
+  `original_sizes=` (`resize_boxes`, bit for bit). `extra` is not mapped; YOLO-pose keypoints are decoded and mapped with
+  `keypoint_shape=` (see "Keypoints and pose").
 - Equality: selection-only results (YOLO, end-to-end, anchors, DETR and FCOS boxes) are bit-exact. Scores that pass through
   an activation agree with torch within a measured bound (sigmoid 4 ulp, softmax 8 ulp): torch's vectorized `exp` depends on the
   CPU, so the last bits cannot be copied. Where scores tie (INT8 or fp16 heads) torch's `topk`, `argsort` and the unstable sort
   of `batched_nms` above 1,000 boxes have no defined order: FastPiPo orders ties by ascending index, returns the same number of rows
   and the same score sequence, but can pick other tied rows at a top-k, `max_nms` or `max_det` cut (78% to 100% of the rows
   identical in the goldens with logits rounded to 1/4 and 1/16). `docs/semantics.md` lists every rule.
-- Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting, keypoint heatmaps.
+- Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting.
+
+## Keypoints and pose
+
+OKS NMS and soft OKS NMS equal to mmpose 1.3.2 (`oks_nms`, `soft_oks_nms`), keypoints carried through the merge functions, and
+the decoders of pose models. Speed is a by-product (`benchmarks/results/v0.14/README.md`); the gate is equality with the reference.
+
+```python
+import fastpipo as fpp
+
+# OKS NMS of one image: keypoints (N, K, 2 or 3), scores (N,); areas default to CocoMetric's extent area
+r = fpp.oks_nms(keypoints, scores, threshold=0.9, areas=box_areas, visibility_threshold=0.3)   # mmpose oks_nms
+r.keep, r.keypoints, r.groups                                  # kept rows, their keypoints, who each one removed
+s = fpp.soft_oks_nms(keypoints, scores, sigma=0.9, max_det=20)   # mmpose soft_oks_nms; s.scores are the rescored values
+
+# tiled pose inference: shift the keypoints with the tile offsets and merge by OKS instead of box overlap
+r = fpp.merge_tiles(boxes, scores, tile_counts=counts, tiles=tiles, method="nms", metric="oks", keypoints=kpts)
+
+# keypoints next to the box functions: the boxes decide, the result carries the kept rows' keypoints
+r = fpp.nms(boxes, scores, class_ids, keypoints=kpts)           # also greedy_nmm (the keeper's keypoints) and soft_nms
+
+# YOLO-pose and end-to-end pose models: the last K * D extra channels become result.keypoints, mapped with meta
+dets = fpp.decode_yolo(pred, keypoint_shape=(17, 3), meta=metas)          # = PosePredictor + ops.scale_coords
+dets = fpp.decode_end2end(pred, keypoint_shape=(17, 3), meta=metas)
+pts = metas[0].points_to_original(points, clip=True)                      # any (..., D >= 2) points, public
+
+# Keypoint R-CNN: the box stage first, then the heatmaps (bicubic upsampling fused with the argmax, bit-exact with torch)
+boxes = fpp.decode_faster_rcnn(class_logits, box_regression, proposals, image_sizes)
+dets = fpp.decode_keypoint_rcnn(keypoint_logits, boxes, image_sizes, original_sizes=original_sizes)
+
+# supervision
+import fastpipo.supervision as fsv
+kp = fsv.key_points_with_nms(key_points, threshold=0.5)                   # bit-exact with KeyPoints.with_nms
+kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
+```
+
+- OKS is a metric for NMS and soft-NMS only, and class-agnostic: no reference defines OKS merging, so `metric="oks"` with NMM,
+  greedy NMM or WBF raises. Keypoints are carried, never merged (a greedy NMM group keeps its keeper's), and `merge_tiles(method="wbf",
+  keypoints=)` raises. `merge_tiles` shifts keypoints by the tile offset (float64 add, cast back); `metric="oks"` uses each row's box
+  area as the OKS scale.
+- The OKS is mmpose's, not COCOeval's. Keypoints, scores and areas keep float32 or float64 as given (their promotion decides bits of
+  the reference), the threshold compares as float32, and tied scores are processed in descending index order (mmpose's own order with
+  ties depends on the NumPy build).
+- A person cut by a tile border has a partial skeleton whose OKS against the full one can stay under the threshold, so both
+  survive; the seam measurement in `benchmarks/results/v0.14/README.md` counts how often on synthetic skeletons.
+- Equality: OKS NMS `keep` equals mmpose's (cases with an OKS within 1e-6 of the threshold are counted as ambiguous; none occurred
+  in the goldens); soft OKS scores agree within 8 float32 ulp (NumPy's float32 `exp` is SIMD); YOLO-pose keypoints equal
+  `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the
+  goldens ran on (the kernel reproduces its fused multiply-adds; another torch build may round differently, see
+  `docs/semantics.md`). Top-down pose (affine crop, SimCC, ViTPose) is v0.15.
 
 ## Semantics
 
@@ -489,7 +538,7 @@ backend there (`docs/semantics.md`).
 SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member.
 FastPiPo reproduces this release behavior by default. `recheck_match=False` gives the behavior of
 SAHI PR #1524, released in SAHI 0.14.2 (4 Dec 2026), which merges every member. FastPiPo's defaults and golden
-tests stay on SAHI 0.14.1 until v0.17, where the default is decided. `FastNMMPostprocess` follows whichever
+tests stay on SAHI 0.14.1 until v0.18, where the default is decided. `FastNMMPostprocess` follows whichever
 behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)` forces the PR behavior
 inside `get_sliced_prediction`.
 
@@ -623,7 +672,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.13 are released together after 0.17), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose with OKS NMS, 0.15 tiling that matches Ultralytics, 0.16 documentation (API reference, example notebook, benchmark page), 0.17 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.14 are released together after 0.18), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done, unreleased), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding), 0.16 tiling that matches Ultralytics, 0.17 documentation (API reference, example notebook, benchmark page), 0.18 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

@@ -25,6 +25,7 @@ add_library(fastpipo STATIC
   src/core/oks_nms.cpp
   src/core/heatmaps.cpp
   src/core/pose.cpp
+  src/core/rtmlib_nms.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

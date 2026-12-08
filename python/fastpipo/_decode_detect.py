@@ -16,7 +16,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_bool, check_int, check_threshold
+from ._checks import check_bool, check_int, check_real, check_real_type, check_threshold
 from ._meta import BatchMeta, ImageMeta
 from ._result import DetectionResult
 
@@ -511,6 +511,90 @@ def decode_detr_topk(
                 scores=score,
                 class_ids=flat % classes,
                 index=query,
+            )
+        )
+    return _map_boxes(results, meta)
+
+
+def _rtmo_ratios(ratio: Any, batch: int) -> list[float] | None:
+    """`None`, or one positive finite float per batch row (a single number applies to every row)."""
+    if ratio is None:
+        return None
+    if isinstance(ratio, (list, tuple, np.ndarray)):
+        values = [check_real_type(r, "ratio") for r in ratio]
+        if len(values) != batch:
+            raise ValueError(f"ratio has {len(values)} values for a batch of {batch}")
+    else:
+        values = [check_real_type(ratio, "ratio")] * batch
+    for r in values:
+        if not np.isfinite(r) or r <= 0:
+            raise ValueError(f"ratio must be a positive finite number, got {r!r}")
+    return values
+
+
+def decode_rtmo(
+    det_outputs: npt.ArrayLike,
+    pose_outputs: npt.ArrayLike,
+    *,
+    threshold: float = 0.45,
+    score_threshold: float = 0.7,
+    ratio: float | Sequence[float] | None = None,
+    meta: ImageMeta | BatchMeta | None = None,
+) -> list[DetectionResult]:
+    """Decode the outputs of an RTMO model (rtmlib 0.0.16 ``RTMO.postprocess``), one ``DetectionResult`` per image.
+
+    ``det_outputs`` is ``(B, N, 5)`` (x1, y1, x2, y2, score) and ``pose_outputs`` ``(B, N, K, 3)`` (x, y, keypoint
+    score), as the ONNX model emits them; float64 is converted to float32. Boxes and keypoint coordinates are divided by
+    ``ratio`` (a float, or one per image; ``None`` means 1), the rows with ``score > score_threshold`` are kept, and
+    rtmlib's NMS runs on them: areas count one pixel more in each extent and a row is kept when its overlap is
+    ``<= threshold`` (float32 arithmetic). Rows are visited by score descending, equal scores by descending row index
+    (a stable ``argsort`` reversed; rtmlib's ``argsort`` is not stable, so tied scores may order differently).
+
+    ``boxes`` are ``(M, 4)``, ``keypoints`` ``(M, K, 2)`` and ``keypoint_scores`` ``(M, K)`` float32 in rtmlib's
+    ``keep`` order, ``index`` the source rows, ``class_ids`` zeros. When no row survives the result has ``M = 0``
+    (rtmlib returns one all-zero keypoint row instead). The model outputs are not modified (rtmlib divides
+    ``det_outputs`` in place). ``meta=`` (an ``ImageMeta`` for one image or a ``BatchMeta``) maps boxes and keypoints to the
+    original image with ``to_original(clip=True)`` / ``points_to_original(clip=True)`` and replaces ``ratio``;
+    passing both raises ``TypeError``. Pair ``ratio`` with ``Letterbox(size, center=False, rounding="floor",
+    pad_value=114)`` for rtmlib's own preprocessing.
+    """
+    if ratio is not None and meta is not None:
+        raise TypeError("pass either ratio or meta, not both (meta already carries the scale)")
+    thr = check_threshold(threshold, "threshold")
+    score_thr = check_real(score_threshold, "score_threshold")
+    if not np.isfinite(score_thr):
+        raise ValueError(f"score_threshold must be finite, got {score_threshold!r}")
+    det = _prepare_raw(det_outputs, "det_outputs", 3)
+    pose = _prepare_raw(pose_outputs, "pose_outputs", 4)
+    if det.shape[2] != 5:
+        raise ValueError(f"det_outputs must have shape (B, N, 5), got {det.shape}")
+    if pose.shape[3] != 3:
+        raise ValueError(f"pose_outputs must have shape (B, N, K, 3), got {pose.shape}")
+    if det.shape[:2] != pose.shape[:2]:
+        raise ValueError(f"det_outputs {det.shape} and pose_outputs {pose.shape} must agree in B and N")
+    batch = det.shape[0]
+    ratios = _rtmo_ratios(ratio, batch)
+    results = []
+    for b in range(batch):
+        boxes, scores = det[b, :, :4], det[b, :, 4]
+        xy, kscores = pose[b, :, :, :2], pose[b, :, :, 2]
+        if ratios is not None:
+            boxes = boxes / ratios[b]
+            xy = xy / ratios[b]
+        valid = np.nonzero(scores > score_thr)[0]
+        keep = np.empty(0, np.int64)
+        if valid.size:
+            vb = np.ascontiguousarray(boxes[valid])
+            order = np.ascontiguousarray(np.argsort(scores[valid], kind="stable")[::-1], dtype=np.int64)
+            keep = valid[_core.rtmlib_nms_f32(vb, order, float(np.float32(thr)))]
+        results.append(
+            DetectionResult(
+                boxes=np.ascontiguousarray(boxes[keep], dtype=np.float32),
+                scores=np.ascontiguousarray(scores[keep]),
+                class_ids=np.zeros(keep.shape[0], dtype=np.int64),
+                index=keep.astype(np.int64),
+                keypoints=np.ascontiguousarray(xy[keep], dtype=np.float32),
+                keypoint_scores=np.ascontiguousarray(kscores[keep]),
             )
         )
     return _map_boxes(results, meta)

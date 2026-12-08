@@ -19,6 +19,7 @@
 #include "fastpipo/algorithms/fusion_nd.hpp"
 #include "fastpipo/algorithms/oks_nms.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
+#include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
 #include "fastpipo/decode/heatmaps.hpp"
@@ -513,6 +514,24 @@ nb::tuple heatmap_argmax_py(
                        static_cast<std::int64_t>(w), out_h, out_w, pos.data(), value.data());
     }
     return nb::make_tuple(wrap(std::move(pos), {nk}), wrap(std::move(value), {nk}));
+}
+
+// rtmlib's NMS (one pixel more per extent) over `boxes` in the given processing order.
+template <typename T>
+nb::ndarray<nb::numpy, std::int64_t> rtmlib_nms_py(Mat<T> boxes, Vec<std::int64_t> order,
+                                                   double threshold) {
+    const std::size_t n = boxes.shape(0);
+    if (order.shape(0) != n) throw std::invalid_argument("order must have one entry per box");
+    for (std::size_t i = 0; i < n; ++i)
+        if (order.data()[i] < 0 || static_cast<std::size_t>(order.data()[i]) >= n)
+            throw std::invalid_argument("order must hold indices of boxes");
+    std::vector<std::int64_t> keep;
+    {
+        nb::gil_scoped_release release;
+        keep = rtmlib_nms<T>(boxes.data(), order.data(), n, static_cast<T>(threshold));
+    }
+    const std::size_t m = keep.size();
+    return wrap(std::move(keep), {m});
 }
 
 // First maximum of each row of a (rows, cols) matrix.
@@ -1239,6 +1258,10 @@ NB_MODULE(_core, m) {
           nb::arg("scores"), nb::arg("score_f32"), nb::arg("areas"), nb::arg("vars"),
           nb::arg("sigma"), nb::arg("max_det"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));
+    m.def("rtmlib_nms_f32", &rtmlib_nms_py<float>, nb::arg("boxes"), nb::arg("order"),
+          nb::arg("threshold"));
+    m.def("rtmlib_nms_f64", &rtmlib_nms_py<double>, nb::arg("boxes"), nb::arg("order"),
+          nb::arg("threshold"));
     m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));
     m.def("row_argmax_f64", &row_argmax_py<double>, nb::arg("a"));
     m.def("gaussian_reflect_f32", &gaussian_reflect_py, nb::arg("maps"), nb::arg("weights"));

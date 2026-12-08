@@ -246,3 +246,40 @@ def test_resized_side_beyond_the_cv2_limit_raises():
         ResizeShorter(800).geometry(1, 4000)
     assert ResizeShorter(800, max_size=1333).geometry(1, 4000).resized_shape == (1, 1333)
     assert ResizeCrop(256, 224).geometry(1000, 4000).resized_shape == (256, 1024)
+
+
+# ---- v0.15: Letterbox(rounding="floor"), the rtmlib YOLOX / RTMO rule ---------------------------------------------------
+
+
+@pytest.mark.parametrize("hw", [(480, 640), (333, 500), (1, 4000), (1080, 1920), (100, 333), (7, 11), (587, 1000)])
+def test_letterbox_floor_truncates_like_int(hw):
+    h, w = hw
+    r = min(640 / h, 640 / w)
+    g = Letterbox(640, center=False, rounding="floor").geometry(h, w)
+    assert g.resized_shape == (min(max(1, int(h * r)), 640), min(max(1, int(w * r)), 640))
+    assert g.pad[:2] == (0, 0)  # center=False: image at the top-left
+
+
+def test_letterbox_floor_differs_from_round_on_a_fraction_above_half():
+    g_floor = Letterbox(640, rounding="floor").geometry(587, 1000)  # r = 0.64: 587 * 0.64 = 375.68
+    g_round = Letterbox(640).geometry(587, 1000)
+    assert g_floor.resized_shape == (375, 640)
+    assert g_round.resized_shape == (376, 640)
+
+
+def test_letterbox_rounding_validation_and_dict():
+    with pytest.raises(ValueError):
+        Letterbox(640, rounding="ceil")
+    with pytest.raises(TypeError):
+        Letterbox(640, rounding=1)
+    f = Letterbox(640, center=False, rounding="floor")
+    assert resize_from_dict(json.loads(json.dumps(f.to_dict()))) == f
+    assert f != Letterbox(640, center=False)
+    old = {k: v for k, v in Letterbox(640).to_dict().items() if k != "rounding"}  # dicts written before v0.15
+    assert resize_from_dict(old) == Letterbox(640)
+    assert "rounding" not in Letterbox(640).to_dict() or Letterbox(640).to_dict()["rounding"] == "round"
+
+
+def test_letterbox_floor_clamps_to_one_pixel():
+    g = Letterbox(640, rounding="floor").geometry(1, 4000)  # 1 * 0.16 = 0.16 -> int 0 -> clamped to 1
+    assert g.resized_shape[0] == 1

@@ -5,7 +5,7 @@ from ._api import greedy_nmm, nmm, nms
 from ._anchors import grid_anchors, ssd_default_boxes
 from ._classify import classify
 from ._decode import masks_from_prototypes, paste_masks, resize_masks, semantic_masks
-from ._decode_detect import decode_detr, decode_detr_topk, decode_end2end, decode_yolo
+from ._decode_detect import decode_detr, decode_detr_topk, decode_end2end, decode_rtmo, decode_yolo
 from ._decode_torchvision import decode_faster_rcnn, decode_fcos, decode_keypoint_rcnn, decode_retinanet, decode_ssd
 from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._keypoints import oks_nms, soft_oks_nms
@@ -73,6 +73,7 @@ __all__ = [
     "decode_fcos",
     "decode_keypoint_rcnn",
     "decode_retinanet",
+    "decode_rtmo",
     "decode_ssd",
     "decode_yolo",
     "tile_grid",

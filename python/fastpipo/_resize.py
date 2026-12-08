@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from ._checks import check_bool
+from ._checks import check_bool, check_option
 
 _log = logging.getLogger("fastpipo")
 
@@ -188,6 +188,8 @@ class Resize(_Mode):
 class Letterbox(_Mode):
     """Scale to fit `size` keeping the aspect ratio, then pad.
 
+    ``rounding="round"`` (the default) rounds the resized sides half to even as Ultralytics does; ``"floor"`` truncates
+    with ``int()`` as rtmlib's YOLOX, RTMDet and RTMO preprocessing does (use it with ``center=False``, ``pad_value=114``).
     ``square=True`` pads to exactly `size`. ``square=False`` pads each axis by
     ``(size_axis - resized_axis) % stride`` (the smallest multiple of `stride` that holds the image
     when `size` is a multiple of `stride`).
@@ -196,8 +198,9 @@ class Letterbox(_Mode):
     kind = "letterbox"
 
     def __init__(self, size: int | Sequence[int], *, square: bool = True, stride: int = 32, pad_value: float | str = 114, center: bool = True, scaleup: bool = True,
-                 interpolation: str | None = None) -> None:
+                 interpolation: str | None = None, rounding: str = "round") -> None:
         self.size = _hw("size", size)
+        self.rounding = check_option(rounding, "rounding", ("round", "floor"))
         self.square = check_bool(square, "square")
         self.stride = _positive_int("stride", stride)
         self.pad_value = _pad_value(pad_value)
@@ -211,8 +214,9 @@ class Letterbox(_Mode):
         r = min(H / h, W / w)
         if not self.scaleup:
             r = min(r, 1.0)
-        rh = min(max(1, _py_round(h * r)), H)
-        rw = min(max(1, _py_round(w * r)), W)
+        cut = _py_round if self.rounding == "round" else int
+        rh = min(max(1, cut(h * r)), H)
+        rw = min(max(1, cut(w * r)), W)
         dh, dw = H - rh, W - rw
         if not self.square:
             dh %= self.stride
@@ -228,8 +232,11 @@ class Letterbox(_Mode):
         return self.size if self.square else None
 
     def _params(self) -> dict:
-        return {"size": self.size, "square": self.square, "stride": self.stride, "center": self.center,
-                "scaleup": self.scaleup}
+        d = {"size": self.size, "square": self.square, "stride": self.stride, "center": self.center,
+             "scaleup": self.scaleup}
+        if self.rounding != "round":  # absent key: "round" (dicts written before v0.15 load unchanged)
+            d["rounding"] = self.rounding
+        return d
 
 
 class ResizeShorter(_Mode):

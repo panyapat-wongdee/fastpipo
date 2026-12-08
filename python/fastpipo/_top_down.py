@@ -342,6 +342,13 @@ def top_down_crop(
 # ---- SimCC ------------------------------------------------------------------------------------------------------------
 
 
+def _all_finite(arr: np.ndarray) -> bool:
+    """No NaN or inf; float32 goes through the C++ scan (no temporary boolean array)."""
+    if arr.dtype == np.float32:
+        return bool(_core.all_finite(arr))
+    return bool(np.all(np.isfinite(arr)))
+
+
 def _prepare_simcc(a: Any, name: str) -> np.ndarray:
     """`(N, K, W)` float32 or float64 C-contiguous, finite. An empty list or a `(0,)` array is N = 0."""
     arr = _as_numeric(a, name)
@@ -357,7 +364,7 @@ def _prepare_simcc(a: Any, name: str) -> np.ndarray:
     if not arr.flags.c_contiguous:
         _log.debug("%s: copying non-contiguous input to a contiguous array", name)
         arr = np.ascontiguousarray(arr)
-    if not np.all(np.isfinite(arr)):
+    if not _all_finite(arr):
         raise ValueError(f"{name} contains NaN or inf")
     return arr
 
@@ -433,7 +440,7 @@ def _prepare_heatmaps(a: Any) -> np.ndarray:
     if not arr.flags.c_contiguous:
         _log.debug("heatmaps: copying non-contiguous input to a contiguous array")
         arr = np.ascontiguousarray(arr)
-    if not np.all(np.isfinite(arr)):
+    if not _all_finite(arr):
         raise ValueError("heatmaps contain NaN or inf")
     return arr
 

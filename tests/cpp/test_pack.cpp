@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include "fastpipo/preprocess/pack.hpp"
@@ -239,4 +240,25 @@ TEST_CASE("pack float64 arithmetic: the table is the double expression rounded o
         differs += got[v] != f32[v];
     }
     REQUIRE(differs > 0);
+}
+
+TEST_CASE("pack float64 arithmetic is rejected for input and output types it does not cover",
+          "[pack]") {
+    const std::vector<std::uint16_t> img16 = {1, 2};
+    const std::vector<std::uint8_t> img8 = {1, 2};
+    PackParams p;
+    p.out_channels = 1;
+    p.f64_arith = true;
+    const float padf[1] = {0.f};
+    const std::uint16_t padh[1] = {0};
+    std::vector<float> outf(2);
+    std::vector<std::uint16_t> outh(2);
+    CHECK_THROWS_AS(
+        (pack<std::uint16_t, float>(img16.data(), 2, 1, 1, 1, 2, outf.data(), 1, 2, 0, 0, padf, p)),
+        std::invalid_argument);
+    CHECK_THROWS_AS((pack<std::uint8_t, std::uint16_t>(img8.data(), 2, 1, 1, 1, 2, outh.data(), 1,
+                                                       2, 0, 0, padh, p)),
+                    std::invalid_argument);
+    CHECK_NOTHROW(
+        (pack<std::uint8_t, float>(img8.data(), 2, 1, 1, 1, 2, outf.data(), 1, 2, 0, 0, padf, p)));
 }

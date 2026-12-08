@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <stdexcept>
 #include <type_traits>
 
 // Runtime dispatch to an AVX2 build of the float loops on x86-64 (GCC, clang and MSVC; see
@@ -318,6 +319,8 @@ template <class In, class Out>
 void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdiff_t s_ch, int h,
           int w, Out* dst, int out_h, int out_w, int off_y, int off_x, const Out* pad,
           const PackParams& p) {
+    if (p.f64_arith && !(std::is_same_v<In, std::uint8_t> && std::is_same_v<Out, float>))
+        throw std::invalid_argument("float64 arithmetic needs uint8 input and float32 output");
     const int C = p.out_channels;
     const std::ptrdiff_t plane = static_cast<std::ptrdiff_t>(out_h) * out_w;
     const std::ptrdiff_t px_step = p.nchw ? 1 : C;

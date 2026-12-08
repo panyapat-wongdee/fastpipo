@@ -112,3 +112,28 @@ TEST_CASE("gaussian_reflect with radius 0 is the identity scaled by the weight",
     gaussian_reflect(in.data(), out.data(), 1, 2, 2, wt.data(), 0);
     CHECK(out == in);
 }
+
+TEST_CASE("row_argmax equals the plain scan on every length, with ties across lanes", "[pose]") {
+    for (std::size_t cols : {1u, 2u, 7u, 8u, 9u, 15u, 16u, 17u, 31u, 33u, 384u, 513u}) {
+        for (int mode = 0; mode < 3; ++mode) {
+            const std::size_t rows = 5;
+            std::vector<float> a(rows * cols);
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                const unsigned h = static_cast<unsigned>(i * 2654435761u) >> 7;
+                a[i] = mode == 0   ? static_cast<float>(h % 1000) / 7.f - 50.f
+                       : mode == 1 ? static_cast<float>(h % 3)    // many ties
+                                   : -static_cast<float>(h % 5);  // all <= 0
+            }
+            std::vector<std::int64_t> idx(rows);
+            std::vector<float> val(rows);
+            row_argmax(a.data(), rows, cols, idx.data(), val.data());
+            for (std::size_t r = 0; r < rows; ++r) {
+                std::size_t at = 0;
+                for (std::size_t c = 1; c < cols; ++c)
+                    if (a[r * cols + c] > a[r * cols + at]) at = c;
+                REQUIRE(idx[r] == static_cast<std::int64_t>(at));
+                REQUIRE(val[r] == a[r * cols + at]);
+            }
+        }
+    }
+}

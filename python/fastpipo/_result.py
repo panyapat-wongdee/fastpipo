@@ -115,6 +115,29 @@ class DetectionResult:
 
 
 @dataclass(frozen=True, eq=False)
+class PoseResult:
+    """Keypoints of N instances decoded from the output of a pose model (`decode_simcc`, `decode_vitpose`).
+
+    Rows follow the boxes of the :class:`TopDownMeta` that was decoded with. Results compare by identity, not by value.
+
+    Attributes:
+        keypoints: `(N, K, 2)` ``(x, y)`` in the original image, in the dtype of the reference's own result.
+        scores: `(N, K)` keypoint scores (the map or SimCC maximum).
+    """
+
+    keypoints: np.ndarray
+    scores: np.ndarray
+
+    def keypoints_with_scores(self) -> np.ndarray:
+        """`(N, K, 3)` ``(x, y, score)`` in the dtype of `keypoints`, the layout of ``fpp.oks_nms(visibility_threshold=)``."""
+        n, k = self.scores.shape
+        out = np.empty((n, k, 3), dtype=self.keypoints.dtype)
+        out[..., :2] = self.keypoints
+        out[..., 2] = self.scores
+        return out
+
+
+@dataclass(frozen=True, eq=False)
 class SoftNmsResult:
     """Result of `soft_nms` and `soft_oks_nms`.
 

@@ -15,9 +15,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
 from ._checks import check_option, check_real_type
 from ._resize import _hw
+from ._result import PoseResult
 from ._types import BoxFormat, TopDownRule
 
 _log = logging.getLogger("fastpipo")
@@ -329,3 +331,77 @@ def top_down_crop(
             crop[(sx < 0) | (sx > width - 1) | (sy < 0) | (sy > height - 1)] = 0
         result[i] = crop
     return result, meta
+
+
+# ---- SimCC ------------------------------------------------------------------------------------------------------------
+
+
+def _prepare_simcc(a: Any, name: str) -> np.ndarray:
+    """`(N, K, W)` float32 or float64 C-contiguous, finite. An empty list or a `(0,)` array is N = 0."""
+    arr = _as_numeric(a, name)
+    if arr.shape == (0,):
+        arr = arr.reshape(0, 0, 1)
+    if arr.ndim != 3:
+        raise ValueError(f"{name} must have shape (N, K, W), got {arr.shape}")
+    if arr.shape[0] > 0 and (arr.shape[1] == 0 or arr.shape[2] == 0):
+        raise ValueError(f"{name} must have K >= 1 and W >= 1, got {arr.shape}")
+    if arr.dtype not in (np.float32, np.float64):
+        _log.debug("%s: converting dtype %s to float32", name, arr.dtype)
+        arr = arr.astype(np.float32)
+    if not arr.flags.c_contiguous:
+        _log.debug("%s: copying non-contiguous input to a contiguous array", name)
+        arr = np.ascontiguousarray(arr)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} contains NaN or inf")
+    return arr
+
+
+def _check_meta(meta: Any, rule: str, n: int | None = None) -> TopDownMeta:
+    if not isinstance(meta, TopDownMeta):
+        raise TypeError(f"meta must be an fpp.TopDownMeta, got {type(meta).__name__}")
+    if meta.rule != rule:
+        raise ValueError(f"this decoder needs a meta built with rule={rule!r}, got rule={meta.rule!r}")
+    return meta
+
+
+def _row_argmax(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    kernel = _core.row_argmax_f32 if a.dtype == np.float32 else _core.row_argmax_f64
+    return kernel(a)
+
+
+def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMeta, *, split_ratio: float = 2.0) -> PoseResult:
+    """Decode SimCC outputs (RTMPose, RTMW, DWPose) to image coordinates, as rtmlib 0.0.16 does.
+
+    ``simcc_x`` ``(N, K, Wx)`` and ``simcc_y`` ``(N, K, Wy)`` are float32 or float64 (both the same dtype), one row per
+    box of ``meta``, which must come from ``rule="rtmlib"`` (``Wx = split_ratio * in_w``, ``Wy = split_ratio * in_h``
+    for the usual models). As ``get_simcc_maximum``: the first maximum per axis, ``score = 0.5 * (max_x + max_y)`` in
+    the input dtype, location ``-1`` where the score is ``<= 0``; then ``location / split_ratio / (in_w, in_h) *
+    scale + center - scale / 2``. Keypoints are float64, scores keep the input dtype. Bit-exact with
+    ``RTMPose.postprocess`` called per box.
+    """
+    meta = _check_meta(meta, "rtmlib")
+    ratio = check_real_type(split_ratio, "split_ratio")
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise ValueError(f"split_ratio must be a positive finite number, got {split_ratio!r}")
+    x, y = _prepare_simcc(simcc_x, "simcc_x"), _prepare_simcc(simcc_y, "simcc_y")
+    if x.dtype != y.dtype:
+        raise ValueError(f"simcc_x ({x.dtype}) and simcc_y ({y.dtype}) must have the same dtype")
+    if x.shape[:2] != y.shape[:2]:
+        raise ValueError(f"simcc_x {x.shape} and simcc_y {y.shape} must agree in N and K")
+    n, k = x.shape[:2]
+    if n != len(meta):
+        raise ValueError(f"simcc has {n} rows but the meta has {len(meta)} boxes")
+    if n == 0:
+        return PoseResult(np.empty((0, k, 2), np.float64), np.empty((0, k), x.dtype))
+    ix, mx = _row_argmax(x.reshape(n * k, -1))
+    iy, my = _row_argmax(y.reshape(n * k, -1))
+    locs = np.stack((ix, iy), axis=-1).astype(np.float32)
+    vals = 0.5 * (mx + my)
+    locs[vals <= 0.0] = -1
+    locs = locs.reshape(n, k, 2)
+    vals = vals.reshape(n, k)
+    in_h, in_w = meta.input_size
+    keypoints = locs / ratio
+    keypoints = keypoints / np.array((in_w, in_h)) * meta.scales[:, None, :]
+    keypoints = keypoints + meta.centers[:, None, :] - meta.scales[:, None, :] / 2
+    return PoseResult(keypoints, vals)

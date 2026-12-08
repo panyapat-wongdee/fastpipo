@@ -11,7 +11,7 @@ from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._keypoints import oks_nms, soft_oks_nms
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
-from ._top_down import TopDownMeta, top_down_crop
+from ._top_down import TopDownMeta, decode_simcc, top_down_crop
 from ._pairwise import box_iou, mask_iou
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
@@ -23,6 +23,7 @@ from ._result import (
     Groups,
     MergeResult,
     MultiLabel,
+    PoseResult,
     SoftNmsResult,
 )
 from ._soft_nms import soft_nms
@@ -48,6 +49,7 @@ __all__ = [
     "SoftNmsResult",
     "ClassifyResult",
     "DetectionResult",
+    "PoseResult",
     "CropMasks",
     "MultiLabel",
     "Tiles",
@@ -65,6 +67,7 @@ __all__ = [
     "decode_detr",
     "decode_detr_topk",
     "decode_end2end",
+    "decode_simcc",
     "decode_faster_rcnn",
     "decode_fcos",
     "decode_keypoint_rcnn",

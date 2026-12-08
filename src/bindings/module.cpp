@@ -22,6 +22,7 @@
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
 #include "fastpipo/decode/heatmaps.hpp"
+#include "fastpipo/decode/pose.hpp"
 #include "fastpipo/decode/scores.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
@@ -512,6 +513,20 @@ nb::tuple heatmap_argmax_py(
                        static_cast<std::int64_t>(w), out_h, out_w, pos.data(), value.data());
     }
     return nb::make_tuple(wrap(std::move(pos), {nk}), wrap(std::move(value), {nk}));
+}
+
+// First maximum of each row of a (rows, cols) matrix.
+template <typename T>
+nb::tuple row_argmax_py(nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu> a) {
+    const std::size_t rows = a.shape(0), cols = a.shape(1);
+    if (cols == 0) throw std::invalid_argument("row_argmax needs at least one column");
+    std::vector<std::int64_t> index(rows);
+    std::vector<T> value(rows);
+    {
+        nb::gil_scoped_release release;
+        row_argmax(a.data(), rows, cols, index.data(), value.data());
+    }
+    return nb::make_tuple(wrap(std::move(index), {rows}), wrap(std::move(value), {rows}));
 }
 
 template <typename T>
@@ -1208,6 +1223,8 @@ NB_MODULE(_core, m) {
           nb::arg("scores"), nb::arg("score_f32"), nb::arg("areas"), nb::arg("vars"),
           nb::arg("sigma"), nb::arg("max_det"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));
+    m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));
+    m.def("row_argmax_f64", &row_argmax_py<double>, nb::arg("a"));
     m.def("heatmap_argmax", &heatmap_argmax_py, nb::arg("maps"), nb::arg("out_h"),
           nb::arg("out_w"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),

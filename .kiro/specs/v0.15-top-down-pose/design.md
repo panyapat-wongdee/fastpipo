@@ -1,11 +1,12 @@
-# Design: v0.15 — top-down pose
+# Design: v0.15 — top-down pose and RTMO
 
 ## Intent
 
 The roadmap (decision log, 8 Dec 2026, "Top-down pose split") gives v0.15 the pieces that top-down pose models need
 around inference: an affine crop per person box and the inverse keypoint map, SimCC decoding for RTMPose / RTMW /
 DWPose with rtmlib 0.0.16 as the reference, and ViTPose heatmap decoding with transformers 5.26
-`VitPoseImageProcessor` as the reference. Deployed mmpose-family models run through rtmlib (ONNX) or transformers
+`VitPoseImageProcessor` as the reference. The conversation added RTMO, the one-stage pose model of rtmlib 0.0.16
+(section E). Deployed mmpose-family models run through rtmlib (ONNX) or transformers
 today; mmpose itself has not been released since 1.3.2 (7 Dec 2024).
 
 What users have today: rtmlib crops, normalizes, runs the model and decodes one box at a time in Python
@@ -31,6 +32,15 @@ version becomes 0.15.0 with the heading `## 0.15.0 - unreleased`.
 - **ViTPose has two rules, `rule="transformers" | "rtmlib"`.** rtmlib 0.0.16 ships its own ViTPose decoder that
   differs from transformers in the DARK blur only: `cv2.GaussianBlur(heatmap, (k, k), 0)` (sigma 2.0 for k = 11)
   against `gaussian_filter(sigma=0.8, radius=(k - 1) // 2)`. Both rules are offered, each equal to its reference.
+- **The ViTPose `-1` wrap is per row** (D4), so a result never depends on the other boxes of the call.
+- **RTMO is part of v0.15** (section E): its post-processing is a divide by the letterbox ratio and rtmlib's NumPy NMS
+  with keypoints carried, and it uses the same rtmlib wheel and CI steps as the rest of v0.15.
+- **Left out of v0.15, recorded in the decision log:** flip test-time augmentation and 3D SimCC (RTMPose3d / RTMW3D)
+  wait for a user request (neither rtmlib nor transformers flips; rtmlib's own comment says the 3D score rule,
+  `min` against `mean`, is unsettled). Rotation, transformers' `target_sizes` and a supervision adapter for
+  top-down results are not planned (both references call the warp with angle 0; `target_sizes` is one
+  multiplication; `sv.KeyPoints(xy=..., confidence=...)` builds from `PoseResult` directly, and supervision already
+  has `KeyPoints.from_transformers`).
 
 ## Approaches considered
 
@@ -65,6 +75,7 @@ version becomes 0.15.0 with the heading `## 0.15.0 - unreleased`.
 | SimCC | rtmlib 0.0.16 `post_processings.get_simcc_maximum` and `RTMPose.postprocess(simcc_split_ratio=2.0)` |
 | rtmlib ViTPose | rtmlib 0.0.16 `ViTPose.postprocess(score_threshold=0.0, dark_kernel=11)` and `post_dark_udp` |
 | transformers crop | transformers 5.26.0 `VitPoseImageProcessor`: `box_to_center_and_scale`, `get_warp_matrix`, `scipy_warp_affine`, `affine_transform`, fused rescale and normalize |
+| RTMO | rtmlib 0.0.16 `RTMO.preprocess` (top-left letterbox, pad 114, `int()` sizes, `cv2.resize(INTER_LINEAR)`, no normalization by default) and `RTMO.postprocess` with `object_detection/post_processings.multiclass_nms` and `nms` (`nms_thr=0.45`, `score_thr=0.7`) |
 | transformers ViTPose | transformers 5.26.0 `VitPoseImageProcessor.keypoints_from_heatmaps` (`get_keypoint_predictions`, `post_dark_unbiased_data_processing`, `transform_preds`) and `post_process_pose_estimation` |
 
 rtmlib is Apache-2.0; read and run in tests, not copied. Tests do not install rtmlib (it pulls in onnxruntime and
@@ -179,7 +190,35 @@ Section letters are used by the plan.
    if not, the criterion is a measured float32 ulp bound on the blurred map (cap 16, as v0.13), and keypoints within
    the bound the DARK step propagates, recorded in `docs/semantics.md`. The probe is not a gate.
 
-### E. Tests and benchmarks
+### E. RTMO: `fpp.decode_rtmo`
+
+1. `fpp.decode_rtmo(det_outputs, pose_outputs, *, threshold=0.45, score_threshold=0.7, ratio=None, meta=None)
+   -> list[DetectionResult]`. `det_outputs` `(B, N, 5)` (x1, y1, x2, y2, score), `pose_outputs` `(B, N, K, 3)` (x, y,
+   keypoint score), one result per batch row (rtmlib reads row 0; the batch axis follows `decode_yolo`). Names follow
+   the v0.10 rule (`threshold` for the overlap threshold).
+2. As `RTMO.postprocess`: boxes and keypoints divided by `ratio` (a float, or one per batch row; `None` means 1), rows
+   with `score > score_threshold`, then rtmlib's `nms`: `areas = (x2 - x1 + 1) * (y2 - y1 + 1)`, `w = max(0, xx2 - xx1
+   + 1)` and likewise `h`, `ovr = inter / (area_i + area_j - inter)`, keep the rows with `ovr <= threshold`, all in the
+   output dtype (float32 for ONNX outputs: probed on NumPy 1.26.4 and 2.5.4, `np.maximum(0.0, f32)`, the products,
+   the division and `f32 / ratio` stay float32, and `f32 <= 0.1` compares in float32, so the threshold compares as
+   `float32(threshold)`, as v0.14's OKS does).
+3. Order: rtmlib sorts with `scores.argsort()[::-1]`, which is not stable. FastPiPo uses `np.argsort(kind="stable")
+   [::-1]` (ties by descending index), the v0.14 rule; the golden counts tied scores as ambiguous.
+4. Result: `DetectionResult` with `boxes (M, 4)` float32, `scores (M,)`, `class_ids` zeros (int64), `index` the source
+   rows in rtmlib's `keep` order, `keypoints (M, K, 2)` and `keypoint_scores (M, K)`. The model output arrays are not
+   modified (rtmlib divides `det_outputs` in place). When nothing survives FastPiPo returns `M = 0`; rtmlib returns one
+   all-zero keypoint row instead. The docstring says so (agent's call: a fake row is not a detection).
+5. `meta=` maps boxes with `to_original(clip=True)` and keypoints with `points_to_original(clip=True)`, as
+   `decode_yolo(meta=)`, for users who preprocess with `fpp.Preprocessor`; `ratio=` reproduces rtmlib bit for bit;
+   both together raise `TypeError`.
+6. Preprocessing: rtmlib truncates the resized size with `int()` where `fpp.Letterbox` rounds. A new keyword
+   `Letterbox(..., rounding="round" | "floor")`, default `"round"` (today's bits), makes `Letterbox(size,
+   center=False, pad_value=114, rounding="floor")` equal to `RTMO.preprocess` (and to rtmlib's YOLOX / RTMDet
+   preprocessing, which uses the same code). When the image already has the model size rtmlib copies it unchanged,
+   which `Letterbox` does too. A decision-log row records the keyword.
+7. C++: the NMS loop above as a small kernel next to `tv_nms` (float and double, `-O3` file as v0.13), GIL released.
+
+### F. Tests and benchmarks
 
 1. Goldens against the references on synthetic model outputs (Gaussian blobs plus noise, so argmax ties and
    near-zero maxima occur), N up to 500, K = 17 and 133, float32 and float64 SimCC, boxes inside, across and outside
@@ -192,25 +231,30 @@ Section letters are used by the plan.
      exercised and its `-1` rows are counted separately; one-box calls must match on every row.
 2. Native tests (no reference): validation, empty inputs, `out=`, the input heatmaps unchanged after decoding,
    `points_to_original` against an explicit inverse, `to_dict` round trip, the `ImportError` without cv2,
-   `arithmetic="float64"` on all 256 uint8 values against the NumPy expression.
+   `arithmetic="float64"` on all 256 uint8 values against the NumPy expression, `decode_rtmo` validation and the
+   `M = 0` result, `Letterbox(rounding="floor")` sizes.
+4. RTMO goldens: `decode_rtmo` against `RTMO.postprocess` loaded from the wheel (synthetic outputs with clustered
+   boxes, so IoU spreads around the threshold, N up to 8,400, K = 17), bit-exact except ambiguous rows (tied scores,
+   IoU within 1e-6 of the threshold); `Preprocessor(resize=Letterbox(..., rounding="floor"), ...)` against
+   `RTMO.preprocess` on images of several sizes, bit-exact.
 3. Benchmarks `benchmarks/python/bench_top_down.py`, results `benchmarks/results/v0.15/`: level 1 the SimCC scan and the
-   blur kernel; level 2 FastPiPo's crop + normalize and decoders on N boxes against rtmlib's per-box `preprocess` /
-   `postprocess` loop and transformers' processor; level 3 RTMPose (ONNX, onnxruntime) or ViTPose (transformers)
+   blur kernel and the RTMO NMS; level 2 `decode_rtmo` against `RTMO.postprocess`, FastPiPo's crop + normalize and decoders on N boxes against rtmlib's per-box `preprocess` /
+   `postprocess` loop and transformers' processor; level 3 RTMO or RTMPose (ONNX, onnxruntime) or ViTPose (transformers)
    end to end only if weights are on the machine, otherwise the README says so. No speed gate.
 
-### F. Documents and version
+### G. Documents and version
 
 1. `docs/semantics.md` v0.15 section (every rule above, probe results, bounds); `docs/architecture.md` the new kernels;
    README a top-down section; CHANGELOG `## 0.15.0 - unreleased`.
 2. Decision-log rows: approach 1 and cv2 not a runtime dependency; two ViTPose rules; the per-row `-1` wrap (D4);
-   `Normalize(arithmetic=)`; the transformers crop criterion; the blur criterion (after the probe); the rtmlib wheel
+   RTMO in v0.15 and the items left out (Decisions above); `Letterbox(rounding=)`; `Normalize(arithmetic=)`; the transformers crop criterion; the blur criterion (after the probe); the rtmlib wheel
    loading in tests.
 3. Steering (`product.md` roadmap and scope, `structure.md` new files) and version 0.15.0 in every place 0.14.0 was
    bumped.
 
 ## Non-goals
 
-- Bottom-up and one-stage pose (RTMO), 3D SimCC (RTMPose3d / RTMW3D), rtmlib's `convert_coco_to_openpose`.
+- Bottom-up pose other than RTMO, 3D SimCC (RTMPose3d / RTMW3D), rtmlib's `convert_coco_to_openpose`.
 - Rotation and the `shift` of `get_warp_matrix` (both references call it with 0), flip test-time augmentation.
 - transformers' `target_sizes` box rescaling and ragged `threshold` lists, the PIL backend of the processor.
 - Running inference, a GPU crop, an own affine kernel, speed claims about the crop.
@@ -225,5 +269,6 @@ Section letters are used by the plan.
 
 ## Left to the builder
 
-- Function bodies, module split (`_top_down.py` for A to D is the expected home), test file names, benchmark sizes.
+- Function bodies, module split (`_top_down.py` for A to D, `decode_rtmo` next to `decode_yolo` are the expected
+  homes), test file names, benchmark sizes.
 - The probed facts: scipy blur exactness, the transformers crop fraction, argmax tie order of both references.

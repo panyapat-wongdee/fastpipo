@@ -387,12 +387,21 @@ def _prepare_heatmaps(logits: Any, rows: int) -> np.ndarray:
     return arr
 
 
+_MAX_ROI_CELLS = 2**26  # far above any real ROI (600 x 600); torch needs the memory of the whole upsampled map
+
+
 def _roi_keypoints(maps: np.ndarray, box: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """``heatmaps_to_keypoints`` for one ROI: `maps` `(nk, H, W)`, `box` xyxy float32 -> `(nk, 3)` and `(nk,)`."""
     one = np.float32(1)
     width = np.maximum(box[2] - box[0], one)
     height = np.maximum(box[3] - box[1], one)
     roi_w, roi_h = int(np.ceil(width)), int(np.ceil(height))
+    limit = _MAX_ROI_CELLS
+    if roi_w > limit or roi_h > limit or roi_w * roi_h > limit or maps.shape[1] * roi_w > limit:
+        raise ValueError(
+            f"the upsampled ROI must have 1 to 2**26 cells (and at most 2**26 in the width pass), got {roi_h} x {roi_w}"
+            f" for the box {box.tolist()}"
+        )
     pos, value = _core.heatmap_argmax(maps, roi_h, roi_w)
     x_int, y_int = pos % roi_w, pos // roi_w
     half = np.float32(0.5)
@@ -443,6 +452,8 @@ def decode_keypoint_rcnn(
             raise TypeError(f"detections[{i}] must be a DetectionResult, got {type(d).__name__}")
         if d.boxes.ndim != 2 or d.boxes.shape[1] != 4:
             raise ValueError(f"detections[{i}].boxes must have shape (K, 4), got {d.boxes.shape} (oriented boxes are not supported)")
+        if not np.all(np.isfinite(d.boxes)):
+            raise ValueError(f"detections[{i}].boxes contain NaN or inf")
     originals = _check_output_frame(original_sizes, meta, len(detections))
     sizes = _check_image_sizes(image_sizes, len(detections))
     maps = _prepare_heatmaps(keypoint_logits, sum(d.boxes.shape[0] for d in detections))

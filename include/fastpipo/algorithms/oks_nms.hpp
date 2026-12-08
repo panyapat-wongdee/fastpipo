@@ -42,11 +42,16 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
 // the queue, rescores the rest with `score * exp(-oks^2 / float32(sigma))` (float32 `exp`, the
 // product rounded to float when `score_f32`) and re-sorts the rest by descending score, ties by
 // descending queue position (the reference's `argsort()[::-1]`, stable). Stops after `max_det` kept
-// instances (-1 = all). `kept_scores` (optional) receives the head's score at the time it was kept.
+// instances (-1 = all). `kept_scores` (optional) receives the head's score at the time it was kept;
+// `rest` and `rest_scores` (optional) receive the instances still queued when the loop stopped, in
+// queue order, with their current scores. A rescored NaN (an OKS of 0 / 0) sorts first, as NumPy's
+// `argsort()[::-1]` puts NaN first.
 template <typename T>
 std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
                                        const double* scores, bool score_f32, const double* areas,
                                        std::size_t n, double sigma, std::int64_t max_det,
-                                       const OksParams& p, std::vector<double>* kept_scores);
+                                       const OksParams& p, std::vector<double>* kept_scores,
+                                       std::vector<std::int64_t>* rest = nullptr,
+                                       std::vector<double>* rest_scores = nullptr);
 
 }  // namespace fastpipo

@@ -136,12 +136,13 @@ def check_soft(mm, kpts, scores, areas, sigma, max_dets, sigmas=None, vis=None):
     want, want_scores, min_gap = run_soft_reference(mm, kpts, scores, areas, sigma, max_dets, sigmas, vis)
     r = fpp.soft_oks_nms(kpts, scores, sigma=sigma, max_det=max_dets, areas=areas, sigmas=sigmas, visibility_threshold=vis)
     TOTAL.append(1)
-    if not np.array_equal(r.keep, want):
+    if not np.array_equal(r.order, want):
         if min_gap <= 4 * S_SOFT_OKS * EPS32:
             AMBIGUOUS.append(1)
             return
-        pytest.fail(f"keep differs: got {r.keep[:20].tolist()} want {want[:20].tolist()}")
-    rel = np.abs(r.scores.astype(np.float64) - want_scores) / np.maximum(np.abs(want_scores), 1e-300)
+        pytest.fail(f"keep differs: got {r.order[:20].tolist()} want {want[:20].tolist()}")
+    assert np.array_equal(r.keep, np.sort(want))
+    rel = np.abs(r.scores[r.order].astype(np.float64) - want_scores) / np.maximum(np.abs(want_scores), 1e-300)
     worst = float(rel.max() / EPS32) if rel.size else 0.0
     SOFT_WORST.append(worst)
     assert worst <= S_SOFT_OKS, f"kept scores differ by {worst:.2f} float32 ulp (bound {S_SOFT_OKS})"
@@ -175,7 +176,7 @@ def test_soft_python_floats_and_dtype_of_result(mm):
     r = fpp.soft_oks_nms(kpts, scores.astype(np.float32), areas=areas, max_det=100)
     want, _, _ = run_soft_reference(mm, kpts, scores.astype(np.float32), areas, 0.9, 100)
     assert r.scores.dtype == np.float32
-    assert r.keep.shape == want.shape
+    assert r.order.shape == want.shape
 
 
 def test_soft_worst_ulp():

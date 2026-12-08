@@ -9,7 +9,7 @@ import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
-from ._checks import check_int, check_real, check_real_type
+from ._checks import check_int, check_real, check_real_type, check_threshold
 from ._result import Groups, MergeResult, SoftNmsResult, with_keeper
 
 _log = logging.getLogger("fastpipo")
@@ -18,15 +18,19 @@ _log = logging.getLogger("fastpipo")
 _COCO_SIGMAS = np.array([0.26, 0.25, 0.25, 0.35, 0.35, 0.79, 0.79, 0.72, 0.72, 0.62, 0.62, 1.07, 1.07, 0.87, 0.87, 0.89, 0.89]) / 10.0
 
 
-def _prepare_keypoints(keypoints, name: str = "keypoints") -> np.ndarray:
+def _prepare_keypoints(keypoints, name: str = "keypoints", *, strict: bool = True) -> np.ndarray:
     """Validated `(N, K, D)` float32 or float64 C-contiguous keypoints (D = 2 or 3).
 
-    Other dtypes become float32 (debug log), non-contiguous input is copied. NaN or inf raises.
+    Other dtypes become float32 (debug log), non-contiguous input is copied. An empty list or a `(0,)` array is
+    N = 0 (shape `(0, 0, 2)`). `strict=True` (the OKS functions, which read the values) rejects NaN, inf and K = 0;
+    `strict=False` (keypoints that are only carried next to boxes) accepts both.
     """
     arr = _as_numeric(keypoints, name)
+    if arr.shape == (0,):  # [] or np.array([]): N = 0
+        arr = arr.reshape(0, 0, 2)
     if arr.ndim != 3:
         raise ValueError(f"{name} must have shape (N, K, D), got {arr.shape}")
-    if arr.shape[1] == 0:
+    if strict and arr.shape[1] == 0 and arr.shape[0] > 0:
         raise ValueError(f"{name} must have at least one keypoint per instance (K >= 1)")
     if arr.shape[2] not in (2, 3):
         raise ValueError(f"{name} must have D = 2 (x, y) or D = 3 (x, y, score), got D = {arr.shape[2]}")
@@ -36,14 +40,14 @@ def _prepare_keypoints(keypoints, name: str = "keypoints") -> np.ndarray:
     if not arr.flags["C_CONTIGUOUS"]:
         _log.debug("%s: copying non-contiguous input to a contiguous array", name)
         arr = np.ascontiguousarray(arr)
-    if not np.all(np.isfinite(arr)):
+    if strict and not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} contain NaN or inf")
     return arr
 
 
 def _extent_boxes(kpts: np.ndarray) -> np.ndarray:
     """`(N, 4)` xyxy extent of the first two columns of every instance, in the keypoint dtype."""
-    if kpts.shape[0] == 0:
+    if kpts.shape[0] == 0 or kpts.shape[1] == 0:
         return np.zeros((0, 4), dtype=kpts.dtype)
     x, y = kpts[..., 0], kpts[..., 1]
     return np.ascontiguousarray(np.stack([x.min(axis=1), y.min(axis=1), x.max(axis=1), y.max(axis=1)], axis=1))
@@ -52,14 +56,14 @@ def _extent_boxes(kpts: np.ndarray) -> np.ndarray:
 def _fallback_areas(kpts: np.ndarray) -> np.ndarray:
     """`CocoMetric`'s area when none is given: `(max x - min x) * (max y - min y)`, in float64."""
     k = kpts.astype(np.float64, copy=False)
-    if k.shape[0] == 0:
-        return np.zeros(0, dtype=np.float64)
+    if k.shape[0] == 0 or k.shape[1] == 0:
+        return np.zeros(k.shape[0], dtype=np.float64)
     return (k[..., 0].max(axis=1) - k[..., 0].min(axis=1)) * (k[..., 1].max(axis=1) - k[..., 1].min(axis=1))
 
 
 def _carried(keypoints, boxes) -> np.ndarray:
     """Validated keypoints to carry next to `boxes` (`keypoints=` of `nms`, `greedy_nmm`, `soft_nms`): one row per box."""
-    k = _prepare_keypoints(keypoints)
+    k = _prepare_keypoints(keypoints, strict=False)
     n = np.shape(boxes)[0] if np.ndim(boxes) else 0
     if k.shape[0] != n:
         raise ValueError(f"keypoints has length {k.shape[0]}, boxes has length {n}")
@@ -145,10 +149,12 @@ def oks_nms(
     ``(area_a + area_b) / 2``, mean of ``exp(-e)`` over the counted keypoints, stored as float32.
 
     Args:
-        keypoints: ``(N, K, D)``, D = 2 (x, y) or 3 (x, y, score). float32 or float64 is kept. For
-            per-joint scores as the instance score, pass ``scores = joint_scores.mean(axis=1)``.
+        keypoints: ``(N, K, D)``, D = 2 (x, y) or 3 (x, y, score). float32 or float64 is kept; integer keypoints
+            become float32 (mmpose would square them as integers: differences appear above 2**24). An empty list is
+            N = 0. For per-joint scores as the instance score, pass ``scores = joint_scores.mean(axis=1)``.
         scores: ``(N,)`` instance scores, float32 or float64 kept (other dtypes become float64).
-        threshold: OKS threshold, default 0.9 (``CocoMetric``'s ``nms_thr``); compared as float32.
+        threshold: OKS threshold in [0, 1], default 0.9 (``CocoMetric``'s ``nms_thr``); compared as float32 (mmpose
+            compares in float32 for a Python float; for a ``np.float64`` threshold on NumPy 2 it compares in float64).
         areas: ``(N,)`` instance areas (the box area, as ``CocoMetric`` uses when given). None: the
             extent of the keypoints, ``(max x - min x) * (max y - min y)``.
         sigmas: ``(K,)`` per-keypoint sigmas; None uses the 17 COCO sigmas (K must be 17).
@@ -160,11 +166,16 @@ def oks_nms(
         ``boxes`` the keypoint extent box of each kept row, ``keypoints`` the kept rows, ``class_ids``
         None. The result has no classes: OKS NMS is class-agnostic.
     """
-    threshold = check_real(threshold, "threshold")
+    threshold = check_threshold(threshold)
     k = _prepare_keypoints(keypoints)
     n = k.shape[0]
     s = _prepare_real(scores, n, "scores")
     a = _prepare_real(areas, n, "areas") if areas is not None else _fallback_areas(k)
+    if n == 0:  # nothing to compare: no sigmas to check either (K may be unknown for an empty list)
+        return MergeResult(
+            boxes=np.zeros((0, 4), k.dtype), scores=s, class_ids=None, keep=np.zeros(0, np.int64),
+            groups=Groups(np.zeros(1, np.int64), np.zeros(0, np.int64), np.zeros(0, np.bool_)), keypoints=k,
+        )
     v = _prepare_vars(sigmas, k.shape[1])
     vis = _check_visibility(visibility_threshold, k.shape[2])
     order = _processing_order(s)
@@ -203,8 +214,10 @@ def soft_oks_nms(
         max_det: stop after this many kept instances, default 20 (mmpose's ``max_dets``); None keeps all.
 
     Returns:
-        `SoftNmsResult`: ``keep`` in the order instances were kept, ``scores`` their rescored values at
-        keep time (in ``keep`` order, scores dtype), ``keypoints`` the kept rows.
+        `SoftNmsResult` with the layout of `soft_nms`: ``keep`` the kept instances in input order, ``scores``
+        ``(N,)`` in input order (a kept row holds the rescored value it had when it was kept, a row left in the queue
+        by ``max_det`` its last rescored value), ``keypoints`` the ``keep`` rows. ``order`` is ``keep`` in the order
+        the instances were kept, which is what mmpose returns.
     """
     sigma = check_real_type(sigma, "sigma")
     sig32 = float(np.float32(sigma))
@@ -215,12 +228,22 @@ def soft_oks_nms(
     n = k.shape[0]
     s = _prepare_real(scores, n, "scores")
     a = _prepare_real(areas, n, "areas") if areas is not None else _fallback_areas(k)
+    if n == 0:
+        return SoftNmsResult(
+            scores=s, keep=np.zeros(0, np.int64), keypoints=k, order=np.zeros(0, np.int64)
+        )
     v = _prepare_vars(sigmas, k.shape[1])
     vis = _check_visibility(visibility_threshold, k.shape[2])
     order = _processing_order(s)
     fn = _core.soft_oks_nms_f32 if k.dtype == np.float32 else _core.soft_oks_nms_f64
-    keep, kept = fn(
+    kept_order, kept, rest, rest_scores = fn(
         k, order, np.ascontiguousarray(s, dtype=np.float64), s.dtype == np.float32,
         np.ascontiguousarray(a, dtype=np.float64), v, sigma, limit, vis, a.dtype == np.float32,
     )
-    return SoftNmsResult(scores=kept.astype(s.dtype), keep=keep, keypoints=np.ascontiguousarray(k[keep]))
+    final = np.empty(n, dtype=s.dtype)
+    final[kept_order] = kept
+    final[rest] = rest_scores
+    keep = np.sort(kept_order)
+    return SoftNmsResult(
+        scores=final, keep=keep, keypoints=np.ascontiguousarray(k[keep]), order=kept_order
+    )

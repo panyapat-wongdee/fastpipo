@@ -116,23 +116,26 @@ class DetectionResult:
 
 @dataclass(frozen=True, eq=False)
 class SoftNmsResult:
-    """Result of `soft_nms`.
+    """Result of `soft_nms` and `soft_oks_nms`.
 
     Attributes:
-        scores: `(N,)` decayed scores in input order.
+        scores: `(N,)` decayed scores in input order. For `soft_oks_nms` a row that was kept holds the score it had
+            when it was kept, and a row the `max_det` cut left in the queue holds its last rescored value.
         keep: `(K,)` int64 input indices of the boxes with a decayed score above `score_threshold` (all
-            when None), in input order.
+            when None), in input order. For `soft_oks_nms`: the kept instances, in input order.
         masks: the `keep` rows of the `masks=` input in `keep` order (dense or `CropMasks`); None
             without masks.
         keypoints: the `keep` rows of the `keypoints=` input in `keep` order; None without keypoints.
-            `fpp.soft_oks_nms` always sets it, and its `scores` are the rescored values at the time each
-            row was kept, in `keep` order (not input order).
+            `fpp.soft_oks_nms` always sets it.
+        order: `soft_oks_nms` only: the same instances as `keep` in the order they were kept, which is what mmpose's
+            `soft_oks_nms` returns (each step keeps the best rescored instance). None for the other functions.
     """
 
     scores: np.ndarray
     keep: np.ndarray
     masks: np.ndarray | CropMasks | None = None
     keypoints: np.ndarray | None = None
+    order: np.ndarray | None = None
 
 
 @dataclass(frozen=True, eq=False)

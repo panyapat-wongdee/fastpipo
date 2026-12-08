@@ -121,3 +121,21 @@ def test_input_policy_and_empty():
     assert np.array_equal(fpp.decode_keypoint_rcnn(nc, [det([[0, 0, 56, 56]])], [(56, 56)])[0].keypoints, ref.keypoints)
     out = fpp.decode_keypoint_rcnn(np.zeros((0, 2, 8, 8), np.float32), [det(np.zeros((0, 4)))], [(10, 10)])
     assert out[0].keypoints.shape == (0, 2, 3)
+
+
+def test_non_finite_boxes_raise_a_value_error():
+    maps = peak_maps(2, 1, [[(5, 5)], [(6, 6)]])
+    for bad in (np.nan, np.inf, -np.inf):
+        boxes = [[0, 0, 10, 10], [0, 0, bad, 10]]
+        with pytest.raises(ValueError, match="NaN or inf"):
+            fpp.decode_keypoint_rcnn(maps, [det(boxes)], [(64, 64)])
+
+
+def test_a_huge_roi_raises_before_allocating():
+    maps = peak_maps(1, 1, [[(5, 5)]])
+    for box in ([0, 0, 5e7, 1], [0, 0, 1e9, 1e9], [0, 0, 1e30, 1]):
+        with pytest.raises(ValueError, match="upsampled ROI"):
+            fpp.decode_keypoint_rcnn(maps, [det([box])], [(64, 64)])
+    # one 400 x 400 ROI is fine
+    (r,) = fpp.decode_keypoint_rcnn(maps, [det([[0, 0, 400, 400]])], [(500, 500)])
+    assert np.all(np.isfinite(r.keypoints))

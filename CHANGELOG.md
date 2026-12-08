@@ -28,7 +28,7 @@ today's result.
 ### Notes
 
 - The OKS is mmpose's, not COCOeval's. With tied scores mmpose's own order depends on the NumPy build; FastPiPo's is fixed.
-- Soft OKS kept scores agree with mmpose within 8 float32 ulp (NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp, and the errors add along the rescoring chain).
+- Soft OKS kept scores agreed with mmpose within 6.25 float32 ulp in the goldens (bound 8): NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore, and the errors add along the rescoring chain. `fpp.soft_oks_nms` returns the `SoftNmsResult` layout of `soft_nms` (`keep` and `scores` in input order) plus `order`, the kept rows in the order mmpose returns them.
 - The Keypoint R-CNN kernel reproduces the fused multiply-adds of torch 2.11's x86-64 CPU bicubic; another torch build may round differently
   (the golden `test_bicubic_kernel_is_bit_exact_here` isolates that).
 - A person cut by a tile border can survive twice under OKS (partial skeleton); the seam measurement in `benchmarks/results/v0.14/README.md`

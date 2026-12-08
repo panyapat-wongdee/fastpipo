@@ -38,5 +38,10 @@ jobs:
           python -m pip install --upgrade torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --upgrade pytest hypothesis sahi supervision ensemble-boxes numba shapely opencv-python ultralytics transformers
           python -m pip list | grep -Ei '^(numpy|sahi|supervision|ensemble.boxes|numba|shapely|opencv.python|torch|torchvision|ultralytics|transformers) '
+      - name: Download the mmpose 1.3.2 wheel (reference for the OKS goldens, never installed)
+        shell: bash
+        run: |
+          python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
+          echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider

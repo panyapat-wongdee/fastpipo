@@ -168,20 +168,32 @@ def test_non_contiguous_input_is_copied():
 def test_soft_keeps_all_by_default_cut_at_20():
     kpts = skeletons(30, seed=4, spread=300)
     r = fpp.soft_oks_nms(kpts, np.linspace(1, 0, 30))
-    assert r.keep.shape == (20,)
-    assert r.keypoints.shape == (20, 17, 2)
+    assert r.keep.shape == (20,) and np.all(np.diff(r.keep) > 0)  # input order, as SoftNmsResult says
+    assert r.order.shape == (20,) and sorted(r.order.tolist()) == r.keep.tolist()
+    assert r.scores.shape == (30,)
     assert np.array_equal(r.keypoints, kpts[r.keep])
     all_rows = fpp.soft_oks_nms(kpts, np.linspace(1, 0, 30), max_det=None)
-    assert all_rows.keep.shape == (30,) and sorted(all_rows.keep.tolist()) == list(range(30))
+    assert all_rows.keep.tolist() == list(range(30)) and sorted(all_rows.order.tolist()) == list(range(30))
 
 
 def test_soft_rescores_and_resorts():
     k = skeletons(1)
     kpts = np.concatenate([k, k, skeletons(1, seed=8) + 900])
     r = fpp.soft_oks_nms(kpts, [0.9, 0.85, 0.5], max_det=None)
-    assert r.keep.tolist() == [0, 2, 1]  # the duplicate of 0 falls below the far instance
-    assert r.scores[0] == 0.9 and r.scores[1] == 0.5
-    assert r.scores[2] == pytest.approx(0.85 * np.exp(-1.0 / 0.9), rel=1e-6)
+    assert r.order.tolist() == [0, 2, 1]  # the duplicate of 0 falls below the far instance
+    assert r.keep.tolist() == [0, 1, 2]
+    assert r.scores[0] == 0.9 and r.scores[2] == 0.5  # the score each row had when it was kept
+    assert r.scores[1] == pytest.approx(0.85 * np.exp(-1.0 / 0.9), rel=1e-6)
+
+
+def test_soft_scores_of_rows_cut_by_max_det_are_their_last_rescored_values():
+    k = skeletons(1)
+    kpts = np.concatenate([k, k, skeletons(1, seed=8) + 900])
+    r = fpp.soft_oks_nms(kpts, [0.9, 0.85, 0.5], max_det=1)
+    assert r.keep.tolist() == [0] and r.order.tolist() == [0]
+    assert r.scores.shape == (3,) and r.scores[0] == 0.9 and r.scores[2] == 0.5
+    assert r.scores[1] == pytest.approx(0.85 * np.exp(-1.0 / 0.9), rel=1e-6)
+    assert r.keypoints.shape == (1, 17, 2)
 
 
 def test_soft_score_dtypes():
@@ -193,7 +205,7 @@ def test_soft_score_dtypes():
 
 def test_soft_empty_and_single():
     r = fpp.soft_oks_nms(np.zeros((0, 17, 2), np.float32), np.zeros(0, np.float32))
-    assert r.keep.shape == (0,) and r.scores.shape == (0,) and r.scores.dtype == np.float32
+    assert r.keep.shape == (0,) and r.order.shape == (0,) and r.scores.shape == (0,) and r.scores.dtype == np.float32
     assert r.keypoints.shape == (0, 17, 2)
     r = fpp.soft_oks_nms(skeletons(1), [0.3])
     assert r.keep.tolist() == [0] and r.scores.tolist() == pytest.approx([0.3])
@@ -225,3 +237,47 @@ def test_soft_validation(kwargs, exc):
     args.update(kwargs)
     with pytest.raises(exc):
         fpp.soft_oks_nms(**args)
+
+
+# ---- empty lists, thresholds, missing values ----
+
+
+def test_empty_lists_are_n_equals_zero():
+    r = fpp.oks_nms([], [])
+    assert r.keep.shape == (0,) and r.boxes.shape == (0, 4) and r.keypoints.shape[0] == 0
+    assert r.scores.shape == (0,) and r.groups.indptr.tolist() == [0]
+    s = fpp.soft_oks_nms([], [])
+    assert s.keep.shape == (0,) and s.scores.shape == (0,) and s.keypoints.shape[0] == 0
+    r = fpp.oks_nms(np.zeros((0, 5, 2)), np.zeros(0), sigmas=np.full(5, 0.1))
+    assert r.keypoints.shape == (0, 5, 2)
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1.5, float("inf")])
+def test_oks_threshold_is_a_fraction(threshold):
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.oks_nms(np.zeros((3, 17, 2)), [1.0, 2.0, 3.0], threshold=threshold)
+    assert fpp.oks_nms(np.zeros((3, 17, 2)), [1.0, 2.0, 3.0], threshold=0.0).keep.size >= 1
+    assert fpp.oks_nms(np.zeros((3, 17, 2)), [1.0, 2.0, 3.0], threshold=1.0).keep.tolist() == [2, 1, 0]
+
+
+def test_carried_keypoints_may_hold_missing_values_and_no_keypoints():
+    b = np.array([[0, 0, 10, 10], [50, 50, 60, 60]], np.float32)
+    kp = np.full((2, 17, 3), np.nan, np.float32)  # undetected joints: carried, never read
+    r = fpp.nms(b, [0.9, 0.8], keypoints=kp)
+    assert np.array_equal(r.keypoints, kp[r.keep], equal_nan=True)
+    none = np.zeros((2, 0, 2), np.float32)
+    assert fpp.nms(b, [0.9, 0.8], keypoints=none).keypoints.shape == (2, 0, 2)
+    assert fpp.nms(np.zeros((0, 4), np.float32), np.zeros(0, np.float32), keypoints=[]).keypoints.shape[0] == 0
+    with pytest.raises(ValueError, match="NaN or inf"):  # the OKS functions still read the values
+        fpp.oks_nms(kp, [0.9, 0.8])
+
+
+def test_soft_oks_nan_scores_do_not_break_the_sort():
+    # an area sum of -2 * spacing(1) makes the denominator 0 and the OKS of identical poses NaN
+    eps = float(np.spacing(1))
+    n = 300
+    kpts = np.zeros((n, 17, 2))
+    r = fpp.soft_oks_nms(kpts, np.linspace(1, 0.5, n), areas=np.full(n, -eps), max_det=None)
+    assert sorted(r.keep.tolist()) == list(range(n)) and sorted(r.order.tolist()) == list(range(n))
+    again = fpp.soft_oks_nms(kpts, np.linspace(1, 0.5, n), areas=np.full(n, -eps), max_det=None)
+    assert np.array_equal(r.order, again.order)

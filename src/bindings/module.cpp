@@ -477,15 +477,16 @@ nb::tuple soft_oks_nms_py(Kpts<T> kpts, Vec<std::int64_t> order, Vec<double> sco
     if (scores.shape(0) != n)
         throw std::invalid_argument("scores must have one entry per instance");
     const OksParams p = oks_params<T>(kpts, order, areas, vars, visibility_threshold, area_f32);
-    std::vector<std::int64_t> keep;
-    std::vector<double> kept_scores;
+    std::vector<std::int64_t> keep, rest;
+    std::vector<double> kept_scores, rest_scores;
     {
         nb::gil_scoped_release release;
         keep = soft_oks_nms<T>(kpts.data(), order.data(), scores.data(), score_f32, areas.data(), n,
-                               sigma, max_det, p, &kept_scores);
+                               sigma, max_det, p, &kept_scores, &rest, &rest_scores);
     }
-    const std::size_t m = keep.size();
-    return nb::make_tuple(wrap(std::move(keep), {m}), wrap(std::move(kept_scores), {m}));
+    const std::size_t m = keep.size(), r = rest.size();
+    return nb::make_tuple(wrap(std::move(keep), {m}), wrap(std::move(kept_scores), {m}),
+                          wrap(std::move(rest), {r}), wrap(std::move(rest_scores), {r}));
 }
 
 // Fused bicubic upsampling and argmax of one ROI's heatmaps `(nk, h, w)` to `out_h x out_w`.
@@ -493,13 +494,16 @@ nb::tuple heatmap_argmax_py(
     nb::ndarray<const float, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu> maps,
     std::int64_t out_h, std::int64_t out_w) {
     constexpr std::int64_t kMaxCells = std::int64_t{1} << 26;  // far above any real ROI (600 x 600)
-    if (out_h < 1 || out_w < 1 || out_h > kMaxCells || out_w > kMaxCells ||
-        out_h * out_w > kMaxCells)
-        throw std::invalid_argument("the upsampled ROI must have 1 to 2**26 cells, got " +
-                                    std::to_string(out_h) + " x " + std::to_string(out_w));
     const std::size_t nk = maps.shape(0), h = maps.shape(1), w = maps.shape(2);
     if (h == 0 || w == 0)
         throw std::invalid_argument("heatmaps must have at least one row and column");
+    // the width-pass intermediate holds `h * out_w` floats, the upsampled map `out_h * out_w` cells
+    if (out_h < 1 || out_w < 1 || out_h > kMaxCells || out_w > kMaxCells ||
+        out_h * out_w > kMaxCells || static_cast<std::int64_t>(h) * out_w > kMaxCells)
+        throw std::invalid_argument(
+            "the upsampled ROI must have 1 to 2**26 cells (and at most 2**26 in the width pass), "
+            "got " +
+            std::to_string(out_h) + " x " + std::to_string(out_w));
     std::vector<std::int64_t> pos(nk);
     std::vector<float> value(nk);
     {

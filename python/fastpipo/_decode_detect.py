@@ -7,6 +7,7 @@ reference's float32 operation order (docs/semantics.md, "v0.13 decoding rules").
 from __future__ import annotations
 
 import dataclasses
+import warnings
 import logging
 from collections.abc import Sequence
 from typing import Any
@@ -287,6 +288,13 @@ def decode_yolo(
         nc = channels - 4 - pair[0] * pair[1]
         if nc < 1:
             raise ValueError(f"keypoint_shape={pair} leaves no class channel in a prediction with {channels} channels")
+        if nc != 1:
+            warnings.warn(
+                f"keypoint_shape={pair} leaves {nc} class channels in a prediction with {channels} channels; pass "
+                "num_classes= if that is intended (most pose models have one class), or fix keypoint_shape",
+                UserWarning,
+                stacklevel=2,
+            )
     else:
         nc = channels - 4 - tail if num_classes is None else num_classes
     if nc > channels - 4 - tail:

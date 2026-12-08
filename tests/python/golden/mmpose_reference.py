@@ -9,6 +9,7 @@ copied into the repository.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import sys
 import types
@@ -44,15 +45,15 @@ def load() -> types.ModuleType:
     if _cached is not None:
         return _cached
     source = _wheel_source()
-    saved = {k: sys.modules.get(k) for k in ("torch", "mmpose.structures.bbox", "mmpose.structures", "mmpose")}
+    names = ("mmpose", "mmpose.structures", "mmpose.structures.bbox")
+    saved = {k: sys.modules.get(k) for k in names}
+    stubbed_torch = False
     try:
-        if "torch" not in sys.modules:
-            try:
-                import torch  # noqa: F401
-            except ImportError:
-                stub = types.ModuleType("torch")
-                stub.Tensor = type("Tensor", (), {})  # type: ignore[attr-defined]
-                sys.modules["torch"] = stub
+        if "torch" not in sys.modules and importlib.util.find_spec("torch") is None:
+            stub = types.ModuleType("torch")
+            stub.Tensor = type("Tensor", (), {})  # type: ignore[attr-defined]
+            sys.modules["torch"] = stub
+            stubbed_torch = True
         bbox = types.ModuleType("mmpose.structures.bbox")
         bbox.bbox_overlaps = lambda *a, **k: None  # type: ignore[attr-defined]
         structures = types.ModuleType("mmpose.structures")
@@ -63,6 +64,8 @@ def load() -> types.ModuleType:
         sys.modules["mmpose.structures"] = structures
         sys.modules["mmpose.structures.bbox"] = bbox
         module = types.ModuleType("mmpose_reference_nms")
+        # an installed torch is imported by the file itself and stays in sys.modules: removing it would make a
+        # second import register torch's operators twice
         exec(compile(source, "mmpose/evaluation/functional/nms.py", "exec"), module.__dict__)
     finally:
         for key, value in saved.items():
@@ -70,7 +73,7 @@ def load() -> types.ModuleType:
                 sys.modules.pop(key, None)
             else:
                 sys.modules[key] = value
-        if saved["torch"] is None and "torch" in sys.modules and not hasattr(sys.modules["torch"], "__file__"):
+        if stubbed_torch:
             sys.modules.pop("torch", None)
     _cached = module
     return module

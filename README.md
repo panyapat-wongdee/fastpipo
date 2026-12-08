@@ -465,7 +465,7 @@ import fastpipo as fpp
 # OKS NMS of one image: keypoints (N, K, 2 or 3), scores (N,); areas default to CocoMetric's extent area
 r = fpp.oks_nms(keypoints, scores, threshold=0.9, areas=box_areas, visibility_threshold=0.3)   # mmpose oks_nms
 r.keep, r.keypoints, r.groups                                  # kept rows, their keypoints, who each one removed
-s = fpp.soft_oks_nms(keypoints, scores, sigma=0.9, max_det=20)   # mmpose soft_oks_nms; s.scores are the rescored values
+s = fpp.soft_oks_nms(keypoints, scores, sigma=0.9, max_det=20)   # mmpose soft_oks_nms; s.order is its return value
 
 # tiled pose inference: shift the keypoints with the tile offsets and merge by OKS instead of box overlap
 r = fpp.merge_tiles(boxes, scores, tile_counts=counts, tiles=tiles, method="nms", metric="oks", keypoints=kpts)
@@ -498,7 +498,7 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
 - A person cut by a tile border has a partial skeleton whose OKS against the full one can stay under the threshold, so both
   survive; the seam measurement in `benchmarks/results/v0.14/README.md` counts how often on synthetic skeletons.
 - Equality: OKS NMS `keep` equals mmpose's (cases with an OKS within 1e-6 of the threshold are counted as ambiguous; none occurred
-  in the goldens); soft OKS scores agree within 8 float32 ulp (NumPy's float32 `exp` is SIMD); YOLO-pose keypoints equal
+  in the goldens); soft OKS kept scores agreed within 6.25 float32 ulp in the goldens (bound 8; NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore); YOLO-pose keypoints equal
   `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the
   goldens ran on (the kernel reproduces its fused multiply-adds; another torch build may round differently, see
   `docs/semantics.md`). Top-down pose (affine crop, SimCC, ViTPose) is v0.15.

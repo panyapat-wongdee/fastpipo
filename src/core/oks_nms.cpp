@@ -38,8 +38,12 @@ constexpr double kSpacing1 = std::numeric_limits<double>::epsilon();  // np.spac
 
 }  // namespace
 
+namespace {
+
+// `terms` is scratch for `p.k` doubles (the caller owns it so the O(N^2) loops allocate once).
 template <typename T>
-double oks(const T* g, const T* x, double area_g, double area_x, const OksParams& p) {
+double oks_scratch(const T* g, const T* x, double area_g, double area_x, const OksParams& p,
+                   double* terms) {
     double sum_area;
     if (p.area_f32)
         sum_area = static_cast<double>(
@@ -48,13 +52,6 @@ double oks(const T* g, const T* x, double area_g, double area_x, const OksParams
         sum_area = area_g + area_x;
     const double denom = sum_area / 2 + kSpacing1;
     const T vt = static_cast<T>(p.visibility_threshold);
-    double stack[256];
-    std::vector<double> heap;
-    double* terms = stack;
-    if (p.k > 256) {
-        heap.resize(p.k);
-        terms = heap.data();
-    }
     std::size_t count = 0;
     for (std::size_t j = 0; j < p.k; ++j) {
         const T* gj = g + j * p.d;
@@ -71,6 +68,14 @@ double oks(const T* g, const T* x, double area_g, double area_x, const OksParams
     return static_cast<double>(static_cast<float>(mean));
 }
 
+}  // namespace
+
+template <typename T>
+double oks(const T* g, const T* x, double area_g, double area_x, const OksParams& p) {
+    std::vector<double> terms(p.k);
+    return oks_scratch<T>(g, x, area_g, area_x, p, terms.data());
+}
+
 template <typename T>
 std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, const double* areas,
                                   std::size_t n, double threshold, const OksParams& p,
@@ -80,14 +85,15 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
     std::vector<std::int64_t> queue(order, order + n), next;
     const float thr = static_cast<float>(threshold);
     const std::size_t stride = p.k * p.d;
+    std::vector<double> terms(p.k);
     while (!queue.empty()) {
         const std::size_t i = static_cast<std::size_t>(queue[0]);
         keep.push_back(queue[0]);
         next.clear();
         for (std::size_t q = 1; q < queue.size(); ++q) {
             const std::size_t j = static_cast<std::size_t>(queue[q]);
-            const float v = static_cast<float>(
-                oks<T>(kpts + i * stride, kpts + j * stride, areas[i], areas[j], p));
+            const float v = static_cast<float>(oks_scratch<T>(kpts + i * stride, kpts + j * stride,
+                                                              areas[i], areas[j], p, terms.data()));
             if (v <= thr)
                 next.push_back(queue[q]);
             else if (suppressed_by)
@@ -102,13 +108,16 @@ template <typename T>
 std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
                                        const double* scores, bool score_f32, const double* areas,
                                        std::size_t n, double sigma, std::int64_t max_det,
-                                       const OksParams& p, std::vector<double>* kept_scores) {
+                                       const OksParams& p, std::vector<double>* kept_scores,
+                                       std::vector<std::int64_t>* rest,
+                                       std::vector<double>* rest_scores) {
     std::vector<std::int64_t> keep;
     std::vector<std::int64_t> queue(order, order + n);
     std::vector<double> sc(n);
     for (std::size_t q = 0; q < n; ++q) sc[q] = scores[queue[q]];
     const float sig = static_cast<float>(sigma);
     const std::size_t stride = p.k * p.d;
+    std::vector<double> terms(p.k);
     std::vector<std::size_t> idx;
     std::vector<std::int64_t> next_queue;
     std::vector<double> next_scores, rescored;
@@ -120,16 +129,20 @@ std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
         rescored.resize(m);
         for (std::size_t q = 0; q < m; ++q) {
             const std::size_t j = static_cast<std::size_t>(queue[q + 1]);
-            const float ov = static_cast<float>(
-                oks<T>(kpts + i * stride, kpts + j * stride, areas[i], areas[j], p));
+            const float ov = static_cast<float>(oks_scratch<T>(
+                kpts + i * stride, kpts + j * stride, areas[i], areas[j], p, terms.data()));
             const float w = std::exp(-(ov * ov) / sig);
             rescored[q] = score_f32 ? static_cast<double>(static_cast<float>(sc[q + 1]) * w)
                                     : sc[q + 1] * static_cast<double>(w);
         }
         idx.resize(m);
         std::iota(idx.begin(), idx.end(), std::size_t{0});
+        // descending score, NaN first (NumPy sorts NaN last ascending), ties by descending
+        // position: a strict weak order even with NaN, which a plain `!=` / `>` comparison is not
         std::sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
-            if (rescored[a] != rescored[b]) return rescored[a] > rescored[b];
+            const bool na = std::isnan(rescored[a]), nb = std::isnan(rescored[b]);
+            if (na != nb) return na;
+            if (!na && rescored[a] != rescored[b]) return rescored[a] > rescored[b];
             return a > b;
         });
         next_queue.resize(m);
@@ -141,6 +154,8 @@ std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
         queue.swap(next_queue);
         sc.swap(next_scores);
     }
+    if (rest) rest->assign(queue.begin(), queue.end());
+    if (rest_scores) rest_scores->assign(sc.begin(), sc.end());
     return keep;
 }
 
@@ -156,10 +171,14 @@ template std::vector<std::int64_t> oks_nms<double>(const double*, const std::int
 template std::vector<std::int64_t> soft_oks_nms<float>(const float*, const std::int64_t*,
                                                        const double*, bool, const double*,
                                                        std::size_t, double, std::int64_t,
-                                                       const OksParams&, std::vector<double>*);
+                                                       const OksParams&, std::vector<double>*,
+                                                       std::vector<std::int64_t>*,
+                                                       std::vector<double>*);
 template std::vector<std::int64_t> soft_oks_nms<double>(const double*, const std::int64_t*,
                                                         const double*, bool, const double*,
                                                         std::size_t, double, std::int64_t,
-                                                        const OksParams&, std::vector<double>*);
+                                                        const OksParams&, std::vector<double>*,
+                                                        std::vector<std::int64_t>*,
+                                                        std::vector<double>*);
 
 }  // namespace fastpipo

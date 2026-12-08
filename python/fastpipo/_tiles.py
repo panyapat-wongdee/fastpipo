@@ -361,7 +361,7 @@ def merge_tiles(
     ``metric="oks"`` (methods ``"nms"`` and ``"soft_nms"`` only, needs ``keypoints=``) decides overlap by object
     keypoint similarity on the full-image keypoints, as :func:`fastpipo.oks_nms` and :func:`fastpipo.soft_oks_nms`
     do (``threshold`` for ``"nms"``, ``sigma`` for ``"soft_nms"``, both default 0.9; soft-NMS keeps every row), with
-    each row's box area ``(x2 - x1) * (y2 - y1)`` in float64 as the OKS scale. ``sigmas`` and
+    each row's box area ``(x2 - x1) * (y2 - y1)`` in float64 (an inverted side counts as 0) as the OKS scale. ``sigmas`` and
     ``visibility_threshold`` are the arguments of those functions and apply to ``metric="oks"`` only. OKS has no
     class rule: ``class_ids`` need ``class_agnostic=True`` (they are passed through to the result). ``semantics``,
     ``image_shape``, ``masks`` and oriented boxes raise ``ValueError``. ``result.boxes`` holds the shifted boxes of
@@ -453,7 +453,8 @@ def _merge_tiles_oks(
     s = _prepare_real(scores, n, "scores")
     row_off = _row_offsets(tile_counts, tiles, n)
     b64 = b.astype(np.float64)
-    areas = (b64[:, 2] - b64[:, 0]) * (b64[:, 3] - b64[:, 1])
+    # an inverted side counts as zero, as everywhere else in FastPiPo (a doubly inverted box has a positive signed area)
+    areas = np.maximum(b64[:, 2] - b64[:, 0], 0.0) * np.maximum(b64[:, 3] - b64[:, 1], 0.0)
     moved = _shift_keypoints(k, np.arange(n), tile_counts, tiles)
     if method == "nms":
         r = oks_nms(

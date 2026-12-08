@@ -86,8 +86,8 @@ def test_keypoints_validation(fn):
         fn(b, s, keypoints=keypoints_for(9))
     with pytest.raises(ValueError):
         fn(b, s, keypoints=np.zeros((10, 5)))
-    with pytest.raises(ValueError):
-        fn(b, s, keypoints=np.full((10, 5, 2), np.nan))
+    with pytest.raises(ValueError, match="D = 2"):
+        fn(b, s, keypoints=np.zeros((10, 5, 4)))
     with pytest.raises(TypeError):
         fn(b, s, None, keypoints=np.array([["a"] * 5] * 10))
 

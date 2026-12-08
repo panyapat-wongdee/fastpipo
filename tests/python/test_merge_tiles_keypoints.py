@@ -144,12 +144,12 @@ def test_oks_soft_nms_keeps_every_row():
     rows = np.arange(len(b))
     ref = fpp.soft_oks_nms(shifted(k, rows), s, sigma=0.9, max_det=None, areas=box_areas(b, rows))
     assert isinstance(r, fpp.SoftNmsResult)
-    assert r.keep.shape == (len(b),)
-    assert np.array_equal(r.keep, ref.keep) and np.array_equal(r.scores, ref.scores)
+    assert r.keep.tolist() == list(range(len(b)))  # input order, as SoftNmsResult says
+    assert np.array_equal(r.keep, ref.keep) and np.array_equal(r.scores, ref.scores) and np.array_equal(r.order, ref.order)
     assert np.array_equal(r.keypoints, ref.keypoints)
     r2 = fpp.merge_tiles(b, s, tile_counts=COUNTS, tiles=OFFSETS, method="soft_nms", metric="oks", keypoints=k, sigma=0.5)
     ref2 = fpp.soft_oks_nms(shifted(k, rows), s, sigma=0.5, max_det=None, areas=box_areas(b, rows))
-    assert np.array_equal(r2.keep, ref2.keep)
+    assert np.array_equal(r2.order, ref2.order)
 
 
 def test_oks_class_ids_pass_through_when_agnostic():
@@ -207,3 +207,24 @@ def test_oks_empty():
     r = fpp.merge_tiles(np.zeros((0, 4), np.float32), np.zeros(0, np.float32), tile_counts=[0, 0], tiles=[[0, 0], [5, 5]],
                         method="nms", metric="oks", keypoints=np.zeros((0, 17, 3), np.float32))
     assert r.keep.shape == (0,) and r.keypoints.shape == (0, 17, 3) and r.boxes.shape == (0, 4)
+
+
+def test_oks_inverted_boxes_count_as_zero_area():
+    # two skeletons 30 px apart; a doubly inverted box has a positive signed area, a clamped one has none
+    k = np.zeros((2, 17, 2), np.float32)
+    k[1, :, 0] = 30.0
+    s = np.array([0.9, 0.8], np.float32)
+    inverted = np.array([[0, 0, 60, 60], [0, 120, 60, 0]], np.float32)
+    flat = np.array([[0, 0, 60, 60], [0, 120, 60, 120]], np.float32)  # zero height
+    a = fpp.merge_tiles(inverted, s, tile_counts=[2], tiles=[[0, 0]], method="nms", metric="oks", keypoints=k)
+    b = fpp.merge_tiles(flat, s, tile_counts=[2], tiles=[[0, 0]], method="nms", metric="oks", keypoints=k)
+    assert a.keep.tolist() == b.keep.tolist()
+    both = np.array([[60, 60, 0, 0], [60, 120, 0, 0]], np.float32)  # every side inverted
+    c = fpp.merge_tiles(both, s, tile_counts=[2], tiles=[[0, 0]], method="nms", metric="oks", keypoints=k)
+    assert c.keep.tolist() == fpp.merge_tiles(flat * 0, s, tile_counts=[2], tiles=[[0, 0]], method="nms", metric="oks", keypoints=k).keep.tolist()
+
+
+def test_oks_threshold_range_applies_in_merge_tiles():
+    b, s, k = data(seed=14)
+    with pytest.raises(ValueError, match="threshold"):
+        fpp.merge_tiles(b, s, tile_counts=COUNTS, tiles=OFFSETS, method="nms", metric="oks", keypoints=k, threshold=1.5)

@@ -600,12 +600,13 @@ def key_points_with_oks_nms(
     """OKS NMS of a ``sv.KeyPoints`` (class-agnostic), the mmpose rule of :func:`fastpipo.oks_nms`.
 
     The scores are ``detection_confidence`` (required), the keypoints ``xy[..., :2]`` and the OKS scale the area of
-    each skeleton's box (the valid keypoints, as ``KeyPoints.with_nms``). ``visibility_threshold`` counts keypoint
-    pairs whose ``keypoint_confidence`` (required then) is above it. Joints must be finite: a NaN joint raises
-    ``ValueError``. The survivors keep the input order, as ``with_nms``. ``soft=True`` runs :func:`fastpipo.soft_oks_nms`
-    with ``threshold`` as its ``sigma`` and ``max_det`` (default 20, ``None`` keeps every row) and puts the rescored
-    scores, as at keep time, into ``detection_confidence``, as ``Detections.with_soft_nms`` does. No supervision
-    reference exists; the tests compare with the array functions.
+    each skeleton's box (the valid keypoints, as ``KeyPoints.with_nms``). Missing joints are left out of the OKS the
+    way the box leaves them out: a joint at ``(0, 0)``, with a non-finite coordinate, or with ``visible`` False does not
+    count (a NaN joint does not raise here). ``visibility_threshold`` additionally counts only keypoint pairs whose
+    ``keypoint_confidence`` (required then) is above it. The survivors keep the input order, as ``with_nms``. ``soft=True``
+    runs :func:`fastpipo.soft_oks_nms` with ``threshold`` as its ``sigma`` and ``max_det`` (default 20, ``None`` keeps
+    every row) and puts the rescored scores, as at keep time, into ``detection_confidence``, as
+    ``Detections.with_soft_nms`` does. No supervision reference exists; the tests compare with the array functions.
     """
     if not soft and max_det != 20:
         raise TypeError("max_det applies to soft=True only")
@@ -615,17 +616,24 @@ def key_points_with_oks_nms(
     if conf is None:
         raise ValueError("KeyPoints detection_confidence must be given for OKS NMS to be executed.")
     xy = np.asarray(key_points.xy[..., :2])
+    valid = ~np.all(xy == 0, axis=-1) & np.isfinite(xy).all(axis=-1)
+    if key_points.visible is not None:
+        valid = valid & np.asarray(key_points.visible, dtype=bool)
+    counted = valid
     if visibility_threshold is not None:
         if key_points.keypoint_confidence is None:
             raise ValueError("KeyPoints keypoint_confidence must be given when visibility_threshold is set.")
-        xy = np.concatenate([xy, np.asarray(key_points.keypoint_confidence).astype(xy.dtype, copy=False)[..., None]], axis=2)
+        counted = valid & (np.asarray(key_points.keypoint_confidence) > visibility_threshold)
+    use_mask = visibility_threshold is not None or not valid.all()
+    if use_mask:
+        # the third column is 1 where the pair may count: a visibility threshold of 0.5 keeps exactly those joints
+        xy = np.concatenate([np.where(valid[..., None], xy, 0), counted[..., None].astype(xy.dtype, copy=False)], axis=2)
+        gate = 0.5
+    else:
+        gate = None
     areas = _box_areas(key_points)
     if soft:
-        r = _soft_oks_nms(
-            xy, conf, sigma=threshold, max_det=max_det, areas=areas, sigmas=sigmas, visibility_threshold=visibility_threshold
-        )
-        order = np.argsort(r.keep, kind="stable")
-        selected = key_points.select(r.keep[order])
-        return dataclasses.replace(selected, detection_confidence=r.scores[order].astype(conf.dtype, copy=False))
-    nr = _oks_nms(xy, conf, threshold=threshold, areas=areas, sigmas=sigmas, visibility_threshold=visibility_threshold)
+        r = _soft_oks_nms(xy, conf, sigma=threshold, max_det=max_det, areas=areas, sigmas=sigmas, visibility_threshold=gate)
+        return dataclasses.replace(key_points.select(r.keep), detection_confidence=r.scores[r.keep].astype(conf.dtype, copy=False))
+    nr = _oks_nms(xy, conf, threshold=threshold, areas=areas, sigmas=sigmas, visibility_threshold=gate)
     return key_points.select(np.sort(nr.keep))

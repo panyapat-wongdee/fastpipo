@@ -33,6 +33,13 @@ def make_key_points(n=200, k=17, seed=0, visible=False, classes=True, conf_dtype
     )
 
 
+def dense_xy(kp):
+    """The skeletons' xy without missing joints (no zeros, no NaN): the plain array functions see what the adapter sees."""
+    xy = np.nan_to_num(np.asarray(kp.xy, np.float32), nan=1.0)
+    xy[xy == 0] = 1.0
+    return xy
+
+
 def assert_same(a, b):
     assert np.array_equal(a.xy, b.xy, equal_nan=True) and a.xy.dtype == b.xy.dtype
     for name in ("class_id", "keypoint_confidence", "detection_confidence", "visible"):
@@ -96,7 +103,7 @@ def test_with_nms_empty_and_errors():
 
 def test_key_points_with_oks_nms_equals_the_array_function():
     kp = make_key_points(n=120, seed=7)
-    xy = np.nan_to_num(np.asarray(kp.xy, np.float32), nan=0.0)
+    xy = dense_xy(kp)
     kp = sv.KeyPoints(xy=xy, class_id=kp.class_id, keypoint_confidence=kp.keypoint_confidence,
                       detection_confidence=kp.detection_confidence, data=kp.data)
     got = fsv.key_points_with_oks_nms(kp, 0.7)
@@ -107,7 +114,7 @@ def test_key_points_with_oks_nms_equals_the_array_function():
 
 def test_key_points_with_oks_nms_visibility_and_sigmas():
     kp = make_key_points(n=80, k=5, seed=8)
-    xy = np.nan_to_num(np.asarray(kp.xy, np.float32), nan=0.0)
+    xy = dense_xy(kp)
     kp = sv.KeyPoints(xy=xy, class_id=kp.class_id, keypoint_confidence=kp.keypoint_confidence,
                       detection_confidence=kp.detection_confidence)
     sig = np.full(5, 0.06)
@@ -123,20 +130,46 @@ def test_key_points_with_oks_nms_visibility_and_sigmas():
 
 def test_key_points_with_oks_nms_soft_rescores_confidence():
     kp = make_key_points(n=60, seed=9)
-    xy = np.nan_to_num(np.asarray(kp.xy, np.float32), nan=0.0)
+    xy = dense_xy(kp)
     kp = sv.KeyPoints(xy=xy, detection_confidence=kp.detection_confidence)
     got = fsv.key_points_with_oks_nms(kp, 0.9, soft=True, max_det=10)
     ref = fpp.soft_oks_nms(xy, kp.detection_confidence, sigma=0.9, max_det=10, areas=fsv._box_areas(kp))
-    order = np.argsort(ref.keep)
     assert len(got) == 10
-    assert np.array_equal(got.xy, xy[np.sort(ref.keep)])
-    assert np.array_equal(got.detection_confidence, ref.scores[order])
+    assert np.array_equal(got.xy, xy[ref.keep])
+    assert np.array_equal(got.detection_confidence, ref.scores[ref.keep])
     assert got.detection_confidence.dtype == kp.detection_confidence.dtype
+
+
+def test_key_points_with_oks_nms_excludes_missing_joints_like_the_box():
+    # (0, 0), non-finite and invisible joints are missing: the area already ignores them, so the OKS does too
+    rng = np.random.default_rng(11)
+    n, k = 40, 17
+    base = rng.uniform(100, 300, (n // 4, 1, 2)) + rng.uniform(-30, 30, (n // 4, k, 2))
+    xy = (base[rng.integers(0, n // 4, n)] + rng.normal(0, 3, (n, k, 2))).astype(np.float32)
+    xy[rng.random((n, k)) < 0.15] = 0.0
+    xy[rng.random((n, k)) < 0.05] = np.nan
+    visible = rng.random((n, k)) < 0.9
+    conf = (rng.permutation(n) / n + 0.01)
+    kp = sv.KeyPoints(xy=xy, detection_confidence=conf, visible=visible)
+    got = fsv.key_points_with_oks_nms(kp, 0.6)  # no ValueError for the NaN joints
+    valid = ~np.all(xy == 0, axis=-1) & np.isfinite(xy).all(axis=-1) & visible
+    clean = np.concatenate([np.where(valid[..., None], xy, 0.0), valid[..., None].astype(np.float32)], axis=2)
+    ref = fpp.oks_nms(clean, conf, threshold=0.6, areas=fsv._box_areas(kp), visibility_threshold=0.5)
+    assert_same(got, kp.select(np.sort(ref.keep)))
+    assert 0 < len(got) < n
+    # keypoint_confidence on top of validity
+    kc = rng.random((n, k)).astype(np.float32)
+    kp2 = sv.KeyPoints(xy=xy, detection_confidence=conf, visible=visible, keypoint_confidence=kc)
+    got2 = fsv.key_points_with_oks_nms(kp2, 0.6, visibility_threshold=0.3)
+    counted = valid & (kc > 0.3)
+    clean2 = np.concatenate([np.where(valid[..., None], xy, 0.0), counted[..., None].astype(np.float32)], axis=2)
+    ref2 = fpp.oks_nms(clean2, conf, threshold=0.6, areas=fsv._box_areas(kp2), visibility_threshold=0.5)
+    assert_same(got2, kp2.select(np.sort(ref2.keep)))
 
 
 def test_key_points_with_oks_nms_validation():
     kp = make_key_points(n=10, seed=10)
-    xy = np.nan_to_num(np.asarray(kp.xy, np.float32), nan=0.0)
+    xy = dense_xy(kp)
     kp = sv.KeyPoints(xy=xy, detection_confidence=kp.detection_confidence)
     with pytest.raises(ValueError, match="detection_confidence"):
         fsv.key_points_with_oks_nms(sv.KeyPoints(xy=xy), 0.9)
@@ -144,5 +177,5 @@ def test_key_points_with_oks_nms_validation():
         fsv.key_points_with_oks_nms(kp, 0.9, max_det=5)
     empty = sv.KeyPoints.empty()
     assert fsv.key_points_with_oks_nms(empty) is empty
-    with pytest.raises(ValueError):
-        fsv.key_points_with_oks_nms(sv.KeyPoints(xy=np.full((2, 17, 2), np.nan), detection_confidence=np.array([0.5, 0.4])))
+    with pytest.raises(ValueError, match="threshold"):
+        fsv.key_points_with_oks_nms(kp, 1.5)

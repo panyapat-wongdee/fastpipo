@@ -381,3 +381,18 @@ def test_end2end_pose_keypoints():
         fpp.decode_end2end(rows, keypoint_shape=(17, 4))
     with pytest.raises(ValueError):
         fpp.decode_end2end(rows[..., :6], keypoint_shape=(1, 2))
+
+
+def test_pose_inferred_class_count_other_than_one_warns():
+    pred = make_pose(3, k=17, d=3)  # 4 + 1 + 51 channels
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fpp.decode_yolo(pred, keypoint_shape=(17, 3))  # one class: no warning
+        fpp.decode_yolo(pred, num_classes=1, keypoint_shape=(17, 3))
+    with pytest.warns(UserWarning, match="num_classes"):
+        fpp.decode_yolo(pred, keypoint_shape=(17, 2))  # 56 - 4 - 34 = 18 classes: probably the wrong shape
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fpp.decode_yolo(pred, num_classes=18, keypoint_shape=(17, 2))  # explicit: no warning

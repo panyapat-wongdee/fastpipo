@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -278,4 +279,61 @@ TEST_CASE("soft_oks_nms empty input", "[soft_oks_nms]") {
     CHECK(soft_oks_nms<double>(nullptr, nullptr, nullptr, false, nullptr, 0, 0.9, 20, params(vars),
                                nullptr)
               .empty());
+}
+
+TEST_CASE("soft_oks_nms returns the queue left by max_det with its current scores",
+          "[soft_oks_nms]") {
+    const std::vector<double> vars{1.0};
+    const double k[3 * 2] = {0, 0, 0, 0, 100, 0};
+    const double areas[3] = {1, 1, 1};
+    const double scores[3] = {0.9, 0.85, 0.5};
+    std::vector<double> kept, rest_scores;
+    std::vector<std::int64_t> rest;
+    const auto keep = soft_oks_nms<double>(k, identity(3).data(), scores, false, areas, 3, 0.9, 1,
+                                           params(vars), &kept, &rest, &rest_scores);
+    REQUIRE(keep == std::vector<std::int64_t>{0});
+    // 1 coincides with 0 and falls below 2 (far, weight exactly 1)
+    CHECK(rest == std::vector<std::int64_t>{2, 1});
+    CHECK(rest_scores[0] == 0.5);
+    CHECK(rest_scores[1] < 0.85);
+}
+
+TEST_CASE("soft_oks_nms sorts NaN rescored scores first, like NumPy's argsort()[::-1]",
+          "[soft_oks_nms]") {
+    // area sum -2 * spacing(1) makes the denominator 0 and the OKS of identical poses 0 / 0 = NaN
+    const std::vector<double> vars{1.0};
+    const std::size_t n = 40;
+    const double eps = std::numeric_limits<double>::epsilon();
+    std::vector<double> k(n * 2, 0.0), areas(n, -eps), scores(n);
+    for (std::size_t i = 0; i < n; ++i) scores[i] = 1.0 - 0.01 * static_cast<double>(i);
+    std::vector<double> kept;
+    const auto keep = soft_oks_nms<double>(k.data(), identity(n).data(), scores.data(), false,
+                                           areas.data(), n, 0.9, -1, params(vars), &kept);
+    REQUIRE(keep.size() == n);
+    // every rescored score is NaN and ties are ordered by descending queue position, so the tail
+    // flips each step
+    CHECK(std::vector<std::int64_t>(keep.begin(), keep.begin() + 6) ==
+          std::vector<std::int64_t>{0, 39, 1, 38, 2, 37});
+    std::vector<std::int64_t> sorted = keep;
+    std::sort(sorted.begin(), sorted.end());
+    CHECK(sorted == identity(n));
+    CHECK(std::isnan(kept[1]));
+}
+
+TEST_CASE("oks accepts K above the stack buffer", "[oks]") {
+    const std::size_t k = 300;
+    std::vector<double> vars(k, 0.0625), g(2 * k), x(2 * k);
+    for (std::size_t j = 0; j < 2 * k; ++j) {
+        g[j] = static_cast<double>(j % 17);
+        x[j] = static_cast<double>((j * 7) % 19);
+    }
+    std::vector<double> terms(k);
+    for (std::size_t j = 0; j < k; ++j) {
+        const double dx = x[2 * j] - g[2 * j], dy = x[2 * j + 1] - g[2 * j + 1];
+        terms[j] = std::exp(-((dx * dx + dy * dy) / vars[j] /
+                              (100.0 + std::numeric_limits<double>::epsilon()) / 2));
+    }
+    const double want = static_cast<double>(
+        static_cast<float>(pairwise_ref(terms.data(), k) / static_cast<double>(k)));
+    CHECK(oks<double>(g.data(), x.data(), 100.0, 100.0, params(vars)) == want);
 }

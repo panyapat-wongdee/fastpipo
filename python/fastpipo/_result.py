@@ -96,8 +96,13 @@ class DetectionResult:
         class_ids: `(K,)` int64.
         index: `(K,)` int64, the source row within the image (anchor, query, or the row of `proposals[i]`
             for Faster R-CNN) of each detection, to gather anything else exported per row.
-        extra: `(K, E)` float32 or None: the extra channels of the YOLO layout (mask coefficients, keypoint
-            values), row-aligned. `meta=` does not map them: keypoints stay in the model-input frame.
+        extra: `(K, E)` float32 or None: the extra channels of the YOLO layout (mask coefficients, or keypoint
+            values when `keypoint_shape=` was not given), row-aligned. `meta=` does not map them.
+        keypoints: `(K, N_kpt, D)` float32 or None: with `keypoint_shape=` the keypoints of each detection (YOLO-pose,
+            end-to-end pose) or, from `decode_keypoint_rcnn`, the heatmap keypoints with visibility 1 as the third
+            column. `meta=` and `original_sizes=` map their x and y.
+        keypoint_scores: `(K, N_kpt)` float32 or None: `decode_keypoint_rcnn` only, the upsampled heatmap value at
+            each keypoint.
     """
 
     boxes: np.ndarray
@@ -105,6 +110,8 @@ class DetectionResult:
     class_ids: np.ndarray
     index: np.ndarray
     extra: np.ndarray | None = None
+    keypoints: np.ndarray | None = None
+    keypoint_scores: np.ndarray | None = None
 
 
 @dataclass(frozen=True, eq=False)

@@ -88,6 +88,39 @@ def _map_xywhr(boxes: np.ndarray, meta: ImageMeta) -> np.ndarray:
     return out
 
 
+def _check_keypoint_shape(value: Any, extra_cols: int, rotated: bool = False) -> tuple[int, int] | None:
+    """`(K, D)` of `keypoint_shape=`: two integers, D 2 or 3, and `K * D` extra channels available."""
+    if value is None:
+        return None
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise TypeError(f"keypoint_shape must be a pair (K, D), got {value!r}")
+    k = check_int(value[0], "keypoint_shape[0]", 1)
+    d = check_int(value[1], "keypoint_shape[1]", 1)
+    if rotated:
+        raise ValueError("keypoint_shape= is not supported with rotated=True")
+    if d not in (2, 3):
+        raise ValueError(f"keypoint_shape D must be 2 (x, y) or 3 (x, y, confidence), got {d}")
+    if k * d > extra_cols:
+        raise ValueError(f"keypoint_shape={(k, d)} needs {k * d} extra channels, prediction has {extra_cols}")
+    return k, d
+
+
+def _split_keypoints(results: list[DetectionResult], shape: tuple[int, int] | None) -> list[DetectionResult]:
+    """Move the last `K * D` extra channels of every result into `keypoints` `(n, K, D)`."""
+    if shape is None:
+        return results
+    k, d = shape
+    out = []
+    for r in results:
+        extra = r.extra
+        assert extra is not None  # _check_keypoint_shape guarantees K * D <= E
+        n, e = extra.shape
+        keypoints = np.ascontiguousarray(extra[:, e - k * d :]).reshape(n, k, d)
+        rest = np.ascontiguousarray(extra[:, : e - k * d]) if e > k * d else None
+        out.append(dataclasses.replace(r, extra=rest, keypoints=keypoints))
+    return out
+
+
 def _map_boxes(
     results: list[DetectionResult], meta: ImageMeta | BatchMeta | None, rotated: bool = False
 ) -> list[DetectionResult]:
@@ -111,7 +144,10 @@ def _map_boxes(
             boxes = _map_xywhr(r.boxes, m)
         else:
             boxes = m.to_original(r.boxes, clip=True).astype(np.float32, copy=False)
-        out.append(dataclasses.replace(r, boxes=boxes))
+        if r.keypoints is not None and r.keypoints.shape[0]:
+            out.append(dataclasses.replace(r, boxes=boxes, keypoints=m.points_to_original(r.keypoints, clip=True)))
+        else:
+            out.append(dataclasses.replace(r, boxes=boxes))
     return out
 
 
@@ -193,6 +229,7 @@ def decode_yolo(
     max_wh: int = 7680,
     rotated: bool = False,
     meta: ImageMeta | BatchMeta | None = None,
+    keypoint_shape: tuple[int, int] | None = None,
 ) -> list[DetectionResult]:
     """Decode a raw Ultralytics YOLO head output into detections, one ``DetectionResult`` per image.
 
@@ -216,6 +253,12 @@ def decode_yolo(
     boxes are spread out; a lower ``max_nms`` bounds the worst case. ``meta=`` (``ImageMeta`` for one image, ``BatchMeta`` for a batch) maps boxes to the original image with
     ``meta.to_original(clip=True)``; ``extra`` is not mapped.
 
+    ``keypoint_shape=(K, D)`` (YOLO-pose, ``D`` 2 or 3, not with ``rotated=True``; with ``num_classes=None`` the classes
+    are the channels left after the ``K * D`` keypoint channels) moves the last ``K * D`` extra
+    channels into ``DetectionResult.keypoints`` ``(n, K, D)`` float32, as ``PosePredictor`` reshapes them;
+    ``extra`` keeps the channels before them (None when none are left). With ``meta=`` the keypoints are mapped
+    like ``ops.scale_coords``: ``ImageMeta.points_to_original(clip=True)``, the third column untouched.
+
     Inputs: NumPy arrays or anything ``np.asarray`` accepts. float32 C-contiguous is used as is; other dtypes are
     converted to float32 and non-contiguous input is copied (debug-level log). NaN or inf raises ``ValueError``.
     Score ties at a cut are ordered by ascending anchor index, where torch's order is not defined.
@@ -237,10 +280,19 @@ def decode_yolo(
     if channels < 5 + tail:
         what = "4 box channels, at least 1 class and the angle" if rotated else "4 box channels plus at least 1 class"
         raise ValueError(f"prediction has {channels} channels; expected {what}" + (" for rotated=True" if rotated else ""))
-    nc = channels - 4 - tail if num_classes is None else num_classes
+    if num_classes is None and keypoint_shape is not None and not rotated:
+        # YOLO-pose: the classes are what remains after the keypoint channels (nc = 1 for the COCO models)
+        pair = _check_keypoint_shape(keypoint_shape, channels)
+        assert pair is not None
+        nc = channels - 4 - pair[0] * pair[1]
+        if nc < 1:
+            raise ValueError(f"keypoint_shape={pair} leaves no class channel in a prediction with {channels} channels")
+    else:
+        nc = channels - 4 - tail if num_classes is None else num_classes
     if nc > channels - 4 - tail:
         raise ValueError(f"num_classes={nc} needs at least {4 + nc + tail} channels, prediction has {channels}")
     extra_cols = channels - 4 - nc - tail  # rotated: the channels between the classes and the angle
+    keypoint_shape = _check_keypoint_shape(keypoint_shape, extra_cols, rotated)
     two = np.float32(2)
     offset_scale = np.float32(0 if class_agnostic else max_wh)
 
@@ -288,7 +340,7 @@ def decode_yolo(
                 extra=np.ascontiguousarray(img[4 + nc :, anchor].T) if extra_cols else None,
             )
         )
-    return _map_boxes(results, meta, rotated)
+    return _map_boxes(_split_keypoints(results, keypoint_shape), meta, rotated)
 
 
 def decode_end2end(
@@ -298,12 +350,14 @@ def decode_end2end(
     classes: npt.ArrayLike | None = None,
     max_det: int = 300,
     meta: ImageMeta | BatchMeta | None = None,
+    keypoint_shape: tuple[int, int] | None = None,
 ) -> list[DetectionResult]:
     """Decode an end-to-end detector output ``(B, N, 6 + E)`` (YOLO26, YOLOv10): ``x1, y1, x2, y2, score, class``.
 
     Rows with a score ``> score_threshold`` (and a class in ``classes``) are kept in model order, the first
     ``max_det`` of them, as ``non_max_suppression``'s end-to-end branch does. Columns after the sixth come back in
-    ``extra``. ``meta=`` as in ``decode_yolo``. Parameter names: ``conf_thres -> score_threshold``.
+    ``extra``. ``meta=`` and ``keypoint_shape=`` (an end-to-end pose model, ``(B, 300, 6 + K * D)``) as in
+    ``decode_yolo``. Parameter names: ``conf_thres -> score_threshold``.
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     max_det = check_int(max_det, "max_det", 1)
@@ -312,6 +366,7 @@ def decode_end2end(
     if pred.shape[2] < 6:
         raise ValueError(f"prediction has {pred.shape[2]} columns; expected at least 6 (x1, y1, x2, y2, score, class)")
     extra_cols = pred.shape[2] - 6
+    keypoint_shape = _check_keypoint_shape(keypoint_shape, extra_cols)
     results = []
     for img in pred:
         mask = img[:, 4] > np.float32(score_threshold)
@@ -328,7 +383,7 @@ def decode_end2end(
                 extra=np.ascontiguousarray(rows[:, 6:]) if extra_cols else None,
             )
         )
-    return _map_boxes(results, meta)
+    return _map_boxes(_split_keypoints(results, keypoint_shape), meta)
 
 
 def _detr_inputs(logits, boxes, target_sizes, meta, min_channels):

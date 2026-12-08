@@ -272,3 +272,56 @@ def test_decode_yolo_obb_with_channels_between_the_classes_and_the_angle():
     )
     assert ours.extra is not None and ours.extra.shape == (len(ours.scores), between)
     print(f"obb with extra channels: {ambiguous} ambiguous row(s)")
+
+
+# ---- pose keypoints: PosePredictor.construct_result (`pred[:, 6:].view(n, K, D)`, `ops.scale_coords`) ----
+
+
+def _meta(orig, size):
+    pre = fpp.Preprocessor(resize=fpp.Letterbox(size), normalize="unit", input_order="rgb", output_order="rgb")
+    _, metas = pre([np.zeros((*orig, 3), np.uint8)])
+    return metas[0]
+
+
+@pytest.mark.parametrize("orig, size", [((333, 517), 640), ((480, 640), 640), ((720, 1280), 640), ((1000, 300), 416)])
+def test_pose_keypoints_match_scale_coords(orig, size):
+    from ultralytics.utils import ops
+
+    rng = np.random.default_rng(11)
+    pred = make_pred(rng, 1, 1, 8400, 51, hot=0.02)
+    pred[:, 5:] = rng.uniform(-30, size + 30, pred[:, 5:].shape)  # some keypoints fall in the pad or outside
+    meta = _meta(orig, size)
+    out, idx = reference(pred, nc=1)
+    o = out[0].numpy()
+    assert len(o) > 5
+    kpts = torch.from_numpy(o[:, 6:].copy()).view(len(o), 17, 3)
+    ref = ops.scale_coords((size, size), kpts, orig).numpy()
+    (raw,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3))
+    (ours,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3), meta=meta)
+    assert np.array_equal(raw.index, idx[0].numpy())
+    assert np.array_equal(raw.keypoints, o[:, 6:].reshape(len(o), 17, 3))
+    assert ours.keypoints.dtype == np.float32
+    assert np.array_equal(ours.keypoints, ref), np.abs(ours.keypoints - ref).max()
+
+
+def test_pose_end2end_keypoints_match_scale_coords():
+    from ultralytics.utils import ops
+
+    rng = np.random.default_rng(12)
+    pred = np.concatenate(
+        [
+            rng.random((2, 300, 2)) * 300,
+            rng.random((2, 300, 2)) * 300 + 300,
+            rng.random((2, 300, 1)),
+            np.zeros((2, 300, 1)),
+            rng.uniform(-20, 660, (2, 300, 51)),
+        ],
+        2,
+    ).astype(np.float32)
+    out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred), end2end=True, return_idxs=True, conf_thres=0.4)
+    metas = [_meta((333, 517), 640), _meta((480, 640), 640)]
+    ours = fpp.decode_end2end(pred, score_threshold=0.4, keypoint_shape=(17, 3), meta=fpp.BatchMeta(metas))
+    for r, o, i, orig in zip(ours, out, idx, [(333, 517), (480, 640)]):
+        o = o.numpy()
+        ref = ops.scale_coords((640, 640), torch.from_numpy(o[:, 6:].copy()).view(len(o), 17, 3), orig).numpy()
+        assert np.array_equal(r.index, i.numpy()) and np.array_equal(r.keypoints, ref)

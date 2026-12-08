@@ -704,6 +704,11 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 
 `(..., D >= 2)` arrays; the first two columns use the offsets and scales of `to_original` / `to_input` with the same float arithmetic (`(x - ox) / sx`, `x * sx + ox` in the array dtype). `clip=True` clamps x to `[0, w]` and y to `[0, h]` of `orig_shape`. `BatchMeta` takes an `image_index` with one entry per leading row.
 
+### YOLO-pose and end-to-end pose keypoints (`keypoint_shape=`; reference Ultralytics 8.4.222 `PosePredictor.construct_result`, `ops.scale_coords`)
+
+- `pred[:, 6:].view(n, *kpt_shape)` after NMS: with `keypoint_shape=(K, D)` the last `K * D` extra channels become `DetectionResult.keypoints` `(n, K, D)` float32; `extra` keeps the channels before them (None when none are left). `decode_yolo` with `num_classes=None` takes the classes as the channels left after the keypoints (`nc = C - 4 - K * D`); pass `num_classes` when other extra channels exist. `D` is 2 or 3; `rotated=True` raises; `K * D` above the available channels raises.
+- With `meta=`, keypoints go through `ImageMeta.points_to_original(clip=True)`: subtract the pad, divide by the scale (float32 scalars, as torch applies a Python float to a float32 tensor), clip x to `[0, w]` and y to `[0, h]`. The third column is untouched. This is bit-exact with `ops.scale_coords(img_shape, kpts, orig_shape)` for the Letterbox preset (golden: four original sizes, keypoints placed in and beyond the pad, decoded `index` equal to `return_idxs`), and for the end-to-end branch.
+
 ### Criterion of the golden tests
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.

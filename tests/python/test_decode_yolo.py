@@ -266,3 +266,118 @@ def test_non_contiguous_float16_is_converted_in_one_copy(caplog):
     with caplog.at_level(logging.DEBUG, logger="fastpipo"):
         fpp.decode_yolo(strided)
     assert len([r for r in caplog.records if r.name == "fastpipo"]) == 1
+
+
+# ---- pose keypoints (keypoint_shape=) ----
+
+
+def make_pose(n_anchor, k=17, d=3, seg=0, seed=0):
+    """(1, 4 + 1 + seg + k * d, n_anchor): one class, strong scores, random keypoints."""
+    rng = np.random.default_rng(seed)
+    xywh = np.stack([rng.uniform(100, 500, n_anchor), rng.uniform(100, 400, n_anchor), np.full(n_anchor, 60.0), np.full(n_anchor, 90.0)], 1)
+    sc = np.linspace(0.95, 0.5, n_anchor)[:, None]
+    extra = rng.uniform(0, 640, (n_anchor, seg + k * d))
+    # one anchor per well separated box so that no NMS happens: shift the centers apart
+    xywh[:, 0] = 80 + 100 * np.arange(n_anchor)
+    return np.concatenate([xywh, sc, extra], 1).astype(np.float32).T[None].copy()
+
+
+def test_pose_keypoints_split_and_reshape():
+    pred = make_pose(4)
+    (plain,) = fpp.decode_yolo(pred, num_classes=1)
+    (r,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3))  # the classes are what the keypoints leave
+    assert plain.keypoints is None and plain.extra.shape == (4, 51)
+    assert r.keypoints.shape == (4, 17, 3) and r.keypoints.dtype == np.float32
+    assert np.array_equal(r.keypoints, plain.extra.reshape(4, 17, 3))
+    assert r.extra is None and r.keypoint_scores is None
+    assert np.array_equal(r.boxes, plain.boxes) and np.array_equal(r.index, plain.index)
+
+
+def test_pose_keypoints_after_other_extra_channels_and_d2():
+    pred = make_pose(3, seg=32)
+    (plain,) = fpp.decode_yolo(pred, num_classes=1)
+    (r,) = fpp.decode_yolo(pred, num_classes=1, keypoint_shape=(17, 3))
+    assert r.extra.shape == (3, 32) and np.array_equal(r.extra, plain.extra[:, :32])
+    assert np.array_equal(r.keypoints.reshape(3, 51), plain.extra[:, 32:])
+    pred2 = make_pose(3, k=5, d=2)
+    (r2,) = fpp.decode_yolo(pred2, keypoint_shape=(5, 2))
+    assert r2.keypoints.shape == (3, 5, 2)
+
+
+def test_pose_keypoints_empty_image():
+    pred = make_pose(2)
+    pred[0, 4] = 0.0
+    (r,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3))
+    assert r.keypoints.shape == (0, 17, 3) and r.extra is None and r.boxes.shape == (0, 4)
+
+
+@pytest.mark.parametrize(
+    "shape, exc",
+    [
+        ((17, 4), ValueError), ((17, 1), ValueError), ((0, 3), ValueError), ((-17, 3), ValueError),
+        ((20, 3), ValueError),  # K * D > E
+        ((17.0, 3), TypeError), ((17,), TypeError), ("17x3", TypeError), ((True, 3), TypeError),
+    ],
+)
+def test_pose_keypoint_shape_validation(shape, exc):
+    with pytest.raises(exc):
+        fpp.decode_yolo(make_pose(2), keypoint_shape=shape)
+
+
+def test_pose_rejected_with_rotated():
+    obb = np.zeros((1, 4 + 1 + 51 + 1, 3), np.float32)
+    with pytest.raises(ValueError, match="rotated"):
+        fpp.decode_yolo(obb, rotated=True, keypoint_shape=(17, 3))
+
+
+POSE_META = fpp.ImageMeta(
+    orig_shape=(480, 640), resized_shape=(320, 640), scale=(1.0, 2 / 3), crop=(0, 0), pad=(0, 160, 0, 160),
+    batch_pad=(0, 0), output_shape=(640, 640),
+)
+
+
+def test_pose_meta_clip():
+    pred = make_pose(2, k=3, d=3)
+    # first keypoint of instance 0 lies in the top letterbox pad, the second beyond the right edge
+    pred[0, 5:, 0] = [-20.0, 10.0, 0.25, 700.0, 100.0, 0.5, 300.0, 400.0, 0.75]
+    (raw,) = fpp.decode_yolo(pred, keypoint_shape=(3, 3))
+    (r,) = fpp.decode_yolo(pred, keypoint_shape=(3, 3), meta=POSE_META)
+    want = POSE_META.points_to_original(raw.keypoints, clip=True)
+    assert np.array_equal(r.keypoints, want)
+    assert r.keypoints[0, 0, 0] == 0 and r.keypoints[0, 0, 1] == 0  # clipped, not negative
+    assert r.keypoints[0, 1, 0] == 640
+    assert np.array_equal(r.keypoints[..., 2], raw.keypoints[..., 2])  # confidence untouched
+    assert np.array_equal(r.boxes, POSE_META.to_original(raw.boxes, clip=True))
+
+
+def test_pose_batch_meta_and_extra_not_mapped():
+    pred = np.concatenate([make_pose(2, seg=4), make_pose(2, seg=4, seed=1)])
+    other = fpp.ImageMeta(
+        orig_shape=(100, 200), resized_shape=(50, 100), scale=(0.5, 0.5), crop=(0, 0), pad=(0, 10, 0, 10),
+        batch_pad=(0, 0), output_shape=(70, 100),
+    )
+    raw = fpp.decode_yolo(pred, num_classes=1, keypoint_shape=(17, 3))
+    out = fpp.decode_yolo(pred, num_classes=1, keypoint_shape=(17, 3), meta=fpp.BatchMeta([POSE_META, other]))
+    assert np.array_equal(out[0].keypoints, POSE_META.points_to_original(raw[0].keypoints, clip=True))
+    assert np.array_equal(out[1].keypoints, other.points_to_original(raw[1].keypoints, clip=True))
+    assert np.array_equal(out[1].extra, raw[1].extra)
+
+
+def test_end2end_pose_keypoints():
+    n = 5
+    rng = np.random.default_rng(3)
+    rows = np.concatenate(
+        [rng.uniform(0, 100, (n, 2)), rng.uniform(150, 300, (n, 2)), np.linspace(0.9, 0.1, n)[:, None], np.zeros((n, 1)),
+         rng.uniform(0, 640, (n, 51))], 1,
+    ).astype(np.float32)[None]
+    (plain,) = fpp.decode_end2end(rows)
+    (r,) = fpp.decode_end2end(rows, keypoint_shape=(17, 3))
+    assert r.keypoints.shape == (len(plain.scores), 17, 3)
+    assert np.array_equal(r.keypoints.reshape(len(plain.scores), 51), plain.extra)
+    assert r.extra is None
+    (m,) = fpp.decode_end2end(rows, keypoint_shape=(17, 3), meta=POSE_META)
+    assert np.array_equal(m.keypoints, POSE_META.points_to_original(r.keypoints, clip=True))
+    with pytest.raises(ValueError):
+        fpp.decode_end2end(rows, keypoint_shape=(17, 4))
+    with pytest.raises(ValueError):
+        fpp.decode_end2end(rows[..., :6], keypoint_shape=(1, 2))

@@ -14,49 +14,36 @@ Candidates scan_channel_major(const float* block, std::int64_t num_classes,
     const auto c_count = static_cast<std::size_t>(num_classes);
     if (a_count == 0 || c_count == 0) return out;
 
-    if (!multi_label) {
-        std::vector<float> best(block, block + a_count);
-        std::vector<std::int32_t> arg(a_count, 0);
+    // Phase 1 finds the anchors whose best class exceeds the threshold with a branch-free running
+    // maximum over class rows, in chunks that stay in cache. Phase 2 looks at the few candidates
+    // only, class by class.
+    constexpr std::size_t kChunk = 2048;
+    float best[kChunk];
+    for (std::size_t start = 0; start < a_count; start += kChunk) {
+        const std::size_t len = std::min(kChunk, a_count - start);
+        std::copy(block + start, block + start + len, best);
         for (std::size_t c = 1; c < c_count; ++c) {
-            const float* row = block + c * a_count;
-            for (std::size_t a = 0; a < a_count; ++a) {
-                if (row[a] > best[a]) {  // strictly greater: the first class wins a tie
-                    best[a] = row[a];
-                    arg[a] = static_cast<std::int32_t>(c);
+            const float* row = block + c * a_count + start;
+            for (std::size_t a = 0; a < len; ++a) best[a] = row[a] > best[a] ? row[a] : best[a];
+        }
+        for (std::size_t a = 0; a < len; ++a) {
+            if (!(best[a] > threshold)) continue;
+            const std::size_t anchor = start + a;
+            if (multi_label) {
+                for (std::size_t c = 0; c < c_count; ++c) {
+                    const float v = block[c * a_count + anchor];
+                    if (v > threshold) {
+                        out.anchor.push_back(static_cast<std::int64_t>(anchor));
+                        out.cls.push_back(static_cast<std::int64_t>(c));
+                        out.score.push_back(v);
+                    }
                 }
-            }
-        }
-        for (std::size_t a = 0; a < a_count; ++a) {
-            if (best[a] > threshold) {
-                out.anchor.push_back(static_cast<std::int64_t>(a));
-                out.cls.push_back(arg[a]);
+            } else {
+                std::size_t arg = 0;
+                while (block[arg * a_count + anchor] != best[a]) ++arg;  // the first maximal class
+                out.anchor.push_back(static_cast<std::int64_t>(anchor));
+                out.cls.push_back(static_cast<std::int64_t>(arg));
                 out.score.push_back(best[a]);
-            }
-        }
-        return out;
-    }
-
-    // Multi-label: count per anchor, then fill class by class so every anchor lists its classes
-    // ascending.
-    std::vector<std::int64_t> start(a_count + 1, 0);
-    for (std::size_t c = 0; c < c_count; ++c) {
-        const float* row = block + c * a_count;
-        for (std::size_t a = 0; a < a_count; ++a) start[a + 1] += row[a] > threshold ? 1 : 0;
-    }
-    for (std::size_t a = 0; a < a_count; ++a) start[a + 1] += start[a];
-    const auto total = static_cast<std::size_t>(start[a_count]);
-    out.anchor.resize(total);
-    out.cls.resize(total);
-    out.score.resize(total);
-    std::vector<std::int64_t> cursor(start.begin(), start.end() - 1);
-    for (std::size_t c = 0; c < c_count; ++c) {
-        const float* row = block + c * a_count;
-        for (std::size_t a = 0; a < a_count; ++a) {
-            if (row[a] > threshold) {
-                const auto k = static_cast<std::size_t>(cursor[a]++);
-                out.anchor[k] = static_cast<std::int64_t>(a);
-                out.cls[k] = static_cast<std::int64_t>(c);
-                out.score[k] = row[a];
             }
         }
     }

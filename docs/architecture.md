@@ -127,6 +127,22 @@ rectangles of the masks, never from the boxes, so a mask that spills past its bo
 `exp` of soft-NMS and the merged score (`np.dot`) stay in NumPy, as for boxes. SAHI masks are not decided here: the drop-in
 classes call SAHI's own `merge_object_prediction_pair` for the groups FastPiPo finds.
 
+## Decoding raw detector outputs (v0.13)
+
+| Piece | Where |
+| --- | --- |
+| torchvision's NMS kernel (stable score order, unclamped areas, `double(IoU) > threshold`), keeper of every suppressed row; instantiated for float and double in a core `.cpp` because nanobind builds the module at `-Os`, which keeps the vectorizable loop scalar (2.5x slower) | `include/fastpipo/algorithms/tv_nms.hpp`, `src/core/tv_nms.cpp` |
+| `batched_nms` (coordinate trick up to 1,000 boxes, per-class loop above), groups of a torchvision NMS, `max_det` cut | `python/fastpipo/_api.py` (`_tv_batched`, `_tv_groups`, `nms`) |
+| Score scans in the raw layout: best class or every class above the threshold of a channel-major `(C, A)` block (running maximum over class rows in cache-sized chunks, then a look at the few candidates), and activation + threshold + top-k of a `(rows, classes)` matrix (sigmoid with a logit prefilter, `sqrt(sigmoid * sigmoid)` for FCOS) | `include/fastpipo/decode/scores.hpp`, `src/core/scores.cpp` |
+| `DetectionResult`; YOLO, end-to-end, probiou NMS, DETR, `meta=` mapping (`scale_boxes(xywh=True)` rule for xywhr) | `python/fastpipo/_result.py`, `python/fastpipo/_decode_detect.py` |
+| Anchors and default boxes, float32 in torchvision's operation order | `python/fastpipo/_anchors.py` |
+| Box coders (`BoxCoder`, `BoxLinearCoder`), clipping, `remove_small_boxes`, `resize_boxes`, per-level and per-class selection of Faster R-CNN, RetinaNet, FCOS and SSD | `python/fastpipo/_decode_torchvision.py` |
+
+C++ scans the raw tensors where they are large and returns only candidates; NumPy runs everything on the candidate rows in the
+reference's float32 operation order (`+ - * /`, `sqrt` and `exp` of NumPy). The softmax of DETR, SSD and Faster R-CNN is NumPy's;
+the sigmoid of the dense heads is `1 / (1 + exp(-x))` in C++. Neither activation is bit-exact with torch (docs/semantics.md
+gives the measured bound), so the tests compare scores within it and count near-ties as ambiguous.
+
 ## Preprocessing (v0.7)
 
 | Piece | Where |

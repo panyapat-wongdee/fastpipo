@@ -2,6 +2,37 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.13.0 - unreleased
+
+Decoders for raw detector outputs and torchvision's NMS rule. No golden or bit-exact value changed: every new parameter is
+keyword-only and its default keeps today's result.
+
+### Added
+
+- **Decoders returning `list[fpp.DetectionResult]`** (`boxes`, `scores`, `class_ids`, `index`, `extra`), one per image, equal to the
+  reference post-processing on the same raw arrays and independent of torch, transformers and Ultralytics at run time:
+  `fpp.decode_yolo` (Ultralytics 8.4.222 `non_max_suppression`, also `-seg` and `-pose` extra channels and `rotated=True` for YOLO-OBB
+  with probiou), `fpp.decode_end2end` (YOLO26, YOLOv10), `fpp.decode_detr` and `fpp.decode_detr_topk` (transformers 5.26.0:
+  DETR, RT-DETR, D-FINE, Deformable and Conditional DETR), `fpp.decode_faster_rcnn`, `fpp.decode_retinanet`, `fpp.decode_fcos`
+  and `fpp.decode_ssd` (torchvision 0.26.0 `postprocess_detections`). `meta=` maps boxes to the original image; the torchvision
+  decoders also take `original_sizes=` (`resize_boxes`).
+- **`fpp.grid_anchors` and `fpp.ssd_default_boxes`:** torchvision's `AnchorGenerator` and `DefaultBoxGenerator`, bit for bit, for exports
+  that contain no anchors.
+- **`fpp.nms(semantics="torchvision", max_det=)`:** `torchvision.ops.nms` / `batched_nms` exactly (IoU strictly above the threshold,
+  stable score order, both branches of `batched_nms`), in torchvision's row order with `groups`. `max_det` keeps the first rows of
+  any semantics. HBB and IoU only.
+- C++: `tv_nms` (`include/fastpipo/algorithms/tv_nms.hpp`), `scan_channel_major` and `scan_topk` (`include/fastpipo/decode/scores.hpp`).
+- `benchmarks/python/probe_decode.py` (tie orders and activation ulp distances of the references), `bench_decode.py` and
+  `benchmarks/results/v0.13/`.
+
+### Notes
+
+- Scores that pass through an activation agree with torch within 4 ulp (sigmoid) or 8 ulp (softmax), not bit for bit: torch's
+  vectorized `exp` depends on the CPU. Selection-only results, anchors, DETR and FCOS boxes are bit-exact; the `BoxCoder` boxes agree
+  within 2 ulp of their largest coordinate. torch's `topk` and `argsort` order on tied scores is undefined; FastPiPo uses ascending
+  index. `docs/semantics.md` ("v0.13 decoding rules") has every rule and the probes behind it.
+- Keypoints and OKS NMS moved to v0.14; the roadmap after it is renumbered (decision log, 7 and 8 Dec 2026).
+
 ## 0.12.0 - unreleased
 
 Nearest-neighbour mask resizing, cheaper crop output, an `outside=` fill for `ResizeCrop` metadata and public pairwise

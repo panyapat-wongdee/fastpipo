@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.10.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.13.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -275,7 +275,7 @@ cmake --install build --prefix /path/to/prefix
 ```
 
 ```cmake
-find_package(fastpipo 0.12 CONFIG REQUIRED)   # 0.x: a request for 0.12 accepts 0.12.x only
+find_package(fastpipo 0.13 CONFIG REQUIRED)   # 0.x: a request for 0.13 accepts 0.13.x only
 target_link_libraries(app PRIVATE fastpipo::fastpipo)
 ```
 
@@ -400,6 +400,57 @@ Known differences from the references:
 Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
 not faster (the SAHI drop-in with masks is about 1.05×, because SAHI's polygon merge dominates; with `compact_masks=True` the
 slicer end to end is equal): `benchmarks/results/v0.8/README.md`.
+
+## Decoding raw detector outputs
+
+A deployed detector (ONNX Runtime, TensorRT, OpenVINO, a torch model exported without its post-processing) returns raw head
+tensors. These functions turn them into detections with the result of the training library's own post-processing, from NumPy
+arrays and without importing it. Every decoder takes batched arrays (one image is `x[None]`) and returns one
+`fpp.DetectionResult` per image: `boxes`, `scores`, `class_ids`, `index` (the source row: anchor, query or proposal) and
+`extra` (the extra channels of a YOLO row, such as mask coefficients or pose values). Speed is a by-product
+(`benchmarks/results/v0.13/README.md`); the gate is equality with the reference.
+
+```python
+import fastpipo as fpp
+
+# Ultralytics YOLO (v8, 11, -seg, -pose): (B, 4 + nc + E, A) as the exported model emits it
+dets = fpp.decode_yolo(pred, score_threshold=0.25, iou_threshold=0.5, num_classes=80, meta=metas)   # = non_max_suppression
+obb = fpp.decode_yolo(pred, rotated=True)               # YOLO-OBB: boxes (K, 5) xywhr, probiou NMS
+e2e = fpp.decode_end2end(pred)                          # YOLO26, YOLOv10: (B, N, 6), no NMS needed
+
+# transformers: DETR (softmax) and the sigmoid top-k models (RT-DETR, D-FINE, Deformable and Conditional DETR)
+dets = fpp.decode_detr(logits, boxes, target_sizes=[(480, 640)])
+dets = fpp.decode_detr_topk(logits, boxes, top_k=None, target_sizes=[(480, 640)])   # top_k=100 for Deformable DETR
+
+# torchvision heads; anchors come from fpp.grid_anchors / fpp.ssd_default_boxes when the export has none
+anchors = fpp.grid_anchors((800, 1088), feature_sizes, sizes, aspect_ratios)         # bit-exact AnchorGenerator
+dets = fpp.decode_retinanet(cls_logits, bbox_regression, anchors, level_sizes, image_sizes)
+dets = fpp.decode_fcos(cls_logits, bbox_regression, bbox_ctrness, anchors, level_sizes, image_sizes)
+dets = fpp.decode_ssd(cls_logits, bbox_regression, default_boxes, image_sizes)
+dets = fpp.decode_faster_rcnn(class_logits, box_regression, proposals, image_sizes)  # the RPN stage is not reproduced
+
+# hand over to supervision, or to merge_tiles / masks_from_prototypes
+import supervision as sv
+d = dets[0]
+detections = sv.Detections(xyxy=d.boxes, confidence=d.scores, class_id=d.class_ids)
+masks = fpp.masks_from_prototypes(protos, d.extra, d.boxes, meta)    # YOLO-seg: extra holds the 32 coefficients
+
+# NMS with torchvision's rule, and a cap on the rows
+keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5, max_det=300).keep
+```
+
+- Parameter names follow the native API, not the reference: `conf_thres -> score_threshold`, `iou_thres -> iou_threshold`,
+  `agnostic -> class_agnostic`, `nc -> num_classes`, `score_thresh -> score_threshold`, `nms_thresh -> iou_threshold`,
+  `detections_per_img -> max_det`, `threshold -> score_threshold` (DETR). Defaults are the references' defaults (the
+  builders' for torchvision; `ssdlite320_mobilenet_v3_large` overrides the SSD ones, see the docstring of `decode_ssd`).
+- `meta=` (`ImageMeta` / `BatchMeta` from `fpp.Preprocessor`) maps boxes to the original image; the torchvision decoders also take
+  `original_sizes=` (`resize_boxes`, bit for bit). `extra` is not mapped: YOLO-pose keypoints stay in the model-input frame
+  until v0.14.
+- Equality: selection-only results (YOLO, end-to-end, anchors, DETR and FCOS boxes) are bit-exact. Scores that pass through
+  an activation agree with torch within a measured bound (sigmoid 4 ulp, softmax 8 ulp): torch's vectorized `exp` depends on the
+  CPU, so the last bits cannot be copied. Rows that tie with another candidate at a top-k or `max_nms` cut can come out in a
+  different order than torch's undefined one; the goldens count them. `docs/semantics.md` lists every rule.
+- Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting, keypoint heatmaps.
 
 ## Semantics
 
@@ -570,7 +621,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.11 are released together after 0.16), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 keypoints and pose, and decoding raw detector outputs, 0.14 tiling that matches Ultralytics, 0.15 documentation (API reference, example notebook, benchmark page), 0.16 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.13 are released together after 0.17), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose with OKS NMS, 0.15 tiling that matches Ultralytics, 0.16 documentation (API reference, example notebook, benchmark page), 0.17 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

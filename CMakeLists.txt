@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(fastpipo VERSION 0.12.0 LANGUAGES CXX)
+project(fastpipo VERSION 0.13.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -21,6 +21,7 @@ add_library(fastpipo STATIC
   src/core/pack.cpp
   src/core/masks.cpp
   src/core/scores.cpp
+  src/core/tv_nms.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC
@@ -80,7 +81,7 @@ if(FASTPIPO_INSTALL)
     cmake/fastpipoConfig.cmake.in
     "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfig.cmake"
     INSTALL_DESTINATION ${FASTPIPO_INSTALL_CMAKEDIR})
-  # 0.x: the API may change between minor versions, so a request for 0.12 accepts 0.12.x only.
+  # 0.x: the API may change between minor versions, so a request for 0.13 accepts 0.13.x only.
   write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/fastpipoConfigVersion.cmake"
     VERSION ${PROJECT_VERSION}

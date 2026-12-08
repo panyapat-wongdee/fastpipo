@@ -122,3 +122,27 @@ TEST_CASE("scan_topk with k = 0 or no rows is empty", "[scores]") {
     REQUIRE(scan_topk(v.data(), nullptr, 1, 1, Activation::Identity, false, 0.0f, 0).flat.empty());
     REQUIRE(scan_topk(v.data(), nullptr, 0, 3, Activation::Identity, false, 0.0f, 5).flat.empty());
 }
+
+// ---- all_finite ----
+
+#include <limits>
+
+TEST_CASE("all_finite accepts finite values and rejects NaN and both infinities anywhere",
+          "[scores]") {
+    std::vector<float> v(10007, 1.5f);
+    v[3] = -0.0f;
+    v[4] = std::numeric_limits<float>::denorm_min();
+    v[5] = std::numeric_limits<float>::max();
+    REQUIRE(all_finite(v.data(), v.size()));
+    REQUIRE(all_finite(nullptr, 0));
+    for (const std::size_t pos :
+         {std::size_t{0}, std::size_t{4095}, std::size_t{4096}, v.size() - 1}) {
+        for (const float bad :
+             {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+              -std::numeric_limits<float>::infinity()}) {
+            std::vector<float> w = v;
+            w[pos] = bad;
+            REQUIRE_FALSE(all_finite(w.data(), w.size()));
+        }
+    }
+}

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 
 namespace fastpipo {
@@ -108,6 +109,21 @@ TopK scan_topk(const float* logits, const float* aux, std::int64_t rows, std::in
         out.score.push_back(score[order[i]]);
     }
     return out;
+}
+
+bool all_finite(const float* values, std::size_t n) {
+    constexpr std::size_t kChunk = 8192;
+    for (std::size_t start = 0; start < n; start += kChunk) {
+        const std::size_t len = std::min(kChunk, n - start);
+        std::uint32_t bad = 0;
+        for (std::size_t i = 0; i < len; ++i) {
+            std::uint32_t bits;
+            std::memcpy(&bits, values + start + i, sizeof bits);
+            bad |= static_cast<std::uint32_t>((bits & 0x7f800000u) == 0x7f800000u);
+        }
+        if (bad) return false;
+    }
+    return true;
 }
 
 }  // namespace fastpipo

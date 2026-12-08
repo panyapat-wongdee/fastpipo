@@ -361,6 +361,15 @@ nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, Index
     return nb::make_tuple(wrap(std::move(r.scores), {n}), wrap(std::move(r.layout), {n}));
 }
 
+bool all_finite_py(nb::ndarray<const float, nb::c_contig, nb::device::cpu> values) {
+    bool ok;
+    {
+        nb::gil_scoped_release release;
+        ok = all_finite(values.data(), values.size());
+    }
+    return ok;
+}
+
 nb::tuple scan_channel_major_py(
     nb::ndarray<const float, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu> pred,
     float threshold, std::int64_t num_classes, bool multi_label) {
@@ -1075,6 +1084,7 @@ NB_MODULE(_core, m) {
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"),
           nb::arg("class_ids").none(), nb::arg("i"), nb::arg("j"), nb::arg("weights"),
           nb::arg("mode") = 0);
+    m.def("all_finite", &all_finite_py, nb::arg("values"));
     m.def("scan_channel_major", &scan_channel_major_py, nb::arg("pred"), nb::arg("threshold"),
           nb::arg("num_classes"), nb::arg("multi_label"));
     m.def("scan_topk", &scan_topk_py, nb::arg("logits"), nb::arg("aux").none(),

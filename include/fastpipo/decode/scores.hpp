@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -45,5 +46,9 @@ struct TopK {
 // than `k` candidates all of them are returned.
 TopK scan_topk(const float* logits, const float* aux, std::int64_t rows, std::int64_t cols,
                Activation act, bool has_threshold, float threshold, std::int64_t k);
+
+// True when none of the n values is NaN or infinite (exponent bits all ones). Branch-free inside
+// chunks so it vectorizes; stops at the first chunk with a bad value.
+bool all_finite(const float* values, std::size_t n);
 
 }  // namespace fastpipo

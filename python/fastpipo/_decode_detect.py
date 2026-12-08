@@ -41,7 +41,7 @@ def _prepare_raw(values: Any, name: str, ndim: int, hint: str = "") -> np.ndarra
         )
         _log.debug("%s: %s", name, what)
         arr = np.ascontiguousarray(arr, dtype=np.float32)  # one pass for both
-    if not np.all(np.isfinite(arr)):
+    if not _core.all_finite(arr):
         raise ValueError(f"{name} contains NaN or inf")
     return arr
 

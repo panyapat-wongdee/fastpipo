@@ -266,6 +266,7 @@ def test_arithmetic_dict_round_trip():
 
 
 def test_float64_pad_value_uses_the_float64_expression():
+    pytest.importorskip("cv2")  # the 2 x 4 image is resized to 8 x 8
     from fastpipo import Letterbox, Preprocessor
 
     n = Normalize(1.0, RTMLIB_MEAN, RTMLIB_STD, arithmetic="float64")

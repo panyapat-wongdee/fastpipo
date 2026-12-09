@@ -114,6 +114,7 @@ def test_ratio_and_meta_together_raise_type_error():
 
 
 def test_meta_maps_like_to_original_and_points_to_original():
+    pytest.importorskip("cv2")  # the 333 x 500 image is resized
     det, pose = outputs(n=4)
     det[..., 4] = 0.99
     pre = fpp.Preprocessor(resize=fpp.Letterbox(640, center=False, rounding="floor", pad_value=114), normalize="none", input_order="bgr", output_order="bgr", dtype="float32")

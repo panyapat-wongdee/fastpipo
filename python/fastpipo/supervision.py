@@ -23,10 +23,10 @@ import typing
 
 import numpy as np
 
-from . import _api, _masks
+from . import _api, _masks, _sv_compat, _types
 from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
 from ._fusion import _sv_fusion_rows
-from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb
+from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb, _sv_reselect, _sv_reselect_obb
 
 if typing.TYPE_CHECKING:
     import supervision as _sv
@@ -92,7 +92,7 @@ def _crop_masks(detections):
         if mask.dtype != np.bool_ or mask.ndim != 3 or mask.shape[0] != len(detections):
             return None
         return _masks.CropMasks.from_dense(mask)
-    from supervision.detection.compact_mask import CompactMask
+    from supervision import CompactMask
 
     if isinstance(mask, CompactMask) and len(mask) == len(detections):
         return from_compact_mask(mask)
@@ -109,7 +109,7 @@ def _masks_ok(detections) -> bool:
     if isinstance(mask, np.ndarray):
         return mask.dtype == np.bool_ and mask.ndim == 3 and mask.shape[0] == len(detections)
     try:
-        from supervision.detection.compact_mask import CompactMask
+        from supervision import CompactMask
     except ImportError:  # pragma: no cover
         return False
     if not (isinstance(mask, CompactMask) and len(mask) == len(detections)):
@@ -147,15 +147,31 @@ def _fast_path(detections, class_agnostic) -> bool:
     return True
 
 
-def _delegate(detections, name, threshold, class_agnostic, overlap_metric):
-    """Call supervision's own method. Its mask paths need an ``OverlapMetric``, not a string."""
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+def _delegate(detections, name, threshold, class_agnostic, overlap_metric, overlap_on=None):
+    """Call supervision's own method. Its mask paths need an ``OverlapMetric``, not a string. ``overlap_on`` is
+    forwarded only when given, so supervision 0.32.3 (which has no such argument) raises its own ``TypeError``."""
+    from supervision import OverlapMetric
 
+    extra = {} if overlap_on is None else {"overlap_on": overlap_on}
     return getattr(detections, name)(
         threshold=threshold,
         class_agnostic=class_agnostic,
         overlap_metric=OverlapMetric.from_value(overlap_metric),
+        **extra,
     )
+
+
+def _overlap_on_to_supervision(detections, overlap_on) -> bool:
+    """True when a given ``overlap_on`` must be handled by supervision itself: always on 0.32.3 (its methods have no
+    such argument and raise the ``TypeError``), on 0.33 and later when it asks for another geometry than the one
+    FastPiPo decides on by default (masks when present, else the boxes), for an empty input (the reference validates
+    the value first) and for a value it does not know."""
+    if overlap_on is None:
+        return False
+    if not _sv_compat.is_modern() or len(detections) == 0:
+        return True
+    value = str(getattr(overlap_on, "value", overlap_on)).lower()
+    return value != ("mask" if detections.mask is not None else "box")
 
 
 def _number(threshold):
@@ -169,8 +185,13 @@ def _class_ids(detections, class_agnostic):
     return detections.class_id
 
 
-def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU") -> _sv.Detections:
-    """``detections.with_nms(...)`` computed by FastPiPo (supervision semantics)."""
+def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU", overlap_on: typing.Any = None) -> _sv.Detections:
+    """``detections.with_nms(...)`` computed by FastPiPo (supervision semantics).
+
+    ``overlap_on`` (supervision 0.33 and later) names the geometry that decides: ``"mask"`` or ``"box"``. The default
+    one is computed by FastPiPo; another one is passed to supervision."""
+    if _overlap_on_to_supervision(detections, overlap_on):
+        return _delegate(detections, "with_nms", _number(threshold), class_agnostic, overlap_metric, overlap_on)
     if len(detections) == 0:
         return detections
     threshold = _number(threshold)
@@ -192,12 +213,14 @@ def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
     return _select(detections, np.sort(r.keep))  # supervision keeps the input order
 
 
-def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU") -> _sv.Detections:
+def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU", overlap_on: typing.Any = None) -> _sv.Detections:
     """``detections.with_nmm(...)`` computed by FastPiPo (supervision semantics).
 
     Each group becomes one detection: the union box, the area-weighted confidence, and the class
-    id, tracker id and ``data`` of the highest-scoring member.
+    id, tracker id and ``data`` of the highest-scoring member. ``overlap_on``: see :func:`with_nms`.
     """
+    if _overlap_on_to_supervision(detections, overlap_on):
+        return _delegate(detections, "with_nmm", _number(threshold), class_agnostic, overlap_metric, overlap_on)
     if len(detections) == 0:
         return detections
     threshold = _number(threshold)
@@ -259,7 +282,7 @@ def _select(detections, indices, with_mask=True):
 def _is_compact(mask) -> bool:
     if mask is None or isinstance(mask, np.ndarray):
         return False
-    from supervision.detection.compact_mask import CompactMask
+    from supervision import CompactMask
 
     return isinstance(mask, CompactMask)
 
@@ -291,19 +314,34 @@ def _sigma_is_nan(sigma) -> bool:
         return False
 
 
-def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic: bool = False, score_threshold: float | None = None) -> _sv.Detections:
+def _delegate_soft(detections, sigma, class_agnostic, score_threshold, overlap_metric, overlap_on):
+    """supervision's own ``with_soft_nms``; the two newer arguments are forwarded only when given."""
+    extra = {}
+    if overlap_metric is not None:
+        extra["overlap_metric"] = overlap_metric
+    if overlap_on is not None:
+        extra["overlap_on"] = overlap_on
+    return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold, **extra)
+
+
+def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic: bool = False, score_threshold: float | None = None, overlap_metric: str | _sv.OverlapMetric | None = None, overlap_on: typing.Any = None) -> _sv.Detections:
     """``detections.with_soft_nms(...)`` computed by FastPiPo (supervision semantics).
 
     Returns a copy with the decayed confidence; with ``score_threshold`` the detections whose decayed
-    confidence is at or below it are dropped. Masks (dense bool or ``CompactMask``) are decided on pixels. Oriented-box
+    confidence is at or below it are dropped. The rule follows the installed supervision: from 0.33.0 the highest
+    current score is selected again after every decay, in 0.32.3 one pass in the order of the initial scores.
+    ``overlap_metric`` (default IoU) and ``overlap_on`` exist from supervision 0.33.0; on 0.32.3 they raise the
+    ``TypeError`` of supervision. Masks (dense bool or ``CompactMask``) are decided on pixels. Oriented-box
     detections, masks with oriented boxes, other mask types, and detections with an infinite box coordinate or
     confidence, are passed to supervision. NaN in the boxes, the confidence or
     ``sigma`` raises ``ValueError``.
     """
+    if (overlap_metric is not None and not _sv_compat.is_modern()) or _overlap_on_to_supervision(detections, overlap_on):
+        return _delegate_soft(detections, sigma, class_agnostic, score_threshold, overlap_metric, overlap_on)
     if len(detections) == 0:
         return detections
     if not _soft_fast_path(detections, class_agnostic):
-        return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
+        return _delegate_soft(detections, sigma, class_agnostic, score_threshold, overlap_metric, overlap_on)
     # Oriented boxes are decided by their corners; the envelope in `xyxy` is not read.
     boxes = _corners(detections) if _has_obb(detections) else detections.xyxy
     conf = _confidence(detections)
@@ -312,9 +350,11 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
     if _sigma_is_nan(sigma):
         raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
     if np.isinf(boxes).any() or np.isinf(conf).any():
-        return detections.with_soft_nms(sigma=sigma, class_agnostic=class_agnostic, score_threshold=score_threshold)
+        return _delegate_soft(detections, sigma, class_agnostic, score_threshold, overlap_metric, overlap_on)
     if score_threshold is not None and _sigma_is_nan(score_threshold):
         raise ValueError("score_threshold must not be NaN")
+    metric = typing.cast(_types.Metric, "iou" if overlap_metric is None else _metric_name(_metric_from(overlap_metric)))
+    rule = typing.cast(_types.SoftSemantics, _sv_compat.soft_rule())
     crops = _crop_masks(detections)
     if crops is not None:
         from ._mask_merge import run_soft_nms
@@ -325,12 +365,12 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
         # the masks of the result are not needed: `detections` keeps its own
         result = run_soft_nms(
             boxes, conf, _class_ids(detections, class_agnostic), crops, sigma=sigma, score_threshold=None,
-            metric_code=0, class_agnostic=bool(class_agnostic), build_masks=False,
+            metric_code=_api._METRICS[metric], class_agnostic=bool(class_agnostic), build_masks=False, rule=rule,
         )
     else:
         result = _soft_nms(
-            boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, class_agnostic=bool(class_agnostic),
-            semantics="supervision",
+            boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, metric=metric,
+            class_agnostic=bool(class_agnostic), semantics=rule,
         )
     out = _select(detections, np.arange(len(detections), dtype=np.int64))
     out.confidence = result.scores
@@ -339,15 +379,8 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
     return out[result.scores > score_threshold]
 
 
-def _sv_private(module, *names):
-    """supervision's private helpers by name, or None when this supervision lacks one of them (a release that
-    renamed them): the caller then hands the whole call to supervision's public function."""
-    found = [getattr(module, name, None) for name in names]
-    return None if any(f is None for f in found) else found
-
-
 def _metric_from(overlap_metric):
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+    from supervision import OverlapMetric
 
     return OverlapMetric.from_value(overlap_metric)
 
@@ -366,7 +399,7 @@ def box_soft_non_max_suppression(predictions: np.ndarray, sigma: float = 0.5, ov
     ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Infinite values
     and unusual input are passed to supervision; NaN in the boxes or scores raises ``ValueError``.
     """
-    from supervision.detection.utils.iou_and_nms import box_soft_non_max_suppression as sv_function
+    sv_function = _sv_compat.kernel("box_soft")
 
     metric = _metric_from(overlap_metric)
     ok = (
@@ -393,7 +426,8 @@ def box_soft_non_max_suppression(predictions: np.ndarray, sigma: float = 0.5, ov
         raise ValueError(f"Value of `sigma` must be greater than 0, {sigma} given.")
     dtype = predictions.dtype
     score_dtype = np.result_type(dtype, dtype, dtype if categories is not None else np.float64)
-    return _sv_decayed(
+    decayed = _sv_reselect if _sv_compat.is_modern() else _sv_decayed
+    return decayed(
         np.ascontiguousarray(boxes), np.ascontiguousarray(scores),
         None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
         score_dtype,
@@ -408,11 +442,9 @@ def oriented_box_soft_non_max_suppression(predictions: np.ndarray, oriented_boxe
     supervision handles differently (empty, flat ``(N, 8)`` or integer corners, infinite values) is passed to
     supervision; NaN in the scores or corners raises ``ValueError``. Validation errors are supervision's.
     """
-    from supervision.detection.utils import iou_and_nms as sv
-
-    sv_function = sv.oriented_box_soft_non_max_suppression
+    sv_function = _sv_compat.kernel("obb_soft")
     metric = _metric_from(overlap_metric)
-    helpers = _sv_private(sv, "_validate_sigma", "_validate_oriented_nms_inputs")
+    helpers = _sv_compat.private("_validate_sigma", "_validate_oriented_nms_inputs")
     if helpers is None:
         return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
     validate_sigma, validate_inputs = helpers
@@ -437,7 +469,8 @@ def oriented_box_soft_non_max_suppression(predictions: np.ndarray, oriented_boxe
         non_finite = non_finite or not np.all(np.isfinite(categories))
     if non_finite:
         return sv_function(predictions, oriented_boxes, sigma=sigma, overlap_metric=metric)
-    return _sv_decayed_obb(
+    decayed = _sv_reselect_obb if _sv_compat.is_modern() else _sv_decayed_obb
+    return decayed(
         np.ascontiguousarray(oriented_boxes), np.ascontiguousarray(scores),
         None if categories is None else _category_codes(categories), _api._METRICS[metric.value.lower()], sigma,
     )
@@ -449,11 +482,9 @@ def box_weighted_box_fusion(predictions: np.ndarray, iou_threshold: float = 0.5,
     ``predictions`` is ``(N, 5)`` or ``(N, 6)`` ``(x1, y1, x2, y2, score[, class])``. Returns the fused
     predictions ordered by descending score, with the dtype supervision gives.
     """
-    from supervision.detection.utils import iou_and_nms as sv
-
-    sv_function = sv.box_weighted_box_fusion
-    helpers = _sv_private(
-        sv, "_validate_iou_threshold", "_validate_num_models", "_validate_fusion_predictions_shape",
+    sv_function = _sv_compat.kernel("box_wbf")
+    helpers = _sv_compat.private(
+        "_validate_iou_threshold", "_validate_num_models", "_validate_fusion_predictions_shape",
         "_validate_fusion_confidences", "_validate_fusion_boxes", "_validate_fusion_class_ids",
     )
     if helpers is None:
@@ -505,11 +536,23 @@ def from_compact_mask(cm: _sv.CompactMask) -> _masks.CropMasks:
     return _masks.CropMasks(data, indptr, offsets, shapes, (h, w))
 
 
+def _rle_counts(mask_2d: np.ndarray) -> np.ndarray:
+    """The run lengths of a 2-D bool mask as ``CompactMask`` stores them: column by column (Fortran order), the first
+    count is the number of leading ``False`` pixels (0 when the mask starts with ``True``), int32. supervision's own
+    encoder moved between releases (``utils.converters`` to ``shapes.converters``), so it is written out here."""
+    flat = np.asarray(mask_2d, dtype=np.bool_).ravel(order="F")
+    if flat.size == 0:
+        return np.array([0], dtype=np.int32)
+    boundaries = np.flatnonzero(flat[1:] != flat[:-1]) + 1
+    runs = np.diff(np.concatenate(([0], boundaries, [flat.size]))).astype(np.int32)
+    return np.concatenate(([np.int32(0)], runs)) if flat[0] else runs
+
+
 def to_compact_mask(crops: _masks.CropMasks) -> _sv.CompactMask:
     """Convert `fpp.CropMasks` to a `supervision.CompactMask` with the same crops and offsets."""
-    from supervision.detection.compact_mask import CompactMask, _mask_to_rle_counts
+    from supervision import CompactMask
 
-    rles = [_mask_to_rle_counts(crops.crop(i)) for i in range(len(crops))]
+    rles = [_rle_counts(crops.crop(i)) for i in range(len(crops))]
     return CompactMask(
         rles,
         np.array(crops.shapes, dtype=np.int32).reshape(-1, 2),
@@ -569,7 +612,7 @@ def key_points_with_nms(
         or not 0.0 <= threshold <= 1.0
     )
     if delegate:
-        from supervision.detection.utils.iou_and_nms import OverlapMetric
+        from supervision import OverlapMetric
 
         return key_points.with_nms(
             threshold=threshold, class_agnostic=class_agnostic, overlap_metric=OverlapMetric.from_value(overlap_metric)

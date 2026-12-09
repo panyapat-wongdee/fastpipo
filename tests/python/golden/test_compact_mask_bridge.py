@@ -57,3 +57,16 @@ def test_dense_crops_convert_to_compact_mask():
     m = _masks()
     back = fsv.to_compact_mask(fpp.CropMasks.from_dense(m))
     assert np.array_equal(back.to_dense(), m)
+
+
+def test_to_compact_mask_random_crops_round_trip():
+    rng = np.random.default_rng(8)
+    for h, w in [(1, 1), (7, 3), (16, 16), (1, 40), (33, 1)]:
+        dense = rng.random((6, h, w)) > rng.random((6, 1, 1))
+        dense[0] = False
+        dense[1] = True
+        crops = fpp.CropMasks.from_dense(dense)
+        back = fsv.to_compact_mask(crops)
+        assert np.array_equal(back.to_dense(), dense)
+        for i in range(len(back)):
+            assert np.array_equal(back.crop(i), crops.crop(i))

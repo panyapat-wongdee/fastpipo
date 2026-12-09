@@ -1,4 +1,4 @@
-"""fpp.supervision soft-NMS and WBF vs supervision 0.32.3."""
+"""fpp.supervision soft-NMS and WBF vs the installed supervision (0.32.3 or 0.33)."""
 
 import numpy as np
 import pytest
@@ -12,6 +12,7 @@ from supervision.detection.utils.iou_and_nms import (  # noqa: E402
     box_weighted_box_fusion,
 )
 
+import versions  # noqa: E402
 import fastpipo.supervision as fsv  # noqa: E402
 from benchmarks.harness import synthetic as datasets  # noqa: E402
 
@@ -176,3 +177,75 @@ def test_with_soft_nms_edge_cases():
     assert_same(det.with_soft_nms(class_agnostic=True), fsv.with_soft_nms(det, class_agnostic=True))
     with pytest.raises(ValueError, match="sigma"):
         fsv.with_soft_nms(make_detections("clustered", 10, np.float32), sigma=0)
+
+
+# ---- the installed version decides the rule, the options and the warnings ----
+
+
+def _forbid_public_kernels(monkeypatch):
+    """supervision 0.33 deprecates its public array kernels: a call from fastpipo.supervision would warn the user."""
+    import supervision.detection.overlap.nms as nms
+
+    def boom(*args, **kwargs):
+        raise AssertionError("a deprecated supervision array function was called")
+
+    for name in ("box_soft_non_max_suppression", "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion",
+                 "mask_soft_non_max_suppression"):
+        monkeypatch.setattr(nms, name, boom)
+    import supervision.detection.utils.iou_and_nms as old
+
+    for name in ("box_soft_non_max_suppression", "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion",
+                 "mask_soft_non_max_suppression"):
+        monkeypatch.setattr(old, name, boom, raising=False)
+
+
+@pytest.mark.skipif(not versions.sv_033(), reason="supervision 0.32.3 does not deprecate its array functions")
+def test_array_drop_ins_do_not_call_deprecated_functions(monkeypatch):
+    arr = datasets.distinct_scores(datasets.clustered(200, seed=5), seed=1).astype(np.float32)
+    corners = np.stack([arr[:, [0, 1]], arr[:, [2, 1]], arr[:, [2, 3]], arr[:, [0, 3]]], 1).astype(np.float32)
+    inf = arr.copy()
+    inf[3, 4] = np.inf
+    expected = {
+        "soft": box_soft_non_max_suppression(arr),
+        "wbf": box_weighted_box_fusion(arr),
+        "soft_inf": box_soft_non_max_suppression(inf),
+        "soft_empty": box_soft_non_max_suppression(arr[:0]),
+    }
+    from supervision.detection.utils.iou_and_nms import oriented_box_soft_non_max_suppression
+
+    expected["obb"] = oriented_box_soft_non_max_suppression(arr, corners)
+    _forbid_public_kernels(monkeypatch)
+    assert np.array_equal(fsv.box_soft_non_max_suppression(arr), expected["soft"])
+    assert np.array_equal(fsv.box_weighted_box_fusion(arr), expected["wbf"])
+    assert np.array_equal(fsv.box_soft_non_max_suppression(inf), expected["soft_inf"], equal_nan=True)
+    assert fsv.box_soft_non_max_suppression(arr[:0]).shape == expected["soft_empty"].shape
+    assert np.array_equal(fsv.oriented_box_soft_non_max_suppression(arr, corners), expected["obb"])
+
+
+def test_with_soft_nms_inf_delegates_to_the_method_and_equals_it():
+    det = make_detections("clustered", 60, np.float64)
+    det.confidence = det.confidence.copy()
+    det.confidence[2] = np.inf
+    assert_same(det.with_soft_nms(), fsv.with_soft_nms(det))
+
+
+def test_overlap_options_follow_the_installed_supervision():
+    det = make_detections("clustered", 80, np.float32)
+    if versions.sv_033():
+        with pytest.raises(ValueError):
+            det.with_nms(overlap_on="mask")  # no masks: the reference's error
+        with pytest.raises(ValueError):
+            fsv.with_nms(det, overlap_on="mask")
+        assert_same(det.with_nms(overlap_on="box"), fsv.with_nms(det, overlap_on="box"))
+        assert_same(det.with_nmm(overlap_on="BOX"), fsv.with_nmm(det, overlap_on="BOX"))
+        assert_same(
+            det.with_soft_nms(overlap_on="box", overlap_metric="IOS"),
+            fsv.with_soft_nms(det, overlap_on="box", overlap_metric="IOS"),
+        )
+        assert_same(det.with_soft_nms(overlap_metric=OverlapMetric.IOS), fsv.with_soft_nms(det, overlap_metric="ios"))
+    else:
+        for function in (fsv.with_nms, fsv.with_nmm, fsv.with_soft_nms):
+            with pytest.raises(TypeError, match="overlap_on"):
+                function(det, overlap_on="box")
+        with pytest.raises(TypeError, match="overlap_metric"):
+            fsv.with_soft_nms(det, overlap_metric="IOS")

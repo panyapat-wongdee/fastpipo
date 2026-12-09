@@ -225,11 +225,11 @@ def test_merge_tiles_wbf_and_fpp_wbf_on_corners_raise():
 
 
 def test_sv_private_returns_none_when_a_helper_is_missing():
-    import types
+    from fastpipo import _sv_compat
 
-    module = types.SimpleNamespace(_a=1, _b=2)
-    assert fsv._sv_private(module, "_a", "_b") == [1, 2]
-    assert fsv._sv_private(module, "_a", "_renamed") is None
+    found = _sv_compat.private("_validate_sigma", "_validate_oriented_nms_inputs")
+    assert found is not None and all(callable(f) for f in found)  # in the module this supervision keeps them in
+    assert _sv_compat.private("_validate_sigma", "_renamed_in_a_later_release") is None
 
 
 def test_array_functions_delegate_when_supervision_renamed_its_private_helpers(monkeypatch):
@@ -241,9 +241,10 @@ def test_array_functions_delegate_when_supervision_renamed_its_private_helpers(m
     expected = oriented_box_soft_non_max_suppression(preds, corners)
     wbf_expected = box_weighted_box_fusion(np.abs(preds))
     calls = []
-    real = fsv._sv_decayed_obb
-    monkeypatch.setattr(fsv, "_sv_decayed_obb", lambda *a, **k: calls.append(1) or real(*a, **k))
-    monkeypatch.setattr(fsv, "_sv_private", lambda *names: None)
+    engine = "_sv_reselect_obb" if versions.sv_033() else "_sv_decayed_obb"
+    real = getattr(fsv, engine)
+    monkeypatch.setattr(fsv, engine, lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(fsv._sv_compat, "private", lambda *names: None)
     assert np.array_equal(fsv.oriented_box_soft_non_max_suppression(preds, corners), expected)
     assert np.array_equal(fsv.box_weighted_box_fusion(np.abs(preds)), wbf_expected)
     assert calls == [], "the engine ran although the helpers were reported missing"

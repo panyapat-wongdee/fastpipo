@@ -1,0 +1,826 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.85,
+      3.16,
+      2.99
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.15.0"
+    },
+    "git_commit": "3fde72b",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      8.68,
+      7.71,
+      6.29
+    ]
+  },
+  "config": {
+    "repeat": 7,
+    "warmup": 1,
+    "tile": 640,
+    "image_shape": [
+      2160,
+      3840
+    ],
+    "fastpipo_threads": 1,
+    "device": "cuda:0",
+    "conf": 0.1
+  },
+  "results": [
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "uniform N=1625 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.07639452815055847,
+          "p95_ms": 0.11596046388149259,
+          "mean_ms": 0.08379934089524406,
+          "min_ms": 0.071011483669281,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.7881820201873779,
+          "p95_ms": 0.8389368653297424,
+          "mean_ms": 0.7924352373395648,
+          "min_ms": 0.7596462965011597,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "uniform N=8237 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.19682198762893677,
+          "p95_ms": 0.20202621817588806,
+          "mean_ms": 0.19000843167304993,
+          "min_ms": 0.17538294196128845,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.14880907535553,
+          "p95_ms": 3.1667903065681458,
+          "mean_ms": 3.132099551813943,
+          "min_ms": 3.0506588518619537,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "uniform N=32950 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.5509853363037109,
+          "p95_ms": 0.6500445306301116,
+          "mean_ms": 0.5752603922571454,
+          "min_ms": 0.5411095917224884,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 12.325383722782135,
+          "p95_ms": 12.547721713781357,
+          "mean_ms": 12.294405273028783,
+          "min_ms": 12.003786861896515,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "clustered N=1832 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.07663294672966003,
+          "p95_ms": 0.07962137460708618,
+          "mean_ms": 0.07558667234012059,
+          "min_ms": 0.07034465670585632,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.7588379085063934,
+          "p95_ms": 0.8387908339500427,
+          "mean_ms": 0.7808240396635873,
+          "min_ms": 0.7491521537303925,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "clustered N=9138 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.1878403127193451,
+          "p95_ms": 0.20353496074676514,
+          "mean_ms": 0.1924713807446616,
+          "min_ms": 0.18489360809326172,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.089960664510727,
+          "p95_ms": 3.1909801065921783,
+          "mean_ms": 3.1025446951389313,
+          "min_ms": 2.9946081340312958,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "kernel",
+      "name": "tile_fragments",
+      "case": "clustered N=35986 T=32",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.6131380796432495,
+          "p95_ms": 0.6350882351398468,
+          "mean_ms": 0.6092616489955357,
+          "min_ms": 0.5784593522548676,
+          "n": 7,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 11.177819222211838,
+          "p95_ms": 11.353617534041405,
+          "mean_ms": 11.1195727118424,
+          "min_ms": 10.759744793176651,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=1625 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.637522131204605,
+          "p95_ms": 1.6816534101963043,
+          "mean_ms": 1.6248843499592371,
+          "min_ms": 1.556292176246643,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.0569302141666412,
+          "p95_ms": 2.135293185710907,
+          "mean_ms": 2.0592750183173587,
+          "min_ms": 1.973036676645279,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 93.69929507374763,
+          "p95_ms": 94.89271491765976,
+          "mean_ms": 93.68220397404262,
+          "min_ms": 92.6455706357956,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 1625,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=1625 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.603551208972931,
+          "p95_ms": 1.72402523458004,
+          "mean_ms": 1.6413794032164983,
+          "min_ms": 1.5786774456501007,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.035718411207199,
+          "p95_ms": 2.0893488079309464,
+          "mean_ms": 2.042293016399656,
+          "min_ms": 1.9988156855106354,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 103.55273261666298,
+          "p95_ms": 145.53573206067082,
+          "mean_ms": 112.63796580689294,
+          "min_ms": 99.6209979057312,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 1625,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=3356 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.843463957309723,
+          "p95_ms": 3.991954028606415,
+          "mean_ms": 3.859118159328188,
+          "min_ms": 3.7067271769046783,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.234891384840012,
+          "p95_ms": 4.634394496679306,
+          "mean_ms": 4.321967384644917,
+          "min_ms": 3.9996393024921417,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 192.67452135682106,
+          "p95_ms": 194.27494294941425,
+          "mean_ms": 192.1055641557489,
+          "min_ms": 188.797976821661,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 3356,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=3356 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.9554722607135773,
+          "p95_ms": 4.004772379994392,
+          "mean_ms": 3.919640289885657,
+          "min_ms": 3.7732310593128204,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.412811249494553,
+          "p95_ms": 4.642616584897041,
+          "mean_ms": 4.383652337959835,
+          "min_ms": 4.184596240520477,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 196.92740961909294,
+          "p95_ms": 201.21491588652134,
+          "mean_ms": 197.78210244008474,
+          "min_ms": 195.8853304386139,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 3356,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=8237 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 14.711704105138779,
+          "p95_ms": 15.133341774344444,
+          "mean_ms": 14.731822801487786,
+          "min_ms": 14.371581375598907,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 15.123572200536728,
+          "p95_ms": 15.58762863278389,
+          "mean_ms": 15.210672148636409,
+          "min_ms": 14.807436615228653,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 565.7807216048241,
+          "p95_ms": 569.651048257947,
+          "mean_ms": 566.0472725118909,
+          "min_ms": 562.6126639544964,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 8237,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=8237 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 14.73291590809822,
+          "p95_ms": 15.021076425909996,
+          "mean_ms": 14.65826268707003,
+          "min_ms": 14.107227325439453,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 14.77855071425438,
+          "p95_ms": 15.724565833806992,
+          "mean_ms": 14.824381896427699,
+          "min_ms": 14.033917337656021,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 4351.031262427568,
+          "p95_ms": 4402.972447127104,
+          "mean_ms": 4273.072687110731,
+          "min_ms": 3987.4997064471245,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 8237,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=32950 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 175.22020265460014,
+          "p95_ms": 179.68606650829315,
+          "mean_ms": 174.07870878066336,
+          "min_ms": 167.9667867720127,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 175.48074200749397,
+          "p95_ms": 193.11176165938375,
+          "mean_ms": 175.77802389860153,
+          "min_ms": 166.10341146588326,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5309.712417423725,
+          "p95_ms": 5317.52700060606,
+          "mean_ms": 5304.609135325466,
+          "min_ms": 5281.129818409681,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 32950,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "uniform N=32950 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 173.69986325502396,
+          "p95_ms": 177.51017101109028,
+          "mean_ms": 173.19305400763238,
+          "min_ms": 169.31425780057907,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 177.95414105057716,
+          "p95_ms": 179.69605289399624,
+          "mean_ms": 178.02962235042028,
+          "min_ms": 176.65990069508553,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 42688.86876106262,
+          "p95_ms": 44551.47475115955,
+          "mean_ms": 42536.68207888092,
+          "min_ms": 38978.95563393831,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 32950,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=1832 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.7221644520759583,
+          "p95_ms": 1.7917025834321976,
+          "mean_ms": 1.7216961298670088,
+          "min_ms": 1.6450583934783936,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.316255122423172,
+          "p95_ms": 3.2766595482826224,
+          "mean_ms": 2.511926527534212,
+          "min_ms": 2.2342316806316376,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 98.42551127076149,
+          "p95_ms": 109.34153720736502,
+          "mean_ms": 100.01867743475097,
+          "min_ms": 96.10722959041595,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 1832,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=1832 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.779165118932724,
+          "p95_ms": 1.8274184316396713,
+          "mean_ms": 1.7606972583702631,
+          "min_ms": 1.6858875751495361,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.260275185108185,
+          "p95_ms": 2.366289868950844,
+          "mean_ms": 2.2876730987003873,
+          "min_ms": 2.2129565477371216,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 109.56224426627159,
+          "p95_ms": 134.00754891335964,
+          "mean_ms": 115.61229931456703,
+          "min_ms": 106.19119554758072,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 1832,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=3536 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.816276788711548,
+          "p95_ms": 3.920188546180725,
+          "mean_ms": 3.755663654633931,
+          "min_ms": 3.562264144420624,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.172485321760178,
+          "p95_ms": 4.380746558308601,
+          "mean_ms": 4.185252423797335,
+          "min_ms": 4.02069091796875,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 191.22353941202164,
+          "p95_ms": 205.54229393601418,
+          "mean_ms": 194.12726483174734,
+          "min_ms": 187.42584064602852,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 3536,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=3536 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.7688612937927246,
+          "p95_ms": 4.023353755474091,
+          "mean_ms": 3.7882961332798004,
+          "min_ms": 3.5871192812919617,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.311155527830124,
+          "p95_ms": 4.676886275410652,
+          "mean_ms": 4.29689884185791,
+          "min_ms": 3.9597153663635254,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 257.50090181827545,
+          "p95_ms": 264.0666242688894,
+          "mean_ms": 243.15094096320016,
+          "min_ms": 201.40189304947853,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 3536,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=9138 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 15.737395733594894,
+          "p95_ms": 17.01556406915188,
+          "mean_ms": 15.838575150285449,
+          "min_ms": 15.160702168941498,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 15.987679362297058,
+          "p95_ms": 16.20321273803711,
+          "mean_ms": 15.912640307630811,
+          "min_ms": 15.500437468290329,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 601.5038155019283,
+          "p95_ms": 613.2959470152855,
+          "mean_ms": 603.6458776465485,
+          "min_ms": 597.3129011690617,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 9138,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=9138 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 15.979155898094177,
+          "p95_ms": 17.526772245764732,
+          "mean_ms": 16.26775520188468,
+          "min_ms": 15.758760273456573,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 16.56537503004074,
+          "p95_ms": 25.484860315918915,
+          "mean_ms": 18.438568604843958,
+          "min_ms": 16.08278974890709,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 4360.149465501308,
+          "p95_ms": 4958.615756779909,
+          "mean_ms": 4430.4696353418485,
+          "min_ms": 4131.372075527906,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 9138,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=35986 T=32, torch threads 1",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 190.96094742417336,
+          "p95_ms": 195.42537853121758,
+          "mean_ms": 189.55896102956362,
+          "min_ms": 183.99490788578987,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 188.38271126151085,
+          "p95_ms": 194.17335838079453,
+          "mean_ms": 189.13431039878301,
+          "min_ms": 184.3111291527748,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5776.935216039419,
+          "p95_ms": 5977.35918238759,
+          "mean_ms": 5804.991532649313,
+          "min_ms": 5702.629093080759,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 35986,
+        "kept": 300
+      }
+    },
+    {
+      "level": "merge",
+      "name": "merge_tiles",
+      "case": "clustered N=35986 T=32, torch threads 32",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 185.9561912715435,
+          "p95_ms": 194.0129578113556,
+          "mean_ms": 186.53638980218344,
+          "min_ms": 177.88345739245415,
+          "n": 7,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 195.91676071286201,
+          "p95_ms": 198.12651500105858,
+          "mean_ms": 194.51484669532095,
+          "min_ms": 188.80893290042877,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 44543.28032210469,
+          "p95_ms": 45589.058450609446,
+          "mean_ms": 44513.06064267243,
+          "min_ms": 42373.357724398375,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "rows": 35986,
+        "kept": 300
+      }
+    },
+    {
+      "level": "e2e",
+      "name": "predict(tile=640)",
+      "case": "0000001_02999_d_0000005 1920x1080 boxes=173 device=cuda:0",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 96.92347422242165,
+          "p95_ms": 97.96544089913368,
+          "mean_ms": 96.98739222117833,
+          "min_ms": 96.03449329733849,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 98.03357347846031,
+          "p95_ms": 101.152228936553,
+          "mean_ms": 98.63805291908128,
+          "min_ms": 97.79146313667297,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "boxes": 173
+      }
+    },
+    {
+      "level": "e2e",
+      "name": "predict(tile=640)",
+      "case": "0000196_04512_d_0000144 1920x1080 boxes=108 device=cuda:0",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 96.42282873392105,
+          "p95_ms": 97.36618883907795,
+          "mean_ms": 95.7378399159227,
+          "min_ms": 92.92658418416977,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 97.92597964406013,
+          "p95_ms": 101.32695063948631,
+          "mean_ms": 97.12612522499902,
+          "min_ms": 91.68928116559982,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "boxes": 108
+      }
+    },
+    {
+      "level": "e2e",
+      "name": "predict(tile=640)",
+      "case": "0000295_02000_d_0000031 1360x765 boxes=300 device=cuda:0",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 74.9337337911129,
+          "p95_ms": 85.78707054257391,
+          "mean_ms": 76.4283516577312,
+          "min_ms": 71.7875137925148,
+          "n": 7,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 74.6668390929699,
+          "p95_ms": 76.30146406590939,
+          "mean_ms": 74.42584953137806,
+          "min_ms": 71.0798129439354,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "boxes": 300
+      }
+    }
+  ]
+}

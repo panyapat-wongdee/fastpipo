@@ -149,13 +149,19 @@ def test_reselect_matches_the_numpy_loop(box_dtype, metric, seed):
         assert got.dtype == want.dtype and np.array_equal(got, want)
 
 
+def _factor(overlap, sigma=0.5):
+    """`exp(-(overlap ** 2) / sigma)` on a float32 array, as supervision computes it (a float32 scalar would follow
+    NumPy 1.26's value-based promotion and widen to float64)."""
+    return float(np.exp(-(np.array([overlap], np.float32) ** 2) / sigma)[0])
+
+
 def test_reselect_tie_after_decay():
     # b and c are the same box; a decays both to the same score, then b (the lower index) is selected and decays c
     boxes = np.array([[0, 0, 10, 10], [0, 0, 10, 5], [0, 0, 10, 5]], np.float64)
     r = fpp.soft_nms(boxes, np.array([0.9, 0.5, 0.5]), sigma=0.5)
-    tied = 0.5 * float(np.exp(-(np.float32(0.5) ** 2) / 0.5))
+    tied = 0.5 * _factor(0.5)
     assert r.scores[1] == tied
-    assert r.scores[2] == tied * float(np.exp(-(np.float32(1.0) ** 2) / 0.5))
+    assert r.scores[2] == tied * _factor(1.0)
 
 
 def test_reselect_changes_the_order_of_decay():
@@ -175,9 +181,9 @@ def test_reselect_small_inputs():
     assert one.scores.tolist() == [0.5] and one.scores.dtype == np.float64
     boxes = np.array([[0, 0, 4, 4], [0, 0, 4, 4]], np.float64)
     r = fpp.soft_nms(boxes, np.array([0.5, 0.5]), sigma=0.5)
-    exact = np.exp(-(np.float32(1.0) ** 2) / 0.5)
-    assert r.scores.tolist() == [0.5, 0.5 * float(exact)]
-    kept = fpp.soft_nms(boxes, np.array([0.5, 0.5]), sigma=0.5, score_threshold=0.5 * float(exact))
+    exact = _factor(1.0)
+    assert r.scores.tolist() == [0.5, 0.5 * exact]
+    kept = fpp.soft_nms(boxes, np.array([0.5, 0.5]), sigma=0.5, score_threshold=0.5 * exact)
     assert kept.keep.tolist() == [0]  # equal to the threshold is dropped (decayed > score_threshold keeps)
 
 

@@ -243,3 +243,15 @@ def test_mask_iou_out_must_not_share_memory_with_crop_arrays():
     other = fpp.CropMasks.from_dense(_dense(2, 2))
     with pytest.raises(ValueError, match="out"):
         fpp.mask_iou(crops, other, out=out)
+
+
+def test_mask_iou_union_is_exact_above_the_float32_sum():
+    # 4096 x 4096 pixels still count in float32. Areas 12,000,001 and 8,000,000 sum to an odd number above 2**24, which
+    # float32 rounds; supervision 0.33 subtracts first (a + (b - inter)), so the union is the exact 16,000,001.
+    flat = np.zeros((2, 4096 * 4096), bool)
+    flat[0, :12000001] = True
+    flat[1, 8000001:16000001] = True
+    masks = flat.reshape(2, 4096, 4096)
+    got = fpp.mask_iou(masks, masks)
+    assert got[0, 1] == float(np.float32(4000000) / np.float32(16000001))
+    assert got[0, 1] == got[1, 0]

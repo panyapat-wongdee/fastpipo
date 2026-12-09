@@ -631,13 +631,14 @@ double overlap_value(std::int64_t inter, std::int64_t area_a, std::int64_t area_
     if (type == CountType::F32) {
         const float fa = static_cast<float>(area_a), fb = static_cast<float>(area_b);
         const float fi = static_cast<float>(inter);
-        const float denom = metric == Metric::IoU ? (fa + fb) - fi : std::min(fa, fb);
+        // supervision 0.33 subtracts first (a + (b - inter)): every term is an exact integer <= 2**24; 0.32.3 rounded (a + b)
+        const float denom = metric == Metric::IoU ? fa + (fb - fi) : std::min(fa, fb);
         if (denom == 0.0f) return 0.0;
         return static_cast<double>(fi / denom);
     }
     const double da = static_cast<double>(area_a), db = static_cast<double>(area_b);
     const double di = static_cast<double>(inter);
-    const double denom = metric == Metric::IoU ? (da + db) - di : std::min(da, db);
+    const double denom = metric == Metric::IoU ? da + (db - di) : std::min(da, db);
     if (denom == 0.0) return 0.0;
     return di / denom;
 }

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+import versions
 import fastpipo as fpp
 
 sv = pytest.importorskip("supervision")
@@ -117,7 +118,7 @@ def test_soft_nms_matches_supervision(n, seed, metric, agnostic):
     m = blobs(n, 64, 64, seed)
     b, s, c = inputs(m, seed)
     want = ian.mask_soft_non_max_suppression(predictions(b, s, c, agnostic), m, 0.5, overlap_metric=METRICS[metric])
-    r = fpp.soft_nms(b, s, c, masks=m, sigma=0.5, metric=metric, class_agnostic=agnostic)
+    r = fpp.soft_nms(b, s, c, masks=m, sigma=0.5, metric=metric, class_agnostic=agnostic, semantics=versions.sv_soft_semantics())
     assert r.scores.dtype == want.dtype
     assert np.array_equal(r.scores, want)
     assert np.array_equal(r.masks, m)
@@ -154,5 +155,10 @@ def test_count_type_boundary(side, metric):
         r = fpp.greedy_nmm(b, s, masks=m, threshold=thr, metric=metric)
         assert r.keep.tolist() == [g[0] for g in wg]
     want = ian.mask_soft_non_max_suppression(pred, m, 0.5, overlap_metric=mt)
-    got = fpp.soft_nms(b, s, masks=m, sigma=0.5, metric=metric).scores
-    assert np.array_equal(got, want)
+    got = fpp.soft_nms(b, s, masks=m, sigma=0.5, metric=metric, semantics=versions.sv_soft_semantics()).scores
+    if versions.sv_033():
+        assert np.array_equal(got, want)
+    else:
+        # supervision 0.32.3 rounds the float32 sum `a + b` of the two areas above 2**24 before it subtracts the
+        # intersection; FastPiPo follows 0.33's exact union (docs/semantics.md), which moves a score by 1 float32 ulp.
+        assert np.allclose(got, want, rtol=1e-6, atol=0)

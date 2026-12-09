@@ -16,7 +16,7 @@ inline CountType count_type(std::int64_t image_h, std::int64_t image_w) {
     return image_h * image_w <= (std::int64_t{1} << 24) ? CountType::F32 : CountType::F64;
 }
 
-// IoU `inter / ((a + b) - inter)` or IoS `inter / min(a, b)` in the count type, 0 on a zero
+// IoU `inter / (a + (b - inter))` (supervision 0.33: the union is exact; 0.32.3 rounded `a + b` in float32) or IoS `inter / min(a, b)` in the count type, 0 on a zero
 // denominator; the float32 quotient is widened to double.
 double overlap_value(std::int64_t inter, std::int64_t area_a, std::int64_t area_b, Metric metric,
                      CountType type);

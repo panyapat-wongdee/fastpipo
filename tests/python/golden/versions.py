@@ -28,10 +28,15 @@ def sahi_recheck_match() -> bool:
 
 
 @functools.lru_cache(maxsize=None)
+def sv_033() -> bool:
+    """True when the installed supervision is 0.33.0 or later (soft-NMS re-selects, exact mask union)."""
+    rel = release("supervision")
+    return rel is not None and rel >= (0, 33, 0)
+
+
 def sv_soft_semantics() -> str:
     """The ``fpp.soft_nms`` semantics that equals the installed supervision: its soft-NMS re-selects from 0.33.0."""
-    rel = release("supervision")
-    return "supervision" if rel is not None and rel >= (0, 33, 0) else "supervision_0_32"
+    return "supervision" if sv_033() else "supervision_0_32"
 
 
 @functools.lru_cache(maxsize=None)

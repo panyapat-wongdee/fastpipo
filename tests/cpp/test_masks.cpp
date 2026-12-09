@@ -564,3 +564,9 @@ TEST_CASE("decode_threshold_crops is not widened by a large value elsewhere in t
     CHECK(w.c0 >= 80);
     CHECK(w.c1 <= 160);
 }
+
+TEST_CASE("overlap_value counts the union exactly, as supervision 0.33 (a + (b - inter))") {
+    // 12,000,001 + 8,000,000 is odd and above 2**24, so float32 would round the sum; the exact union is 16,000,001
+    const double got = overlap_value(4000000, 12000001, 8000000, Metric::IoU, CountType::F32);
+    CHECK(got == static_cast<double>(4000000.0f / 16000001.0f));
+}

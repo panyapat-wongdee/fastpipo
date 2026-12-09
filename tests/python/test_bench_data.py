@@ -300,6 +300,7 @@ def test_real_catalogue_is_well_formed():
 
 
 def test_mosaic_builder_stitches_row_major(tmp_path):
+    pytest.importorskip("PIL")
     from PIL import Image
 
     from benchmarks.harness import builders
@@ -321,6 +322,7 @@ def test_mosaic_builder_stitches_row_major(tmp_path):
 
 
 def test_mosaic_builder_rejects_wrong_count_and_sizes(tmp_path):
+    pytest.importorskip("PIL")
     from PIL import Image
 
     from benchmarks.harness import builders

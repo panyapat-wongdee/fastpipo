@@ -2,6 +2,48 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.17.0 - unreleased
+
+The benchmark suite, rebuilt by feature so that other people can run, check and extend it. The library does not change: no
+bit, no API and no dependency (`numpy>=1.26`) changed.
+
+### Added
+
+- **One command line:** `python benchmarks/run.py` with `list`, `fetch`, `run` (`--suite quick|full`, benchmark names or
+  globs, `--smoke`, `--device`, `--param KEY=VALUE`), `page` and `data`. A benchmark is one `@benchmark` function in the file
+  of its feature under `benchmarks/suites/` (merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks,
+  keypoints, top_down, ultralytics); 40 benchmarks, each with its level (kernel, postprocess, end to end), what it needs and
+  the notes that state where its number stops holding. FastPiPo is compared with the reference before it is timed; a
+  mismatch exits non-zero. The timing protocol (interleaved variants, median and p95, garbage collector off in the timed call,
+  warmed-up SAHI numba baseline) is the one of the original scripts.
+- **A catalogue of every input:** `benchmarks/DATA.md` (generated) lists each dataset, model, checkpoint and clone with
+  source, version, license, citation and sha256; academic-use and AGPL-3.0 terms are stated. `run.py fetch` shows them,
+  downloads only after the user accepts, verifies the checksum, leaves no partial file and unpacks safely. Inputs built from
+  others (captured raw detections, mosaics, the LUNA16 fold-0 scans) are built on demand and keyed by their sources, library
+  versions and device. Inputs live in `FASTPIPO_BENCH_DATA` (default `~/.cache/fastpipo-bench`), never in the repository.
+- **A CPU `quick` suite** (`benchmarks/requirements-quick.txt`, no torch) and a CI step that smoke-runs it and checks that
+  `benchmarks/DATA.md` and `benchmarks/results/README.md` are up to date.
+- `run.py page` renders run directories to Markdown: machine, versions, inputs, the equality check, median and p95 per variant
+  and the ratio against the reference; a smoke run shows no ratios.
+
+### Changed
+
+- The old scripts (`benchmarks/python/`), their summarizers and `benchmarks/results/<version>/` are removed; they are in git at
+  `4feadc5`. No timed results are committed in this version. The numbers in the README and the steering files were measured
+  with the old scripts and are measured again on the final reference versions in v0.19 (`benchmarks/README.md` lists each
+  claim and the benchmark that reproduces it).
+- Roadmap: v0.18 newer reference versions, v0.19 documentation with the full measurement; 0.3.0 and later are released after
+  v0.19.
+- `tests/python/golden/ultralytics_shim.py` and `ultralytics_tiles_reference.py` moved to `benchmarks/harness/`, the
+  synthetic box sets to `benchmarks/harness/synthetic.py` and the SAHI and supervision reference helpers to
+  `benchmarks/harness/references.py`; the tests import them from there and nothing under `benchmarks/` imports `tests/`. The
+  rtmlib loader is `benchmarks/harness/rtmlib_reference.py` (the golden helper turns an unavailable wheel into a skip) and can
+  read the wheel from the benchmark cache (`run.py fetch rtmlib-wheel`).
+- The reference probes of v0.4, v0.5 and v0.6 (`v0_*_step0.py`) are tests in `tests/python/reference/`; the one-off probes and
+  the spike scripts are deleted. `check_dist.py` and `bench_simd.py` moved to `tools/`.
+- `requirements-bench.txt` pins torch 2.11.0 and torchvision 0.26.0 (plain versions; 2.13.0 does not run on the measuring
+  machine's driver).
+
 ## 0.16.0 - unreleased
 
 Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behavior; no AGPL code). No golden or bit-exact value changed: every new parameter is keyword-only and `merge_tiles(method=None)` resolves to today's `"greedy_nmm"` for SAHI and supervision.

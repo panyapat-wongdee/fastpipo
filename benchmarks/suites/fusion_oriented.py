@@ -22,7 +22,7 @@ from benchmarks.harness.registry import Case, Context, benchmark
 from benchmarks.harness.timing import guarded_warmup
 
 _SYNTH = {"sizes": (1000, 3000, 10000), "soft_sizes": (500, 1000, 3000), "repeats": 11, "warmup": 1}
-_QUICK = {"sizes": (1000,), "soft_sizes": (500,), "repeats": 3}
+_QUICK = {"sizes": (1000, 3000), "soft_sizes": (500, 1000), "repeats": 5}
 _SMOKE = {"sizes": (150,), "soft_sizes": (100,)}
 E2E_NEEDS = ("gpu", "dota-captures", "dota-v1", "yolo26n-obb")
 _E2E = {"imgsz": 1280, "slice_imgsz": 640, "tile": 512, "batch": 8, "conf": 0.1, "max_det": 3000, "top": 6,

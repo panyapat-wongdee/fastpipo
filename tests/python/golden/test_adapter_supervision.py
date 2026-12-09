@@ -14,7 +14,7 @@ import fastpipo.supervision as fsv  # noqa: E402
 from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
 from benchmarks.harness import synthetic as datasets  # noqa: E402
 
-import sahi_reference  # noqa: E402,F401  (puts benchmarks/python on sys.path)
+import sahi_reference  # noqa: E402,F401  (the SAHI reference helpers, from benchmarks/harness/references.py)
 
 DATASETS = ("uniform", "seam", "clustered", "mixed_scale")
 

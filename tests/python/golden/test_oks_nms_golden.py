@@ -99,7 +99,7 @@ def test_ambiguous_share():
 # ---- soft OKS NMS ----
 
 # ulp bound of a kept score: one float32 `exp` rescore differs by at most 2 ulp (NumPy's SIMD `exp` against libm
-# `expf`, `benchmarks/python/probe_keypoints.py soft_exp`), and the errors add along the chain of rescorings;
+# `expf`, `git 4feadc5, benchmarks/python/probe_keypoints.py soft_exp`), and the errors add along the chain of rescorings;
 # the worst of these cases is 6.25, rounded up to an even number. See docs/semantics.md.
 S_SOFT_OKS = 8
 EPS32 = 2.0**-23

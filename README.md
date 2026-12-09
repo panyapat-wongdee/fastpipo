@@ -602,6 +602,12 @@ inside `get_sliced_prediction`.
 
 ## Performance
 
+> **These numbers were measured before v0.17** with the benchmark scripts of that time. The result pages they cite
+> (`benchmarks/results/<version>/README.md`) were removed when the suite was rebuilt (v0.17); read them with
+> `git show 4feadc5:benchmarks/results/<version>/README.md`. The suite is now `python benchmarks/run.py` (see
+> [benchmarks/README.md](benchmarks/README.md): run the CPU `quick` suite on your own machine in about ten minutes, and see
+> which benchmark reproduces each number below). Every number is measured again on the final reference versions in v0.19.
+
 Measured on one shared machine (Xeon Gold 5218, single-threaded, GPU0 for the model), against
 SAHI 0.14.1 with its numba backend and supervision 0.32.3. Details, setup and caveats: `benchmarks/results/spike_day2/README.md`
 and `benchmarks/results/v0.1/README.md`.
@@ -730,7 +736,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.14 are released together after 0.18), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done, unreleased), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding; done, unreleased), 0.16 tiling that matches Ultralytics (done, unreleased), 0.17 documentation (API reference, example notebook, benchmark page), 0.18 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.17 are released together after 0.19), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done, unreleased), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding; done, unreleased), 0.16 tiling that matches Ultralytics (done, unreleased), 0.17 a benchmark suite anyone can run (one command, every dataset and model catalogued with its source and license; done, unreleased), 0.18 newer reference versions (SAHI 0.14.2 and others), 0.19 documentation (API reference, example notebook, benchmark page) and one full measurement, 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

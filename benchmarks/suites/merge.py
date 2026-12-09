@@ -37,7 +37,7 @@ FULL_SIZES = (500, 1000, 2000, 5000, 20000)
 SLOW_CALL_S = 0.2
 
 _COMMON = {"sets": SYNTHETIC, "sizes": FULL_SIZES, "warmup": 3, "repeats": 30}
-_QUICK = {"sets": ("uniform", "seam"), "sizes": (500, 2000), "warmup": 2, "repeats": 5}
+_QUICK = {"sets": ("uniform", "seam"), "sizes": (500, 2000, 5000), "warmup": 2, "repeats": 10}
 _SMOKE = {"sets": ("uniform",), "sizes": (200,)}
 
 

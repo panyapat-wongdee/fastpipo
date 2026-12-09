@@ -58,7 +58,7 @@ makes `git blame` skip them.
   on CPU, C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, and the package check).
 - Format C++ with the repository's `.clang-format`.
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
-- Performance claims need numbers from `benchmarks/python`, with the machine stated.
+- Performance claims need numbers from the benchmark suite (`python benchmarks/run.py`, see `benchmarks/README.md`: it lists, fetches the inputs, runs and renders), with the machine stated. A new benchmark is one function in the file of its feature under `benchmarks/suites/`; run `python benchmarks/run.py run <name> --smoke` to check it and regenerate `benchmarks/DATA.md` and `benchmarks/results/README.md` (`run.py data`, `run.py page`).
 
 ## Releasing
 

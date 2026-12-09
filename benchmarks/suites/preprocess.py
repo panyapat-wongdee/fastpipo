@@ -21,7 +21,7 @@ from benchmarks.harness.registry import Case, Context, benchmark
 
 QSCALE, QZP = 0.05, 3
 _PARAMS = {"shapes": ("1080x1920", "2160x3840"), "batches": (1, 8), "warmup": 5, "repeats": 100, "threads": 1}
-_QUICK = {"shapes": ("1080x1920",), "batches": (1,), "warmup": 2, "repeats": 10}
+_QUICK = {"shapes": ("1080x1920",), "batches": (1, 8), "warmup": 2, "repeats": 20}
 _SMOKE = {"shapes": ("270x480",), "batches": (1,)}
 
 

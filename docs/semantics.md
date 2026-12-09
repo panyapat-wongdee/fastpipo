@@ -168,7 +168,7 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 | Merged score | Bit-exact in both modes |
 | Merged class | 100% match |
 
-- **Near-threshold cases:** SAHI's own numpy (float32) and numba (float64) backends can decide a pair within a few float32 units of the threshold differently. The main golden datasets drop such pairs (`benchmarks/python/bench_common.py`, `drop_ambiguous`); boundary tests keep exact ties on purpose.
+- **Near-threshold cases:** SAHI's own numpy (float32) and numba (float64) backends can decide a pair within a few float32 units of the threshold differently. The main golden datasets drop such pairs (`benchmarks/harness/references.py`, `drop_ambiguous`); boundary tests keep exact ties on purpose.
 - **Cover both SAHI regimes:** N < 2,000 (dense) and N ≥ 2,000 (sparse), since they use different code paths.
 - Special-rule test cases: the A/B/C example above (box lost in phase 2), multiple equal scores, exact duplicate boxes, threshold = 0 and 1.
 
@@ -218,7 +218,7 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 
 ## v0.4 reference rules (soft-NMS and weighted box fusion)
 
-FastPiPo v0.4 reproduces supervision 0.32.3 (`semantics="supervision"`) and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`, the module `fastpipo.ensemble_boxes`) on HBB. The facts below come from the installed sources and from `benchmarks/python/v0_4_step0.py` (results in `benchmarks/results/v0.4_step0/`, every probe passes on NumPy 2.5.4 and 1.26.4). Operation sequences are listed in the reference's own order, because the rounding follows it. Implement from this section, not from a guess.
+FastPiPo v0.4 reproduces supervision 0.32.3 (`semantics="supervision"`) and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`, the module `fastpipo.ensemble_boxes`) on HBB. The facts below come from the installed sources and from `tests/python/reference/probes_v0_4.py` (results in `4feadc5:benchmarks/results/v0.4_step0/`, every probe passes on NumPy 2.5.4 and 1.26.4). Operation sequences are listed in the reference's own order, because the rounding follows it. Implement from this section, not from a guess.
 
 ### Where NumPy stays in charge
 
@@ -313,7 +313,7 @@ Raise only where a non-finite value reaches the algorithm and makes the output m
 
 ## v0.5 reference rules (rotated and quadrangle WBF, oriented soft-NMS)
 
-FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (module `fastpipo.ensemble_boxes`) and supervision 0.32.3 oriented soft-NMS. The facts come from the installed sources and from `benchmarks/python/v0_5_step0.py` (results in `benchmarks/results/v0.5_step0/`; every probe passes on NumPy 2.5.4 and 1.26.4, x86-64). Where the design text and the installed code disagree, the installed code wins.
+FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (module `fastpipo.ensemble_boxes`) and supervision 0.32.3 oriented soft-NMS. The facts come from the installed sources and from `tests/python/reference/probes_v0_5.py` (results in `4feadc5:benchmarks/results/v0.5_step0/`; every probe passes on NumPy 2.5.4 and 1.26.4, x86-64). Where the design text and the installed code disagree, the installed code wins.
 
 ### ensemble-boxes polygon rule (its own geometry, not `ObbGeometry`)
 
@@ -359,7 +359,7 @@ FastPiPo v0.5 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_rotated` a
 
 ## v0.6 reference rules (3D and 1D weighted box fusion)
 
-FastPiPo v0.6 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (module `fastpipo.ensemble_boxes`). The facts come from the installed sources and from `benchmarks/python/v0_6_step0.py` (results in `benchmarks/results/v0.6_step0/`; every probe passes on NumPy 2.5.4 and 1.26.4, x86-64).
+FastPiPo v0.6 reproduces ensemble-boxes 1.0.11 `weighted_boxes_fusion_3d` and `weighted_boxes_fusion_1d` (module `fastpipo.ensemble_boxes`). The facts come from the installed sources and from `tests/python/reference/probes_v0_6.py` (results in `4feadc5:benchmarks/results/v0.6_step0/`; every probe passes on NumPy 2.5.4 and 1.26.4, x86-64).
 
 ### 3D (`ensemble_boxes_wbf_3d.py`)
 
@@ -560,7 +560,7 @@ positive integers, or an `ImageMeta`.
 
 ## Nearest resizing (v0.12)
 
-`resize_masks` and `semantic_masks` take `mode="bilinear" | "nearest" | "nearest_cv2"` and apply it to every resize of the chain (map to model input, valid region to original image; `chain="direct"` resizes once). `"bilinear"` is the default and unchanged. The two nearest rules were probed against the installed references on 360,000 size pairs (source 1-300, target 1-1,200 px; `benchmarks/python/probe_nearest.py`, torch 2.11.0, OpenCV 5.1.0) and match them on every pair:
+`resize_masks` and `semantic_masks` take `mode="bilinear" | "nearest" | "nearest_cv2"` and apply it to every resize of the chain (map to model input, valid region to original image; `chain="direct"` resizes once). `"bilinear"` is the default and unchanged. The two nearest rules were probed against the installed references on 360,000 size pairs (source 1-300, target 1-1,200 px; `4feadc5:benchmarks/python/probe_nearest.py`, torch 2.11.0, OpenCV 5.1.0) and match them on every pair:
 
 - `"nearest"` (torch `interpolate(mode="nearest")`): source index of output `j` is `min(floor(f32(j) * (f32(in) / f32(out))), in - 1)`, with float32 arithmetic. The rule also gives the identity for equal sizes, so torch's special cases need no code.
 - `"nearest_cv2"` (`cv2.resize(..., INTER_NEAREST)`, also supervision's mask resizing): `min(floor(j * (1.0 / (double(out) / in))), in - 1)` in double arithmetic.
@@ -607,7 +607,7 @@ There is no reference for decoding masks of a cropped input, so this rule is Fas
 - FastPiPo counts the intersection of every pair on the crops (`cross_overlaps`): the crop rectangles are intersected, then the overlapping rows are ANDed eight bytes at a time. Pairs with disjoint rectangles need no pixel work. Dense input is converted to crops first (`CropMasks.from_dense`).
 - N = 0 or M = 0 gives an empty float64 matrix. `out=` follows the rules of `fpp.box_iou` with dtype float64.
 
-## v0.13 decoding rules (verified on torch 2.11, torchvision 0.26.0; probes in `benchmarks/python/probe_decode.py`)
+## v0.13 decoding rules (verified on torch 2.11, torchvision 0.26.0; probes in `4feadc5:benchmarks/python/probe_decode.py`)
 
 ### Probed tie orders and comparisons
 
@@ -665,7 +665,7 @@ Defaults are those of the builders (`fasterrcnn_resnet50_fpn`, `retinanet_resnet
 - **Tied scores** (INT8 or fp16 heads): torch's `topk` and the sort inside `batched_nms` above 1,000 boxes order ties in an undefined way; FastPiPo orders them by ascending index. With logits rounded to 1/4 and 1/16 the decoders return the same number of rows and the same score sequence as torchvision, and 78% (RetinaNet, 1/4) to 100% of the rows are identical (`test_tied_scores_*` in `tests/python/golden/test_decode_torchvision_golden.py`). The `max_det` cut after NMS is affected when more than 1,000 boxes reach `batched_nms`.
 - Not reproduced: the RPN stage of Faster R-CNN (pass the proposals), Mask R-CNN mask pasting, Keypoint R-CNN heatmaps.
 
-## v0.14 keypoint rules (reference mmpose 1.3.2 `evaluation/functional/nms.py`; probes in `benchmarks/python/probe_keypoints.py`)
+## v0.14 keypoint rules (reference mmpose 1.3.2 `evaluation/functional/nms.py`; probes in `4feadc5:benchmarks/python/probe_keypoints.py`)
 
 The reference file is loaded from the pinned wheel by `tests/python/golden/mmpose_reference.py` (sha256 in `requirements-mmpose.txt`); mmpose is never installed. mmpose's last release is 1.3.2 (7 Dec 2024) and stays the reference so the goldens stay stable.
 
@@ -735,7 +735,7 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 
 `keep` equal in order. A case where an instance has an OKS within 1e-6 of the threshold against another is ambiguous and counted (at most 10 % of the cases; none occurred in the 30 generated cases). Tests run on NumPy 2.5.4 and 1.26.4.
 
-## v0.15 top-down rules (references rtmlib 0.0.16 and transformers 5.26.0; probes in `benchmarks/python/probe_top_down.py`)
+## v0.15 top-down rules (references rtmlib 0.0.16 and transformers 5.26.0; probes in `4feadc5:benchmarks/python/probe_top_down.py`)
 
 ### Crop geometry and crops (`fpp.TopDownMeta`, `fpp.top_down_crop`)
 
@@ -784,7 +784,7 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 - Per axis: starts `range(0, max(n - t, 0), max(1, round(t * (1 - overlap))))` followed by `max(n - t, 0)`, with Python's `round` (half to even). Windows are `(x, y, min(x + tw, w), min(y + th, h))`, rows outer. An image no larger than the tile gives one window `(0, 0, w, h)`.
 - One `overlap_ratio` in `[0, 1)` (default 0.2) for both axes; a pair or `overlap_px` raises `ValueError`. `tile_size` is required; a pair needs `order` (`TypeError` without it, as the other layouts).
 
-### Probe results (9 Dec 2026, torch 2.11.0 CPU, torchvision 0.26.0, NumPy 2.5.4; `benchmarks/python/probe_ultralytics_tiles.py`)
+### Probe results (9 Dec 2026, torch 2.11.0 CPU, torchvision 0.26.0, NumPy 2.5.4; `4feadc5:benchmarks/python/probe_ultralytics_tiles.py`)
 
 - Depth blend in NumPy (`out[win] += map * weight`, `wsum[win] += weight`, `out / wsum`, window order) equals `ops.merge_tiles` bit for bit for float16, float32 and float64 maps; the result dtype is float32 for float16 maps and the maps' dtype otherwise.
 - Probabilities: NumPy's `mean(0)` differs from torch's in 113 of 117 random cases (torch's float32 sum order matches no NumPy order tried), so the array API has no function.

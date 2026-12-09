@@ -329,13 +329,9 @@ def test_paste_masks_image_shape_forms():
 
 
 def test_obb_benchmark_core_result_uses_the_public_groups_layout():
-    """benchmarks/python/bench_obb.py times `_obb.merge_groups` on the core result; it must match `greedy_nmm`."""
+    """benchmarks/suites/obb.py times `_obb.merge_groups` on the core result; it must match `greedy_nmm`."""
     sv = pytest.importorskip("supervision")
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "python"))
-    import bench_obb
+    from benchmarks.suites import obb as bench_obb
     from fastpipo import _obb
 
     base = np.array([[0, 0], [10, 0], [10, 10], [0, 10]], np.float64)

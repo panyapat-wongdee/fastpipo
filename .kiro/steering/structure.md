@@ -104,20 +104,21 @@ fastpipo/
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
 │       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;
-│       │                       # rtmlib_reference.py (v0.15) loads the rtmlib 0.0.16 pose, NMS and base modules from the wheel of FASTPIPO_RTMLIB_WHEEL,
-│                       # ultralytics_tiles_reference.py (v0.16) builds synthetic tile payloads and compares with ops.merge_tiles,
-│                       # ultralytics_shim.py (v0.16, test only) puts the merge behind Ultralytics' payload format and register() for the predict/val goldens
+│       │                       # rtmlib_reference.py (v0.15) is a thin wrapper of benchmarks/harness/rtmlib_reference.py that turns an unavailable wheel into a skip,
+│                       # the payload generator and the shim of v0.16 are in benchmarks/harness/ (ultralytics_payloads.py, ultralytics_shim.py),
 │       └── property/           # grid vs brute force; hypothesis invariants
-├── benchmarks/
-│   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py
-│   │                           # (levels 1-2; --methods), bench_grid.py, bench_end_to_end.py, array_native_sliced.py,
-│   │                           # capture_raw.py, bench_supervision.py, bench_tiling.py, bench_obb.py, obb_step0.py, summarize_day2.py, summarize_v0_1.py, run_*.sh,
-│   │                           # probe_decode.py (v0.13 tie orders and activation ulp distances), bench_decode.py (v0.13), summarize_v0_13.py,
-│   │                           # probe_keypoints.py (v0.14 tie orders, exp, pairwise sum, bicubic fusion pattern), bench_keypoints.py (v0.14), summarize_v0_14.py,
-│   │                           # probe_top_down.py (v0.15 crop bound, blur kernel), bench_top_down.py (v0.15), probe_ultralytics_tiles.py (v0.16 dtype and blend probes), bench_ultralytics_tiles.py (v0.16), summarize_v0_16.py, summarize_v0_15.py,
-│   │                           # v0_4_step0.py, v0_5_step0.py and v0_6_step0.py (reference probes, also run in CI), bench_v0_4.py, summarize_v0_4.py, bench_v0_5.py, summarize_v0_5.py, bench_v0_6.py, summarize_v0_6.py, bench_preprocess.py, bench_masks.py, check_dist.py (wheel and sdist contents, no C++ install files in a wheel, CMake and pyproject versions equal), bench_simd.py (AVX2 loops against the baseline loops), summarize_v0_7.py, summarize_v0_8.py
-│   ├── results/                # step0/, spike_day2/, v0.1/, v0.2/, v0.3_step0/, v0.3/, v0.4_step0/, v0.4/, v0.5_step0/, v0.5/, v0.6_step0/, v0.6/, v0.7/, v0.8/, v0.12/, v0.13/, v0.14/, v0.15/, v0.16/ (JSON + README.md each)
-│   └── datasets/               # synthetic.py: uniform, seam, clustered, mixed_scale, dense_cluster, distinct_scores, ensemble_lists, ensemble_rotated_lists, ensemble_quad_lists, ensemble_1d_lists, ensemble_3d_lists, obb_clustered
+├── benchmarks/                 # v0.17: the benchmark suite (see benchmarks/README.md)
+│   ├── run.py                  # the command line: list, fetch, run, page, data
+│   ├── DATA.md                 # generated from harness/catalogue.py: every dataset, model, checkpoint and clone with source, license, citation, sha256
+│   ├── README.md               # how to run, fetch, read and add a benchmark; the claim inventory
+│   ├── requirements-quick.txt  # the CPU references of the quick suite (no torch)
+│   ├── harness/                # timing.py (the interleaved protocol), report.py, registry.py (@benchmark, Case), runner.py, catalogue.py, fetch.py,
+│   │                           # derived.py (inputs built on demand), builders.py, dota.py, nd_models.py, sliced.py, page.py, data_md.py, compare.py,
+│   │                           # references.py (SAHI and supervision reference runs, ambiguity), models.py, synthetic.py (the synthetic box sets),
+│   │                           # rtmlib_reference.py, ultralytics_shim.py (test shim of Ultralytics' payload format and register()), ultralytics_payloads.py
+│   ├── suites/                 # one file per feature: merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks, keypoints, top_down, ultralytics
+│   └── results/                # run directories (git-ignored) and the generated README.md page; no timed results are committed (the old ones are at git 4feadc5)
+├── tools/                      # check_dist.py (wheel and sdist contents), bench_simd.py (AVX2 against baseline loops, Windows CI)
 └── docs/
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives
     ├── semantics.md            # exact SAHI / supervision / ensemble-boxes rules and golden test criteria
@@ -130,5 +131,5 @@ fastpipo/
 
 - Core C++ in `include/` and `src/core/` must not include Python or nanobind headers.
 - Adapters for SAHI and supervision live in the Python package. Import those libraries lazily so they stay optional dependencies.
-- Spike and benchmark code goes in `benchmarks/python/`, not in the package. Golden tests import the SAHI reference helpers from `benchmarks/python/bench_common.py` through `tests/python/golden/sahi_reference.py`.
+- Benchmark code goes in `benchmarks/` (one registered function per benchmark in the file of its feature under `benchmarks/suites/`), not in the package. Dependencies point one way: tests import `benchmarks.harness` (the synthetic sets, the SAHI reference helpers through `tests/python/golden/sahi_reference.py`, the rtmlib loader, the Ultralytics shim); nothing under `benchmarks/` imports `tests/`. Inputs live in a cache outside the repository (`FASTPIPO_BENCH_DATA`).
 - All files, comments, and commit messages are in English. Do not add translations.

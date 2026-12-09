@@ -23,7 +23,7 @@ from benchmarks.harness.timing import guarded_warmup
 IMAGE_WH = (4000.0, 3000.0)
 DATASETS = ("ensemble_lists", "clustered")
 _SYNTH = {"datasets": DATASETS, "sizes": (500, 1000, 2000, 5000, 20000), "repeats": 11, "warmup": 0}
-_QUICK = {"datasets": ("ensemble_lists",), "sizes": (500, 2000), "repeats": 3}
+_QUICK = {"datasets": DATASETS, "sizes": (500, 2000), "repeats": 7}
 _SMOKE = {"datasets": ("ensemble_lists",), "sizes": (150,)}
 E2E_NEEDS = ("gpu", "visdrone-det-val", "visdrone-yolo26n", "visdrone-val-ranking")
 

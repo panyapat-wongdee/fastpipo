@@ -71,7 +71,10 @@ def effective_params(bench: Benchmark, mode: str, cli_params: dict) -> dict:
     elif mode == "smoke":
         params.update(bench.smoke_params)
         params.update(repeats=1, warmup=0)
-    params.update(cli_params)
+    for key, value in cli_params.items():  # `--param sizes=1000` overrides a list with a list of one
+        if isinstance(params.get(key), (tuple, list)) and not isinstance(value, (tuple, list)):
+            value = (value,)
+        params[key] = value
     return params
 
 

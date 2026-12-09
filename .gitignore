@@ -227,3 +227,6 @@ Testing/
 
 # Private files kept next to the repository, never committed
 secret/
+
+# Benchmark run directories (benchmarks/run.py writes them; the generated README.md page is tracked)
+benchmarks/results/*/

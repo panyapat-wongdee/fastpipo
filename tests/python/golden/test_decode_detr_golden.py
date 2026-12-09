@@ -1,7 +1,7 @@
 """decode_detr and decode_detr_topk against the transformers 5.26.0 image processors' post_process_object_detection.
 
 Boxes are bit-exact; scores agree within S_SOFTMAX / S_SIGMOID ulp (docs/semantics.md, measured by
-benchmarks/python/probe_decode.py). A row whose reference score lies within 1e-6 of the threshold, or ties within S ulp
+git 4feadc5, benchmarks/python/probe_decode.py). A row whose reference score lies within 1e-6 of the threshold, or ties within S ulp
 with a neighbor in the top-k order, is ambiguous (counted, not a failure).
 """
 

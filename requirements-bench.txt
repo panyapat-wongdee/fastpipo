@@ -1,16 +1,20 @@
+# Everything the full benchmark suite needs (python benchmarks/run.py run --suite full); see benchmarks/README.md.
+# torch 2.11.0 and torchvision 0.26.0 are the newest pair that runs on the driver of the measuring machine (525.85); for a
+# CUDA build install them from https://download.pytorch.org/whl/cu126 first. The CPU quick suite needs only
+# benchmarks/requirements-quick.txt.
 supervision==0.32.3
 ultralytics==8.4.222
-torch==2.13.0
-torchvision==0.28.0
+torch==2.11.0
+torchvision==0.26.0
 sahi==0.14.1
 numba
 ensemble-boxes==1.0.11
 shapely
 numpy
 powerboxes==0.3.1
-# v0.6 level 3 (bench_v0_6.py): MONAI lung nodule detection (3D) and ActionFormer from its clone (1D).
-# The model bundle, the LUNA16 and THUMOS14 data and the ActionFormer clone live outside the repository;
-# see benchmarks/results/v0.6/README.md.
+# fusion.nd.e2e.*: MONAI lung nodule detection (3D) and ActionFormer from its clone (1D).
+# The model bundle, the LUNA16 and THUMOS14 data and the ActionFormer clone are catalogued in benchmarks/DATA.md and live
+# outside the repository (python benchmarks/run.py fetch).
 monai==1.6.2
 itk==5.4.8
 nibabel

@@ -13,7 +13,7 @@ def meta(orig=(480, 640), resized=(320, 320), out=(384, 384), pad=(0, 32, 0, 32)
 
 
 def index(n_in, n_out, mode):
-    """Source index of each output index (the rules probed in benchmarks/python/probe_nearest.py)."""
+    """Source index of each output index (the rules probed in git 4feadc5, benchmarks/python/probe_nearest.py)."""
     j = np.arange(n_out)
     if mode == "nearest":
         scale = np.float32(n_in) / np.float32(n_out)

@@ -283,3 +283,14 @@ def test_param_values_are_parsed_as_numbers_and_lists():
         "repeats": 5, "thr": 0.5, "name": "abc", "sizes": (2000, 20000), "sets": ("seam", "uniform")}
     with pytest.raises(SystemExit, match="KEY=VALUE"):
         cli._parse_params(["oops"])
+
+
+def test_a_single_value_override_of_a_list_parameter_stays_a_list(reg):
+    @benchmark(name="toy.lists", level="kernel", params={"sizes": (500, 2000), "shapes": ("1x2", "3x4"), "repeats": 5})
+    def lists(ctx):
+        return []
+
+    got = runner.effective_params(reg["toy.lists"], "full", {"sizes": 1000, "shapes": "9x9", "repeats": 2})
+    assert got["sizes"] == (1000,) and got["shapes"] == ("9x9",) and got["repeats"] == 2
+    got = runner.effective_params(reg["toy.lists"], "full", {"sizes": (1, 2)})
+    assert got["sizes"] == (1, 2)

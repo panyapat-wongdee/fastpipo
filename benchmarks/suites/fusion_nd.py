@@ -22,7 +22,7 @@ from benchmarks.harness.timing import guarded_warmup
 
 THR = 0.55
 _SYNTH = {"kinds": ("3d", "1d"), "sizes": (1000, 3000, 10000), "repeats": 11, "warmup": 1}
-_QUICK = {"sizes": (1000,), "repeats": 3}
+_QUICK = {"sizes": (1000, 3000), "repeats": 5}
 _SMOKE = {"sizes": (150,)}
 
 

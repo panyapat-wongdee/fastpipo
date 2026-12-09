@@ -18,15 +18,16 @@ from benchmarks.harness.registry import Case, Context, benchmark
 
 
 def blob_maps(n, size, seed, sigma_frac=0.06):
-    """``n`` low-resolution soft masks (``size`` x ``size``): Gaussian blobs, the input of ``resize_masks``."""
+    """``n`` maps of ``size x size`` logits: one Gaussian bump each (positive inside a disc of about 2.4 sigma)."""
     rng = np.random.default_rng(seed)
-    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
-    maps = np.empty((n, size, size), np.float32)
+    yy = np.arange(size)[:, None]
+    xx = np.arange(size)[None, :]
+    sigma = sigma_frac * size
+    out = np.empty((n, size, size), np.float32)
     for i in range(n):
-        cy, cx = rng.uniform(size * 0.2, size * 0.8, 2)
-        sy, sx = rng.uniform(0.5, 1.5, 2) * sigma_frac * size
-        maps[i] = np.exp(-(((yy - cy) / sy) ** 2 + ((xx - cx) / sx) ** 2) / 2)
-    return maps
+        cy, cx = rng.uniform(0.15 * size, 0.85 * size, 2)
+        out[i] = 3.0 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sigma**2)) - 1.5 + rng.normal(0, 0.01, (size, size))
+    return out
 
 
 def blob_masks(n, h, w, seed, scale=0.06):
@@ -67,7 +68,7 @@ def detections_inputs(n, h, w, seed):
     name="masks.window.synthetic", level="kernel", suites=("quick",),
     params={"cases": ((100, 160, (1080, 1920)), (20, 160, (2160, 3840)), (300, 80, (1080, 1920))), "warmup": 1,
             "repeats": 20},
-    quick_params={"cases": ((100, 160, (1080, 1920)),), "repeats": 5},
+    quick_params={"cases": ((100, 160, (1080, 1920)), (300, 80, (1080, 1920))), "repeats": 10},
     smoke_params={"cases": ((10, 40, (270, 480)),)},
     notes=("resize_masks(output='crop') decodes one window per mask against the dense decode followed by "
            "CropMasks.from_dense (the v0.8 crop path): 25x to 46x on small masks (1.6% of the pixels set). The ratio "

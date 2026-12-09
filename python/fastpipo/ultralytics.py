@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib
 import logging
 import math
+import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -132,11 +133,20 @@ def _merge_boxes(predictions: list[dict], windows: Sequence, shape: tuple[int, i
     # the class offset in the dtype of `cls` (float16 payloads round, and overflow to inf, as in the reference)
     classes = output["cls"][:, None] * (0 if agnostic else 2 * max(shape) + 1)
     counts = [len(p["bboxes"]) for p in predictions]
+    kernel = None
+    if device.type != "cpu" and "torchvision" in sys.modules:
+        # as nms_boxes does for device tensors: torchvision's kernel on the payload's device (the CUDA kernel is not the CPU one)
+        import torchvision
+
+        def kernel(candidates: np.ndarray, conf: np.ndarray, threshold: float) -> np.ndarray:
+            kept = torchvision.ops.nms(torch.from_numpy(candidates).to(device), torch.from_numpy(conf).to(device), threshold)
+            return kept.cpu().numpy()
+
     result = _merge(
         boxes.detach().cpu().numpy(), output["conf"].float().detach().cpu().numpy(), None,
         tile_counts=counts, tiles=_windows_array(windows), image_shape=shape, threshold=iou,
         class_agnostic=agnostic, max_det=max(max_det, 1),
-        _offsets=classes[:, 0].float().detach().cpu().numpy(),
+        _offsets=classes[:, 0].float().detach().cpu().numpy(), _nms_kernel=kernel,
     )
     rows = 0 if max_det == 0 else result.keep.shape[0]  # `[:0]` of the reference: nothing is kept
     keep = torch.from_numpy(result.keep[:rows]).to(device)
@@ -174,8 +184,7 @@ def merge_tiles_payloads(
     ``bboxes`` xyxy or xywhr with ``conf`` and ``cls``, optionally ``keypoints``, ``masks`` (dense or box-local
     ``(rois, masks, shape)``) and extra columns such as ``feats``; or one ``probs``, ``semantic_mask`` or ``depth``
     tensor. Returns the merged payload with the keys, dtypes and device the reference returns. NMS runs on the CPU
-    (torchvision's CPU kernel is reproduced; on CUDA tensors Ultralytics' own NMS may decide pairs within float32
-    rounding of the threshold differently). xywhr decisions use NumPy's ``cos``, ``sin`` and ``exp``, so a pair
+    (torchvision's CPU kernel is reproduced; for tensors on another device the adapter calls torchvision's kernel on that device, as Ultralytics does). xywhr decisions use NumPy's ``cos``, ``sin`` and ``exp``, so a pair
     within 1e-5 of the threshold can differ from torch's.
     """
     import torch

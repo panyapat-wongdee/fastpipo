@@ -443,3 +443,32 @@ def test_mixed_dense_and_box_local_masks():
             p["masks"] = (rows, [p["masks"]], (th, tw))
     _same(fpu.merge_tiles_payloads(_copy(pls), windows, shape, 0.7, False, 300),
           merge_tiles(_copy(pls), windows, shape, 0.7, False, 300))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA device (the CPU golden-ml job skips it)")
+def test_cuda_payloads_follow_torchvisions_cuda_nms():
+    """Pairs whose IoU is within a few float32 ulps of the threshold: torchvision's CUDA kernel decides some of them
+    differently from its CPU kernel. The adapter must return what Ultralytics returns on CUDA tensors."""
+    from ultralytics.utils.ops import merge_tiles
+
+    shape = (2000, 4000)
+    windows = tile_windows(shape, 1000, 0.2)
+    rng = np.random.default_rng(0)
+    n = 1500
+    x, y = rng.uniform(0, 600, n), rng.uniform(0, 600, n)
+    w, h = rng.uniform(20, 300, n), rng.uniform(20, 300, n)
+    a = np.stack([x, y, x + w, y + h], 1).astype(np.float32)
+    w2 = (np.float32(0.7) * w.astype(np.float32)).astype(np.float32)
+    w2 = (w2.view(np.int32) + rng.integers(-4, 5, n).astype(np.int32)).view(np.float32)
+    b = np.stack([x, y, x + w2, y + h], 1).astype(np.float32)
+    boxes = np.concatenate([a, b])  # pair i is rows i and n + i, 0.7 apart in IoU
+    pls = [{"bboxes": torch.from_numpy(boxes), "conf": torch.from_numpy(np.concatenate([np.linspace(0.99, 0.5, n), np.linspace(0.49, 0.1, n)]).astype(np.float32)),
+            "cls": torch.zeros(2 * n), "tag": torch.arange(2 * n)}]
+    # one window holds everything (spread so that pairs do not overlap other pairs is not needed: NMS is per pair here)
+    pls += [{"bboxes": torch.zeros(0, 4), "conf": torch.zeros(0), "cls": torch.zeros(0), "tag": torch.zeros(0, dtype=torch.long)} for _ in windows[1:]]
+    cuda = [{k: v.cuda() for k, v in p.items()} for p in pls]
+    ref = merge_tiles([dict(p) for p in cuda], windows, shape, 0.7, True, 5000)
+    cpu_ref = merge_tiles([dict(p) for p in pls], windows, shape, 0.7, True, 5000)
+    assert not torch.equal(ref["tag"].cpu(), cpu_ref["tag"]), "the scene must separate torchvision's CUDA and CPU kernels"
+    got = fpu.merge_tiles_payloads([dict(p) for p in cuda], windows, shape, 0.7, True, 5000)
+    _same(got, ref)

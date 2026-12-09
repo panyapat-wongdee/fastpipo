@@ -105,10 +105,16 @@ def _xywhr_extent(boxes: np.ndarray) -> np.ndarray:
     return np.concatenate([corners.min(1), corners.max(1)], 1)
 
 
-def _nms(candidates: np.ndarray, scores: np.ndarray, threshold: float, rotated: bool, limit: int) -> np.ndarray:
-    """Positions into ``candidates`` of the rows NMS keeps, score descending, at most ``limit``."""
+def _nms(candidates: np.ndarray, scores: np.ndarray, threshold: float, rotated: bool, limit: int, kernel=None) -> np.ndarray:
+    """Positions into ``candidates`` of the rows NMS keeps, score descending, at most ``limit``.
+
+    ``kernel`` (private, the adapter's) replaces the xyxy NMS: ``kernel(candidates, scores, threshold)`` returns the kept
+    positions in kernel order. The adapter uses torchvision's own kernel for tensors that are not on the CPU, because
+    its CUDA kernel decides pairs within float32 rounding of the threshold differently from the CPU kernel."""
     if candidates.shape[0] == 0:
         return np.zeros(0, np.int64)
+    if kernel is not None and not rotated:
+        return np.asarray(kernel(candidates, scores, threshold), dtype=np.int64)[:limit]
     if rotated:
         return np.asarray(_fast_nms(candidates, scores, threshold, limit), dtype=np.int64)
     return _core.tv_nms_f32(np.ascontiguousarray(candidates), np.ascontiguousarray(scores), threshold)[0][:limit]
@@ -168,11 +174,13 @@ def merge(
     keypoints=None,
     masks: Sequence | None = None,
     _offsets: np.ndarray | None = None,
+    _nms_kernel=None,
 ) -> MergeResult:
     """Ultralytics' tile merge on arrays (see ``merge_tiles(semantics="ultralytics")``).
 
     ``_offsets`` is private: the adapter's ``(N,)`` float32 class offsets (``cls * (2 * max(H, W) + 1)`` computed
     in the payload's own dtype, which is float16 for half-precision models), used instead of the default float32.
+    ``_nms_kernel`` is private too: see ``_nms``.
     """
     threshold = DEFAULT_IOU if threshold is None else check_threshold(threshold)
     max_det = DEFAULT_MAX_DET if max_det is None else check_int(max_det, "max_det", 1)
@@ -237,12 +245,12 @@ def merge(
         candidates = b + classes[:, None]
     candidates = np.ascontiguousarray(candidates)
 
-    keep = valid[_nms(candidates[valid], conf[valid], threshold, rotated, max_det)][:max_det]
+    keep = valid[_nms(candidates[valid], conf[valid], threshold, rotated, max_det, _nms_kernel)][:max_det]
     if fragment.any():
         lone = np.flatnonzero(fragment).astype(np.int64)
         restore = _core.lone_fragments(extent, classes, lone, np.ascontiguousarray(keep, dtype=np.int64))
         keep = np.concatenate([keep, lone[restore]])
-        keep = keep[_nms(candidates[keep], conf[keep], threshold, rotated, max_det)][:max_det]
+        keep = keep[_nms(candidates[keep], conf[keep], threshold, rotated, max_det, _nms_kernel)][:max_det]
     keep = np.ascontiguousarray(keep, dtype=np.int64)
 
     out_kp = None

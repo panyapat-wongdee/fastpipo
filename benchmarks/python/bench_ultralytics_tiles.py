@@ -8,6 +8,9 @@ Record only: v0.16 has no speed gate (equality with the reference is the gate, s
   ``fastpipo.ultralytics.merge_tiles_payloads`` on torch payloads, each against ``ops.merge_tiles`` on the same
   payloads, on synthetic boxes cut by a 3840 x 2160 / tile 640 layout (``uniform`` and ``clustered`` datasets), CPU.
   The reference is timed with the torch default thread count and with one thread (FastPiPo is single-threaded).
+- mosaic (``--part mosaic``, level 3 on large images): the densest 1920 x 1080 VisDrone validation images (by annotation
+  count) tiled into a ``G x G`` mosaic (``--mosaic-grid 2 3``: 3840 x 2160 and 5760 x 3240), ``predict(tile=640)`` with
+  and without ``register()`` on ``--device``; also the seconds spent inside the merge call, and the raw rows it merges.
 - e2e (``--part e2e``, level 3): ``model.predict(image, tile=640)`` with and without ``register()`` on VisDrone images
   with a VisDrone-fine-tuned model (``--weights``, never committed), on the device of ``--device``. Inference is the
   same in both runs; the difference is the merge.
@@ -158,14 +161,88 @@ def part_e2e(report, args):
         del original
 
 
+def densest(images_dir, count):
+    """Stems of the ``count`` densest 1920 x 1080 images of the VisDrone validation set (by annotation lines)."""
+    from PIL import Image
+
+    ann = Path(images_dir).parent / "annotations"
+    ranked = sorted(((sum(1 for _ in open(a)), a.stem) for a in ann.glob("*.txt")), reverse=True)
+    out = []
+    for n, stem in ranked:
+        if Image.open(Path(images_dir) / f"{stem}.jpg").size == (1920, 1080):
+            out.append(stem)
+        if len(out) == count:
+            break
+    return out
+
+
+def part_mosaic(report, args):
+    import cv2
+    import torch
+    from ultralytics import YOLO
+    from ultralytics.utils import ops
+
+    model = YOLO(args.weights)
+    sync = torch.cuda.synchronize if args.device != "cpu" and torch.cuda.is_available() else None
+    stats = {"seconds": 0.0, "rows": 0, "calls": 0}
+    import time
+
+    def timed(fn):
+        def run(predictions, *a, **k):
+            if sync:
+                sync()
+            t = time.perf_counter()
+            out = fn(predictions, *a, **k)
+            stats["seconds"] += time.perf_counter() - t
+            stats["rows"] += sum(len(p["bboxes"]) for p in predictions if "bboxes" in p)
+            stats["calls"] += 1
+            return out
+
+        return run
+
+    reference = ops.merge_tiles
+    for grid in args.mosaic_grid:
+        stems = densest(args.images, grid * grid)
+        tiles_img = [cv2.imread(str(Path(args.images) / f"{s}.jpg")) for s in stems]
+        img = np.vstack([np.hstack(tiles_img[r * grid : (r + 1) * grid]) for r in range(grid)])
+        kw = dict(tile=TILE, conf=args.conf, verbose=False, device=args.device)
+
+        def plain():
+            fpu.unregister()
+            ops.merge_tiles = timed(reference)
+            try:
+                return len(model.predict(img, **kw)[0].boxes)
+            finally:
+                ops.merge_tiles = reference
+
+        def adapted():
+            fpu.register()
+            ops.merge_tiles = timed(fpu.merge_tiles_payloads)
+            try:
+                return len(model.predict(img, **kw)[0].boxes)
+            finally:
+                fpu.unregister()
+
+        n = plain()
+        assert adapted() == n
+        stats.update(seconds=0.0, rows=0, calls=0)
+        samples = interleaved({"fastpipo_registered": adapted, "ultralytics": plain}, args.warmup, args.repeat,
+                              sync_names=("fastpipo_registered", "ultralytics"), sync=sync)
+        merge_calls = stats["calls"] // 2 or 1
+        row(report, "mosaic", "predict(tile=640)", f"{grid}x{grid} mosaic {img.shape[1]}x{img.shape[0]} boxes={n} device={args.device}",
+            samples, extra={"boxes": n, "raw_rows_per_predict": stats["rows"] / max(stats["calls"], 1),
+                            "merge_seconds_mean_both_variants": stats["seconds"] / max(stats["calls"], 1)})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--part", choices=["kernel", "merge", "e2e", "all"], default="all")
+    ap.add_argument("--part", choices=["kernel", "merge", "e2e", "mosaic", "all"], default="all")
     ap.add_argument("--repeat", type=int, default=10)
     ap.add_argument("--warmup", type=int, default=2)
     ap.add_argument("--weights", default=str(Path.home() / "datasets/models/visdrone-yolo26n.pt"))
     ap.add_argument("--images", default=str(Path.home() / "datasets/VisDrone2019-DET-val/images"))
     ap.add_argument("--image-ids", nargs="*", default=["0000295_02000_d_0000031"])
+    ap.add_argument("--mosaic-grid", type=int, nargs="*", default=[2, 3])
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--conf", type=float, default=0.1)
     ap.add_argument("--out", default="benchmarks/results/v0.16/ultralytics_tiles.json")
@@ -178,6 +255,8 @@ def main():
         part_merge(report, args)
     if args.part in ("e2e", "all"):
         part_e2e(report, args)
+    if args.part in ("mosaic", "all"):
+        part_mosaic(report, args)
     print("wrote", write_report(report, args.out))
 
 

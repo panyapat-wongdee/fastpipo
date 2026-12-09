@@ -105,9 +105,9 @@ def test_page_is_deterministic(tmp_path):
 def test_page_check(tmp_path):
     with registry.isolated():
         out = tmp_path / "README.md"
-        out.write_text(page.render_page([]))
+        out.write_text(page.render_page([]), encoding="utf-8")
         assert page.check(out, []) is True
-        out.write_text("stale")
+        out.write_text("stale", encoding="utf-8")
         assert page.check(out, []) is False
 
 

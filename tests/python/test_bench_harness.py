@@ -70,6 +70,7 @@ def test_rtmlib_reference_unavailable_names_the_fetch_command(monkeypatch, tmp_p
     monkeypatch.delenv("FASTPIPO_RTMLIB_WHEEL", raising=False)
     monkeypatch.setenv("FASTPIPO_BENCH_DATA", str(tmp_path))
     monkeypatch.setattr(rtmlib_reference, "_cached", None)
+    monkeypatch.setitem(__import__("sys").modules, "cv2", None)  # an environment without OpenCV (the cibuildwheel one)
     with pytest.raises(rtmlib_reference.ReferenceUnavailable, match="fetch rtmlib-wheel"):
         rtmlib_reference.load()
     assert issubclass(rtmlib_reference.ReferenceUnavailable, ImportError)

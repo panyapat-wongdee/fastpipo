@@ -54,11 +54,11 @@ def load() -> types.SimpleNamespace:
     global _cached
     if _cached is not None:
         return _cached
+    wheel = _wheel()
     try:
         import cv2  # noqa: F401
     except ImportError as exc:
         raise ReferenceUnavailable("could not import 'cv2': rtmlib needs it") from exc
-    wheel = _wheel()
     sources = {}
     with zipfile.ZipFile(wheel) as z:
         for name, member in _MODULES.items():

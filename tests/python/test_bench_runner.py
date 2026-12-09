@@ -357,7 +357,7 @@ def test_the_readme_claim_table_names_only_registered_benchmarks():
     import re
 
     runner.load_suites()
-    text = (ROOT / "benchmarks" / "README.md").read_text()
+    text = (ROOT / "benchmarks" / "README.md").read_text(encoding="utf-8")
     claims = text.split("## Claims and where they are measured", 1)[1]
     names = set(re.findall(r"`((?:merge|tiling|obb|fusion|preprocess|masks|keypoints|top_down|ultralytics)\.[a-z0-9_.]+)`", claims))
     assert names, "the claim table names no benchmark"

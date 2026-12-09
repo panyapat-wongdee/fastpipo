@@ -276,7 +276,7 @@ def test_data_md_check(server, tmp_path):
     cat = {"toy": _toy(server)}
     path = tmp_path / "DATA.md"
     with registry.isolated():
-        path.write_text(data_md.render(cat))
+        path.write_text(data_md.render(cat), encoding="utf-8")
         assert data_md.check(path, cat) is True
         cat2 = {"toy": _toy(server, license="Other-2.0")}
         assert data_md.check(path, cat2) is False

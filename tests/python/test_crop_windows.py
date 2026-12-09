@@ -73,11 +73,13 @@ def test_crop_equals_dense_crops_with_outside(crop_x, fill, mode, seed):
 
 @pytest.mark.parametrize("thr", [0.1, -3.3])
 def test_window_threshold_plateau(thr):
-    """Values at the threshold or just below it: bilinear rounding can push an output above it."""
+    """Values within an ulp of the threshold: the rounding of the bilinear weights decides on which side an output falls
+    (with torch 2.15's source index, values at or below the threshold alone never give an output above it)."""
     rng = np.random.default_rng(5)
     t = np.float32(thr)
     below = np.nextafter(t, np.float32(-np.inf))
-    vals = np.array([t, below, np.nextafter(below, np.float32(-np.inf)), t - np.float32(abs(thr) * 1e-3 or 1e-3)], np.float32)
+    above = np.nextafter(t, np.float32(np.inf))
+    vals = np.array([t, below, above, t - np.float32(abs(thr) * 1e-3 or 1e-3)], np.float32)
     found = 0
     for _ in range(300):
         n = int(rng.integers(2, 10))

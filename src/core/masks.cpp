@@ -167,7 +167,10 @@ Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int3
     a.l1.resize(cnt);
     const float s = static_cast<float>(in) / static_cast<float>(out);
     for (std::int32_t j = j0; j < j1; ++j) {
-        float src = std::fma(s, static_cast<float>(j) + 0.5f, -0.5f);
+        // torch 2.15 computes `scale * (j + 0.5) - 0.5` with two roundings (2.12 to 2.14 fused them). The build
+        // forbids contraction (-ffp-contract=off, /fp:precise), so these two statements stay two operations.
+        const float scaled = s * (static_cast<float>(j) + 0.5f);
+        float src = scaled - 0.5f;
         if (src < 0.0f) src = 0.0f;
         const std::int32_t i0 = std::min(static_cast<std::int32_t>(std::floor(src)), in - 1);
         a.i0[j - j0] = i0;

@@ -58,6 +58,14 @@ TEST_CASE("bilinear_axis follows the torch float32 formula") {
     CHECK(ax.l1[3] == 0.25f);
 }
 
+TEST_CASE("bilinear_axis computes the source index without a fused multiply-add (torch 2.15)") {
+    // 28 -> 137: columns 20, 21 and 78 are the ones where fma(scale, j + 0.5, -0.5) differs in the last bit
+    const auto ax = bilinear_axis(28, 137);
+    CHECK(ax.l1[20] == 0.68978118896484375f);
+    CHECK(ax.l1[21] == 0.89416027069091797f);
+    CHECK(ax.l1[78] == 0.54379463195800781f);
+}
+
 TEST_CASE("bilinear upscale of 2x2 gives hand-computed values") {
     const float src[4] = {0, 1, 2, 3};
     std::vector<float> out(16, -1.0f);

@@ -1,7 +1,9 @@
-"""Test-only NumPy reference for FastPiPo's bilinear kernel (torch's float32 CPU formula).
+"""Test-only NumPy reference for FastPiPo's bilinear kernel (torch's float32 CPU formula, torch 2.15).
 
 `fma32` is a correctly rounded float32 fused multiply-add built from exact float64 steps, so the
-reference needs neither torch nor hardware FMA and gives the same bits on every platform.
+reference needs neither torch nor hardware FMA and gives the same bits on every platform. The source index
+`scale * (j + 0.5) - 0.5` is two float32 roundings (torch 2.12 to 2.14 fused them); the row kernel uses the
+fused multiply-add.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ def axis(in_size: int, out_size: int):
     """`i0, i1, l0, l1` for each output index (torch `align_corners=False`, float32)."""
     s = _F32(in_size) / _F32(out_size)
     j = np.arange(out_size, dtype=_F32) + _F32(0.5)
-    src = np.maximum(fma32(np.full(out_size, s, _F32), j, _F32(-0.5)), _F32(0))
+    src = np.maximum(((s * j).astype(_F32) - _F32(0.5)).astype(_F32), _F32(0))
     i0 = np.minimum(np.floor(src).astype(np.int64), in_size - 1)
     i1 = np.minimum(i0 + 1, in_size - 1)
     l1 = (src - i0.astype(_F32)).astype(_F32)

@@ -167,8 +167,9 @@ Axis bilinear_axis(std::int32_t in, std::int32_t out, std::int32_t j0, std::int3
     a.l1.resize(cnt);
     const float s = static_cast<float>(in) / static_cast<float>(out);
     for (std::int32_t j = j0; j < j1; ++j) {
-        // torch 2.15 computes `scale * (j + 0.5) - 0.5` with two roundings (2.12 to 2.14 fused them). The build
-        // forbids contraction (-ffp-contract=off, /fp:precise), so these two statements stay two operations.
+        // torch 2.15 computes `scale * (j + 0.5) - 0.5` with two roundings (2.12 to 2.14 fused
+        // them). The build forbids contraction (-ffp-contract=off, /fp:precise), so these two
+        // statements stay two operations.
         const float scaled = s * (static_cast<float>(j) + 0.5f);
         float src = scaled - 0.5f;
         if (src < 0.0f) src = 0.0f;
@@ -631,7 +632,8 @@ double overlap_value(std::int64_t inter, std::int64_t area_a, std::int64_t area_
     if (type == CountType::F32) {
         const float fa = static_cast<float>(area_a), fb = static_cast<float>(area_b);
         const float fi = static_cast<float>(inter);
-        // supervision 0.33 subtracts first (a + (b - inter)): every term is an exact integer <= 2**24; 0.32.3 rounded (a + b)
+        // supervision 0.33 subtracts first (a + (b - inter)): every term is an exact integer <=
+        // 2**24; 0.32.3 rounded (a + b)
         const float denom = metric == Metric::IoU ? fa + (fb - fi) : std::min(fa, fb);
         if (denom == 0.0f) return 0.0;
         return static_cast<double>(fi / denom);

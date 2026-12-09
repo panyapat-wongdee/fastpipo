@@ -335,7 +335,8 @@ std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_
         other[fill[b]] = i[k];
         edge[fill[b]++] = k;
     }
-    // Lazy max-heap of (score, rank, item, stamp): a decayed box is pushed again and its older entry is skipped.
+    // Lazy max-heap of (score, rank, item, stamp): a decayed box is pushed again and its older
+    // entry is skipped.
     struct Entry {
         S score;
         std::int64_t rank;

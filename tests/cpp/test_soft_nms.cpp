@@ -242,8 +242,8 @@ TEST_CASE("sv_reselect selects the highest current score again after every decay
     const std::vector<double> scores{0.9, 0.8, 0.7};
     const std::vector<std::int64_t> rank{0, 1, 2}, i{0, 1}, j{1, 2};
     const std::vector<double> factor{0.5, 0.5};
-    const auto out = sv_reselect<double>(scores.data(), rank.data(), 3, i.data(), j.data(),
-                                         factor.data(), 2);
+    const auto out =
+        sv_reselect<double>(scores.data(), rank.data(), 3, i.data(), j.data(), factor.data(), 2);
     CHECK(out == std::vector<double>{0.9, 0.2, 0.7});
 }
 
@@ -251,29 +251,33 @@ TEST_CASE("sv_reselect breaks a tie of current scores by the lower rank", "[soft
     const std::vector<double> scores{0.9, 0.5, 0.45};
     const std::vector<std::int64_t> rank{0, 1, 2}, i{0, 1}, j{1, 2};
     const std::vector<double> factor{0.9, 0.5};  // 0.5 * 0.9 == 0.45 exactly: rows 1 and 2 tie
-    const auto out = sv_reselect<double>(scores.data(), rank.data(), 3, i.data(), j.data(),
-                                         factor.data(), 2);
+    const auto out =
+        sv_reselect<double>(scores.data(), rank.data(), 3, i.data(), j.data(), factor.data(), 2);
     CHECK(out[1] == 0.45);
     CHECK(out[2] == 0.225);  // row 1 (rank 1) was selected first and decayed row 2
     const std::vector<std::int64_t> swapped{0, 2, 1};  // now row 2 ranks first
-    const auto out2 = sv_reselect<double>(scores.data(), swapped.data(), 3, i.data(), j.data(),
-                                          factor.data(), 2);
+    const auto out2 =
+        sv_reselect<double>(scores.data(), swapped.data(), 3, i.data(), j.data(), factor.data(), 2);
     CHECK(out2[2] == 0.45);
     CHECK(out2[1] == 0.225);
 }
 
-TEST_CASE("sv_reselect rounds the product to the score type and handles small inputs", "[soft_nms]") {
+TEST_CASE("sv_reselect rounds the product to the score type and handles small inputs",
+          "[soft_nms]") {
     const std::vector<float> scores{0.9f, 0.8f};
     const std::vector<std::int64_t> rank{0, 1}, i{0}, j{1};
     const std::vector<double> factor{0.7};
-    const auto out = sv_reselect<float>(scores.data(), rank.data(), 2, i.data(), j.data(), factor.data(), 1);
+    const auto out =
+        sv_reselect<float>(scores.data(), rank.data(), 2, i.data(), j.data(), factor.data(), 1);
     CHECK(out[0] == 0.9f);
     CHECK(out[1] == static_cast<float>(static_cast<double>(0.8f) * 0.7));
     CHECK(sv_reselect<float>(nullptr, nullptr, 0, nullptr, nullptr, nullptr, 0).empty());
     const float one = 0.5f;
     const std::int64_t r0 = 0;
-    CHECK(sv_reselect<float>(&one, &r0, 1, nullptr, nullptr, nullptr, 0) == std::vector<float>{0.5f});
+    CHECK(sv_reselect<float>(&one, &r0, 1, nullptr, nullptr, nullptr, 0) ==
+          std::vector<float>{0.5f});
     const std::vector<std::int64_t> bad_rank{0, 0};
-    CHECK_THROWS_AS(sv_reselect<float>(scores.data(), bad_rank.data(), 2, i.data(), j.data(), factor.data(), 1),
-                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        sv_reselect<float>(scores.data(), bad_rank.data(), 2, i.data(), j.data(), factor.data(), 1),
+        std::invalid_argument);
 }

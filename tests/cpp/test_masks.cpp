@@ -59,7 +59,8 @@ TEST_CASE("bilinear_axis follows the torch float32 formula") {
 }
 
 TEST_CASE("bilinear_axis computes the source index without a fused multiply-add (torch 2.15)") {
-    // 28 -> 137: columns 20, 21 and 78 are the ones where fma(scale, j + 0.5, -0.5) differs in the last bit
+    // 28 -> 137: columns 20, 21 and 78 are the ones where fma(scale, j + 0.5, -0.5) differs in the
+    // last bit
     const auto ax = bilinear_axis(28, 137);
     CHECK(ax.l1[20] == 0.68978118896484375f);
     CHECK(ax.l1[21] == 0.89416027069091797f);
@@ -566,7 +567,8 @@ TEST_CASE("decode_threshold_crops is not widened by a large value elsewhere in t
 }
 
 TEST_CASE("overlap_value counts the union exactly, as supervision 0.33 (a + (b - inter))") {
-    // 12,000,001 + 8,000,000 is odd and above 2**24, so float32 would round the sum; the exact union is 16,000,001
+    // 12,000,001 + 8,000,000 is odd and above 2**24, so float32 would round the sum; the exact
+    // union is 16,000,001
     const double got = overlap_value(4000000, 12000001, 8000000, Metric::IoU, CountType::F32);
     CHECK(got == static_cast<double>(4000000.0f / 16000001.0f));
 }

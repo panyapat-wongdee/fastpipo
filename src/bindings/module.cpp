@@ -352,7 +352,8 @@ nb::ndarray<nb::numpy, S> sv_reselect_py(Vec<S> scores, IndexVec<void> rank, Ind
     for (std::size_t k = 0; k < n; ++k)
         if (!std::isfinite(scores.data()[k])) throw std::invalid_argument("scores must be finite");
     for (std::size_t k = 0; k < e; ++k)
-        if (i.data()[k] == j.data()[k]) throw std::invalid_argument("a pair joins a box with itself");
+        if (i.data()[k] == j.data()[k])
+            throw std::invalid_argument("a pair joins a box with itself");
     std::vector<S> r;
     {
         nb::gil_scoped_release release;

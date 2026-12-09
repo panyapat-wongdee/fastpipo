@@ -841,7 +841,7 @@ Read from 8.4.222 and checked on 8.4.231 (`ops.merge_tiles` takes `max_det` expl
 
 - Boxes and scores enter the decision as float32 (`.float()`); the returned `conf`, `cls` and other keys keep their dtype.
 - The class offset is `cls[:, None] * (2 * max(H, W) + 1)` in `cls`'s dtype. `Results.merge_tiles` slices `cls` from the box tensor, so float16 payloads (half-precision predict) give a float16 offset: on a 3840-px image `fp16(1) * 7681` is 7680 and `fp16(9) * 7681` is `inf`, so every class from 9 up is separated from the others by an infinite offset. The test shim reproduces this (the array API uses a float32 offset: it takes integer class ids, not tensors).
-- `merge_tiles(method=None)` resolves to `"greedy_nmm"` for SAHI and supervision (today's default) and to `"nms"` for `semantics="ultralytics"`; `max_det` (default 300) and `(N, 5)` xywhr boxes exist only with this semantics; `(N, 4, 2)` corners and `(T, 2)` offsets raise `ValueError`.
+- `merge_tiles(method=None)` resolves to `"greedy_nmm"` for SAHI and supervision (today's default) and to `"nms"` for `semantics="ultralytics"`; `max_det` (default 1000 since v0.18, 300 for Ultralytics 8.4.222) and `(N, 5)` xywhr boxes exist only with this semantics; `(N, 4, 2)` corners and `(T, 2)` offsets raise `ValueError`.
 
 ### Documented limits
 

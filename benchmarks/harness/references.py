@@ -165,8 +165,9 @@ def _sv_overlap_function(name):
     try:
         module = importlib.import_module("supervision.detection.overlap.nms")
     except ImportError:
-        module = importlib.import_module("supervision.detection.utils.iou_and_nms")
-    return getattr(module, name)
+        return getattr(importlib.import_module("supervision.detection.utils.iou_and_nms"), name)
+    # 0.33 deprecates the public array functions; its private kernels do the same without a warning
+    return getattr(module, "_" + name, None) or getattr(module, name)
 
 
 def sv_nms_mask(arr, metric, threshold, agnostic):

@@ -249,3 +249,40 @@ def test_overlap_options_follow_the_installed_supervision():
                 function(det, overlap_on="box")
         with pytest.raises(TypeError, match="overlap_metric"):
             fsv.with_soft_nms(det, overlap_metric="IOS")
+
+
+@pytest.mark.skipif(not versions.sv_033(), reason="overlap_on exists from supervision 0.33")
+def test_overlap_on_with_masks_oriented_boxes_and_the_enum():
+    from test_adapter_supervision import assert_same_obb, make_obb_detections
+    from test_adapter_supervision_masks import make as make_masks
+    from test_adapter_supervision_masks import assert_same as assert_same_masks
+
+    masked = make_masks(40, 3, compact=False)
+    for value in ("mask", "MASK", sv.OverlapOn.MASK, "box", sv.OverlapOn.BOX):  # "box" ignores the masks
+        for name, kwargs in (("with_nms", {}), ("with_nmm", {}), ("with_soft_nms", {"overlap_metric": "ios"})):
+            expected = getattr(masked, name)(overlap_on=value, **kwargs)
+            got = getattr(fsv, name)(masked, overlap_on=value, **kwargs)
+            assert_same_masks(expected, got)
+    oriented = make_obb_detections(60, np.float32)
+    for name in ("with_nms", "with_nmm", "with_soft_nms"):
+        assert_same_obb(getattr(oriented, name)(overlap_on="box"), getattr(fsv, name)(oriented, overlap_on="box"))
+    with pytest.raises(ValueError):
+        oriented.with_nms(overlap_on="mask")
+    with pytest.raises(ValueError):
+        fsv.with_nms(oriented, overlap_on="mask")
+    with pytest.raises(ValueError):
+        fsv.with_nms(oriented, overlap_on="nonsense")
+
+
+@pytest.mark.skipif(not versions.sv_033(), reason="supervision 0.32.3 does not deprecate its array functions")
+def test_with_soft_nms_inf_confidence_emits_no_warning_from_fastpipo():
+    import warnings
+
+    det = make_detections("clustered", 60, np.float64)
+    det.confidence = det.confidence.copy()
+    det.confidence[2] = np.inf
+    det.with_soft_nms()  # supervision's own call: any once-only warning has been emitted before the next one
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fsv.with_soft_nms(det)
+    assert [str(w.message)[:60] for w in caught if w.filename.endswith("fastpipo/supervision.py")] == []

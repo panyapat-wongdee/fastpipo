@@ -41,6 +41,12 @@ and every failure was such a change.
   `benchmarks/requirements-quick.txt` (SAHI, supervision, Ultralytics, transformers; torch stays 2.11.0 for the benchmark
   machine's driver). The benchmarks import supervision 0.33's module layout.
 
+- The C++ option `MergeOptions::recheck_members` keeps its default `true` (SAHI 0.14.1): the C++ API has no stated
+  reference version, and CMake-package users who want the 0.14.2 rule set it to `false`. The Python API follows the table above.
+- With tied scores the supervision 0.33 soft-NMS of `fpp.soft_nms` and `fastpipo.supervision` can differ from
+  supervision, whose `argsort` is unstable (35% of random inputs with quantized scores differed in a 3,000-input trial;
+  distinct scores match bit for bit). The tie rule is FastPiPo's (`docs/semantics.md`).
+
 ### Fixed
 
 - `fastpipo.supervision` imports no deprecated supervision name and emits no `SupervisionWarnings` of its own: the

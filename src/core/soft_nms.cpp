@@ -313,6 +313,7 @@ template <typename S>
 std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_t n,
                            const std::int64_t* i, const std::int64_t* j, const double* factor,
                            std::size_t pairs) {
+    detail::require_finite(scores, n, "scores");  // the heap needs a strict weak order
     detail::require_permutation(rank, n, "rank");
     detail::require_indices(i, pairs, n, "i");
     detail::require_indices(j, pairs, n, "j");

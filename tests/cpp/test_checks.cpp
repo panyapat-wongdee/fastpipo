@@ -126,3 +126,16 @@ TEST_CASE("sv_decay_sum rejects a rank that is not a permutation", "[checks]") {
     REQUIRE_THROWS_AS(sv_decay_sum<float>(pairs, bad.data(), 2), std::invalid_argument);
     REQUIRE_THROWS_AS(sv_decay_sum<float>(pairs, range.data(), 2), std::invalid_argument);
 }
+
+TEST_CASE("sv_reselect rejects a non-finite score", "[checks]") {
+    const std::vector<double> scores = {0.9, kNaN};
+    const std::vector<std::int64_t> rank = {0, 1}, i = {0}, j = {1};
+    const std::vector<double> factor = {0.5};
+    REQUIRE_THROWS_AS(
+        sv_reselect<double>(scores.data(), rank.data(), 2, i.data(), j.data(), factor.data(), 1),
+        std::invalid_argument);
+    const std::vector<double> infinite = {kInf, 0.5};
+    REQUIRE_THROWS_AS(
+        sv_reselect<double>(infinite.data(), rank.data(), 2, i.data(), j.data(), factor.data(), 1),
+        std::invalid_argument);
+}

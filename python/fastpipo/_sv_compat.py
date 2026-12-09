@@ -21,7 +21,6 @@ _MODERN_MODULES = (
     "supervision.detection.overlap.nms",
     "supervision.detection.overlap._fusion",
     "supervision.detection.overlap.iou",
-    "supervision.detection.overlap.matching",
 )
 _LEGACY_MODULES = ("supervision.detection.utils.iou_and_nms",)
 
@@ -56,8 +55,15 @@ def soft_rule() -> str:
 
 
 def _modules() -> list[Any]:
+    """The modules of the installed layout that import; one that a later release removed is skipped."""
     names = _MODERN_MODULES if is_modern() else _LEGACY_MODULES
-    return [importlib.import_module(n) for n in names]
+    found = []
+    for name in names:
+        try:
+            found.append(importlib.import_module(name))
+        except ImportError:
+            continue
+    return found
 
 
 def private(*names: str) -> list[Any] | None:

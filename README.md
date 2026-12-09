@@ -612,7 +612,7 @@ second CI job on the previous releases (SAHI 0.14.1, supervision 0.32.3, torch 2
 | supervision 0.33: soft-NMS selects again after every decay | `soft_nms(semantics="supervision")` | `semantics="supervision_0_32"` |
 | Ultralytics 8.4.231: `max_det` is 1000 | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` |
 
-`fastpipo.supervision` reads the installed supervision and uses its rule, and takes `overlap_on=` (and `overlap_metric=` on
+`fastpipo.supervision` reads the installed supervision and uses its rule (with tied scores supervision's own order is unstable, so a result can differ there), and takes `overlap_on=` (and `overlap_metric=` on
 `with_soft_nms`) from supervision 0.33. The mask IoU union (supervision 0.33) and the bilinear source index (torch 2.15)
 have no option; `docs/semantics.md`, "Reference versions", lists the differences.
 

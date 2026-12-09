@@ -40,6 +40,9 @@ def test_matches_torch_interpolate(src_shape, out_shape):
         # torch 2.12 to 2.14 fuse the source index (one rounding), 2.15 does not and FastPiPo follows 2.15: a source
         # index differs by one ulp of its size, and the weight error times the value spread bounds the output error.
         assert np.abs(got - want).max() <= 4 * np.float32(2.0**-23) * max(src_shape) * np.abs(src).max()
+        # and only a few percent of the pixels move (measured 4 to 5%): a regression that moves more is not the index rule
+        if _exact(src_shape, out_shape):  # the other sizes follow another torch rounding order in every release
+            assert np.mean(got != want) <= 0.10
     elif _exact(src_shape, out_shape):
         assert np.array_equal(got.view(np.uint32), want.view(np.uint32))
     else:

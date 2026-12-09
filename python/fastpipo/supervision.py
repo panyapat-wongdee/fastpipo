@@ -331,7 +331,8 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
     confidence is at or below it are dropped. The rule follows the installed supervision: from 0.33.0 the highest
     current score is selected again after every decay, in 0.32.3 one pass in the order of the initial scores.
     ``overlap_metric`` (default IoU) and ``overlap_on`` exist from supervision 0.33.0; on 0.32.3 they raise the
-    ``TypeError`` of supervision. Masks (dense bool or ``CompactMask``) are decided on pixels. Oriented-box
+    ``TypeError`` of supervision. Detections with equal confidences are ordered by FastPiPo's tie rule, where supervision's
+    ``argsort`` is unstable, so the result can differ from supervision's on tied scores. Masks (dense bool or ``CompactMask``) are decided on pixels. Oriented-box
     detections, masks with oriented boxes, other mask types, and detections with an infinite box coordinate or
     confidence, are passed to supervision. NaN in the boxes, the confidence or
     ``sigma`` raises ``ValueError``.

@@ -8,8 +8,9 @@
 namespace fastpipo::masks {
 
 // Per-output-index sampling for one axis, following torch's float32 CPU bilinear interpolation
-// (align_corners=False, no antialias): s = f32(in) / f32(out), src = max(fma(s, j + 0.5, -0.5), 0),
-// i0 = min(floor(src), in - 1), i1 = min(i0 + 1, in - 1), l1 = src - i0, l0 = 1 - l1.
+// (align_corners=False, no antialias), torch 2.15: s = f32(in) / f32(out), src = max(f32(f32(s * (j
+// + 0.5)) - 0.5), 0) (two roundings; torch 2.12 to 2.14 fused them), i0 = min(floor(src), in - 1),
+// i1 = min(i0 + 1, in - 1), l1 = src - i0, l0 = 1 - l1.
 struct Axis {
     std::vector<std::int32_t> i0, i1;
     std::vector<float> l0, l1;

@@ -242,3 +242,44 @@ def test_case_extra_is_recorded(reg, tmp_path):
     runner.run_benchmarks([reg["toy.extra"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
     case = json.loads((out / "toy.extra.json").read_text())["cases"][0]
     assert case["extra"]["infeasible"]["sahi_numba"]["seconds"] == 61.0
+
+
+def test_case_without_variants_records_only_its_check(reg, tmp_path):
+    @benchmark(name="toy.skipped", level="kernel")
+    def skipped(ctx):
+        return [Case("big", {"n": 10**6}, {}, check=lambda: "skipped:reference took 61 s (> 60 s)")]
+
+    out = tmp_path / "run"
+    assert runner.run_benchmarks([reg["toy.skipped"]], out_dir=out, mode="full", device="cpu", cli_params={}) == 0
+    case = json.loads((out / "toy.skipped.json").read_text())["cases"][0]
+    assert case["check"].startswith("skipped:") and "stats" not in case
+
+
+def test_skip_hint_names_the_fetchable_sources_of_a_derived_input(reg, tmp_path, capsys, monkeypatch):
+    from benchmarks.harness import catalogue
+    from benchmarks.harness.catalogue import Recipe, Source
+
+    base = Source(id="toy-src", name="t", version="1", kind="dataset", url="https://x/y", license="L", license_url="u",
+                  citation="", sha256="0" * 64, size_bytes=1, fetch="auto")
+    derived_ = Source(id="toy-derived", name="d", version="1", kind="derived", url="", license="L", license_url="u",
+                      citation="", sha256="", size_bytes=0, fetch="auto",
+                      recipe=Recipe(sources=("toy-src",), builder="x:y"))
+    monkeypatch.setattr(catalogue, "CATALOGUE", {"toy-src": base, "toy-derived": derived_})
+    monkeypatch.setenv("FASTPIPO_BENCH_DATA", str(tmp_path / "empty"))
+
+    @benchmark(name="toy.d", level="kernel", needs=("cpu", "toy-derived"))
+    def d(ctx):
+        raise AssertionError("must not run")
+
+    runner.run_benchmarks([reg["toy.d"]], out_dir=tmp_path / "run", mode="full", device="cpu", cli_params={})
+    text = capsys.readouterr().out
+    assert "python benchmarks/run.py fetch toy-src --accept-license" in text and "fetch toy-derived" not in text
+
+
+def test_param_values_are_parsed_as_numbers_and_lists():
+    from benchmarks import run as cli
+
+    assert cli._parse_params(["repeats=5", "thr=0.5", "name=abc", "sizes=2000,20000", "sets=seam,uniform"]) == {
+        "repeats": 5, "thr": 0.5, "name": "abc", "sizes": (2000, 20000), "sets": ("seam", "uniform")}
+    with pytest.raises(SystemExit, match="KEY=VALUE"):
+        cli._parse_params(["oops"])

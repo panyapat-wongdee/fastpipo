@@ -1,6 +1,6 @@
 """Checks the built distributions: licenses are shipped and the wheel holds only the package.
 
-    python benchmarks/python/check_dist.py dist/*.whl dist/*.tar.gz
+    python tools/check_dist.py dist/*.whl dist/*.tar.gz
 
 Exit status 1 and a message per problem when a check fails. Prints the file list of every archive.
 """
@@ -11,7 +11,7 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 
 REQUIRED_LICENSES = ("LICENSE", "LICENSES/nanobind.txt", "LICENSES/robin-map.txt",
                      "LICENSES/supervision.txt", "LICENSES/ensemble-boxes.txt")

@@ -101,6 +101,8 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
         warmup = int(case.warmup if case.warmup is not None else ctx.params.get("warmup", 2))
         repeats = int(case.repeats if case.repeats is not None else ctx.params.get("repeats", 11))
         entry = {"name": case.name, "config": case.config, "repeats": repeats, "warmup": warmup}
+        if case.pairs:
+            entry["pairs"] = dict(case.pairs)
         try:
             entry["check"] = case.check() if case.check else "unchecked"
         except AssertionError as exc:
@@ -111,9 +113,10 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
             del case
             gc.collect()
             continue
-        samples = interleaved(case.variants, warmup, repeats, setups=case.setups or None,
-                              sync_names=case.sync_names, sync=cuda_sync if case.sync_names else None)
-        entry["stats"] = {variant: summarize(s) for variant, s in samples.items()}
+        if case.variants:  # a case with no variants records only its check (a skipped reference)
+            samples = interleaved(case.variants, warmup, repeats, setups=case.setups or None,
+                                  sync_names=case.sync_names, sync=cuda_sync if case.sync_names else None)
+            entry["stats"] = {variant: summarize(s) for variant, s in samples.items()}
         if case.extra:
             entry["extra"] = case.extra()
         cases_out.append(entry)
@@ -138,7 +141,7 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params) -> int:
     for bench in selected:
         missing = missing_needs(bench)
         if missing:
-            catalogue_ids = [m for m in missing if m != "gpu"]
+            catalogue_ids = inputs.fetch_targets([m for m in missing if m != "gpu"])
             print(f"skip {bench.name}: missing {', '.join(missing)}")
             if catalogue_ids:
                 print("  " + FETCH_HINT.format(ids=" ".join(catalogue_ids)))

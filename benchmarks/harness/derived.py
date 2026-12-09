@@ -11,7 +11,8 @@ import uuid
 from pathlib import Path
 
 from . import inputs
-from .catalogue import CATALOGUE, Source
+from . import catalogue as _catalogue
+from .catalogue import Source
 
 
 def _lib_version(name: str):
@@ -35,7 +36,7 @@ def _device_id(device: str) -> str:
 
 
 def sources_available(source_id: str, catalogue=None) -> bool:
-    catalogue = CATALOGUE if catalogue is None else catalogue
+    catalogue = _catalogue.CATALOGUE if catalogue is None else catalogue
     source = catalogue[source_id]
     return all(
         sources_available(s, catalogue) if catalogue[s].kind == "derived" else inputs.available(s)
@@ -45,7 +46,7 @@ def sources_available(source_id: str, catalogue=None) -> bool:
 
 def key(source: Source, catalogue=None, device: str = "cpu") -> str:
     """sha256 of what the build depends on: its sources' checksums, spec, builder, library versions, device."""
-    catalogue = CATALOGUE if catalogue is None else catalogue
+    catalogue = _catalogue.CATALOGUE if catalogue is None else catalogue
     recipe = source.recipe
     parts = []
     for sid in recipe.sources:
@@ -61,7 +62,7 @@ def key(source: Source, catalogue=None, device: str = "cpu") -> str:
 
 def resolve(source_id: str, catalogue=None, device: str = "cpu") -> Path:
     """The directory of a derived input, building it first when this key has not been built."""
-    catalogue = CATALOGUE if catalogue is None else catalogue
+    catalogue = _catalogue.CATALOGUE if catalogue is None else catalogue
     source = catalogue[source_id]
     recipe = source.recipe
     if not sources_available(source_id, catalogue):

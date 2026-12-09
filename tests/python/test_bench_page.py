@@ -1,0 +1,127 @@
+"""The benchmark page builder (benchmarks/harness/page.py): results and run metadata to Markdown, nothing typed by hand."""
+
+import json
+
+import pytest
+
+from benchmarks.harness import page, registry
+from benchmarks.harness.registry import Case, benchmark
+
+
+def stats(median, p95=None):
+    return {"median_ms": median, "p95_ms": p95 or median * 1.1, "mean_ms": median, "min_ms": median, "n": 5,
+            "noisy": (p95 or 0) > 3 * median}
+
+
+def write_run(path, *, mode="full", benchmarks=None, cpu="Toy CPU", gpu=None, commit="abc1234"):
+    path.mkdir(parents=True)
+    (path / "run.json").write_text(json.dumps({
+        "mode": mode, "device": "cpu", "started": 1.0, "finished": 2.0,
+        "environment": {"cpu": cpu, "logical_cpus": 8, "gpu": gpu, "platform": "Linux-x", "python": "3.12.1",
+                        "fastpipo_version": "0.17.0", "git_commit": commit, "git_dirty": False,
+                        "libs": {"numpy": "2.0.0", "torch": None}, "loadavg": [0.5, 0.4, 0.3], "loadavg_end": [0.6, 0.4, 0.3],
+                        "numba_threads": 1, "torch_threads": 1},
+        "benchmarks": [{"name": n, "level": b["level"], "cases": len(b["cases"]), "ok": True}
+                       for n, b in (benchmarks or {}).items()],
+        "skipped": [], "errors": [], "inputs": [{"id": "toy-data", "sha256": "f" * 64}]}))
+    for name, b in (benchmarks or {}).items():
+        (path / f"{name}.json").write_text(json.dumps({"benchmark": name, "level": b["level"], "notes": b.get("notes", ""),
+                                                       "mode": mode, "config": {}, "cases": b["cases"]}))
+
+
+BENCH = {"merge.toy.kernel": {"level": "kernel", "notes": "A note about limits.", "cases": [
+    {"name": "uniform_500", "check": "equal", "stats": {"sahi_numba_kernel": stats(10.0), "fpp_array": stats(2.0)}},
+    {"name": "uniform_2000", "check": "ambiguous:3", "stats": {"ref_a": stats(9.0), "ref_b": stats(30.0),
+                                                                 "fpp_a": stats(3.0, 20.0), "fpp_b": stats(5.0)},
+     "pairs": {"fpp_a": "ref_a", "fpp_b": "ref_b"}},
+    {"name": "huge", "check": "skipped:reference took 61 s (> 60 s)"},
+]}}
+
+
+def test_page_shows_machine_versions_and_the_one_machine_sentence(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH, cpu="Fancy Xeon", gpu="Toy GPU")
+    text = page.render_page([tmp_path / "r1"])
+    assert "Fancy Xeon" in text and "Toy GPU" in text and "0.17.0" in text and "abc1234" in text
+    assert "single machine" in text.lower() and "not final" in text.lower()
+    assert "toy-data" in text and "f" * 12 in text  # the inputs used, by id and checksum prefix
+
+
+def test_page_ratios_from_pairs_and_a_single_reference(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    text = page.render_page([tmp_path / "r1"])
+    assert "5.0×" in text  # sahi_numba_kernel 10 ms over the one FastPiPo variant, 2 ms
+    assert "3.0×" in text and "6.0×" in text  # 9 / 3 and 30 / 5 from the pairs
+    assert "A note about limits." in text
+    assert "ambiguous:3" in text and "skipped:reference took 61 s" in text
+
+
+def test_page_a_variant_can_have_several_references(tmp_path):
+    many = {"merge.toy.many": {"level": "kernel", "cases": [
+        {"name": "c", "check": "equal", "stats": {"fpp": stats(1.0), "sahi": stats(4.0), "powerboxes": stats(2.0)},
+         "pairs": {"fpp": ["sahi", "powerboxes"]}}]}}
+    write_run(tmp_path / "r1", benchmarks=many)
+    text = page.render_page([tmp_path / "r1"])
+    assert "4.0× vs `sahi`" in text and "2.0× vs `powerboxes`" in text
+
+
+def test_page_marks_noisy_samples(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    assert "†" in page.render_page([tmp_path / "r1"])  # fpp_a: p95 20 ms over a 3 ms median
+
+
+def test_page_smoke_run_has_no_ratios(tmp_path):
+    write_run(tmp_path / "r1", mode="smoke", benchmarks=BENCH)
+    text = page.render_page([tmp_path / "r1"])
+    assert "smoke run" in text.lower() and "not a measurement" in text.lower()
+    assert "×" not in text
+
+
+def test_page_mismatch_is_flagged(tmp_path):
+    bad = {"merge.toy.bad": {"level": "kernel", "cases": [
+        {"name": "broken", "check": "mismatch: boxes differ"}]}}
+    write_run(tmp_path / "r1", benchmarks=bad)
+    assert "mismatch: boxes differ" in page.render_page([tmp_path / "r1"])
+
+
+def test_page_without_runs_lists_the_registered_benchmarks():
+    with registry.isolated():
+
+        @benchmark(name="toy.listed", level="kernel", needs=("cpu", "toy-data"), suites=("full",))
+        def listed(ctx):
+            return [Case("x", {}, {})]
+
+        @benchmark(name="toy.quick", level="postprocess", suites=("quick",))
+        def quick(ctx):
+            return []
+
+        text = page.render_page([])
+    assert "toy.listed" in text and "toy-data" in text and "toy.quick" in text
+    assert "python benchmarks/run.py run --suite quick" in text
+
+
+def test_page_is_deterministic(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    assert page.render_page([tmp_path / "r1"]) == page.render_page([tmp_path / "r1"])
+
+
+def test_page_check(tmp_path):
+    with registry.isolated():
+        out = tmp_path / "README.md"
+        out.write_text(page.render_page([]))
+        assert page.check(out, []) is True
+        out.write_text("stale")
+        assert page.check(out, []) is False
+
+
+def test_case_pairs_are_recorded_by_the_runner(tmp_path):
+    from benchmarks.harness import runner
+
+    with registry.isolated() as reg:
+
+        @benchmark(name="toy.paired", level="kernel")
+        def paired(ctx):
+            return [Case("c", {}, {"fpp_x": lambda: None, "ref_x": lambda: None}, pairs={"fpp_x": "ref_x"})]
+
+        runner.run_benchmarks([reg["toy.paired"]], out_dir=tmp_path / "run", mode="smoke", device="cpu", cli_params={})
+    case = json.loads((tmp_path / "run" / "toy.paired.json").read_text())["cases"][0]
+    assert case["pairs"] == {"fpp_x": "ref_x"}

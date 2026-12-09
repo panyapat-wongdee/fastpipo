@@ -47,3 +47,19 @@ def path(source_id: str) -> Path:
             f"input {source_id!r} is not in {cache_dir()}; run: python benchmarks/run.py fetch {source_id} --accept-license"
         )
     return cache_dir() / source_id
+
+
+def fetch_targets(source_ids) -> list[str]:
+    """The inputs to fetch so that ``source_ids`` can be used: a derived input is built on demand from its sources, so
+    it names the sources that are not fetched yet instead of itself."""
+    from .catalogue import CATALOGUE
+
+    out: list[str] = []
+    for source_id in source_ids:
+        source = CATALOGUE.get(source_id)
+        if source is not None and source.kind == "derived":
+            wanted = [s for s in fetch_targets(source.recipe.sources)]
+        else:
+            wanted = [] if available(source_id) else [source_id]
+        out.extend(w for w in wanted if w not in out)
+    return out

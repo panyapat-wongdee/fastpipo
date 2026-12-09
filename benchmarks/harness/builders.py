@@ -76,3 +76,25 @@ def captures(ctx) -> None:
         sliced_merge(image, model, **kw)  # warm-up
         _, raw = sliced_merge(image, model, return_raw=True, **kw)
         np.savez(Path(ctx["out_dir"]) / f"real_{entry['stem']}.npz", **{k: np.asarray(v) for k, v in raw.items()})
+
+
+def val_ranking(ctx) -> None:
+    """Raw box count of one whole-image pass for every image of a dataset's validation folder, as ``val_counts.json``.
+
+    spec: ``source`` (dataset id), ``model`` (catalogue id), ``imgsz``, ``conf``, ``max_det``. The densest images are
+    the ones the fusion benchmarks use (a model trained for the domain gives realistic box counts).
+    """
+    import json
+
+    import cv2
+    from ultralytics import YOLO
+
+    spec = ctx["spec"]
+    model = YOLO(str(next(Path(ctx["inputs"][spec["model"]]).glob("*.pt"))))
+    folder = _find_images_dir(Path(ctx["inputs"][spec["source"]]))
+    counts = {}
+    for f in sorted(folder.glob("*.jpg")):
+        image = cv2.imread(str(f))
+        r = model.predict(image, imgsz=spec["imgsz"], conf=spec["conf"], max_det=spec["max_det"], verbose=False)[0]
+        counts[f.stem] = {"raw_boxes": int(len(r.boxes)), "shape_hw": list(image.shape[:2])}
+    (Path(ctx["out_dir"]) / "val_counts.json").write_text(json.dumps(counts, indent=1))

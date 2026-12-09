@@ -239,3 +239,52 @@ add(Source(
               "image_size": 640, "slice_size": 512, "overlap": 0.2, "batch_size": 8},
     ),
 ))
+
+add(Source(
+    id="dota-captures", name="Raw per-tile oriented boxes of yolo26n-obb on DOTA8, its mosaics and the DOTA-v1.0 val split",
+    version="1", kind="derived", url="", license="as dota8, dota-v1 (academic use only) and yolo26n-obb (AGPL-3.0)",
+    license_url="https://captain-whu.github.io/DOTA/dataset.html", citation="", sha256="", size_bytes=0, fetch="auto",
+    terms="Derived from DOTA images and AGPL-3.0 weights: built on demand (a few minutes on a GPU), never committed.",
+    recipe=Recipe(
+        sources=("dota8", "dota-v1", "yolo26n-obb"), builder="benchmarks.harness.dota:captures",
+        key_libs=("torch", "ultralytics"), device=True,
+        spec={"model": "yolo26n-obb", "tile": 512, "imgsz": 640, "conf": 0.1, "batch": 8},
+    ),
+))
+
+add(Source(
+    id="visdrone-val-ranking", name="Raw box counts of visdrone-yolo26n (imgsz 1280, conf 0.1) on every VisDrone val image",
+    version="1", kind="derived", url="", license="as visdrone-det-val and visdrone-yolo26n (AGPL-3.0)",
+    license_url="https://huggingface.co/dronefreak/visdrone-yolo26n", citation="", sha256="", size_bytes=0,
+    fetch="auto", terms="Derived from AGPL-3.0 weights and VisDrone images: built on demand, never committed.",
+    recipe=Recipe(sources=("visdrone-det-val", "visdrone-yolo26n"), builder="benchmarks.harness.builders:val_ranking",
+                  key_libs=("torch", "ultralytics"), device=True,
+                  spec={"source": "visdrone-det-val", "model": "visdrone-yolo26n", "imgsz": 1280, "conf": 0.1,
+                        "max_det": 3000}),
+))
+
+add(Source(
+    id="luna16-fold0-val", name="The 67 LUNA16 fold-0 validation scans of the MONAI split (mhd and raw)", version="1",
+    kind="derived", url="", license="as luna16-subset0 (CC-BY-4.0)", license_url="https://creativecommons.org/licenses/by/4.0/",
+    citation="", sha256="", size_bytes=0, fetch="auto", terms="Copied out of subset0 on demand (about 4 GB).",
+    recipe=Recipe(sources=("luna16-subset0", "luna16-datasplit"), builder="benchmarks.harness.nd_models:luna_fold0_val"),
+))
+add(Source(
+    id="luna16-ranking", name="Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan", version="1",
+    kind="derived", url="", license="as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0)",
+    license_url="https://creativecommons.org/licenses/by/4.0/", citation="", sha256="", size_bytes=0, fetch="auto",
+    terms="Built on demand on a GPU (four passes over 67 scans).",
+    recipe=Recipe(sources=("monai-lung-nodule-bundle", "luna16-fold0-val", "luna16-datasplit"),
+                  builder="benchmarks.harness.nd_models:luna_ranking", key_libs=("torch", "monai"), device=True),
+))
+
+add(Source(
+    id="rtmlib-wheel", name="rtmlib 0.0.16 (wheel, read as a reference, never installed)", version="0.0.16", kind="code",
+    url="https://files.pythonhosted.org/packages/2f/e5/458732286f895e154a1ee1c371904238063d35698a155e41ecc4fd2f64f0/"
+        "rtmlib-0.0.16-py3-none-any.whl",
+    license="Apache-2.0", license_url="https://github.com/Tau-J/rtmlib/blob/main/LICENSE",
+    citation="Tau-J, rtmlib (https://github.com/Tau-J/rtmlib)",
+    sha256="ba932b25f7d264d7ec4837545c5e7c392001f48b53e22e514cb1497882389eaa", size_bytes=69585, fetch="auto",
+    terms="Only downloaded and read: rtmlib needs opencv-contrib-python and onnxruntime, which conflict with the pinned "
+          "tools (benchmarks/harness/rtmlib_reference.py loads the few modules it needs from the wheel).",
+))

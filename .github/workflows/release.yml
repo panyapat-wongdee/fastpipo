@@ -74,7 +74,7 @@ jobs:
           python -m pip install abi3audit twine
           python -m abi3audit --strict wheelhouse/*abi3*.whl
           python -m twine check --strict wheelhouse/*.whl
-          python benchmarks/python/check_dist.py wheelhouse/*.whl
+          python tools/check_dist.py wheelhouse/*.whl
       - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.arch }}

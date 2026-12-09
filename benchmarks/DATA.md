@@ -11,17 +11,22 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 | id | what | kind | license | fetch |
 | --- | --- | --- | --- | --- |
 | [`actionformer`](#actionformer) | ActionFormer (code, imported by the 1D benchmark) 61ea7eb9308a568b0cf45e3804830836e30061de | code | MIT | auto |
+| [`dota-captures`](#dota-captures) | Raw per-tile oriented boxes of yolo26n-obb on DOTA8, its mosaics and the DOTA-v1.0 val split 1 | derived | as dota8, dota-v1 (academic use only) and yolo26n-obb (AGPL-3.0) | auto |
 | [`dota-v1`](#dota-v1) | DOTA-v1.0 (Ultralytics' DOTAv1 split, 1,024 px tiles) Ultralytics assets v0.0.0 | dataset | DOTA: academic use only | auto |
 | [`dota8`](#dota8) | DOTA8 (8 images of DOTA-v1.0) Ultralytics assets v0.0.0 | dataset | DOTA: academic use only | auto |
 | [`luna16-datasplit`](#luna16-datasplit) | LUNA16 data split of the MONAI detection tutorial MONAI-extra-test-data 0.8.1 | dataset | Apache-2.0 | auto |
+| [`luna16-fold0-val`](#luna16-fold0-val) | The 67 LUNA16 fold-0 validation scans of the MONAI split (mhd and raw) 1 | derived | as luna16-subset0 (CC-BY-4.0) | auto |
+| [`luna16-ranking`](#luna16-ranking) | Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan 1 | derived | as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0) | auto |
 | [`luna16-subset0`](#luna16-subset0) | LUNA16 subset0 (CT scans, mhd/raw) Zenodo 3723295 | dataset | CC-BY-4.0 | auto |
 | [`monai-lung-nodule-bundle`](#monai-lung-nodule-bundle) | MONAI lung_nodule_ct_detection bundle (3D RetinaNet) 0.6.9 | model | Apache-2.0 | manual |
+| [`rtmlib-wheel`](#rtmlib-wheel) | rtmlib 0.0.16 (wheel, read as a reference, never installed) 0.0.16 | code | Apache-2.0 | auto |
 | [`thumos14-actionformer-checkpoint`](#thumos14-actionformer-checkpoint) | ActionFormer THUMOS14 checkpoint (thumos_pretrained.tar.gz) ActionFormer release | checkpoint | MIT | manual |
 | [`thumos14-i3d-features`](#thumos14-i3d-features) | THUMOS14 I3D features and annotations (thumos.tar.gz) ActionFormer release | dataset | No license stated on the THUMOS14 page | manual |
 | [`visdrone-captures`](#visdrone-captures) | Raw per-tile outputs of visdrone-yolo26n on the five VisDrone images 1 | derived | as visdrone-det-val and visdrone-yolo26n (AGPL-3.0) | auto |
 | [`visdrone-det-val`](#visdrone-det-val) | VisDrone2019-DET val (548 images) 2019 | dataset | No license stated by the VisDrone repository | auto |
 | [`visdrone-mosaic-2x2`](#visdrone-mosaic-2x2) | 2x2 mosaic of the 4 densest VisDrone val images (2720x1530) 1 | derived | as visdrone-det-val | auto |
 | [`visdrone-mosaic-4x4`](#visdrone-mosaic-4x4) | 4x4 mosaic of the 16 densest VisDrone val images (5440x3060) 1 | derived | as visdrone-det-val | auto |
+| [`visdrone-val-ranking`](#visdrone-val-ranking) | Raw box counts of visdrone-yolo26n (imgsz 1280, conf 0.1) on every VisDrone val image 1 | derived | as visdrone-det-val and visdrone-yolo26n (AGPL-3.0) | auto |
 | [`visdrone-yolo26n`](#visdrone-yolo26n) | visdrone-yolo26n (YOLO26n fine-tuned on VisDrone-DET) Hugging Face dronefreak/visdrone-yolo26n @ c6b85f2 | model | AGPL-3.0 | auto |
 | [`yolo26n`](#yolo26n) | yolo26n.pt (COCO) Ultralytics assets v8.4.0 | model | AGPL-3.0 | auto |
 | [`yolo26n-obb`](#yolo26n-obb) | yolo26n-obb.pt (DOTA) Ultralytics assets v8.4.0 | model | AGPL-3.0 | auto |
@@ -36,7 +41,16 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: Cloned into the cache and imported from there; none of its code is copied into FastPiPo. Its C++ NMS extension must be built with the installed PyTorch (`python setup.py build_ext --inplace` in libs/utils).
 - citation: Zhang, Wu, Li, ActionFormer: Localizing Moments of Actions with Transformers, ECCV 2022
 - fetch: `python benchmarks/run.py fetch actionformer --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `fusion.nd.e2e.thumos14`
+
+## dota-captures
+
+- **Raw per-tile oriented boxes of yolo26n-obb on DOTA8, its mosaics and the DOTA-v1.0 val split**, version 1 (derived)
+- built from: `dota8`, `dota-v1`, `yolo26n-obb` by `benchmarks.harness.dota:captures` (depends on the device)
+- license: as dota8, dota-v1 (academic use only) and yolo26n-obb (AGPL-3.0) (https://captain-whu.github.io/DOTA/dataset.html)
+- terms: Derived from DOTA images and AGPL-3.0 weights: built on demand (a few minutes on a GPU), never committed.
+- fetch: built on demand by `run`
+- used by: `fusion.oriented.e2e.slicer`, `fusion.oriented.e2e.tta`, `obb.e2e.dota`, `obb.kernel.dota`, `obb.postprocess.dota`
 
 ## dota-v1
 
@@ -48,7 +62,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: DOTA images and annotations are for academic use only; the images come from sources with their own terms (Google Earth, GF-2, JL-1). Used here by a non-commercial project, never redistributed.
 - citation: Xia et al., DOTA: A Large-Scale Dataset for Object Detection in Aerial Images, CVPR 2018 (https://captain-whu.github.io/DOTA/dataset.html)
 - fetch: `python benchmarks/run.py fetch dota-v1 --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `fusion.oriented.e2e.slicer`, `fusion.oriented.e2e.tta`, `obb.e2e.dota`
 
 ## dota8
 
@@ -60,7 +74,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: DOTA images and annotations are for academic use only; the images come from sources with their own terms (Google Earth, GF-2, JL-1). Used here by a non-commercial project, never redistributed.
 - citation: Xia et al., DOTA: A Large-Scale Dataset for Object Detection in Aerial Images, CVPR 2018 (https://captain-whu.github.io/DOTA/dataset.html)
 - fetch: `python benchmarks/run.py fetch dota8 --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `obb.e2e.dota`
 
 ## luna16-datasplit
 
@@ -71,7 +85,25 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - license: Apache-2.0 (https://github.com/Project-MONAI/MONAI-extra-test-data/blob/main/LICENSE)
 - citation: MONAI detection tutorial (https://github.com/Project-MONAI/tutorials/tree/main/detection)
 - fetch: `python benchmarks/run.py fetch luna16-datasplit --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `fusion.nd.e2e.luna16`
+
+## luna16-fold0-val
+
+- **The 67 LUNA16 fold-0 validation scans of the MONAI split (mhd and raw)**, version 1 (derived)
+- built from: `luna16-subset0`, `luna16-datasplit` by `benchmarks.harness.nd_models:luna_fold0_val`
+- license: as luna16-subset0 (CC-BY-4.0) (https://creativecommons.org/licenses/by/4.0/)
+- terms: Copied out of subset0 on demand (about 4 GB).
+- fetch: built on demand by `run`
+- used by: `fusion.nd.e2e.luna16`
+
+## luna16-ranking
+
+- **Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan**, version 1 (derived)
+- built from: `monai-lung-nodule-bundle`, `luna16-fold0-val`, `luna16-datasplit` by `benchmarks.harness.nd_models:luna_ranking` (depends on the device)
+- license: as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0) (https://creativecommons.org/licenses/by/4.0/)
+- terms: Built on demand on a GPU (four passes over 67 scans).
+- fetch: built on demand by `run`
+- used by: `fusion.nd.e2e.luna16`
 
 ## luna16-subset0
 
@@ -95,7 +127,19 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: Trained on LUNA16 fold 0; the validation scans used by the benchmark were not training data. The sha256 is that of models/model.pt (md5 b2e732a7c2786e2f8398fa45293b1e73).
 - citation: Baumgartner et al., nnDetection / MONAI detection tutorial; bundle by the MONAI Consortium (https://github.com/Project-MONAI/model-zoo)
 - fetch: by hand. `pip install monai` (see requirements-bench.txt), then `python -m monai.bundle download lung_nodule_ct_detection --version 0.6.9 --bundle_dir <the directory below>`.
-- used by: (no registered benchmark yet)
+- used by: `fusion.nd.e2e.luna16`
+
+## rtmlib-wheel
+
+- **rtmlib 0.0.16 (wheel, read as a reference, never installed)**, version 0.0.16 (code)
+- source: https://files.pythonhosted.org/packages/2f/e5/458732286f895e154a1ee1c371904238063d35698a155e41ecc4fd2f64f0/rtmlib-0.0.16-py3-none-any.whl
+- commit: `ba932b25f7d264d7ec4837545c5e7c392001f48b53e22e514cb1497882389eaa`
+- size: 0.1 MB
+- license: Apache-2.0 (https://github.com/Tau-J/rtmlib/blob/main/LICENSE)
+- terms: Only downloaded and read: rtmlib needs opencv-contrib-python and onnxruntime, which conflict with the pinned tools (benchmarks/harness/rtmlib_reference.py loads the few modules it needs from the wheel).
+- citation: Tau-J, rtmlib (https://github.com/Tau-J/rtmlib)
+- fetch: `python benchmarks/run.py fetch rtmlib-wheel --accept-license`
+- used by: `top_down.full.synthetic`, `top_down.kernel.synthetic`
 
 ## thumos14-actionformer-checkpoint
 
@@ -107,7 +151,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: The checkpoint's own license is not stated separately; the code repository is MIT.
 - citation: Zhang, Wu, Li, ActionFormer: Localizing Moments of Actions with Transformers, ECCV 2022
 - fetch: by hand. Download thumos_pretrained.tar.gz from the Google Drive link above (`gdown 1isG3bc1dG5-llBRFCivJwz_7c_b0XDcY`).
-- used by: (no registered benchmark yet)
+- used by: `fusion.nd.e2e.thumos14`
 
 ## thumos14-i3d-features
 
@@ -119,7 +163,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: Inference only on the 212 test videos' features; never redistributed. The ActionFormer authors publish md5 375f76ffbf7447af1035e694971ec9b2.
 - citation: Jiang et al., THUMOS Challenge: Action Recognition with a Large Number of Classes, 2014
 - fetch: by hand. Download thumos.tar.gz from the Google Drive link above (`pip install gdown`, then `gdown 1zt2eoldshf99vJMDuu8jqxda55dCyhZP`) or from the Box link in the ActionFormer README (https://uwmadison.box.com/s/glpuxadymf3gd01m1cj6g5c3bn39qbgr).
-- used by: (no registered benchmark yet)
+- used by: `fusion.nd.e2e.thumos14`
 
 ## visdrone-captures
 
@@ -140,7 +184,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: The VisDrone repository states no license; cite the paper. Used here only to run benchmarks, never redistributed. This is Ultralytics' copy of the validation split.
 - citation: Zhu, Wen, Du, Bian, Fan, Hu, Ling, Detection and tracking meet drones challenge, IEEE TPAMI 44(11), 7380-7399, 2021
 - fetch: `python benchmarks/run.py fetch visdrone-det-val --accept-license`
-- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
+- used by: `fusion.hbb.e2e.slicer`, `fusion.hbb.e2e.tta`, `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`, `ultralytics.e2e.mosaic`
 
 ## visdrone-mosaic-2x2
 
@@ -158,6 +202,15 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - fetch: built on demand by `run`
 - used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
 
+## visdrone-val-ranking
+
+- **Raw box counts of visdrone-yolo26n (imgsz 1280, conf 0.1) on every VisDrone val image**, version 1 (derived)
+- built from: `visdrone-det-val`, `visdrone-yolo26n` by `benchmarks.harness.builders:val_ranking` (depends on the device)
+- license: as visdrone-det-val and visdrone-yolo26n (AGPL-3.0) (https://huggingface.co/dronefreak/visdrone-yolo26n)
+- terms: Derived from AGPL-3.0 weights and VisDrone images: built on demand, never committed.
+- fetch: built on demand by `run`
+- used by: `fusion.hbb.e2e.slicer`, `fusion.hbb.e2e.tta`
+
 ## visdrone-yolo26n
 
 - **visdrone-yolo26n (YOLO26n fine-tuned on VisDrone-DET)**, version Hugging Face dronefreak/visdrone-yolo26n @ c6b85f2 (model)
@@ -168,7 +221,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: AGPL-3.0 weights: downloaded and run for timing only, never committed or redistributed.
 - citation: dronefreak, DetectionBench (https://github.com/dronefreak/DetectionBench); base model Ultralytics YOLO26
 - fetch: `python benchmarks/run.py fetch visdrone-yolo26n --accept-license`
-- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
+- used by: `fusion.hbb.e2e.slicer`, `fusion.hbb.e2e.tta`, `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`, `ultralytics.e2e.mosaic`
 
 ## yolo26n
 
@@ -192,7 +245,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: AGPL-3.0 weights: downloaded and run for timing only, never committed or redistributed.
 - citation: Ultralytics YOLO26 (https://github.com/ultralytics/ultralytics)
 - fetch: `python benchmarks/run.py fetch yolo26n-obb --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `fusion.oriented.e2e.slicer`, `fusion.oriented.e2e.tta`, `obb.e2e.dota`
 
 ## yolov8m-seg
 
@@ -204,4 +257,4 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: AGPL-3.0 weights: downloaded and run for timing only, never committed or redistributed.
 - citation: Ultralytics YOLOv8 (https://github.com/ultralytics/ultralytics)
 - fetch: `python benchmarks/run.py fetch yolov8m-seg --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `masks.e2e.inference_slicer`

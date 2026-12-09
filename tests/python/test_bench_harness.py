@@ -62,3 +62,33 @@ def test_guarded_warmup_reports_slow_call():
     assert ok and reason == "" and seconds >= 0.0
     ok, _, reason = timing.guarded_warmup(lambda: None, limit_s=-1.0)
     assert not ok and "warm-up" in reason
+
+
+def test_rtmlib_reference_unavailable_names_the_fetch_command(monkeypatch, tmp_path):
+    from benchmarks.harness import rtmlib_reference
+
+    monkeypatch.delenv("FASTPIPO_RTMLIB_WHEEL", raising=False)
+    monkeypatch.setenv("FASTPIPO_BENCH_DATA", str(tmp_path))
+    monkeypatch.setattr(rtmlib_reference, "_cached", None)
+    with pytest.raises(rtmlib_reference.ReferenceUnavailable, match="fetch rtmlib-wheel"):
+        rtmlib_reference.load()
+    assert issubclass(rtmlib_reference.ReferenceUnavailable, ImportError)
+
+
+def test_rtmlib_reference_reads_the_wheel_from_the_cache(monkeypatch, tmp_path):
+    import os
+    import shutil
+    from pathlib import Path
+
+    from benchmarks.harness import rtmlib_reference
+
+    source = os.environ.get("FASTPIPO_RTMLIB_WHEEL", "")
+    if not source or not Path(source).is_file():
+        pytest.skip("could not import 'rtmlib': set FASTPIPO_RTMLIB_WHEEL to the rtmlib 0.0.16 wheel")
+    cached = tmp_path / "rtmlib-wheel"
+    cached.mkdir()
+    shutil.copy(source, cached / "rtmlib-0.0.16-py3-none-any.whl")
+    monkeypatch.delenv("FASTPIPO_RTMLIB_WHEEL")
+    monkeypatch.setenv("FASTPIPO_BENCH_DATA", str(tmp_path))
+    monkeypatch.setattr(rtmlib_reference, "_cached", None)
+    assert rtmlib_reference.load().rtmpose is not None

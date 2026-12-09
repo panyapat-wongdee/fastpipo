@@ -1,19 +1,58 @@
 # Benchmark results
 
-| Directory | What |
-| --- | --- |
-| `step0/` | Spike step 0: where `get_sliced_prediction` spends its time (CPU and GPU) |
-| `spike_day2/` | Spike day 2: array-native merge path, SAHI adapter, three-level benchmarks, decision gate |
-| `v0.1/` | v0.1: NMS, NMM, supervision adapter (function level and end to end), multi-level grid |
-| `v0.8/` | v0.8: mask NMS / NMM / soft-NMS, mask decoders, supervision adapter and SAHI drop-in with masks, end to end with a segmentation model |
-| `v0.12/` | v0.12: pairwise `box_iou` / `mask_iou` against supervision, nearest resize modes against torch and cv2, crop windows of `resize_masks(output="crop")` |
-| `v0.13/` | v0.13: the score scans, torchvision's NMS rule and every decoder against Ultralytics, transformers and torchvision on generated raw tensors (no level 3) |
-| `v0.14/` | v0.14: OKS NMS and soft OKS NMS against mmpose, the heatmap kernel and `decode_keypoint_rcnn` against torch and torchvision, `key_points_with_nms` against supervision, a synthetic tile-seam count (no level 3) |
+All numbers on this page come from **a single machine** per run (named in each run's header, shared with other users'
+processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
+dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
+*postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
+counts of the references are in each run header. Inputs and their licenses: [`../DATA.md`](../DATA.md). A `†` marks a case
+whose p95 is more than three times its median (a noisy measurement).
 
-Each directory has a README with setup, protocol, results and their limits, plus the raw JSON.
-All numbers come from one shared machine and are labeled as such.
+Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten minutes, no downloads) or `--suite full`
+(needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
 
-The `git_commit` fields name the code that was measured: "pre-0.1.0 spike code" for step 0 and
-spike day 2 (spike scripts and an earlier core, before v0.1.0) and "v0.1.0 (code identical)" for
-`v0.1/` (only documentation changed after the measurement). The development history before
-v0.1.0 is not published.
+## Registered benchmarks
+
+| benchmark | level | suites | needs |
+| --- | --- | --- | --- |
+| `fusion.hbb.e2e.slicer` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-val-ranking |
+| `fusion.hbb.e2e.tta` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-val-ranking |
+| `fusion.hbb.kernel.synthetic` | kernel | quick, full | cpu |
+| `fusion.hbb.postprocess.ensemble_boxes` | postprocess | quick, full | cpu |
+| `fusion.hbb.postprocess.supervision` | postprocess | quick, full | cpu |
+| `fusion.nd.e2e.luna16` | end to end | full | gpu, monai-lung-nodule-bundle, luna16-fold0-val, luna16-datasplit, luna16-ranking |
+| `fusion.nd.e2e.thumos14` | end to end | full | gpu, actionformer, thumos14-i3d-features, thumos14-actionformer-checkpoint |
+| `fusion.nd.kernel.wbf` | kernel | quick, full | cpu |
+| `fusion.nd.postprocess.wbf` | postprocess | quick, full | cpu |
+| `fusion.oriented.e2e.slicer` | end to end | full | gpu, dota-captures, dota-v1, yolo26n-obb |
+| `fusion.oriented.e2e.tta` | end to end | full | gpu, dota-captures, dota-v1, yolo26n-obb |
+| `fusion.oriented.kernel.soft_nms` | kernel | quick, full | cpu |
+| `fusion.oriented.postprocess.soft_nms` | postprocess | quick, full | cpu |
+| `fusion.oriented.postprocess.wbf` | postprocess | quick, full | cpu |
+| `keypoints.seam.synthetic` | postprocess | quick, full | cpu |
+| `masks.e2e.inference_slicer` | end to end | full | gpu, yolov8m-seg |
+| `masks.postprocess.sahi_dropin` | postprocess | quick, full | cpu |
+| `masks.window.synthetic` | kernel | quick, full | cpu |
+| `merge.greedy_nmm_kernel.real` | kernel | full | gpu, visdrone-captures |
+| `merge.greedy_nmm_kernel.synthetic` | kernel | quick, full | cpu |
+| `merge.greedy_nmm_postprocess.real` | postprocess | full | gpu, visdrone-captures |
+| `merge.greedy_nmm_postprocess.synthetic` | postprocess | quick, full | cpu |
+| `merge.nms_kernel.real` | kernel | full | gpu, visdrone-captures |
+| `merge.nms_kernel.synthetic` | kernel | quick, full | cpu |
+| `merge.nms_postprocess.real` | postprocess | full | gpu, visdrone-captures |
+| `merge.nms_postprocess.synthetic` | postprocess | quick, full | cpu |
+| `obb.e2e.dota` | end to end | full | gpu, dota-captures, dota8, dota-v1, yolo26n-obb |
+| `obb.kernel.dota` | kernel | full | gpu, dota-captures |
+| `obb.postprocess.dota` | postprocess | full | gpu, dota-captures |
+| `preprocess.full.synthetic` | postprocess | quick, full | cpu |
+| `preprocess.kernel.synthetic` | kernel | quick, full | cpu |
+| `tiling.inference_slicer.supervision` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-mosaic-2x2, visdrone-mosaic-4x4 |
+| `tiling.sliced_sahi.imgsz1280_bs1` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-mosaic-2x2, visdrone-mosaic-4x4 |
+| `tiling.sliced_sahi.imgsz640_bs8` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-mosaic-2x2, visdrone-mosaic-4x4 |
+| `tiling.tile_grid_crop.synthetic` | postprocess | quick, full | cpu |
+| `top_down.full.synthetic` | postprocess | full | cpu, rtmlib-wheel |
+| `top_down.kernel.synthetic` | kernel | full | cpu, rtmlib-wheel |
+| `ultralytics.e2e.mosaic` | end to end | full | cpu, visdrone-det-val, visdrone-yolo26n |
+| `ultralytics.kernel.synthetic` | kernel | full | cpu |
+| `ultralytics.postprocess.synthetic` | postprocess | full | cpu |
+
+No timed results are committed: run the commands above on your own machine.

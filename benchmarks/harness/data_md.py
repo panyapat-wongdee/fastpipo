@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import registry
-from .catalogue import CATALOGUE
+from . import catalogue as _catalogue
 
 HEADER = """# Benchmark data and models
 
@@ -24,7 +24,7 @@ def _users(source_id: str) -> list[str]:
 
 
 def render(catalogue=None) -> str:
-    catalogue = CATALOGUE if catalogue is None else catalogue
+    catalogue = _catalogue.CATALOGUE if catalogue is None else catalogue
     lines = [HEADER, "| id | what | kind | license | fetch |", "| --- | --- | --- | --- | --- |"]
     for sid in sorted(catalogue):
         s = catalogue[sid]

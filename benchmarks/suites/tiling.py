@@ -64,7 +64,8 @@ def tile_grid_crop(ctx: Context):
                 crop_image(image, xyxy) for xyxy in InferenceSlicer._generate_offset((w, h), (tile, tile), (102, 102))],
         }
         counts = {name: len(fn()) for name, fn in variants.items()}
-        yield Case(text, {"shape_hw": [h, w], "tiles": counts}, variants, check=lambda: "unchecked")
+        yield Case(text, {"shape_hw": [h, w], "tiles": counts}, variants, check=lambda: "unchecked",
+                   pairs={"fastpipo_sahi": "sahi_slice_image", "fastpipo_supervision": "supervision_generate_offset_crop"})
 
 
 # ------------------------------------------------------------------ SAHI end to end (spike day 2)
@@ -146,7 +147,8 @@ def _sliced_sahi(ctx: Context, images):
             return {"sahi_postprocess_median_ms": pp, "outputs": {k: v for k, v in side.items() if k.endswith("_out")}}
 
         yield Case(entry["stem"], {"image": entry["stem"], **{k: p[k] for k in ("image_size", "batch_size", "conf")}},
-                   variants, check=check, sync_names=tuple(variants), extra=extra)
+                   variants, check=check, sync_names=tuple(variants), extra=extra,
+                   pairs={"sahi_adapter": "sahi_numba", "array_native": ["sahi_numba", "sahi_auto"]})
         set_postprocess_backend("auto")
 
 
@@ -311,4 +313,5 @@ def inference_slicer(ctx: Context):
             return out
 
         yield Case(entry["stem"], {"image": entry["stem"], "image_size": p["image_size"], "conf": p["conf"]},
-                   {n_: runner(n_) for n_ in names}, check=check, sync_names=tuple(names), extra=extra)
+                   {n_: runner(n_) for n_ in names}, check=check, sync_names=tuple(names), extra=extra,
+                   pairs={f"{n_}_fpp": n_ for n_ in COMBOS})

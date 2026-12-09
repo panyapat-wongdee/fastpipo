@@ -190,6 +190,12 @@ def test_fetch_manual_rejects_wrong_placed_file(server, cache):
     assert not inputs.available("hand")
 
 
+def test_fetch_code_served_as_a_file_is_downloaded_not_cloned(server, cache):
+    cat = {"wheel": _toy(server, id="wheel", kind="code", name="a wheel")}
+    path = fetch.fetch("wheel", accept_license=True, interactive=False, catalogue=cat)
+    assert (path / "toy.bin").read_bytes() == PAYLOAD  # a git clone would have failed on this URL
+
+
 def test_fetch_unknown_id(cache):
     with pytest.raises(SystemExit, match="unknown"):
         fetch.fetch("nope", accept_license=True, interactive=False, catalogue={})

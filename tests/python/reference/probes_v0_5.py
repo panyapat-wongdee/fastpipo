@@ -3,8 +3,8 @@
 Each probe checks one assumption that the bit-for-bit plan of v0.5 depends on and stores PASS/FAIL with numbers.
 The probes read ensemble-boxes 1.0.11 and supervision 0.32.3 as installed. `timing` only reports.
 
-    python benchmarks/python/v0_5_step0.py --out benchmarks/results/v0.5_step0/step0.json
-    python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod
+    python tests/python/reference/probes_v0_5.py --out /tmp/probes.json
+    python tests/python/reference/probes_v0_5.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from importlib import metadata
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
 # ---------------------------------------------------------------------------------------------------------------------
 # helpers

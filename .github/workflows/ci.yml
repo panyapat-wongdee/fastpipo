@@ -69,12 +69,14 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
-      - name: Reference probes (exp slicing, sum order, NEP 50)
-        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
-      - name: Reference probes v0.5 (vectorized trig, sum order, floor mod, supervision operands)
-        run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
-      - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
-        run: python benchmarks/python/v0_6_step0.py
+      - name: Benchmark suite (smoke run of the CPU benchmarks, generated files up to date)
+        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        run: |
+          python -m pip install -c constraints.txt -r benchmarks/requirements-quick.txt
+          python benchmarks/run.py run --suite quick --smoke --out "$RUNNER_TEMP/bench-smoke"
+          python benchmarks/run.py page "$RUNNER_TEMP/bench-smoke" --out "$RUNNER_TEMP/bench-smoke.md"
+          python benchmarks/run.py data --check
+          python benchmarks/run.py page --check
       - name: CMake package (install the core, build and run the consumer)
         run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
 
@@ -113,12 +115,6 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
-      - name: Reference probes (exp slicing, sum order, NEP 50)
-        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
-      - name: Reference probes v0.5 (vectorized trig, sum order, floor mod, supervision operands)
-        run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
-      - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
-        run: python benchmarks/python/v0_6_step0.py
       - name: C++ tests (NEON path)
         run: |
           cmake -S . -B build-cpp -G Ninja -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
@@ -194,12 +190,6 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
-      - name: Reference probes (exp slicing, sum order, NEP 50)
-        run: python benchmarks/python/v0_4_step0.py --probe exp --probe sum_order --probe nep50
-      - name: Reference probes v0.5 (vectorized trig, sum order, floor mod, supervision operands)
-        run: python benchmarks/python/v0_5_step0.py --probe vectorize --probe sum8 --probe axis0 --probe floor_mod --probe sv_operands
-      - name: Reference probes v0.6 (numba IoU types and NaN rule, 1D IoU, 3D rescale and dtype, warnings)
-        run: python benchmarks/python/v0_6_step0.py
       - name: C++ tests
         run: |
           cmake -S . -B build-cpp -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
@@ -209,7 +199,7 @@ jobs:
         run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
       - name: SIMD speed (GitHub runner, single machine; not a result)
         if: runner.os == 'Windows' && matrix.python == '3.12'
-        run: python benchmarks/python/bench_simd.py
+        run: python tools/bench_simd.py
 
   wheel-platform:
     name: wheel (${{ matrix.name }}, cp312 abi3)
@@ -241,7 +231,7 @@ jobs:
           python -m pip install abi3audit twine
           python -m abi3audit --strict wheelhouse/*.whl
           python -m twine check --strict wheelhouse/*.whl
-          python benchmarks/python/check_dist.py wheelhouse/*.whl
+          python tools/check_dist.py wheelhouse/*.whl
 
   lint:
     name: lint (clang-format, clang-tidy, mypy)
@@ -363,4 +353,4 @@ jobs:
       - name: Check the stable ABI
         run: python -m abi3audit --strict dist/*.whl
       - name: Check licenses and contents
-        run: python benchmarks/python/check_dist.py dist/*.whl dist/*.tar.gz
+        run: python tools/check_dist.py dist/*.whl dist/*.tar.gz

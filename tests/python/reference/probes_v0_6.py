@@ -3,8 +3,8 @@
 Each probe checks one assumption that the bit-for-bit plan of v0.6 depends on and stores PASS/FAIL with numbers.
 The probes read ensemble-boxes 1.0.11 (and its numba kernel) as installed.
 
-    python benchmarks/python/v0_6_step0.py --out benchmarks/results/v0.6_step0/step0.json
-    python benchmarks/python/v0_6_step0.py --probe numba_nan --probe iou_1d
+    python tests/python/reference/probes_v0_6.py --out /tmp/probes.json
+    python tests/python/reference/probes_v0_6.py --probe numba_nan --probe iou_1d
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from importlib import metadata
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
 NAN = float("nan")
 

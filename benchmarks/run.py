@@ -5,6 +5,7 @@
     python benchmarks/run.py fetch ID... | --all [--accept-license]
     python benchmarks/run.py run (--suite quick|full | NAME_OR_GLOB...) [--smoke] [--device cuda:0] [--out DIR]
     python benchmarks/run.py data [--check] [--out PATH]
+    python benchmarks/run.py page [RUN_DIR...] [--check] [--out PATH]
 
 See benchmarks/README.md.
 """
@@ -22,19 +23,23 @@ if str(ROOT) not in sys.path:
 from benchmarks.harness import runner  # noqa: E402
 
 
+def _cast(text):
+    for cast in (int, float):
+        try:
+            return cast(text)
+        except ValueError:
+            continue
+    return text
+
+
 def _parse_params(items):
+    """``KEY=VALUE`` overrides: numbers stay numbers, ``a,b,c`` becomes a tuple."""
     params = {}
     for item in items or ():
         key, sep, value = item.partition("=")
         if not sep:
             raise SystemExit(f"--param expects KEY=VALUE, got {item!r}")
-        for cast in (int, float):
-            try:
-                value = cast(value)
-                break
-            except ValueError:
-                continue
-        params[key] = value
+        params[key] = tuple(_cast(v) for v in value.split(",")) if "," in value else _cast(value)
     return params
 
 
@@ -74,6 +79,21 @@ def cmd_data(args):
     return 0
 
 
+def cmd_page(args):
+    from benchmarks.harness import page
+
+    runner.load_suites()
+    path = Path(args.out) if args.out else ROOT / "benchmarks" / "results" / "README.md"
+    if args.check:
+        if page.check(path, args.run_dirs):
+            return 0
+        print(f"{path} is out of date: run `python benchmarks/run.py page`")
+        return 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"wrote {page.write(path, args.run_dirs)}")
+    return 0
+
+
 def cmd_run(args):
     runner.load_suites()
     if args.suite and args.names:
@@ -83,7 +103,8 @@ def cmd_run(args):
     selected = runner.select(patterns=args.names or None, suite=args.suite)
     mode = "smoke" if args.smoke else (args.suite if args.suite == "quick" else "full")
     out = Path(args.out) if args.out else runner.default_out_dir(ROOT / "benchmarks" / "results", mode)
-    code = runner.run_benchmarks(selected, out_dir=out, mode=mode, device=args.device,
+    device = args.device or ("cpu" if args.suite == "quick" or not _has_cuda() else "cuda:0")
+    code = runner.run_benchmarks(selected, out_dir=out, mode=mode, device=device,
                                  cli_params=_parse_params(args.param))
     print(f"results: {out}")
     return code
@@ -109,11 +130,17 @@ def main(argv=None):
     p.add_argument("--out", help="path (default: benchmarks/DATA.md)")
     p.set_defaults(func=cmd_data)
 
+    p = sub.add_parser("page", help="render the results page from run directories (none: list the benchmarks)")
+    p.add_argument("run_dirs", nargs="*", metavar="RUN_DIR")
+    p.add_argument("--check", action="store_true", help="exit 1 when the file is out of date")
+    p.add_argument("--out", help="path (default: benchmarks/results/README.md)")
+    p.set_defaults(func=cmd_page)
+
     p = sub.add_parser("run", help="run a suite or the named benchmarks")
     p.add_argument("names", nargs="*", metavar="NAME_OR_GLOB")
     p.add_argument("--suite", choices=("quick", "full"))
     p.add_argument("--smoke", action="store_true", help="every case once at the smallest size; not a measurement")
-    p.add_argument("--device", default="cuda:0" if _has_cuda() else "cpu")
+    p.add_argument("--device", default=None, help="default: cuda:0 when there is a GPU, else cpu; the quick suite uses cpu")
     p.add_argument("--out", help="run directory (default: benchmarks/results/<timestamp>-<host>-<mode>)")
     p.add_argument("--param", action="append", metavar="KEY=VALUE", help="override a benchmark parameter")
     p.set_defaults(func=cmd_run)

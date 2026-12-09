@@ -16,10 +16,21 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmarks.harness import references as bc
 from benchmarks.harness.registry import Case, Context, benchmark
 from benchmarks.harness.timing import guarded_warmup, use_backend
 
+
+
+class _References:
+    """``benchmarks.harness.references`` imports SAHI; load it when a benchmark runs, not when the registry is listed."""
+
+    def __getattr__(self, name):
+        from benchmarks.harness import references
+
+        return getattr(references, name)
+
+
+bc = _References()
 THRESHOLD = 0.5
 SYNTHETIC = ("uniform", "seam", "clustered", "mixed_scale")
 FULL_SIZES = (500, 1000, 2000, 5000, 20000)
@@ -188,7 +199,8 @@ def greedy_kernel_case(case, ctx):
 
     adapter = FastGreedyNMMPostprocess(match_threshold=THRESHOLD, match_metric="IOS", class_agnostic=False)
     check = (lambda: "baseline_infeasible") if infeasible else (lambda: _greedy_check(case, adapter))
-    return Case(case["name"], _config(case), variants, check=check, extra=lambda: {"infeasible": infeasible})
+    return Case(case["name"], _config(case), variants, check=check, extra=lambda: {"infeasible": infeasible},
+                pairs={"fpp_array": "sahi_numba_kernel"})
 
 
 def greedy_postprocess_case(case, ctx):
@@ -217,7 +229,8 @@ def greedy_postprocess_case(case, ctx):
     infeasible, _ = _guard(variants, setups, [n for n in variants if n.startswith("sahi_")])
     check = (lambda: "baseline_infeasible") if "sahi_numba_full" in infeasible else (lambda: _greedy_check(case, adapter))
     return Case(case["name"], _config(case), variants, setups={k: v for k, v in setups.items() if k in variants},
-                check=check, sync_names=sync_names, extra=lambda: {"infeasible": infeasible})
+                check=check, sync_names=sync_names, extra=lambda: {"infeasible": infeasible},
+                pairs={"fpp_adapter": ["sahi_numba_full", "sahi_numpy_full"], "fpp_array": "sahi_numba_full"})
 
 
 def nms_kernel_case(case, ctx):
@@ -244,7 +257,10 @@ def nms_kernel_case(case, ctx):
     infeasible, slowest = _guard(variants, {}, [n for n in variants if n.startswith("sahi_")])
     check = (lambda: "baseline_infeasible") if "sahi_numba_kernel" in infeasible else (lambda: _nms_check(case, FastNMSPostprocess))
     return _slow_aware(Case(case["name"], _config(case), variants, check=check, sync_names=sync_names,
-                            extra=lambda: {"infeasible": infeasible, "slowest_reference_call_s": slowest}), slowest, ctx)
+                            extra=lambda: {"infeasible": infeasible, "slowest_reference_call_s": slowest},
+                            pairs={"fpp_array": "sahi_numba_kernel",
+                                   "fpp_array_agnostic": ["sahi_numba_agnostic_kernel", "ref_powerboxes_rtree_nms_agnostic"]}),
+                       slowest, ctx)
 
 
 def nms_postprocess_case(case, ctx):
@@ -259,7 +275,8 @@ def nms_postprocess_case(case, ctx):
     infeasible, slowest = _guard(variants, setups, ["sahi_numba_full"])
     check = (lambda: "baseline_infeasible") if infeasible else (lambda: _nms_check(case, FastNMSPostprocess))
     return _slow_aware(Case(case["name"], _config(case), variants, setups={k: v for k, v in setups.items() if k in variants},
-                            check=check, extra=lambda: {"infeasible": infeasible, "slowest_reference_call_s": slowest}),
+                            check=check, extra=lambda: {"infeasible": infeasible, "slowest_reference_call_s": slowest},
+                            pairs={"fpp_adapter": "sahi_numba_full"}),
                        slowest, ctx)
 
 

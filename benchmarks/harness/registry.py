@@ -27,6 +27,7 @@ class Case:
     check: Callable[[], str] | None = None
     sync_names: tuple[str, ...] = ()
     extra: Callable[[], dict[str, Any]] | None = None
+    pairs: dict[str, str | list[str]] = field(default_factory=dict)  # FastPiPo variant -> its reference, for the ratio on the page
     repeats: int | None = None  # overrides the benchmark's repeats for this case (slow references run fewer)
     warmup: int | None = None
 

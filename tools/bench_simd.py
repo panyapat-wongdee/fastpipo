@@ -1,6 +1,6 @@
 """Times the AVX2 loops against the baseline loops of the native module.
 
-    python benchmarks/python/bench_simd.py
+    python tools/bench_simd.py
 
 Each case runs with the SIMD switch on and off (`_core._masks_set_simd`, `_core._pack_set_simd`) and prints
 the median of 30 runs after 3 warm-ups. The ratio is baseline / SIMD. Both loops give the same bits (the

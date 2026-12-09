@@ -15,7 +15,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import inputs
-from .catalogue import CATALOGUE, Source
+from . import catalogue as _catalogue
+from .catalogue import Source
 
 
 class ManualFetch(Exception):
@@ -127,7 +128,7 @@ def fetch(source_id: str, *, accept_license: bool, interactive: bool, catalogue=
     interactive yes), the file is downloaded to a ``.part-*`` name, checked against the catalogue's sha256 and only
     then moved into place, unpacked when the entry says so, and marked with ``.ok``.
     """
-    catalogue = CATALOGUE if catalogue is None else catalogue
+    catalogue = _catalogue.CATALOGUE if catalogue is None else catalogue
     if source_id not in catalogue:
         raise SystemExit(f"unknown input {source_id!r}; known: {', '.join(sorted(catalogue)) or '(none)'}")
     source = catalogue[source_id]
@@ -159,7 +160,7 @@ def fetch(source_id: str, *, accept_license: bool, interactive: bool, catalogue=
     dest.mkdir(parents=True, exist_ok=True)
     marker.unlink(missing_ok=True)
     try:
-        if source.kind == "code":
+        if source.kind == "code" and source.url.endswith(".git"):
             _clone(source, dest)
         else:
             downloaded = _download(source, dest)
@@ -176,8 +177,7 @@ def fetch(source_id: str, *, accept_license: bool, interactive: bool, catalogue=
 
 
 def main(ids, *, all_sources: bool, accept_license: bool) -> int:
-    from .catalogue import CATALOGUE as cat
-
+    cat = _catalogue.CATALOGUE
     interactive = sys.stdin is not None and sys.stdin.isatty()
     wanted = sorted(i for i, s in cat.items() if s.kind != "derived") if all_sources else list(ids)
     if not wanted:

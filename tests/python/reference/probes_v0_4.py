@@ -3,8 +3,8 @@
 Each probe checks one assumption that the bit-for-bit plan depends on and stores PASS/FAIL with numbers.
 The probes read supervision 0.32.3 and ensemble-boxes 1.0.11 as installed; `--probe nep50` needs NumPy only.
 
-    python benchmarks/python/v0_4_step0.py --out benchmarks/results/v0.4_step0/step0.json
-    python benchmarks/python/v0_4_step0.py --probe nep50
+    python tests/python/reference/probes_v0_4.py --out /tmp/probes.json
+    python tests/python/reference/probes_v0_4.py --probe nep50
 """
 
 from __future__ import annotations

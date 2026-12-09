@@ -2,8 +2,6 @@
 
 import json
 
-import pytest
-
 from benchmarks.harness import page, registry
 from benchmarks.harness.registry import Case, benchmark
 

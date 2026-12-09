@@ -184,18 +184,21 @@ def part_mosaic(report, args):
 
     model = YOLO(args.weights)
     sync = torch.cuda.synchronize if args.device != "cpu" and torch.cuda.is_available() else None
-    stats = {"seconds": 0.0, "rows": 0, "calls": 0}
+    stats = {k: {"seconds": 0.0, "rows": 0, "calls": 0} for k in ("fastpipo_registered", "ultralytics")}
     import time
 
-    def timed(fn):
+    def timed(fn, key):
         def run(predictions, *a, **k):
             if sync:
                 sync()
             t = time.perf_counter()
             out = fn(predictions, *a, **k)
-            stats["seconds"] += time.perf_counter() - t
-            stats["rows"] += sum(len(p["bboxes"]) for p in predictions if "bboxes" in p)
-            stats["calls"] += 1
+            if sync:
+                sync()
+            st = stats[key]
+            st["seconds"] += time.perf_counter() - t
+            st["rows"] += sum(len(p["bboxes"]) for p in predictions if "bboxes" in p)
+            st["calls"] += 1
             return out
 
         return run
@@ -209,7 +212,7 @@ def part_mosaic(report, args):
 
         def plain():
             fpu.unregister()
-            ops.merge_tiles = timed(reference)
+            ops.merge_tiles = timed(reference, "ultralytics")
             try:
                 return len(model.predict(img, **kw)[0].boxes)
             finally:
@@ -217,7 +220,7 @@ def part_mosaic(report, args):
 
         def adapted():
             fpu.register()
-            ops.merge_tiles = timed(fpu.merge_tiles_payloads)
+            ops.merge_tiles = timed(fpu.merge_tiles_payloads, "fastpipo_registered")
             try:
                 return len(model.predict(img, **kw)[0].boxes)
             finally:
@@ -225,13 +228,13 @@ def part_mosaic(report, args):
 
         n = plain()
         assert adapted() == n
-        stats.update(seconds=0.0, rows=0, calls=0)
+        for st in stats.values():
+            st.update(seconds=0.0, rows=0, calls=0)
         samples = interleaved({"fastpipo_registered": adapted, "ultralytics": plain}, args.warmup, args.repeat,
                               sync_names=("fastpipo_registered", "ultralytics"), sync=sync)
-        merge_calls = stats["calls"] // 2 or 1
         row(report, "mosaic", "predict(tile=640)", f"{grid}x{grid} mosaic {img.shape[1]}x{img.shape[0]} boxes={n} device={args.device}",
-            samples, extra={"boxes": n, "raw_rows_per_predict": stats["rows"] / max(stats["calls"], 1),
-                            "merge_seconds_mean_both_variants": stats["seconds"] / max(stats["calls"], 1)})
+            samples, extra={"boxes": n, **{f"{k}_merge_ms_mean": 1000 * v["seconds"] / max(v["calls"], 1) for k, v in stats.items()},
+                            "raw_rows_per_predict": stats["ultralytics"]["rows"] / max(stats["ultralytics"]["calls"], 1)})
 
 
 def main():

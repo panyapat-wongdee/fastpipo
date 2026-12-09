@@ -96,7 +96,7 @@ def _download(source: Source, dest_dir: Path) -> Path:
     part = dest_dir / f".part-{uuid.uuid4().hex[:8]}"
     digest = hashlib.sha256()
     try:
-        with urllib.request.urlopen(source.url) as response, open(part, "wb") as f:  # noqa: S310
+        with urllib.request.urlopen(source.url, timeout=60) as response, open(part, "wb") as f:  # noqa: S310
             for chunk in _iter_chunks(response):
                 digest.update(chunk)
                 f.write(chunk)
@@ -191,7 +191,9 @@ def main(ids, *, all_sources: bool, accept_license: bool) -> int:
             print(f"hand {exc}")
             code = code or (0 if all_sources else 1)
         except SystemExit as exc:
-            if all_sources and exc.code == 1:
+            if all_sources:  # one input failing (license refused, checksum mismatch) does not stop the others
+                if isinstance(exc.code, str):
+                    print(f"FAIL {exc.code}")
                 code = 1
                 continue
             raise

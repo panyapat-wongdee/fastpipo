@@ -33,7 +33,7 @@ Status: **0.16.0 (unreleased), early.** The API may change before 1.0.
   [Performance](#performance).
 - Since 0.7 (unreleased), `fpp.Preprocessor` prepares input for any model family and maps boxes back to the original image
   ([Preprocessing](#preprocessing)). Speed is a by-product: 2.6× to 7.9× faster than the usual NumPy chain and 1.3× to 2.1× faster than
-  `cv2.dnn.blobFromImages` on a plain resize ([measured](https://github.com/panyapat-wongdee/fastpipo/blob/main/benchmarks/results/v0.7/README.md)).
+  `cv2.dnn.blobFromImages` on a plain resize ([measured](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.7/README.md)).
 
 ## The problem
 
@@ -161,7 +161,7 @@ tiles = fpp.tile_grid(image.shape[:2], (512, 384), overlap_px=(100, 80), order="
 Call `with_full_image()` only for more than one tile: SAHI skips its full-image pass when there is a
 single slice, and `InferenceSlicer` has no full-image pass at all. Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
 HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's automatic resolution. Tile cutting
-takes about 0.1 to 0.3 ms per image; it is not where the time goes (`benchmarks/results/v0.2/`).
+takes about 0.1 to 0.3 ms per image; it is not where the time goes ([`benchmarks/results/v0.2/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.2/)).
 
 ### 2. SAHI drop-in classes
 
@@ -397,12 +397,12 @@ Known differences from the references:
 - Metadata from `fpp.ResizeCrop` raises in the mask decoders unless `outside=` is given (the cut-off pixels are unknown; the fill is FastPiPo's own rule, there is no reference, see `docs/semantics.md`).
 - `fpp.box_iou` and `fpp.mask_iou` follow supervision, not torchvision (`torchvision.ops.box_iou` rounds differently); `box_iou` on `(N, 8)` raises (use `reshape(-1, 4, 2)`), and inverted HBB boxes count as zero area.
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
-- Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks: 5,000 masks spread over a 1080p image take 0.15 to 0.26 s, 5,000 packed into 300×300 pixels take up to 1.9 s (`benchmarks/results/v0.8/README.md`).
+- Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks: 5,000 masks spread over a 1080p image take 0.15 to 0.26 s, 5,000 packed into 300×300 pixels take up to 1.9 s ([`benchmarks/results/v0.8/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.8/README.md)).
 - `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280×1280 is about 1 GB); nothing is stored at the original size.
 
 Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
 not faster (the SAHI drop-in with masks is about 1.05×, because SAHI's polygon merge dominates; with `compact_masks=True` the
-slicer end to end is equal): `benchmarks/results/v0.8/README.md`.
+slicer end to end is equal): [`benchmarks/results/v0.8/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.8/README.md).
 
 ## Decoding raw detector outputs
 
@@ -411,7 +411,7 @@ tensors. These functions turn them into detections with the result of the traini
 arrays and without importing it. Every decoder takes batched arrays (one image is `x[None]`) and returns one
 `fpp.DetectionResult` per image: `boxes`, `scores`, `class_ids`, `index` (the source row: anchor, query or proposal) and
 `extra` (the extra channels of a YOLO row, such as mask coefficients or pose values). Speed is a by-product
-(`benchmarks/results/v0.13/README.md`); the gate is equality with the reference.
+([`benchmarks/results/v0.13/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.13/README.md)); the gate is equality with the reference.
 
 ```python
 import fastpipo as fpp
@@ -460,7 +460,7 @@ keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5,
 ## Keypoints and pose
 
 OKS NMS and soft OKS NMS equal to mmpose 1.3.2 (`oks_nms`, `soft_oks_nms`), keypoints carried through the merge functions, and
-the decoders of pose models. Speed is a by-product (`benchmarks/results/v0.14/README.md`); the gate is equality with the reference.
+the decoders of pose models. Speed is a by-product ([`benchmarks/results/v0.14/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.14/README.md)); the gate is equality with the reference.
 
 ```python
 import fastpipo as fpp
@@ -499,7 +499,7 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
   the reference), the threshold compares as float32, and tied scores are processed in descending index order (mmpose's own order with
   ties depends on the NumPy build).
 - A person cut by a tile border has a partial skeleton whose OKS against the full one can stay under the threshold, so both
-  survive; the seam measurement in `benchmarks/results/v0.14/README.md` counts how often on synthetic skeletons.
+  survive; the seam measurement in [`benchmarks/results/v0.14/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.14/README.md) counts how often on synthetic skeletons.
 - Equality: OKS NMS `keep` equals mmpose's (cases with an OKS within 1e-6 of the threshold are counted as ambiguous; none occurred
   in the goldens); soft OKS kept scores agreed within 6.25 float32 ulp in the goldens (bound 8; NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore); YOLO-pose keypoints equal
   `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the
@@ -509,7 +509,7 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
 ## Top-down pose and RTMO
 
 Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose (SimCC), ViTPose and RTMO, each equal to its
-reference (rtmlib 0.0.16, transformers 5.26). Speed is a by-product (`benchmarks/results/v0.15/README.md`); the gate is equality.
+reference (rtmlib 0.0.16, transformers 5.26). Speed is a by-product ([`benchmarks/results/v0.15/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.15/README.md)); the gate is equality.
 The crop pixels come from `cv2.warpAffine`: install `opencv-python` or `opencv-python-headless` (FastPiPo does not depend on it). rtmlib's
 `model_input_size` is `(w, h)`; FastPiPo's `input_size` is `(h, w)`.
 
@@ -536,7 +536,7 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - Joints at location -1 (score <= 0) are decoded inside each box, so a result never depends on the other boxes of the call; transformers
   called with several boxes differs for those joints only (`docs/semantics.md`). `decode_rtmo` returns no rows where rtmlib returns one zero row.
 - Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop; the input path, the transformers ViTPose rule and RTMO are faster
-  (`benchmarks/results/v0.15/README.md`, level 3 not measured).
+  ([`benchmarks/results/v0.15/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.15/README.md), level 3 not measured).
 
 ## Ultralytics tiling
 
@@ -557,7 +557,7 @@ depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # se
   constructed near-threshold pairs, none in 72 random scenes); `fpp.merge_tiles` follows the CPU kernel.
 - **There is no `model.predict` adapter, on purpose.** FastPiPo had one during development (it replaced `ultralytics.utils.ops.merge_tiles` and returned identical results) and it was removed before release: on
   VisDrone mosaics of 3840 x 2160 and 5760 x 3240 with real detections, Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s `predict`, and swapping it gave 0.97x to 1.02x end to end
-  (`benchmarks/results/v0.16/README.md`). The test suite keeps the adapter as a shim to prove equality through the real `predict`, `val` and tracking paths.
+  ([`benchmarks/results/v0.16/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.16/README.md)). The test suite keeps the adapter as a shim to prove equality through the real `predict`, `val` and tracking paths.
 - The merge is much cheaper in FastPiPo (30 to 65 times on synthetic scenes where 12 to 14 % of the boxes are cut by a window edge: 1.6 ms against 94 ms at 1,600 rows), but that only matters if you merge many such rows yourself.
 - `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees with torch's mean up to the last bits.
 
@@ -609,8 +609,8 @@ inside `get_sliced_prediction`.
 > which benchmark reproduces each number below). Every number is measured again on the final reference versions in v0.19.
 
 Measured on one shared machine (Xeon Gold 5218, single-threaded, GPU0 for the model), against
-SAHI 0.14.1 with its numba backend and supervision 0.32.3. Details, setup and caveats: `benchmarks/results/spike_day2/README.md`
-and `benchmarks/results/v0.1/README.md`.
+SAHI 0.14.1 with its numba backend and supervision 0.32.3. Details, setup and caveats: [`benchmarks/results/spike_day2/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/spike_day2/README.md)
+and [`benchmarks/results/v0.1/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.1/README.md).
 
 | Measurement | Result |
 | --- | --- |
@@ -624,7 +624,7 @@ and `benchmarks/results/v0.1/README.md`.
 | Same, sparse images (148 and 457 boxes) | 1.01× to 1.47× |
 
 Oriented boxes (v0.3), against supervision 0.32.3's oriented-box filters, `yolo26n-obb` on DOTA
-images, imgsz 640, batch 8, threshold 0.5, IoU (`benchmarks/results/v0.3/README.md`):
+images, imgsz 640, batch 8, threshold 0.5, IoU ([`benchmarks/results/v0.3/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.3/README.md)):
 
 | Measurement | Result |
 | --- | --- |
@@ -639,10 +639,10 @@ for benchmarks and not redistributed. Dataset: Xia et al., "DOTA: A Large-Scale 
 Detection in Aerial Images", CVPR 2018. One dense image contains tied confidences, where supervision's
 unstable sort and FastPiPo's deterministic rule give different NMM output; with the tie broken the
 output is bit-identical. These numbers were measured on torch 2.11.0, the newest that runs on the
-benchmark machine's driver (see `benchmarks/results/v0.3/README.md`).
+benchmark machine's driver (see [`benchmarks/results/v0.3/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.3/README.md)).
 
 Soft-NMS and weighted box fusion (v0.4), against ensemble-boxes 1.0.11 and supervision 0.32.3
-(`benchmarks/results/v0.4/README.md`; synthetic boxes for the first two rows, 3 models, 500 to
+([`benchmarks/results/v0.4/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.4/README.md); synthetic boxes for the first two rows, 3 models, 500 to
 20,000 boxes; the last three rows use `visdrone-yolo26n` on the 8 densest VisDrone val images):
 
 | Measurement | Result |
@@ -659,7 +659,7 @@ depends on the box count and on how slow inference is. The speedup is in the pos
 does not make the model faster.
 
 Rotated and quadrangle fusion and oriented soft-NMS (v0.5), against ensemble-boxes 1.0.11 and
-supervision 0.32.3 (`benchmarks/results/v0.5/README.md`; synthetic boxes for the first three rows,
+supervision 0.32.3 ([`benchmarks/results/v0.5/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.5/README.md); synthetic boxes for the first three rows,
 3 models; the last three rows use `yolo26n-obb` on the 6 densest DOTA-v1.0 val images):
 
 | Measurement | Result |
@@ -673,7 +673,7 @@ supervision 0.32.3 (`benchmarks/results/v0.5/README.md`; synthetic boxes for the
 About half of FastPiPo's fusion time is NumPy (`np.cos`, `np.arctan2` and a BLAS call per join), kept in
 NumPy so that the results match the reference bit for bit.
 
-3D and 1D fusion (v0.6), against ensemble-boxes 1.0.11 (`benchmarks/results/v0.6/README.md`; synthetic boxes for the
+3D and 1D fusion (v0.6), against ensemble-boxes 1.0.11 ([`benchmarks/results/v0.6/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.6/README.md); synthetic boxes for the
 first two rows, 3 models; the last rows use public models):
 
 | Measurement | Result |

@@ -125,3 +125,27 @@ def test_case_pairs_are_recorded_by_the_runner(tmp_path):
         runner.run_benchmarks([reg["toy.paired"]], out_dir=tmp_path / "run", mode="smoke", device="cpu", cli_params={})
     case = json.loads((tmp_path / "run" / "toy.paired.json").read_text())["cases"][0]
     assert case["pairs"] == {"fpp_x": "ref_x"}
+
+
+def test_page_and_data_files_are_utf8_whatever_the_locale(tmp_path):
+    """The page has × and †: on Windows the locale encoding would write another file than CI compares with."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    code = ("import sys; from pathlib import Path; from benchmarks.harness import page, data_md; "
+            "run = Path(sys.argv[1]); page.write(run / 'page.md', [run / 'r1']); "
+            "data_md.write(run / 'data.md', {}); print('written')")
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C", "PYTHONPATH": str(root)}
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path)], capture_output=True, text=True, env=env)
+    assert done.returncode == 0, done.stderr[-600:]
+    assert "×".encode("utf-8") in (tmp_path / "page.md").read_bytes()
+    assert page.check(tmp_path / "page.md", [tmp_path / "r1"])
+
+
+def test_page_says_that_ratios_in_notes_are_older_numbers():
+    text = page.render_page([])
+    assert "before v0.17" in text and "notes" in text.lower()

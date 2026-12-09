@@ -13,8 +13,8 @@ bit, no API and no dependency (`numpy>=1.26`) changed.
   globs, `--smoke`, `--device`, `--param KEY=VALUE`), `page` and `data`. A benchmark is one `@benchmark` function in the file
   of its feature under `benchmarks/suites/` (merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks,
   keypoints, top_down, ultralytics); 40 benchmarks, each with its level (kernel, postprocess, end to end), what it needs and
-  the notes that state where its number stops holding. FastPiPo is compared with the reference before it is timed; a
-  mismatch exits non-zero. The timing protocol (interleaved variants, median and p95, garbage collector off in the timed call,
+  the notes that state where its number stops holding. FastPiPo is compared with the reference before it is timed where the benchmark can compare
+  (a case that cannot says `unchecked`; the golden tests are its gate); a mismatch exits non-zero. The timing protocol (interleaved variants, median and p95, garbage collector off in the timed call,
   warmed-up SAHI numba baseline) is the one of the original scripts.
 - **A catalogue of every input:** `benchmarks/DATA.md` (generated) lists each dataset, model, checkpoint and clone with
   source, version, license, citation and sha256; academic-use and AGPL-3.0 terms are stated. `run.py fetch` shows them,

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 Level = Literal["kernel", "postprocess", "end_to_end"]
+_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 LEVELS = ("kernel", "postprocess", "end_to_end")
 
 
@@ -30,6 +32,10 @@ class Case:
     pairs: dict[str, str | list[str]] = field(default_factory=dict)  # FastPiPo variant -> its reference, for the ratio on the page
     repeats: int | None = None  # overrides the benchmark's repeats for this case (slow references run fewer)
     warmup: int | None = None
+
+    def __post_init__(self):
+        if not self.name:
+            raise ValueError("a case needs a name (it is how the page and the equality message name it)")
 
 
 @dataclass
@@ -66,6 +72,8 @@ def benchmark(*, name, level, needs=("cpu",), suites=("full",), params=None, qui
     ``needs`` holds ``"cpu"``, ``"gpu"`` and catalogue ids. The quick suite is for CPU-only benchmarks with no
     catalogue input, so it runs anywhere with ``requirements-quick.txt``. Every benchmark is in the full suite.
     """
+    if not _NAME.match(name):
+        raise ValueError(f"benchmark name {name!r} must look like <suite>.<what>.<input>: lower case, digits, _ and . only")
     if level not in LEVELS:
         raise ValueError(f"{name}: level must be one of {LEVELS}, got {level!r}")
     needs = tuple(needs)

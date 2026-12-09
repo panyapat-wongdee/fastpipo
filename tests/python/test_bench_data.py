@@ -356,3 +356,47 @@ def test_image_path_finds_dataset_images_and_mosaics(tmp_path):
     assert builders.image_path(inputs_, {"source": "visdrone-mosaic-2x2", "stem": "visdrone_mosaic_2x2"}) == mosaic / "mosaic.jpg"
     with pytest.raises(FileNotFoundError, match="nope"):
         builders.image_path(inputs_, {"source": "visdrone-det-val", "stem": "nope"})
+
+
+def test_fetch_all_goes_on_after_one_checksum_mismatch(server, cache, capsys, monkeypatch):
+    from benchmarks.harness import catalogue as cat_module
+
+    cat = {"bad": _toy(server, id="bad", sha256="0" * 64), "good": _toy(server, id="good")}
+    monkeypatch.setattr(cat_module, "CATALOGUE", cat)
+    code = fetch.main([], all_sources=True, accept_license=True)
+    out = capsys.readouterr().out
+    assert code == 1 and "ok   good" in out and "checksum mismatch for bad" in out
+    assert inputs.available("good") and not inputs.available("bad")
+
+
+def test_fetch_rejects_symlink_and_hardlink_members_of_a_tar(cache):
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        info = tarfile.TarInfo("link")
+        info.type = tarfile.SYMTYPE
+        info.linkname = "/etc/passwd"
+        t.addfile(info)
+    data = buf.getvalue()
+    srv = _Server({"/x.tar.gz": data})
+    try:
+        cat = {"x": _toy(srv, id="x", url=srv.url("x.tar.gz"), sha256=_sha(data), unpack="tar.gz")}
+        with pytest.raises(SystemExit, match="unsafe"):
+            fetch.fetch("x", accept_license=True, interactive=False, catalogue=cat)
+        assert not (cache / "x" / ".ok").exists() and not (cache / "x" / "link").exists()
+    finally:
+        srv.close()
+
+
+def test_downloads_have_a_timeout(server, cache, monkeypatch):
+    seen = {}
+    real = fetch.urllib.request.urlopen
+
+    def spy(url, *args, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        return real(url, *args, **kwargs)
+
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", spy)
+    fetch.fetch("toy", accept_license=True, interactive=False, catalogue={"toy": _toy(server)})
+    assert seen["timeout"] and seen["timeout"] > 0

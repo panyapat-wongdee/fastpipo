@@ -3,6 +3,8 @@ tied scores compared as sets of rows (the references order ties with an unstable
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 
 LIMIT_S = 60.0  # a reference call slower than this is skipped for that size
@@ -41,6 +43,8 @@ def repeats_for(seconds, requested):
 
 
 def available_gb():
+    """Free memory in GB: /proc/meminfo on Linux, ``sysconf`` where it has the page counts, else unknown (``inf``, so a
+    memory guard never skips a case on a host where the amount cannot be read)."""
     try:
         with open("/proc/meminfo") as f:
             for line in f:
@@ -48,7 +52,10 @@ def available_gb():
                     return int(line.split()[1]) / 1e6
     except OSError:
         pass
-    return 0.0
+    try:
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1e9
+    except (AttributeError, ValueError, OSError):
+        return float("inf")
 
 
 def break_ties(lists):

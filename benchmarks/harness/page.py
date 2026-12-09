@@ -22,7 +22,9 @@ processes unless stated) and are **not final**: one machine, one small set of mo
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
 counts of the references are in each run header. Inputs and their licenses: [`../DATA.md`](../DATA.md). A `†` marks a case
-whose p95 is more than three times its median (a noisy measurement).
+whose p95 is more than three times its median (a noisy measurement). The ratios quoted inside a benchmark's notes (the
+sentence under its table) are numbers from the measurements made before v0.17 and are replaced by those of a full run in
+v0.19; the table is what this run measured.
 
 Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten minutes, no downloads) or `--suite full`
 (needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
@@ -115,7 +117,7 @@ def render_page(run_dirs) -> str:
     if not run_dirs:
         return "\n".join(lines + _registered()) + "\n"
     for d in run_dirs:
-        run = json.loads((d / "run.json").read_text())
+        run = json.loads((d / "run.json").read_text(encoding="utf-8"))
         smoke = run["mode"] == "smoke"
         lines += ["", f"## Run `{d.name}`", ""]
         if smoke:
@@ -123,16 +125,16 @@ def render_page(run_dirs) -> str:
                       "checks are shown.**", ""]
         lines += _machine(run)
         for entry in sorted(run["benchmarks"], key=lambda b: b["name"]):
-            lines += _benchmark_section(json.loads((d / f"{entry['name']}.json").read_text()), smoke)
+            lines += _benchmark_section(json.loads((d / f"{entry['name']}.json").read_text(encoding="utf-8")), smoke)
     return "\n".join(lines) + "\n"
 
 
 def check(path, run_dirs) -> bool:
     path = Path(path)
-    return path.is_file() and path.read_text() == render_page(run_dirs)
+    return path.is_file() and path.read_text(encoding="utf-8") == render_page(run_dirs)
 
 
 def write(path, run_dirs) -> Path:
     path = Path(path)
-    path.write_text(render_page(run_dirs))
+    path.write_text(render_page(run_dirs), encoding="utf-8")
     return path

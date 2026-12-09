@@ -81,7 +81,7 @@ These do not use `merge()`. Each has a C++ part for pair search and sequential l
 
 `EnvelopeIndex` is a dynamic multi-level grid over cluster envelopes. The envelope of a cluster is the union of every box it has held and its fused box, so it only grows, and a re-insertion happens only when its cell range or level changes. A query returns every cluster whose envelope shares positive area with the box, a superset of the clusters a fused box can match with an overlap above a non-negative threshold. Identical boxes never move the fused box, so 5,000 duplicates stay one cluster in one cell.
 
-Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.exp` of a slice equals the same elements of a whole-array call, NumPy sums reduce in a fixed order that the C++ loops follow, and the float32-by-float64 division follows the installed NumPy version (a flag set at import).
+Exactness rests on three measured facts ([`benchmarks/results/v0.4_step0/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.4_step0/)): `np.exp` of a slice equals the same elements of a whole-array call, NumPy sums reduce in a fixed order that the C++ loops follow, and the float32-by-float64 division follows the installed NumPy version (a flag set at import).
 
 ## Oriented soft-NMS and fusion (v0.5)
 
@@ -93,9 +93,9 @@ Exactness rests on three measured facts (`benchmarks/results/v0.4_step0/`): `np.
 | The per-box loop and every NumPy call between the C++ steps (alignment, `rotated_box_corners`, `order_quadrangle`, `np.hypot`), batched per-input precompute with a first-use equality check | `python/fastpipo/_oriented_fusion.py` |
 | Prefilters (clamp, normalize, zero-area skip, warnings), weights, public functions | `python/fastpipo/ensemble_boxes.py` |
 
-The fusion state is driven one row at a time (`step`, `join_rotated` or `join_quad`, `set_geometry`) because the reference's `np.cos`, `np.sin`, `np.log`, `np.arctan2` and a BLAS `dot` sit between the steps and differ from libm and from fused multiply-adds in the last bits. Measured (`benchmarks/results/v0.5/`): about half of the FastPiPo time at 10,000 boxes is these NumPy calls.
+The fusion state is driven one row at a time (`step`, `join_rotated` or `join_quad`, `set_geometry`) because the reference's `np.cos`, `np.sin`, `np.log`, `np.arctan2` and a BLAS `dot` sit between the steps and differ from libm and from fused multiply-adds in the last bits. Measured ([`benchmarks/results/v0.5/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.5/)): about half of the FastPiPo time at 10,000 boxes is these NumPy calls.
 
-Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): batched `np.matmul` equals the reference's `dot`; `np.sum` of 8 values adds `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; Python's `%` is floored with a `+0.0` zero remainder; supervision's oriented IoU matrix takes the earlier-ranked box as subject.
+Exactness rests on probes ([`benchmarks/results/v0.5_step0/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.5_step0/), also run in CI): batched `np.matmul` equals the reference's `dot`; `np.sum` of 8 values adds `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; Python's `%` is floored with a `+0.0` zero remainder; supervision's oriented IoU matrix takes the earlier-ranked box as subject.
 
 ## 3D and 1D fusion (v0.6)
 
@@ -107,7 +107,7 @@ Exactness rests on probes (`benchmarks/results/v0.5_step0/`, also run in CI): ba
 | Vectorized prefilters (swap, clamp, zero-size skip, warnings in the reference's order) and the two drop-in functions | `python/fastpipo/ensemble_boxes.py` (`_prefilter_axes`) |
 | Dispatch on `(N, 2)` and `(N, 2, 3)`, `semantics=None` | `python/fastpipo/_fusion.py` (`weighted_boxes_fusion`) |
 
-One C++ call per function clusters every label (the v0.4 design: neither reference uses a transcendental function or BLAS, so nothing has to stay in NumPy between the steps). The v0.4 `eb_fuse` is not touched. The exact rules and the probes behind them are in `docs/semantics.md` ("v0.6 reference rules") and `benchmarks/results/v0.6_step0/`.
+One C++ call per function clusters every label (the v0.4 design: neither reference uses a transcendental function or BLAS, so nothing has to stay in NumPy between the steps). The v0.4 `eb_fuse` is not touched. The exact rules and the probes behind them are in `docs/semantics.md` ("v0.6 reference rules") and [`benchmarks/results/v0.6_step0/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.6_step0/).
 
 ## Classification and masks (v0.8)
 

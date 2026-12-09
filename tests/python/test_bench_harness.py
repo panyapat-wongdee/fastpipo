@@ -92,3 +92,23 @@ def test_rtmlib_reference_reads_the_wheel_from_the_cache(monkeypatch, tmp_path):
     monkeypatch.setenv("FASTPIPO_BENCH_DATA", str(tmp_path))
     monkeypatch.setattr(rtmlib_reference, "_cached", None)
     assert rtmlib_reference.load().rtmpose is not None
+
+
+def test_available_memory_is_unknown_not_zero_without_proc_meminfo(monkeypatch):
+    """A host without /proc/meminfo (macOS, Windows) must not make every memory-guarded reference look infeasible."""
+    import builtins
+    import math
+
+    from benchmarks.harness import compare
+
+    real_open = builtins.open
+
+    def fake_open(path, *args, **kwargs):
+        if str(path) == "/proc/meminfo":
+            raise OSError("no meminfo")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fake_open)
+    monkeypatch.delattr(os, "sysconf", raising=False)
+    value = compare.available_gb()
+    assert value > 0.0 and (math.isinf(value) or value > 1.0)

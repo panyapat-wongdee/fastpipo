@@ -59,10 +59,10 @@ def render(catalogue=None) -> str:
 def check(path, catalogue=None) -> bool:
     """True when the file at ``path`` equals the rendered text."""
     path = Path(path)
-    return path.is_file() and path.read_text() == render(catalogue)
+    return path.is_file() and path.read_text(encoding="utf-8") == render(catalogue)
 
 
 def write(path, catalogue=None) -> Path:
     path = Path(path)
-    path.write_text(render(catalogue))
+    path.write_text(render(catalogue), encoding="utf-8")
     return path

@@ -294,3 +294,72 @@ def test_a_single_value_override_of_a_list_parameter_stays_a_list(reg):
     assert got["sizes"] == (1000,) and got["shapes"] == ("9x9",) and got["repeats"] == 2
     got = runner.effective_params(reg["toy.lists"], "full", {"sizes": (1, 2)})
     assert got["sizes"] == (1, 2)
+
+
+def test_smoke_runs_every_case_once_even_when_a_case_asks_for_more(reg, tmp_path):
+    @benchmark(name="toy.stubborn", level="kernel", params={"repeats": 9})
+    def stubborn(ctx):
+        case = _toy_case()
+        case.repeats, case.warmup = 5, 3
+        return [case]
+
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.stubborn"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    case = json.loads((out / "toy.stubborn.json").read_text())["cases"][0]
+    assert case["stats"]["fastpipo"]["n"] == 1 and case["repeats"] == 1 and case["warmup"] == 0
+
+
+def test_an_unknown_param_key_is_an_error(reg):
+    @benchmark(name="toy.p", level="kernel", params={"repeats": 3})
+    def p(ctx):
+        return []
+
+    with pytest.raises(SystemExit, match="unknown parameter 'repeat'.*repeats"):
+        runner.check_cli_params([reg["toy.p"]], {"repeat": 2})
+    runner.check_cli_params([reg["toy.p"]], {"repeats": 2})
+
+
+def test_benchmark_names_are_file_names_and_cases_have_names(reg):
+    for bad in ("", "a/b", "a b", "../x", "UPPER.case"):
+        with pytest.raises(ValueError, match="name"):
+
+            @benchmark(name=bad, level="kernel")
+            def bad_one(ctx):
+                return []
+
+    with pytest.raises(ValueError, match="name"):
+        Case("", {}, {})
+
+
+def test_two_runs_racing_for_one_out_dir_get_a_message_not_a_traceback(reg, tmp_path, monkeypatch):
+    @benchmark(name="toy.r", level="kernel")
+    def r(ctx):
+        return [_toy_case()]
+
+    out = tmp_path / "run"
+    out.mkdir()
+    monkeypatch.setattr(Path, "exists", lambda self: False)  # the check passed, then the other run made the directory
+    with pytest.raises(SystemExit, match="exists"):
+        runner.run_benchmarks([reg["toy.r"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+
+
+def test_every_need_of_every_benchmark_is_a_known_input():
+    """A typo in `needs` would skip the benchmark silently with a fetch hint for an id `fetch` rejects."""
+    from benchmarks.harness.catalogue import CATALOGUE
+
+    runner.load_suites()
+    unknown = {(b.name, n) for b in registry.REGISTRY.values() for n in b.needs if n not in ("cpu", "gpu", *CATALOGUE)}
+    assert not unknown, sorted(unknown)
+
+
+def test_the_readme_claim_table_names_only_registered_benchmarks():
+    """benchmarks/README.md is the checklist the v0.19 measurement works from: its benchmark names must run."""
+    import re
+
+    runner.load_suites()
+    text = (ROOT / "benchmarks" / "README.md").read_text()
+    claims = text.split("## Claims and where they are measured", 1)[1]
+    names = set(re.findall(r"`((?:merge|tiling|obb|fusion|preprocess|masks|keypoints|top_down|ultralytics)\.[a-z0-9_.]+)`", claims))
+    assert names, "the claim table names no benchmark"
+    missing = sorted(n for n in names if n not in registry.REGISTRY)
+    assert not missing, missing

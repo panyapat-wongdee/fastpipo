@@ -78,6 +78,14 @@ def effective_params(bench: Benchmark, mode: str, cli_params: dict) -> dict:
     return params
 
 
+def check_cli_params(selected, cli_params) -> None:
+    """Every ``--param`` key must be a parameter of at least one selected benchmark (a typo would be ignored silently)."""
+    known = {k for b in selected for d in (b.params, b.quick_params, b.smoke_params) for k in d}
+    for key in cli_params:
+        if key not in known:
+            raise SystemExit(f"unknown parameter {key!r}; the selected benchmarks take: {', '.join(sorted(known)) or 'none'}")
+
+
 def default_out_dir(root: Path, mode: str) -> Path:
     import hashlib
     import socket
@@ -103,6 +111,8 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
     for case in bench.fn(ctx):
         warmup = int(case.warmup if case.warmup is not None else ctx.params.get("warmup", 2))
         repeats = int(case.repeats if case.repeats is not None else ctx.params.get("repeats", 11))
+        if ctx.smoke:  # a smoke run is every case once, whatever a case asks for
+            warmup, repeats = 0, 1
         entry = {"name": case.name, "config": case.config, "repeats": repeats, "warmup": warmup}
         if case.pairs:
             entry["pairs"] = dict(case.pairs)
@@ -134,9 +144,13 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params) -> int:
     """Run ``selected`` and write ``out_dir/run.json`` and one JSON per benchmark. Returns the exit code (1 on a
     reference mismatch or an error, 0 otherwise; a skipped benchmark is not an error)."""
     out_dir = Path(out_dir)
+    check_cli_params(selected, cli_params)
     if out_dir.exists():
         raise SystemExit(f"{out_dir} exists; choose another --out")
-    out_dir.mkdir(parents=True)
+    try:
+        out_dir.mkdir(parents=True)
+    except FileExistsError:  # another run made it between the check and here
+        raise SystemExit(f"{out_dir} exists; choose another --out") from None
     inputs.DEVICE = device
     code = 0
     ran, skipped, errors, used = [], [], [], []

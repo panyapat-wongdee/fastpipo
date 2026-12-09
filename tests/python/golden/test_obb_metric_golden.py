@@ -10,7 +10,7 @@ from supervision.detection.utils.iou_and_nms import (  # noqa: E402
     oriented_box_iou_batch,
 )
 
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402
 
 METRICS = {0: OverlapMetric.IOU, 1: OverlapMetric.IOS}

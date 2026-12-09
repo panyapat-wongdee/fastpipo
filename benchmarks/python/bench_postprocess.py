@@ -46,7 +46,7 @@ SAHI_FULL = ("sahi_numba_full", "sahi_numpy_full", "sahi_auto_full")
 
 
 def synthetic_case(set_name, n, seed=1, metric=METRIC, semantics="sahi"):
-    from benchmarks import datasets
+    from benchmarks.harness import synthetic as datasets
 
     arr = getattr(datasets, set_name)(n, seed=seed)
     if semantics == "supervision":
@@ -192,7 +192,7 @@ def method_case(kind, builder_args, args):
     if builder_args[0] == "real":
         case = real_case(builder_args[1])
         if kind == "supervision":
-            from benchmarks import datasets
+            from benchmarks.harness import synthetic as datasets
 
             case["arr"] = datasets.distinct_scores(case["arr"], seed=2)
         return case

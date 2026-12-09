@@ -1,0 +1,64 @@
+"""The benchmark harness (benchmarks/harness): timing protocol and environment record."""
+
+import builtins
+import os
+
+import numpy as np
+import pytest
+
+from benchmarks.harness import report, timing
+
+
+def test_env_info_portable(monkeypatch):
+    """Windows has no os.getloadavg and no /proc/cpuinfo; the record must not raise."""
+
+    def no_loadavg():
+        raise OSError("no load average")
+
+    monkeypatch.setattr(os, "getloadavg", no_loadavg, raising=False)
+    real_open = builtins.open
+
+    def fake_open(path, *args, **kwargs):
+        if str(path) == "/proc/cpuinfo":
+            raise OSError("no cpuinfo")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fake_open)
+    info = report.env_info()
+    assert info["loadavg"] is None
+    assert info["cpu"] is None or isinstance(info["cpu"], str)
+    assert "os" in info and "fastpipo_version" in info
+
+
+def test_env_info_without_getloadavg_attribute(monkeypatch):
+    monkeypatch.delattr(os, "getloadavg", raising=False)
+    assert report.env_info()["loadavg"] is None
+
+
+def test_interleaved_rotation():
+    calls = []
+    variants = {n: (lambda n=n: calls.append(n)) for n in "ABC"}
+    samples = timing.interleaved(variants, warmup=2, repeats=3)
+    assert calls[:6] == ["A", "B", "C", "A", "B", "C"]  # the warm-ups keep the declared order
+    assert calls[6:] == ["A", "B", "C", "B", "C", "A", "C", "A", "B"]
+    assert {k: len(v) for k, v in samples.items()} == {"A": 3, "B": 3, "C": 3}
+
+
+def test_summarize_noisy():
+    quiet = timing.summarize([1.0, 1.0, 1.0, 1.1])
+    noisy = timing.summarize([1.0, 1.0, 1.0, 10.0])
+    assert quiet["noisy"] is False
+    assert noisy["noisy"] is True
+    assert noisy["median_ms"] == 1.0 and noisy["n"] == 4
+
+
+def test_write_and_read_json(tmp_path):
+    path = report.write_json({"a": np.float32(1.5), "b": [1, 2]}, tmp_path / "sub" / "r.json")
+    assert report.read_json(path) == {"a": 1.5, "b": [1, 2]}
+
+
+def test_guarded_warmup_reports_slow_call():
+    ok, seconds, reason = timing.guarded_warmup(lambda: None, limit_s=60.0)
+    assert ok and reason == "" and seconds >= 0.0
+    ok, _, reason = timing.guarded_warmup(lambda: None, limit_s=-1.0)
+    assert not ok and "warm-up" in reason

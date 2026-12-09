@@ -325,7 +325,7 @@ def part_iou(report, args):
     from supervision.detection.compact_mask import CompactMask
     from supervision.detection.utils import iou_and_nms as ian
 
-    from benchmarks.datasets import synthetic
+    from benchmarks.harness import synthetic
     from fastpipo import supervision as fsv
 
     om = ian.OverlapMetric.IOU

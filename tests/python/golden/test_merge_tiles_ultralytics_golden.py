@@ -13,7 +13,7 @@ tile_windows = pytest.importorskip("ultralytics.data.utils").tile_windows
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fastpipo as fpp  # noqa: E402
-import ultralytics_tiles_reference as utr  # noqa: E402
+from benchmarks.harness import ultralytics_payloads as utr  # noqa: E402
 
 CASES = [((700, 1000), 320, 0.2), ((700, 1000), 320, 0.5), ((2160, 3840), 640, 0.2), ((1100, 1500), 640, 0.5)]
 

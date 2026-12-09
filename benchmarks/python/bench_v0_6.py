@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fastpipo as fpp  # noqa: E402
 from bench_common import guarded_warmup, interleaved, start_report, summarize, write_report  # noqa: E402
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402
 from fastpipo import ensemble_boxes as fpp_eb  # noqa: E402
 from fastpipo._fusion import _F32_DIVISION  # noqa: E402

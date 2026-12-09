@@ -1,7 +1,7 @@
 """NMM with recheck_match=False vs SAHI's NMMPostprocess under the rule of SAHI PR #1524.
 
 The reference is SAHI 0.14.1's own NMMPostprocess with ``has_match`` patched to always match,
-which is the only change the PR makes (see ``bench_common.sahi_nmm_pr1524``).
+which is the only change the PR makes (see ``references.sahi_nmm_pr1524``).
 """
 
 import numpy as np

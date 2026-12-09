@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("sahi")
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks.datasets import clustered, mixed_scale  # noqa: E402
+from benchmarks.harness.synthetic import clustered, mixed_scale  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
 from test_greedy_nmm_sahi import compare  # noqa: E402

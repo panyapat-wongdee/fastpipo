@@ -4,13 +4,10 @@ import logging
 import subprocess
 import sys
 import types
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "golden"))
-
-import ultralytics_shim as fpu  # noqa: E402
+from benchmarks.harness import ultralytics_shim as fpu  # noqa: E402
 
 
 @pytest.fixture

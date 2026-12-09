@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("sahi")
 
-from benchmarks.datasets import seam, uniform  # noqa: E402
+from benchmarks.harness.synthetic import seam, uniform  # noqa: E402
 from sahi.prediction import ObjectPrediction  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402

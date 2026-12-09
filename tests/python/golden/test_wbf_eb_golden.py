@@ -5,8 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks"))
-from datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 
 import fastpipo as fpp  # noqa: E402
 from ensemble_reference import assert_same_modulo_ties  # noqa: E402

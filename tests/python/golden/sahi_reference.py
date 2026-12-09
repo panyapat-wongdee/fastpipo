@@ -1,11 +1,6 @@
-"""Golden-test helpers. The implementation lives in benchmarks/python/bench_common.py."""
+"""Golden-test helpers. The implementation lives in benchmarks/harness/references.py."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks" / "python"))
-
-from bench_common import (  # noqa: E402,F401
+from benchmarks.harness.references import (  # noqa: E402,F401
     EPS,
     _metric,
     _same_bucket_pairs,

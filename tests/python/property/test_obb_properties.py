@@ -8,7 +8,7 @@ from hypothesis import given, strategies as st  # noqa: E402
 
 import fastpipo as fpp  # noqa: E402
 from fastpipo import _api  # noqa: E402
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 
 
 @st.composite

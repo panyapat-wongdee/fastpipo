@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks import datasets  # noqa: E402
+from benchmarks.harness import synthetic as datasets  # noqa: E402
 
 SYNTHETIC = ("uniform", "seam", "clustered", "mixed_scale")
 

@@ -35,9 +35,9 @@ sys.path.insert(0, str(ROOT / "tests" / "python" / "golden"))
 
 import fastpipo as fpp  # noqa: E402
 from bench_common import interleaved, start_report, summarize, write_report  # noqa: E402
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402
-import ultralytics_shim as fpu  # noqa: E402  (the shim moved to tests/python/golden when the adapter left the package)
+from benchmarks.harness import ultralytics_shim as fpu  # noqa: E402  (the shim moved to tests/python/golden when the adapter left the package)
 
 SHAPE, TILE = (2160, 3840), 640
 
@@ -60,7 +60,7 @@ def objects_of(name, n):
 
 
 def scene(name, n):
-    import ultralytics_tiles_reference as utr
+    from benchmarks.harness import ultralytics_payloads as utr
     from ultralytics.data.utils import tile_windows
 
     windows = tile_windows(SHAPE, TILE, 0.2)

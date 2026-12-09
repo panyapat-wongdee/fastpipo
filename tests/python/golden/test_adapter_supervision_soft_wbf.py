@@ -13,7 +13,7 @@ from supervision.detection.utils.iou_and_nms import (  # noqa: E402
 )
 
 import fastpipo.supervision as fsv  # noqa: E402
-from benchmarks import datasets  # noqa: E402
+from benchmarks.harness import synthetic as datasets  # noqa: E402
 
 from test_adapter_supervision import assert_same, make_detections  # noqa: E402
 

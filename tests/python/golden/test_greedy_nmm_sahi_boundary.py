@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("sahi")
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks.datasets import uniform  # noqa: E402
+from benchmarks.harness.synthetic import uniform  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
 from test_greedy_nmm_sahi import _case, compare  # noqa: E402

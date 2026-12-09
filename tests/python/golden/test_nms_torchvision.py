@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import fastpipo as fpp  # noqa: E402
 import sahi_reference as ref  # noqa: E402
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 
 DATASETS = ["uniform", "seam", "clustered"]
 SIZES = [500, 2000, 5000]

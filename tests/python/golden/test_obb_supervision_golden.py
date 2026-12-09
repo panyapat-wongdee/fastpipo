@@ -12,7 +12,7 @@ from supervision.detection.utils.iou_and_nms import (  # noqa: E402
 )
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks.datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 
 METRIC = {"iou": OverlapMetric.IOU, "ios": OverlapMetric.IOS}
 CASES = [

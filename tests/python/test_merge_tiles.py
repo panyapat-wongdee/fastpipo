@@ -280,7 +280,7 @@ def test_default_semantics_unchanged():
 
 
 def _obb_tiles():
-    from benchmarks.datasets import synthetic
+    from benchmarks.harness import synthetic
 
     corners, _, classes = synthetic.obb_clustered(120, num_classes=2, image_wh=(300, 200), seed=3)
     scores = (np.random.default_rng(3).permutation(120) + 1.0) / 121.0

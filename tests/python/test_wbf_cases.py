@@ -124,8 +124,7 @@ def test_wbf_default_semantics_unchanged_for_hbb():
     import sys
     from pathlib import Path
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
-    from datasets import synthetic
+    from benchmarks.harness import synthetic
 
     b, s, l = synthetic.ensemble_lists(200, 3, seed=2)
     boxes, scores, labels = np.concatenate(b), np.concatenate(s), np.concatenate(l)

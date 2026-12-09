@@ -7,8 +7,8 @@ pytest.importorskip("sahi")
 pytest.importorskip("supervision")
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks import datasets  # noqa: E402
-from benchmarks.datasets import distinct_scores, seam, uniform  # noqa: E402
+from benchmarks.harness import synthetic as datasets  # noqa: E402
+from benchmarks.harness.synthetic import distinct_scores, seam, uniform  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
 from test_merge_tiles_sahi import IMAGE_HW, cut_into_tiles  # noqa: E402

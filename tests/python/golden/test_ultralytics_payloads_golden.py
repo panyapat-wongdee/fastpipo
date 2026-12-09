@@ -15,8 +15,8 @@ tile_windows = pytest.importorskip("ultralytics.data.utils").tile_windows
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fastpipo as fpp  # noqa: E402
-import ultralytics_shim as fpu  # noqa: E402
-import ultralytics_tiles_reference as utr  # noqa: E402
+from benchmarks.harness import ultralytics_shim as fpu  # noqa: E402
+from benchmarks.harness import ultralytics_payloads as utr  # noqa: E402
 
 
 def _copy(pls):

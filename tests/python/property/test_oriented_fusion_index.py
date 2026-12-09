@@ -7,8 +7,7 @@ from pathlib import Path
 import numpy as np
 from hypothesis import given, settings, strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "benchmarks"))
-from datasets import synthetic  # noqa: E402
+from benchmarks.harness import synthetic  # noqa: E402
 
 from fastpipo import _oriented_fusion  # noqa: E402
 

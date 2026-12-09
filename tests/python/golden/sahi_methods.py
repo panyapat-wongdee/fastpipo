@@ -12,7 +12,7 @@ import numpy as np
 
 import fastpipo as fpp
 from fastpipo import _api
-from benchmarks import datasets
+from benchmarks.harness import synthetic as datasets
 
 import sahi_reference as ref
 

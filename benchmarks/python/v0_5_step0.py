@@ -250,7 +250,7 @@ def probe_sv_operands() -> dict:
     """In `oriented_box_iou_batch(a, a)` (same object), which operand of v0.3's metric gives `[i, j]`?"""
     from supervision.detection.utils.iou_and_nms import OverlapMetric, oriented_box_iou_batch
 
-    from datasets.synthetic import obb_clustered
+    from benchmarks.harness.synthetic import obb_clustered
 
     from fastpipo import _core
 
@@ -298,7 +298,7 @@ def _best_of(function, repeats=3):
 
 
 def _timing_case(kind: str, total_boxes: int) -> dict:
-    from datasets.synthetic import ensemble_quad_lists, ensemble_rotated_lists
+    from benchmarks.harness.synthetic import ensemble_quad_lists, ensemble_rotated_lists
 
     module = _rotated() if kind == "rotated" else _quad()
     make = ensemble_rotated_lists if kind == "rotated" else ensemble_quad_lists

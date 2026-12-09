@@ -65,8 +65,7 @@ def test_oriented_fusion_cost_does_not_grow_with_the_number_of_labels():
     import sys
     from pathlib import Path
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
-    from datasets import synthetic
+    from benchmarks.harness import synthetic
 
     for make, fuse in ((synthetic.ensemble_rotated_lists, fpp_eb.weighted_boxes_fusion_rotated),
                        (synthetic.ensemble_quad_lists, fpp_eb.weighted_boxes_fusion_quadrangle)):

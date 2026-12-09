@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("sahi")
 
 import fastpipo as fpp  # noqa: E402
-from benchmarks.datasets import seam, uniform  # noqa: E402
+from benchmarks.harness.synthetic import seam, uniform  # noqa: E402
 from sahi.slicing import get_slice_bboxes  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402

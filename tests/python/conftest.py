@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-# Make `benchmarks.datasets` importable from tests without installing it.
+# Make `benchmarks.harness` importable from tests without installing it.
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))

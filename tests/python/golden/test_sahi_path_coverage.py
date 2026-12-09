@@ -1,6 +1,6 @@
 """Every SAHI code path of every method must be exercised by the golden inputs (Requirement 8.2).
 
-The paths come from SAHI's own predicates (``bench_common.sahi_path``). The test enumerates the
+The paths come from SAHI's own predicates (``references.sahi_path``). The test enumerates the
 inputs of the golden tests without running any comparison. If a path is missing, add a dataset size
 or the ``dense_cluster`` set until it is reached.
 """
@@ -11,8 +11,7 @@ pytest.importorskip("sahi")
 pytest.importorskip("numba")
 
 import sahi_methods as sm  # noqa: E402
-import sahi_reference  # noqa: E402,F401  (puts benchmarks/python on sys.path)
-import bench_common as bc  # noqa: E402
+from benchmarks.harness import references as bc  # noqa: E402
 
 
 @pytest.fixture(scope="module")

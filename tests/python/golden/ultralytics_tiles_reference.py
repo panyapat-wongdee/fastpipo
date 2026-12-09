@@ -139,3 +139,33 @@ def compare(result, ref, flat, *, rotated=False, near=None) -> int:
 def _close(a, b):
     # the shifted xywhr center is one float32 add of the same operands: exact; keep a loose bound for safety
     return bool(np.all(np.abs(a.astype(np.float64) - b) <= 1e-4))
+
+
+def near_xywhr(flat, windows, shape, threshold, agnostic):
+    """``near(tag)``: a row whose probiou with another row of its class is within 1e-5 of the threshold, or whose
+    extent is within 1e-4 px of a fragment comparison, or whose score ties with another row (the NumPy cos/sin differ from torch's in the last bits)."""
+    from fastpipo._decode_detect import _probiou
+    from fastpipo._ultra_tiles import _xywhr_extent
+
+    counts = flat["tile_counts"]
+    win = np.asarray(windows, np.float32)
+    row_window = np.repeat(np.arange(len(win)), counts)
+    boxes = flat["boxes"].astype(np.float32).copy()
+    off = win[row_window, :2]
+    boxes[:, :2] += off
+    ext = _xywhr_extent(boxes)
+    cls = flat["class_ids"]
+    iou = _probiou(boxes, boxes)
+    close_pair = np.abs(iou - np.float32(threshold)) < 1e-5
+    np.fill_diagonal(close_pair, False)
+    if not agnostic:
+        close_pair &= cls[:, None] == cls[None, :]
+    pair_rows = close_pair.any(1) | close_pair.any(0)
+    edges = np.concatenate([win[:, :2] + 2, win[:, 2:] - 2], 1)  # (T, 4) comparison values
+    margin = np.abs(ext[:, None, :] - edges[None]).min((1, 2))
+    _, inverse, count = np.unique(flat["scores"], return_inverse=True, return_counts=True)
+    tied = count[inverse] > 1  # equal scores: torch's argsort is unstable, ours is stable (documented tie rule)
+    near_rows = pair_rows | (margin < 1e-4) | tied
+    tags = flat["tag"]
+    lookup = {int(t): bool(v) for t, v in zip(tags, near_rows)}
+    return lambda t: lookup.get(int(t), True)

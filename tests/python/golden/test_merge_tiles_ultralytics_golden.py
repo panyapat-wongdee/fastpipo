@@ -165,36 +165,6 @@ def test_dense_masks(shape, tile, overlap):
         assert rois[i].tolist()[:4] == [wx1, wy1, wx2, wy2]
 
 
-def _near_xywhr(flat, windows, shape, threshold, agnostic):
-    """``near(tag)``: a row whose probiou with another row of its class is within 1e-5 of the threshold, or whose
-    extent is within 1e-4 px of a fragment comparison, or whose score ties with another row (the NumPy cos/sin differ from torch's in the last bits)."""
-    from fastpipo._decode_detect import _probiou
-    from fastpipo._ultra_tiles import _xywhr_extent
-
-    counts = flat["tile_counts"]
-    win = np.asarray(windows, np.float32)
-    row_window = np.repeat(np.arange(len(win)), counts)
-    boxes = flat["boxes"].astype(np.float32).copy()
-    off = win[row_window, :2]
-    boxes[:, :2] += off
-    ext = _xywhr_extent(boxes)
-    cls = flat["class_ids"]
-    iou = _probiou(boxes, boxes)
-    close_pair = np.abs(iou - np.float32(threshold)) < 1e-5
-    np.fill_diagonal(close_pair, False)
-    if not agnostic:
-        close_pair &= cls[:, None] == cls[None, :]
-    pair_rows = close_pair.any(1) | close_pair.any(0)
-    edges = np.concatenate([win[:, :2] + 2, win[:, 2:] - 2], 1)  # (T, 4) comparison values
-    margin = np.abs(ext[:, None, :] - edges[None]).min((1, 2))
-    _, inverse, count = np.unique(flat["scores"], return_inverse=True, return_counts=True)
-    tied = count[inverse] > 1  # equal scores: torch's argsort is unstable, ours is stable (documented tie rule)
-    near_rows = pair_rows | (margin < 1e-4) | tied
-    tags = flat["tag"]
-    lookup = {int(t): bool(v) for t, v in zip(tags, near_rows)}
-    return lambda t: lookup.get(int(t), True)
-
-
 @pytest.mark.parametrize("shape, tile, overlap", CASES)
 @pytest.mark.parametrize("agnostic", [False, True], ids=["per_class", "agnostic"])
 @pytest.mark.parametrize("seed", [0, 1, 2])
@@ -202,7 +172,7 @@ def test_xywhr(shape, tile, overlap, agnostic, seed):
     n = 40 if shape[0] < 1000 else 150
     res, ref, flat, windows, _ = _run(shape, tile, overlap, kind="xywhr", agnostic=agnostic, seed=seed, n_objects=n)
     assert res.boxes.shape[1] == 5
-    near = _near_xywhr(flat, windows, shape, 0.7, agnostic)
+    near = utr.near_xywhr(flat, windows, shape, 0.7, agnostic)
     amb = utr.compare(res, ref, flat, rotated=True, near=near)
     print(f"ambiguous rows: {amb} of {len(ref['tag'])}")
     assert len(res.keep) > 0

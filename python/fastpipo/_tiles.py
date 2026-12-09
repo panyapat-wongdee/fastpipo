@@ -346,7 +346,7 @@ def merge_tiles(
     integer array of ``(x1, y1, x2, y2)`` windows with ``image_shape`` (``(T, 2)`` offsets and ``(N, 4, 2)``
     corners raise ``ValueError``: the rule needs the window ends). Boxes cut by an interior window edge that another
     window sees whole are held back, NMS runs with a class offset (``threshold`` default 0.7, ``max_det`` default
-    300; ``max_det`` is valid with this semantics only), held-back boxes that no kept box covers by half are
+    1000, the Ultralytics 8.4.231 default, and 300 gives 8.4.222; ``max_det`` is valid with this semantics only), held-back boxes that no kept box covers by half are
     restored, and NMS runs again. Only ``method="nms"`` exists. ``keypoints=`` are shifted by the window origin.
     ``masks=`` is one dense ``(n_t, h_t, w_t)`` or :class:`fastpipo.CropMasks` entry per window at window
     resolution; ``result.masks`` is a ``CropMasks`` of the result rows moved to the image and clipped (the

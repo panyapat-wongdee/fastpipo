@@ -1,4 +1,4 @@
-"""decode_yolo and decode_end2end against Ultralytics 8.4.222 `non_max_suppression` (return_idxs=True).
+"""decode_yolo and decode_end2end against Ultralytics (8.4.222 and 8.4.231) `non_max_suppression` (return_idxs=True).
 
 Selection-only results (boxes after xywh -> xyxy, scores, extra channels, labels, index, order) must be
 bit-exact; the only tolerated differences are rows that tie at a `max_nms` cut, where torch's argsort order is
@@ -9,11 +9,27 @@ import numpy as np
 import pytest
 
 import fastpipo as fpp
+import versions
 from decode_compare import compare
 
 torch = pytest.importorskip("torch")
 pytest.importorskip("torchvision")
 nms_mod = pytest.importorskip("ultralytics.utils.nms")
+
+
+def _ours(function, pred, **kw):
+    """FastPiPo's decoder with the `max_det` the installed Ultralytics uses when none is given (300 on 8.4.222, 1000
+    from 8.4.231), so both sides cut at the same place whatever the version."""
+    kw.setdefault("max_det", versions.ultralytics_max_det())
+    return function(pred, **kw)
+
+
+def _yolo(pred, **kw):
+    return _ours(fpp.decode_yolo, pred, **kw)
+
+
+def _end2end(pred, **kw):
+    return _ours(fpp.decode_end2end, pred, **kw)
 
 
 def make_pred(rng, batch, nc, anchors, extra, levels=0, hot=0.04):
@@ -40,6 +56,7 @@ def make_pred(rng, batch, nc, anchors, extra, levels=0, hot=0.04):
 
 
 def reference(pred, **kw):
+    kw.setdefault("max_det", versions.ultralytics_max_det())
     out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred.copy()), return_idxs=True, **kw)
     return out, idx
 
@@ -84,7 +101,7 @@ def test_decode_yolo_matches_ultralytics(batch, nc, anchors, extra, opts):
     if opts.get("classes"):  # keep the filter valid for few-class models
         opts = {**opts, "classes": [c for c in opts["classes"] if c < nc] or [0]}
     out, idx = reference(pred, **_ref_kwargs(opts, nc))
-    ours = fpp.decode_yolo(pred, num_classes=nc, **opts)
+    ours = _yolo(pred, num_classes=nc, **opts)
     assert sum(len(r.scores) for r in ours) > 0
     assert check(ours, out, idx, nc, extra) == 0
 
@@ -95,7 +112,7 @@ def test_decode_yolo_quantized_scores_without_a_cut():
     pred = make_pred(np.random.default_rng(11), 1, 80, 8400, 0, levels=16, hot=0.08)
     for opts in ({}, {"multi_label": True}):
         out, idx = reference(pred, **_ref_kwargs(opts, 80))
-        assert check(fpp.decode_yolo(pred, num_classes=80, **opts), out, idx, 80, 0) == 0
+        assert check(_yolo(pred, num_classes=80, **opts), out, idx, 80, 0) == 0
 
 
 @pytest.mark.parametrize("opts", [{"max_nms": 300}, {"multi_label": True, "max_nms": 600}], ids=str)
@@ -104,7 +121,7 @@ def test_decode_yolo_quantized_scores_at_a_max_nms_cut(opts):
     NMS order of every tied row: a row that ties with another candidate is ambiguous (counted, not a failure)."""
     pred = make_pred(np.random.default_rng(11), 1, 80, 8400, 0, levels=2048, hot=0.08)
     out, idx = reference(pred, **_ref_kwargs(opts, 80))
-    ours = fpp.decode_yolo(pred, num_classes=80, **opts)
+    ours = _yolo(pred, num_classes=80, **opts)
     cls = pred[0, 4:84]
     values = cls[cls > 0.25] if opts.get("multi_label") else cls.max(0)[cls.max(0) > 0.25]
     uniq, counts = np.unique(values, return_counts=True)
@@ -126,7 +143,7 @@ def test_yolo_mixed_batch():
     quiet[:, 4:84] = np.minimum(quiet[:, 4:84], 0.2)
     pred = np.concatenate([quiet, dense, quiet])
     out, idx = reference(pred, nc=80)
-    ours = fpp.decode_yolo(pred, num_classes=80)
+    ours = _yolo(pred, num_classes=80)
     assert [len(r.scores) for r in ours][0] == 0 and len(ours[1].scores) > 100
     assert check(ours, out, idx, 80, 32) == 0
     assert ours[0].extra is not None and ours[0].extra.shape == (0, 32)
@@ -146,10 +163,10 @@ def test_decode_end2end_matches_ultralytics(extra, opts):
         ],
         2,
     ).astype(np.float32)
-    kw = {"conf_thres": opts.get("score_threshold", 0.25)}
+    kw = {"conf_thres": opts.get("score_threshold", 0.25), "max_det": versions.ultralytics_max_det()}
     kw.update({k: v for k, v in opts.items() if k != "score_threshold"})
     out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred), end2end=True, return_idxs=True, **kw)
-    ours = fpp.decode_end2end(pred, **opts)
+    ours = _end2end(pred, **opts)
     for r, o, i in zip(ours, out, idx):
         o = o.numpy()
         assert np.array_equal(r.boxes, o[:, :4]) and np.array_equal(r.scores, o[:, 4])
@@ -161,7 +178,7 @@ def test_decode_end2end_matches_ultralytics(extra, opts):
 def test_yolo_float16_input_matches_float32_reference():
     pred = make_pred(np.random.default_rng(9), 1, 80, 8400, 0).astype(np.float16)
     out, idx = reference(pred.astype(np.float32), nc=80)
-    ours = fpp.decode_yolo(pred, num_classes=80)
+    ours = _yolo(pred, num_classes=80)
     assert check(ours, out, idx, 80, 0) == 0
 
 
@@ -209,7 +226,7 @@ def test_decode_yolo_obb_matches_ultralytics(batch, nc, anchors, opts):
     if opts.get("classes"):  # keep the filter valid for few-class models
         opts = {**opts, "classes": [c for c in opts["classes"] if c < nc] or [0]}
     out, idx = reference(pred, rotated=True, **_ref_kwargs(opts, nc))
-    ours = fpp.decode_yolo(pred, rotated=True, num_classes=nc, **opts)
+    ours = _yolo(pred, rotated=True, num_classes=nc, **opts)
     assert sum(len(r.scores) for r in ours) > 0
     thr = opts.get("iou_threshold", 0.5)
     ambiguous = 0
@@ -246,8 +263,8 @@ def test_obb_meta_matches_scale_boxes():
     )
     pred = make_obb(np.random.default_rng(6), 1, 4, 2000, hot=0.05)
     pred[:, :2] *= 0.5
-    (raw,) = fpp.decode_yolo(pred, rotated=True, num_classes=4)
-    (mapped,) = fpp.decode_yolo(pred, rotated=True, num_classes=4, meta=meta)
+    (raw,) = _yolo(pred, rotated=True, num_classes=4)
+    (mapped,) = _yolo(pred, rotated=True, num_classes=4, meta=meta)
     ref = ops.scale_boxes(
         (320, 352), torch.from_numpy(raw.boxes[:, :4].copy()), (333, 517),
         ratio_pad=((meta.scale[1], meta.scale[0]), (0, 48)), xywh=True,
@@ -264,7 +281,7 @@ def test_decode_yolo_obb_with_channels_between_the_classes_and_the_angle():
     mid = rng.normal(0, 1, (1, between, base.shape[2])).astype(np.float32)
     pred = np.concatenate([base[:, :4 + nc], mid, base[:, 4 + nc:]], 1)
     out, idx = reference(pred, rotated=True, nc=nc)
-    (ours,) = fpp.decode_yolo(pred, rotated=True, num_classes=nc)
+    (ours,) = _yolo(pred, rotated=True, num_classes=nc)
     o = out[0].numpy()  # x, y, w, h, conf, cls, mid..., angle
     ambiguous = compare(
         ours, o[:, [0, 1, 2, 3, -1]], o[:, 4], o[:, 5], idx[0].numpy(),
@@ -296,8 +313,8 @@ def test_pose_keypoints_match_scale_coords(orig, size):
     assert len(o) > 5
     kpts = torch.from_numpy(o[:, 6:].copy()).view(len(o), 17, 3)
     ref = ops.scale_coords((size, size), kpts, orig).numpy()
-    (raw,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3))
-    (ours,) = fpp.decode_yolo(pred, keypoint_shape=(17, 3), meta=meta)
+    (raw,) = _yolo(pred, keypoint_shape=(17, 3))
+    (ours,) = _yolo(pred, keypoint_shape=(17, 3), meta=meta)
     assert np.array_equal(raw.index, idx[0].numpy())
     assert np.array_equal(raw.keypoints, o[:, 6:].reshape(len(o), 17, 3))
     assert ours.keypoints.dtype == np.float32
@@ -318,10 +335,29 @@ def test_pose_end2end_keypoints_match_scale_coords():
         ],
         2,
     ).astype(np.float32)
-    out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred), end2end=True, return_idxs=True, conf_thres=0.4)
+    out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred), end2end=True, return_idxs=True, conf_thres=0.4, max_det=versions.ultralytics_max_det())
     metas = [_meta((333, 517), 640), _meta((480, 640), 640)]
-    ours = fpp.decode_end2end(pred, score_threshold=0.4, keypoint_shape=(17, 3), meta=fpp.BatchMeta(metas))
+    ours = _end2end(pred, score_threshold=0.4, keypoint_shape=(17, 3), meta=fpp.BatchMeta(metas))
     for r, o, i, orig in zip(ours, out, idx, [(333, 517), (480, 640)]):
         o = o.numpy()
         ref = ops.scale_coords((640, 640), torch.from_numpy(o[:, 6:].copy()).view(len(o), 17, 3), orig).numpy()
         assert np.array_equal(r.index, i.numpy()) and np.array_equal(r.keypoints, ref)
+
+
+def test_default_max_det_is_ultralytics_8_4_231():
+    import inspect
+
+    for function in (fpp.decode_yolo, fpp.decode_end2end):
+        assert inspect.signature(function).parameters["max_det"].default == 1000
+    tiles = inspect.signature(fpp.merge_tiles).parameters
+    assert tiles["max_det"].default is None  # resolved to 1000 for semantics="ultralytics" (test_merge_tiles_ultralytics)
+
+
+@pytest.mark.skipif(versions.ultralytics_max_det() != 1000, reason="the installed Ultralytics defaults to another max_det")
+def test_default_cut_matches_the_installed_ultralytics():
+    rng = np.random.default_rng(11)
+    pred = make_pred(rng, 1, 3, 20000, 0, hot=0.6)
+    out, idx = nms_mod.non_max_suppression(torch.from_numpy(pred.copy()), return_idxs=True, iou_thres=0.99, nc=3)
+    ours = fpp.decode_yolo(pred, num_classes=3, iou_threshold=0.99)
+    assert len(out[0]) == 1000 == len(ours[0].scores)
+    assert check(ours, out, idx, 3, 0) == 0

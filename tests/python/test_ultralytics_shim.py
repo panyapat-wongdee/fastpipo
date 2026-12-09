@@ -18,7 +18,7 @@ def stub(monkeypatch):
     utils.ops = ops
     pkg = types.ModuleType("ultralytics")
     pkg.utils = utils
-    pkg.__version__ = fpu.SUPPORTED_VERSION
+    pkg.__version__ = fpu.SUPPORTED_VERSIONS[0]
     for name, mod in (("ultralytics", pkg), ("ultralytics.utils", utils), ("ultralytics.utils.ops", ops)):
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setattr(fpu, "_original", None)
@@ -59,7 +59,9 @@ def test_other_versions_warn_but_register(stub, caplog):
     fpu.unregister()
 
 
-def test_supported_version_does_not_warn(stub, caplog):
+@pytest.mark.parametrize("version", ["8.4.222", "8.4.231"])
+def test_supported_version_does_not_warn(stub, caplog, version):
+    stub[0].__version__ = version
     with caplog.at_level(logging.WARNING, logger="fastpipo"):
         fpu.register()
     assert caplog.text == ""

@@ -224,7 +224,7 @@ def decode_yolo(
     classes: npt.ArrayLike | None = None,
     class_agnostic: bool = False,
     multi_label: bool = False,
-    max_det: int = 300,
+    max_det: int = 1000,
     num_classes: int | None = None,
     max_nms: int = 30000,
     max_wh: int = 7680,
@@ -356,7 +356,7 @@ def decode_end2end(
     *,
     score_threshold: float = 0.25,
     classes: npt.ArrayLike | None = None,
-    max_det: int = 300,
+    max_det: int = 1000,
     meta: ImageMeta | BatchMeta | None = None,
     keypoint_shape: tuple[int, int] | None = None,
 ) -> list[DetectionResult]:

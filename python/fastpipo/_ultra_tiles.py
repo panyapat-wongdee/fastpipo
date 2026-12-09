@@ -27,7 +27,7 @@ from ._tiling import Tiles, _check_image_shape
 _log = logging.getLogger("fastpipo")
 
 DEFAULT_IOU = 0.7
-DEFAULT_MAX_DET = 300
+DEFAULT_MAX_DET = 1000  # Ultralytics 8.4.231 `PREDICT_MAX_DET`: `predict(tile=...)` passes it to `ops.merge_tiles` (8.4.222: 300)
 
 
 def resolve_windows(tiles, image_shape, tile_counts) -> tuple[np.ndarray, tuple[int, int]]:

@@ -177,3 +177,16 @@ def test_single_window_smaller_than_the_image_and_unequal_windows():
     assert r.keep.tolist() == [0, 1]  # the second is shifted by (60, 20): another object
     r = fpp.merge_tiles(b[:1], [0.9], tile_counts=[1], tiles=w[:1], semantics="ultralytics", image_shape=(120, 150))
     assert r.keep.tolist() == [0]
+
+
+def test_max_det_default_is_1000():
+    # 1,200 separate boxes in the first window (x 0..320 of the 300 x 500 image, away from the shared strip)
+    k = np.arange(1200)
+    x, y = (k % 30) * 10, (k // 30) * 7
+    boxes = np.stack([x, y, x + 5, y + 5], 1).astype(np.float32)
+    scores = np.linspace(0.99, 0.5, 1200).astype(np.float32)
+    small = fpp.tile_grid((300, 500), 320, semantics="ultralytics")
+    r = fpp.merge_tiles(boxes, scores, tile_counts=[1200, 0], tiles=small)
+    assert len(r.keep) == 1000 and r.keep.tolist() == list(range(1000))
+    r300 = fpp.merge_tiles(boxes, scores, tile_counts=[1200, 0], tiles=small, max_det=300)
+    assert len(r300.keep) == 300

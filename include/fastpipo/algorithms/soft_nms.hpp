@@ -50,6 +50,17 @@ PairList<double> eb_overlap_pairs(const T* boxes, const std::int64_t* class_ids,
 template <typename W>
 std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, std::size_t n);
 
+// supervision >= 0.33 soft-NMS selection loop (`_soft_nms_decay_from_iou_matrix`): repeatedly select the not
+// yet selected box with the highest current score (the lowest `rank` on a tie, as `np.argmax` over the
+// score-sorted rows does) and multiply the current score of every not yet selected partner of a pair
+// by `factor[k]`, computed in double and rounded to S (the product NumPy computes when the factor has S's
+// or a narrower type). Pairs are undirected and must join boxes of one class with an overlap above 0.
+// Returns the decayed scores in input order. Scores must be finite (the callers check).
+template <typename S>
+std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_t n,
+                           const std::int64_t* i, const std::int64_t* j, const double* factor,
+                           std::size_t pairs);
+
 // supervision oriented soft-NMS: overlap of `(n, 4, 2)` corners with `ObbGeometry::metric_sv`, in
 // float64 (the OBB path does not round to float32). `rank[x]` is the position of box x in the
 // score-sorted order: of each pair, the box ranked first is the subject and the other the clip, as
@@ -96,6 +107,13 @@ extern template std::vector<float> sv_decay_sum<float>(const PairList<float>&, c
                                                        std::size_t);
 extern template std::vector<double> sv_decay_sum<double>(const PairList<double>&,
                                                          const std::int64_t*, std::size_t);
+extern template std::vector<float> sv_reselect<float>(const float*, const std::int64_t*, std::size_t,
+                                                      const std::int64_t*, const std::int64_t*,
+                                                      const double*, std::size_t);
+extern template std::vector<double> sv_reselect<double>(const double*, const std::int64_t*,
+                                                        std::size_t, const std::int64_t*,
+                                                        const std::int64_t*, const double*,
+                                                        std::size_t);
 extern template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*,
                                                              std::size_t, Metric,
                                                              const std::int64_t*, PairSearch);

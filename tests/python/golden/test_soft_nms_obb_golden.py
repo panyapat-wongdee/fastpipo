@@ -8,6 +8,7 @@ import pytest
 
 from benchmarks.harness import synthetic  # noqa: E402
 
+import versions
 import fastpipo as fpp  # noqa: E402
 
 
@@ -42,7 +43,8 @@ def test_obb_soft_nms_matches_supervision(n, dtype, metric, agnostic, sigma):
         overlap_metric=OverlapMetric.IOU if metric == "iou" else OverlapMetric.IOS,
     )
     got = fpp.soft_nms(
-        corners, scores, None if agnostic else classes, sigma=sigma, metric=metric, class_agnostic=agnostic
+        corners, scores, None if agnostic else classes, sigma=sigma, metric=metric, class_agnostic=agnostic,
+        semantics=versions.sv_soft_semantics(),
     )
     assert got.scores.dtype == expected.dtype == np.float64
     assert np.array_equal(got.scores, expected)

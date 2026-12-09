@@ -191,7 +191,7 @@ def test_merge_tiles_soft_nms_matches_slicer(dataset, agnostic, metric):
     expected = box_soft_non_max_suppression(
         np.hstack(columns), sigma=0.5, overlap_metric=OverlapMetric.from_value(metric)
     )
-    r = fpp.merge_tiles(raw[:, :4], raw[:, 4], raw[:, 5].astype(np.int64), tile_counts=counts, tiles=offsets, method="soft_nms", semantics="supervision", metric=metric, class_agnostic=agnostic, sigma=0.5)
+    r = fpp.merge_tiles(raw[:, :4], raw[:, 4], raw[:, 5].astype(np.int64), tile_counts=counts, tiles=offsets, method="soft_nms", semantics=versions.sv_soft_semantics(), metric=metric, class_agnostic=agnostic, sigma=0.5)
     assert r.scores.dtype == expected.dtype and np.array_equal(r.scores, expected)
     assert r.keep.tolist() == list(range(len(expected)))
     # the same through the adapter on the slicer's detections

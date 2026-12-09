@@ -30,7 +30,7 @@ from ._result import SoftNmsResult
 
 _log = logging.getLogger("fastpipo")
 
-_SOFT_SEMANTICS = ("supervision", "ensemble_boxes")
+_SOFT_SEMANTICS = ("supervision", "supervision_0_32", "ensemble_boxes")
 
 
 def _prepare_soft_scores(scores, n):
@@ -63,12 +63,15 @@ def soft_nms(
 ) -> SoftNmsResult:
     """Soft-NMS on ``(N, 4)`` boxes or ``(N, 4, 2)`` oriented corners. Nothing is dropped: scores are decayed.
 
-    ``semantics="supervision"`` reproduces ``sv.box_soft_non_max_suppression`` (Gaussian only, IoU or IoS,
-    single pass). ``semantics="ensemble_boxes"`` reproduces ensemble-boxes' ``soft_nms`` loop (Gaussian or
+    ``semantics="supervision"`` reproduces supervision 0.33's soft-NMS (``Detections.with_soft_nms``; Gaussian only,
+    IoU or IoS): the not yet selected row with the highest current score is selected next, and every partner with an
+    overlap above 0 is multiplied by ``exp(-overlap ** 2 / sigma)``. ``semantics="supervision_0_32"`` reproduces
+    ``sv.box_soft_non_max_suppression`` of supervision 0.32.3: a single pass in the order of the initial scores,
+    each row decayed by the squared overlaps with the rows before it. ``semantics="ensemble_boxes"`` reproduces ensemble-boxes' ``soft_nms`` loop (Gaussian or
     linear, IoU only, re-selects the highest score at every step; ``threshold`` is its ``Nt`` for the
     linear rule, default 0.5, and is accepted only there: any other combination raises ``TypeError``).
-    ``semantics=None`` selects ``"supervision"``; ``metric=None`` selects ``"iou"``. The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does). Oriented corners
-    support ``semantics="supervision"`` only and reproduce ``sv.oriented_box_soft_non_max_suppression``: the
+    ``semantics=None`` selects ``"supervision"`` (0.33 and later); ``metric=None`` selects ``"iou"``. The core does not clamp boxes to [0, 1] (``fastpipo.ensemble_boxes`` does). Oriented corners
+    support the two supervision rules and reproduce ``sv.oriented_box_soft_non_max_suppression``: the
     overlap is the float64 oriented IoU or IoS of v0.3 and the decayed scores are float64.
 
     ``masks=`` (``(N, H, W)`` bool or ``fpp.CropMasks``) decides the overlap on pixels, as supervision's
@@ -109,7 +112,7 @@ def _soft_nms_impl(
     if masks is not None:
         from . import _mask_merge
 
-        _mask_merge.resolve_semantics(semantics)
+        rule = _mask_merge.resolve_semantics(semantics, soft=True)
         decay = check_option(decay, "decay", ("gaussian", "linear"))
         if decay != "gaussian":
             raise ValueError("masks= supports decay='gaussian' only (supervision)")
@@ -122,10 +125,13 @@ def _soft_nms_impl(
             check_real(score_threshold, "score_threshold")
         return _mask_merge.run_soft_nms(
             boxes, scores, class_ids, masks, sigma=sigma, score_threshold=score_threshold,
-            metric_code=metric_code, class_agnostic=class_agnostic,
+            metric_code=metric_code, class_agnostic=class_agnostic, rule=rule,
         )
     _reject_nd(boxes, "soft_nms")
     semantics = "supervision" if semantics is None else check_option(semantics, "semantics", _SOFT_SEMANTICS)
+    rule = semantics  # "supervision" (0.33 and later), "supervision_0_32" or "ensemble_boxes"
+    if semantics == "supervision_0_32":
+        semantics = "supervision"  # the same validation; only the decay loop below differs
     if semantics == "ensemble_boxes" and _is_oriented(boxes):
         raise ValueError("oriented boxes (N, 4, 2) need semantics='supervision': ensemble-boxes has no oriented soft-NMS")
     decay = check_option(decay, "decay", ("gaussian", "linear"))
@@ -158,7 +164,7 @@ def _soft_nms_impl(
         # supervision's oriented IoU matrix is float64, so the decayed scores are float64 whatever the inputs are
         if n == 0:
             return SoftNmsResult(scores=np.zeros(0, dtype=np.float64), keep=np.zeros(0, dtype=np.int64))
-        decayed = _sv_decayed_obb(b, s, c, metric_code, sigma)
+        decayed = (_sv_decayed_obb if rule == "supervision_0_32" else _sv_reselect_obb)(b, s, c, metric_code, sigma)
         keep = np.arange(n, dtype=np.int64) if score_threshold is None else np.flatnonzero(decayed > score_threshold)
         return SoftNmsResult(scores=decayed, keep=np.ascontiguousarray(keep, dtype=np.int64))
     if semantics == "supervision":
@@ -169,7 +175,7 @@ def _soft_nms_impl(
         )
         if n == 0:
             return SoftNmsResult(scores=np.zeros(0, dtype=score_dtype), keep=np.zeros(0, dtype=np.int64))
-        decayed = _sv_decayed(b, s, c, metric_code, sigma, score_dtype)
+        decayed = (_sv_decayed if rule == "supervision_0_32" else _sv_reselect)(b, s, c, metric_code, sigma, score_dtype)
         if score_threshold is None:
             keep = np.arange(n, dtype=np.int64)
         else:
@@ -194,6 +200,36 @@ def _sv_decayed(b, s, c, metric_code, sigma, score_dtype):
     pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
     decay_sum = _core.sv_decay_sum(*pairs, rank)
     return s.astype(score_dtype, copy=False) * np.exp(-decay_sum / sigma)
+
+
+def _sv_rank(b, s):
+    """Position of every row in supervision's score-sorted order (FastPiPo's tie rule stands in for its unstable argsort)."""
+    order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+    rank = np.empty(len(b), dtype=np.int64)
+    rank[order] = np.arange(len(b), dtype=np.int64)
+    return rank
+
+
+def _sv_reselect(b, s, c, metric_code, sigma, score_dtype):
+    """supervision >= 0.33.0 soft-NMS scores (input order) for prepared arrays, as `_sv_decayed`: after every decay the
+    highest current score is selected next. The overlap matrix is float32, so `exp(-(overlap ** 2) / sigma)` is computed
+    here in NumPy on the float32 pair values, as supervision does, and C++ only selects and multiplies."""
+    rank = _sv_rank(b, s)
+    i, j, value = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
+    factor = np.exp(-(value**2) / sigma)
+    scores = np.ascontiguousarray(s.astype(score_dtype, copy=False))
+    select = _core.sv_reselect_f32 if score_dtype == np.float32 else _core.sv_reselect_f64
+    return select(scores, rank, i, j, np.ascontiguousarray(factor, dtype=np.float64))
+
+
+def _sv_reselect_obb(b, s, c, metric_code, sigma):
+    """Oriented twin of `_sv_reselect` (float64 overlap and scores)."""
+    env = _obb.corner_envelope(b)
+    rank = _sv_rank(env, s)
+    pairs = (_core.sv_obb_pairs_f32 if b.dtype == np.float32 else _core.sv_obb_pairs_f64)(b, c, metric_code, rank)
+    factor = np.exp(-(pairs[2] ** 2) / sigma)
+    scores = np.ascontiguousarray(s.astype(np.float64, copy=False))
+    return _core.sv_reselect_f64(scores, rank, pairs[0], pairs[1], np.ascontiguousarray(factor, dtype=np.float64))
 
 
 def _sv_decayed_obb(b, s, c, metric_code, sigma):

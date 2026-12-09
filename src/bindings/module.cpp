@@ -343,6 +343,25 @@ nb::ndarray<nb::numpy, W> sv_decay_sum_py(IndexVec<void> i, IndexVec<void> j, Ve
 }
 
 template <typename S>
+nb::ndarray<nb::numpy, S> sv_reselect_py(Vec<S> scores, IndexVec<void> rank, IndexVec<void> i,
+                                         IndexVec<void> j, Vec<double> factor) {
+    const std::size_t n = scores.shape(0);
+    const std::size_t e = i.shape(0);
+    if (rank.shape(0) != n || j.shape(0) != e || factor.shape(0) != e)
+        throw std::invalid_argument("inconsistent lengths");
+    for (std::size_t k = 0; k < n; ++k)
+        if (!std::isfinite(scores.data()[k])) throw std::invalid_argument("scores must be finite");
+    for (std::size_t k = 0; k < e; ++k)
+        if (i.data()[k] == j.data()[k]) throw std::invalid_argument("a pair joins a box with itself");
+    std::vector<S> r;
+    {
+        nb::gil_scoped_release release;
+        r = sv_reselect<S>(scores.data(), rank.data(), n, i.data(), j.data(), factor.data(), e);
+    }
+    return wrap(std::move(r), {n});
+}
+
+template <typename S>
 nb::tuple soft_select_py(Vec<S> scores, std::optional<ClassVec> class_ids, IndexVec<void> i,
                          IndexVec<void> j, Vec<double> weights, int mode) {
     const std::size_t n = scores.shape(0);
@@ -1269,6 +1288,10 @@ NB_MODULE(_core, m) {
     m.def("sv_obb_pairs_f64", &sv_obb_pairs_py<double>, nb::arg("corners"),
           nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("rank"),
           nb::arg("pair_search") = 0);
+    m.def("sv_reselect_f32", &sv_reselect_py<float>, nb::arg("scores"), nb::arg("rank"),
+          nb::arg("i"), nb::arg("j"), nb::arg("factor"));
+    m.def("sv_reselect_f64", &sv_reselect_py<double>, nb::arg("scores"), nb::arg("rank"),
+          nb::arg("i"), nb::arg("j"), nb::arg("factor"));
     m.def("soft_select_f32", &soft_select_py<float>, nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("i"), nb::arg("j"), nb::arg("weights"), nb::arg("mode") = 0);
     m.def("soft_select_f64", &soft_select_py<double>, nb::arg("scores"),

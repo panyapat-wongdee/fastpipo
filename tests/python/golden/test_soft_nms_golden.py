@@ -6,6 +6,7 @@ import pytest
 
 from benchmarks.harness import synthetic  # noqa: E402
 
+import versions
 import fastpipo as fpp  # noqa: E402
 
 IMAGE_WH = (4000.0, 3000.0)
@@ -37,7 +38,7 @@ def test_soft_nms_sv_golden(dataset, n, dtype, metric, agnostic):
         sigma=0.5,
         metric=metric,
         class_agnostic=agnostic,
-        semantics="supervision",
+        semantics=versions.sv_soft_semantics(),
     )
     assert got.scores.dtype == expected.dtype
     assert np.array_equal(got.scores, expected)

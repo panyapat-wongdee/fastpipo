@@ -27,10 +27,14 @@ from ._result import Groups, MergeResult, SoftNmsResult, with_keeper
 _DROP_IN = "fpp.sahi.FastNMSPostprocess / FastNMMPostprocess / FastGreedyNMMPostprocess"
 
 
-def resolve_semantics(semantics) -> str:
-    """`masks=` means supervision semantics; SAHI merges masks as polygons, which the drop-in classes do."""
+def resolve_semantics(semantics, soft: bool = False) -> str:
+    """`masks=` means supervision semantics; SAHI merges masks as polygons, which the drop-in classes do.
+
+    ``soft=True`` (soft-NMS) also takes ``"supervision_0_32"``, the soft-NMS rule of supervision 0.32.3."""
     if semantics is None or semantics == "supervision":
         return "supervision"
+    if soft and semantics == "supervision_0_32":
+        return "supervision_0_32"
     if semantics in ("sahi", "ensemble_boxes"):
         raise ValueError(
             f"masks= follows supervision (pixel overlap); semantics={semantics!r} has no mask rule. "
@@ -174,7 +178,8 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
 
 
 def run_soft_nms(
-    boxes, scores, class_ids, masks, *, sigma, score_threshold, metric_code, class_agnostic, build_masks=True
+    boxes, scores, class_ids, masks, *, sigma, score_threshold, metric_code, class_agnostic, build_masks=True,
+    rule="supervision",
 ) -> SoftNmsResult:
     b, s, c, crops, was_dense = prepare(boxes, scores, class_ids, masks, soft=True)
     n = b.shape[0]
@@ -184,8 +189,14 @@ def run_soft_nms(
     i, j, ov = _overlapping_pairs(crops, bucket, metric_code)
     pos = ov > 0
     rank = _tie_rank(b, s)
-    decay = _core.sv_decay_sum_f64(i[pos], j[pos], ov[pos], rank)
-    decayed = s.astype(np.float64, copy=False) * np.exp(-decay / sigma)
+    if rule == "supervision":  # supervision >= 0.33.0: re-select the highest current score after every decay
+        factor = np.exp(-(ov[pos] ** 2) / sigma)
+        decayed = _core.sv_reselect_f64(
+            np.ascontiguousarray(s, dtype=np.float64), rank, i[pos], j[pos], np.ascontiguousarray(factor, dtype=np.float64)
+        )
+    else:  # supervision 0.32.3: every decay sums the squares of the earlier boxes of the initial order
+        decay = _core.sv_decay_sum_f64(i[pos], j[pos], ov[pos], rank)
+        decayed = s.astype(np.float64, copy=False) * np.exp(-decay / sigma)
     keep = np.arange(n, dtype=np.int64) if score_threshold is None else np.flatnonzero(decayed > score_threshold).astype(np.int64)
     out = _like_input(crops.select(keep), was_dense) if build_masks else None
     return SoftNmsResult(scores=decayed, keep=keep, masks=out)

@@ -142,7 +142,7 @@ def _merge_tiles_raw(
             )
         if semantics is None and not semantics_from_tiles:
             semantics = "supervision"
-        if semantics != "supervision":
+        if semantics != "supervision" and not (method == "soft_nms" and semantics == "supervision_0_32"):
             hint = (
                 " These Tiles use the SAHI layout: build them with fpp.tile_grid(..., semantics='supervision') "
                 "or pass tiles.offsets."
@@ -152,7 +152,7 @@ def _merge_tiles_raw(
             raise ValueError(f"method={method!r} supports semantics='supervision' only (SAHI has no such method).{hint}")
         return _merge_soft_wbf(
             boxes, scores, class_ids, tile_counts, tile_offsets, full_shape, threshold, method, metric,
-            class_agnostic, sigma, num_models,
+            class_agnostic, sigma, num_models, rule=semantics,
         )
     if semantics is None and not oriented:
         semantics = "sahi"
@@ -531,7 +531,7 @@ def _merge_tiles_oks(
 
 def _merge_soft_wbf(
     boxes, scores, class_ids, tile_counts, tile_offsets, full_shape, threshold, method, metric, class_agnostic,
-    sigma, num_models,
+    sigma, num_models, rule="supervision",
 ):
     """merge_tiles for soft-NMS and WBF: supervision's shift, then the array functions of supervision."""
     if full_shape is not None:
@@ -566,7 +566,7 @@ def _merge_soft_wbf(
     if method == "soft_nms":
         return _soft_nms(
             w, s_raw, class_ids if use_classes else None, sigma=sigma, metric=metric, class_agnostic=class_agnostic,
-            semantics="supervision",
+            semantics=rule,
         )
     parts = [dtype, s_raw.dtype] + ([np.asarray(class_ids).dtype] if use_classes else []) + [np.float32]
     out_dtype = np.result_type(*parts)
@@ -622,7 +622,7 @@ def _merge_tiles_masks(
 
     if method not in ("nms", "greedy_nmm", "soft_nms"):
         raise ValueError(f"masks= supports method 'nms', 'greedy_nmm' and 'soft_nms', got {method!r}")
-    _mask_merge.resolve_semantics(semantics)
+    rule = _mask_merge.resolve_semantics(semantics, soft=method == "soft_nms")
     if full_shape is not None:
         raise ValueError("image_shape is required with masks= (it is not a SAHI clamp there)")
     if image_shape is None:
@@ -655,7 +655,7 @@ def _merge_tiles_masks(
     if method == "soft_nms":
         r = _soft_nms(
             w, scores, class_ids, sigma=sigma, metric="iou" if metric is None else metric,
-            class_agnostic=class_agnostic, semantics="supervision", masks=crops,
+            class_agnostic=class_agnostic, semantics=rule, masks=crops,
         )
     else:
         s = _prepare_scores(scores, n, b.dtype).astype(dtype)

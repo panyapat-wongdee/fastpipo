@@ -102,3 +102,93 @@ def test_soft_nms_classes_do_not_interact():
         assert separate.scores.tolist() == [0.9, 0.8]
         merged = fpp.soft_nms(boxes, scores, class_ids=[0, 1], class_agnostic=True, semantics=semantics)
         assert merged.scores[1] < 0.8
+
+
+# ---- the supervision 0.33 rule (re-selection) and the 0.32 rule behind semantics="supervision_0_32" ----
+
+
+def _reference_033(boxes, scores, classes, sigma, metric="iou"):
+    """`_soft_nms_decay_from_iou_matrix` of supervision 0.33 written out in NumPy on `fpp.box_iou` (float32 matrix)."""
+    boxes, scores = np.asarray(boxes), np.asarray(scores)
+    n = len(boxes)
+    dtype = np.result_type(boxes.dtype, scores.dtype, np.float64 if classes is None else np.asarray(classes).dtype)
+    order = np.lexsort((boxes[:, 3], boxes[:, 2], boxes[:, 1], boxes[:, 0], -scores))  # FastPiPo's tie rule
+    ious = fpp.box_iou(boxes[order], boxes[order], metric=metric)
+    cats = np.zeros(n, np.int64) if classes is None else np.asarray(classes)[order]
+    decayed = scores[order].astype(dtype)
+    work = decayed.copy()
+    remaining = np.ones(n, bool)
+    for _ in range(n - 1):
+        m = int(np.argmax(work))
+        remaining[m] = False
+        work[m] = -np.inf
+        mask = remaining & (cats == cats[m]) & (ious[m] > 0)
+        if mask.any():
+            updated = decayed[mask] * np.exp(-(ious[m, mask] ** 2) / sigma)
+            decayed[mask] = updated
+            work[mask] = updated
+    out = np.empty(n, dtype)
+    out[order] = decayed
+    return out
+
+
+@pytest.mark.parametrize("box_dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("metric", ["iou", "ios"])
+@pytest.mark.parametrize("seed", range(4))
+def test_reselect_matches_the_numpy_loop(box_dtype, metric, seed):
+    rng = np.random.default_rng(seed)
+    n = 120
+    xy = rng.integers(0, 60, (n, 2))
+    wh = rng.integers(8, 40, (n, 2))
+    boxes = np.concatenate([xy, xy + wh], 1).astype(box_dtype)
+    scores = (rng.integers(1, 21, n) / 20).astype(box_dtype)  # many equal scores
+    classes = rng.integers(0, 3, n)
+    for cls in (None, classes):
+        got = fpp.soft_nms(boxes, scores, cls, metric=metric, sigma=0.3).scores
+        want = _reference_033(boxes, scores, cls, 0.3, metric)
+        assert got.dtype == want.dtype and np.array_equal(got, want)
+
+
+def test_reselect_tie_after_decay():
+    # b and c are the same box; a decays both to the same score, then b (the lower index) is selected and decays c
+    boxes = np.array([[0, 0, 10, 10], [0, 0, 10, 5], [0, 0, 10, 5]], np.float64)
+    r = fpp.soft_nms(boxes, np.array([0.9, 0.5, 0.5]), sigma=0.5)
+    tied = 0.5 * float(np.exp(-(np.float32(0.5) ** 2) / 0.5))
+    assert r.scores[1] == tied
+    assert r.scores[2] == tied * float(np.exp(-(np.float32(1.0) ** 2) / 0.5))
+
+
+def test_reselect_changes_the_order_of_decay():
+    # a decays b below c; the 0.33 rule then lets c decay b, the 0.32 rule (initial order a, b, c) lets b decay c
+    boxes = np.array([[0, 0, 8, 8], [0, 0, 8, 4], [0, 3, 8, 5]], np.float64)
+    scores = np.array([0.9, 0.8, 0.79])
+    new = fpp.soft_nms(boxes, scores, sigma=0.5).scores
+    old = fpp.soft_nms(boxes, scores, sigma=0.5, semantics="supervision_0_32").scores
+    assert new.tolist() == _reference_033(boxes, scores, None, 0.5).tolist()
+    assert not np.array_equal(new, old)
+    assert new[0] == old[0] == 0.9
+
+
+def test_reselect_small_inputs():
+    assert fpp.soft_nms(np.zeros((0, 4)), np.zeros(0)).scores.dtype == np.float64
+    one = fpp.soft_nms(np.array([[0, 0, 4, 4]], np.float32), np.array([0.5], np.float32))
+    assert one.scores.tolist() == [0.5] and one.scores.dtype == np.float64
+    boxes = np.array([[0, 0, 4, 4], [0, 0, 4, 4]], np.float64)
+    r = fpp.soft_nms(boxes, np.array([0.5, 0.5]), sigma=0.5)
+    exact = np.exp(-(np.float32(1.0) ** 2) / 0.5)
+    assert r.scores.tolist() == [0.5, 0.5 * float(exact)]
+    kept = fpp.soft_nms(boxes, np.array([0.5, 0.5]), sigma=0.5, score_threshold=0.5 * float(exact))
+    assert kept.keep.tolist() == [0]  # equal to the threshold is dropped (decayed > score_threshold keeps)
+
+
+def test_the_old_rule_is_still_there():
+    from fastpipo import _types
+
+    assert "supervision_0_32" in _types.SoftSemantics.__args__
+    boxes = np.array([[0, 0, 8, 8], [0, 0, 8, 4], [0, 3, 8, 5]], np.float64)
+    r = fpp.soft_nms(boxes, np.array([0.9, 0.8, 0.79]), sigma=0.5, semantics="supervision_0_32")
+    sums = fpp.box_iou(boxes, boxes)  # float32
+    expected_c = 0.79 * np.exp(-(np.float32(sums[0, 2]) ** 2 + np.float32(sums[1, 2]) ** 2) / 0.5)
+    assert r.scores[2] == pytest.approx(expected_c, rel=1e-6)
+    with pytest.raises(ValueError, match="ensemble"):
+        fpp.soft_nms(boxes, np.array([0.9, 0.8, 0.79]), semantics="supervision_0_31")

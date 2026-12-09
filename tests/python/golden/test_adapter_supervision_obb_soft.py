@@ -11,6 +11,7 @@ from supervision.detection.utils.iou_and_nms import (  # noqa: E402
     oriented_box_soft_non_max_suppression,
 )
 
+import versions  # noqa: E402
 import fastpipo as fpp  # noqa: E402
 import fastpipo.supervision as fsv  # noqa: E402
 from benchmarks.harness import synthetic as datasets  # noqa: E402
@@ -204,7 +205,7 @@ def test_merge_tiles_soft_nms_obb_matches_slicer(metric, agnostic):
     expected = oriented_box_soft_non_max_suppression(
         np.hstack(columns), plain.data["xyxyxyxy"], sigma=0.5, overlap_metric=OverlapMetric.from_value(metric)
     )
-    got = fpp.merge_tiles(corners, scores, classes, tile_counts=counts, tiles=offsets, method="soft_nms", metric=metric, class_agnostic=agnostic, sigma=0.5)
+    got = fpp.merge_tiles(corners, scores, classes, tile_counts=counts, tiles=offsets, method="soft_nms", semantics=versions.sv_soft_semantics(), metric=metric, class_agnostic=agnostic, sigma=0.5)
     assert got.scores.dtype == expected.dtype == np.float64
     assert np.array_equal(got.scores, expected)
     assert got.keep.tolist() == list(range(len(expected)))

@@ -309,6 +309,72 @@ std::vector<W> sv_decay_sum(const PairList<W>& pairs, const std::int64_t* rank, 
     return s;
 }
 
+template <typename S>
+std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_t n,
+                           const std::int64_t* i, const std::int64_t* j, const double* factor,
+                           std::size_t pairs) {
+    detail::require_permutation(rank, n, "rank");
+    detail::require_indices(i, pairs, n, "i");
+    detail::require_indices(j, pairs, n, "j");
+    std::vector<S> out(scores, scores + n);
+    if (n < 2) return out;
+    // CSR adjacency: the partners of x and the pair that joins them.
+    std::vector<std::size_t> start(n + 1, 0);
+    for (std::size_t k = 0; k < pairs; ++k) {
+        ++start[static_cast<std::size_t>(i[k]) + 1];
+        ++start[static_cast<std::size_t>(j[k]) + 1];
+    }
+    for (std::size_t x = 0; x < n; ++x) start[x + 1] += start[x];
+    std::vector<std::int64_t> other(2 * pairs);
+    std::vector<std::size_t> edge(2 * pairs);
+    std::vector<std::size_t> fill(start.begin(), start.end() - 1);
+    for (std::size_t k = 0; k < pairs; ++k) {
+        const std::size_t a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
+        other[fill[a]] = j[k];
+        edge[fill[a]++] = k;
+        other[fill[b]] = i[k];
+        edge[fill[b]++] = k;
+    }
+    // Lazy max-heap of (score, rank, item, stamp): a decayed box is pushed again and its older entry is skipped.
+    struct Entry {
+        S score;
+        std::int64_t rank;
+        std::size_t item;
+        std::size_t stamp;
+    };
+    const auto lower = [](const Entry& a, const Entry& b) {
+        return a.score < b.score || (a.score == b.score && a.rank > b.rank);
+    };
+    std::vector<Entry> heap;
+    heap.reserve(n + pairs);
+    std::vector<std::size_t> stamp(n, 0);
+    std::vector<char> done(n, 0);
+    for (std::size_t x = 0; x < n; ++x) heap.push_back({out[x], rank[x], x, 0});
+    std::make_heap(heap.begin(), heap.end(), lower);
+    for (std::size_t round = 0; round + 1 < n; ++round) {
+        std::size_t x;
+        for (;;) {
+            std::pop_heap(heap.begin(), heap.end(), lower);
+            const Entry e = heap.back();
+            heap.pop_back();
+            if (!done[e.item] && e.stamp == stamp[e.item]) {
+                x = e.item;
+                break;
+            }
+        }
+        done[x] = 1;
+        for (std::size_t p = start[x]; p < start[x + 1]; ++p) {
+            const std::size_t y = static_cast<std::size_t>(other[p]);
+            if (done[y]) continue;
+            out[y] = static_cast<S>(static_cast<double>(out[y]) * factor[edge[p]]);
+            ++stamp[y];
+            heap.push_back({out[y], rank[y], y, stamp[y]});
+            std::push_heap(heap.begin(), heap.end(), lower);
+        }
+    }
+    return out;
+}
+
 template <typename T>
 PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* class_ids,
                                       std::size_t n, Metric metric, const std::int64_t* rank,
@@ -470,6 +536,12 @@ template std::vector<float> sv_decay_sum<float>(const PairList<float>&, const st
                                                 std::size_t);
 template std::vector<double> sv_decay_sum<double>(const PairList<double>&, const std::int64_t*,
                                                   std::size_t);
+template std::vector<float> sv_reselect<float>(const float*, const std::int64_t*, std::size_t,
+                                               const std::int64_t*, const std::int64_t*,
+                                               const double*, std::size_t);
+template std::vector<double> sv_reselect<double>(const double*, const std::int64_t*, std::size_t,
+                                                 const std::int64_t*, const std::int64_t*,
+                                                 const double*, std::size_t);
 template PairList<double> sv_obb_overlap_pairs<float>(const float*, const std::int64_t*,
                                                       std::size_t, Metric, const std::int64_t*,
                                                       PairSearch);

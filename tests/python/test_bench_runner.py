@@ -1,0 +1,191 @@
+"""The benchmark registry and runner (benchmarks/harness/registry.py, runner.py, benchmarks/run.py)."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from benchmarks.harness import inputs, registry, runner
+from benchmarks.harness.registry import Case, benchmark
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def reg():
+    with registry.isolated():
+        yield registry.REGISTRY
+
+
+def _toy_case(name="toy", fail=False):
+    calls = {"a": 0, "b": 0}
+
+    def check():
+        if fail:
+            raise AssertionError("boxes differ")
+        return "equal"
+
+    return Case(
+        name=name,
+        config={"n": 3},
+        variants={"fastpipo": lambda: calls.__setitem__("a", calls["a"] + 1),
+                  "reference": lambda: calls.__setitem__("b", calls["b"] + 1)},
+        check=check,
+    )
+
+
+def test_registry_rejects_duplicates(reg):
+    @benchmark(name="x.one", level="kernel")
+    def one(ctx):
+        return []
+
+    with pytest.raises(ValueError, match="x.one"):
+
+        @benchmark(name="x.one", level="kernel")
+        def again(ctx):
+            return []
+
+
+def test_quick_requires_cpu_only(reg):
+    with pytest.raises(ValueError, match="quick"):
+
+        @benchmark(name="x.gpu", level="end_to_end", needs=("gpu",), suites=("quick",))
+        def gpu(ctx):
+            return []
+
+    with pytest.raises(ValueError, match="quick"):
+
+        @benchmark(name="x.data", level="kernel", needs=("cpu", "visdrone-det-val"), suites=("quick",))
+        def data(ctx):
+            return []
+
+    @benchmark(name="x.cpu", level="kernel", suites=("quick",))
+    def cpu(ctx):
+        return []
+
+    assert reg["x.cpu"].suites == ("quick", "full")
+
+
+def test_run_writes_reports(reg, tmp_path):
+    @benchmark(name="toy.a", level="kernel", params={"repeats": 5, "warmup": 1}, smoke_params={"n": 1},
+               notes="a note")
+    def a(ctx):
+        return [_toy_case("c1"), _toy_case("c2")]
+
+    @benchmark(name="toy.b", level="postprocess")
+    def b(ctx):
+        return [_toy_case()]
+
+    out = tmp_path / "run"
+    code = runner.run_benchmarks([reg["toy.a"], reg["toy.b"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    assert code == 0
+    meta = json.loads((out / "run.json").read_text())
+    assert meta["mode"] == "smoke" and meta["environment"]["python"]
+    assert {b["name"] for b in meta["benchmarks"]} == {"toy.a", "toy.b"}
+    a_json = json.loads((out / "toy.a.json").read_text())
+    assert a_json["level"] == "kernel" and a_json["notes"] == "a note"
+    assert [c["name"] for c in a_json["cases"]] == ["c1", "c2"]
+    case = a_json["cases"][0]
+    assert case["check"] == "equal"
+    assert set(case["stats"]) == {"fastpipo", "reference"}
+    assert case["stats"]["fastpipo"]["n"] == 1  # a smoke run takes one sample
+
+
+def test_run_timed_mode_uses_params(reg, tmp_path):
+    @benchmark(name="toy.t", level="kernel", params={"repeats": 4, "warmup": 1})
+    def t(ctx):
+        assert ctx.params["repeats"] == 4 and not ctx.smoke
+        return [_toy_case()]
+
+    out = tmp_path / "run"
+    assert runner.run_benchmarks([reg["toy.t"]], out_dir=out, mode="full", device="cpu", cli_params={}) == 0
+    stats = json.loads((out / "toy.t.json").read_text())["cases"][0]["stats"]
+    assert stats["fastpipo"]["n"] == 4
+
+
+def test_run_skips_missing_input(reg, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(inputs, "available", lambda source_id: False)
+
+    @benchmark(name="toy.needs", level="end_to_end", needs=("cpu", "visdrone-det-val"))
+    def needs(ctx):
+        raise AssertionError("must not run")
+
+    out = tmp_path / "run"
+    code = runner.run_benchmarks([reg["toy.needs"]], out_dir=out, mode="full", device="cpu", cli_params={})
+    text = capsys.readouterr().out
+    assert code == 0
+    assert "toy.needs" in text and "visdrone-det-val" in text
+    assert "python benchmarks/run.py fetch visdrone-det-val --accept-license" in text
+    assert not (out / "toy.needs.json").exists()
+    meta = json.loads((out / "run.json").read_text())
+    assert meta["skipped"] == [{"name": "toy.needs", "missing": ["visdrone-det-val"]}]
+
+
+def test_run_mismatch_exits_nonzero(reg, tmp_path, capsys):
+    @benchmark(name="toy.bad", level="kernel")
+    def bad(ctx):
+        return [_toy_case("broken", fail=True), _toy_case("fine")]
+
+    @benchmark(name="toy.good", level="kernel")
+    def good(ctx):
+        return [_toy_case()]
+
+    out = tmp_path / "run"
+    code = runner.run_benchmarks([reg["toy.bad"], reg["toy.good"]], out_dir=out, mode="smoke", device="cpu",
+                                 cli_params={})
+    text = capsys.readouterr().out
+    assert code == 1
+    assert "toy.bad" in text and "broken" in text and "boxes differ" in text
+    assert (out / "toy.good.json").exists()  # the other benchmarks still run
+    bad_json = json.loads((out / "toy.bad.json").read_text())
+    by_name = {c["name"]: c for c in bad_json["cases"]}
+    assert by_name["broken"]["check"].startswith("mismatch") and "stats" not in by_name["broken"]
+    assert by_name["fine"]["check"] == "equal"
+
+
+def test_run_error_in_benchmark_exits_nonzero(reg, tmp_path, capsys):
+    @benchmark(name="toy.err", level="kernel")
+    def err(ctx):
+        raise RuntimeError("boom")
+
+    out = tmp_path / "run"
+    code = runner.run_benchmarks([reg["toy.err"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    assert code == 1 and "boom" in capsys.readouterr().out
+
+
+def test_out_dir_exists_refused(reg, tmp_path):
+    @benchmark(name="toy.o", level="kernel")
+    def o(ctx):
+        return [_toy_case()]
+
+    out = tmp_path / "run"
+    out.mkdir()
+    with pytest.raises(SystemExit, match="exists"):
+        runner.run_benchmarks([reg["toy.o"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+
+
+def test_select_by_glob_and_suite(reg):
+    @benchmark(name="merge.a", level="kernel", suites=("quick",))
+    def a(ctx):
+        return []
+
+    @benchmark(name="merge.b", level="kernel")
+    def b(ctx):
+        return []
+
+    @benchmark(name="fusion.c", level="kernel")
+    def c(ctx):
+        return []
+
+    assert [x.name for x in runner.select(suite="quick")] == ["merge.a"]
+    assert [x.name for x in runner.select(suite="full")] == ["fusion.c", "merge.a", "merge.b"]
+    assert [x.name for x in runner.select(patterns=["merge.*"])] == ["merge.a", "merge.b"]
+    with pytest.raises(SystemExit, match="nothing.*matches"):
+        runner.select(patterns=["nope.*"])
+
+
+def test_cli_list_runs():
+    done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "run.py"), "list"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

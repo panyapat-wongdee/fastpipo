@@ -1,0 +1,9 @@
+# The CPU references of the quick suite (python benchmarks/run.py run --suite quick). Install FastPiPo itself first.
+# No torch: the quick benchmarks run on synthetic data without a model runtime.
+sahi==0.14.1
+supervision==0.32.3
+ensemble-boxes==1.0.11
+numba
+powerboxes==0.3.1
+shapely
+numpy

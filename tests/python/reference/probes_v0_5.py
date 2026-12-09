@@ -248,7 +248,11 @@ def probe_floor_mod() -> dict:
 
 def probe_sv_operands() -> dict:
     """In `oriented_box_iou_batch(a, a)` (same object), which operand of v0.3's metric gives `[i, j]`?"""
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, oriented_box_iou_batch
+    from supervision import OverlapMetric
+
+    from fastpipo import _sv_compat
+
+    (oriented_box_iou_batch,) = _sv_compat.private("oriented_box_iou_batch")
 
     from benchmarks.harness.synthetic import obb_clustered
 

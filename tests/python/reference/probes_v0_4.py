@@ -119,7 +119,9 @@ def probe_exp() -> dict:
 
 
 def probe_sum_order() -> dict:
-    from supervision.detection.utils.iou_and_nms import box_iou_batch
+    from fastpipo import _sv_compat
+
+    (box_iou_batch,) = _sv_compat.private("box_iou_batch")  # 0.32.3: utils.iou_and_nms, 0.33: overlap.iou
 
     rng = np.random.default_rng(2)
     detail = {}
@@ -524,7 +526,11 @@ def emulate_sv_fusion(boxes: np.ndarray, scores: np.ndarray, thr: float):
 
 
 def probe_supervision_fusion() -> dict:
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, _fuse_single_class_boxes
+    from supervision import OverlapMetric
+
+    from fastpipo import _sv_compat
+
+    (_fuse_single_class_boxes,) = _sv_compat.private("_fuse_single_class_boxes")
 
     rng = np.random.default_rng(8)
     bad = 0

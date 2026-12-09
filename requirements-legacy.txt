@@ -1,0 +1,17 @@
+# The golden tests on the references that v0.18 moved away from (the `golden-legacy` CI job): FastPiPo supports both
+# rules where a reference changed behavior (docs/semantics.md, "Reference versions"). Same test tools as
+# requirements-test.txt and requirements-ml.txt, with the six legacy pins.
+--extra-index-url https://download.pytorch.org/whl/cpu
+pytest
+hypothesis
+sahi==0.14.1
+supervision==0.32.3
+ensemble-boxes==1.0.11
+numba
+shapely
+opencv-python==5.1.0.95
+torch==2.11.0+cpu
+torchvision==0.26.0+cpu
+ultralytics==8.4.222
+transformers==5.26.0
+scipy==1.18.1

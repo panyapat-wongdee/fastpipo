@@ -73,7 +73,8 @@ def kernels(lists):
     nms_float_fast, supervision's IoU matrix plus decay); the WBF and NMW kernels cannot be separated from the reference's
     Python, which is the postprocess number."""
     from ensemble_boxes.ensemble_boxes_nms import cpu_soft_nms_float, nms_float_fast
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, _soft_nms_decay_from_iou_matrix, box_iou_batch
+    from supervision.detection.overlap.iou import OverlapMetric, box_iou_batch
+    from supervision.detection.overlap.nms import _soft_nms_decay_from_iou_matrix
 
     from fastpipo import _core
     from fastpipo._fusion import _F32_DIVISION
@@ -97,6 +98,14 @@ def kernels(lists):
         ious = box_iou_batch(sorted_boxes, sorted_boxes, OverlapMetric.IOU)
         return _soft_nms_decay_from_iou_matrix(ious, sorted_categories, arr[sort_index, 4], 0.5)
 
+    scores32 = np.ascontiguousarray(arr[:, 4])
+
+    def fpp_sv_soft():
+        # supervision 0.33's rule: pair search, then the re-selecting loop (exp stays in NumPy)
+        i, j, value = _core.sv_pairs_f32(b32, codes, 0)
+        factor = np.exp(-(value**2) / 0.5)
+        return _core.sv_reselect_f32(scores32, rank, i, j, np.ascontiguousarray(factor, dtype=np.float64))
+
     return {
         "kernel_ref_eb_soft": lambda: [cpu_soft_nms_float(b[i].copy(), s[i].copy(), Nt=0.5, sigma=0.5, thresh=0.001,
                                                           method=2) for i in labels],
@@ -104,7 +113,7 @@ def kernels(lists):
         "kernel_ref_eb_nms": lambda: [nms_float_fast(b[i], s[i], thresh=0.5) for i in labels],
         "kernel_fpp_eb_nms": lambda: _core.eb_nms_f64(b64, s64, codes, 0.5),
         "kernel_sv_soft": sv_soft,
-        "kernel_fpp_sv_soft": lambda: _core.sv_decay_sum(*_core.sv_pairs_f32(b32, codes, 0), rank),
+        "kernel_fpp_sv_soft": fpp_sv_soft,
         "kernel_fpp_wbf_eb": lambda: _core.eb_fuse(b64, s_eff, w_eff, codes, order, 0.55, 0, False, _F32_DIVISION),
         "kernel_fpp_nmw": lambda: _core.eb_fuse(b64, s_eff, w_eff, codes, order, 0.55, 1, False, _F32_DIVISION),
         "kernel_fpp_wbf_sv": lambda: _core.sv_wbf(b64, s64, codes, 0, 0.5),
@@ -207,7 +216,7 @@ def postprocess_eb(ctx: Context):
 )
 def postprocess_sv(ctx: Context):
     import supervision as sv
-    from supervision.detection.utils.iou_and_nms import box_soft_non_max_suppression, box_weighted_box_fusion
+    from supervision.detection.overlap.nms import box_soft_non_max_suppression, box_weighted_box_fusion
 
     import fastpipo.supervision as fsv
 
@@ -345,7 +354,7 @@ def _tiles_arrays(model, image, p):
 def e2e_slicer(ctx: Context):
     import cv2
     import supervision as sv
-    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+    from supervision.detection.overlap.nms import box_weighted_box_fusion
     from ultralytics import YOLO
 
     import fastpipo as fpp

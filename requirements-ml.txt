@@ -1,7 +1,7 @@
 # Golden tests that need a model runtime. CPU wheels: the CI runners have no GPU.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.11.0+cpu
-torchvision==0.26.0+cpu
-ultralytics==8.4.222
-transformers==5.26.0
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+ultralytics==8.4.231
+transformers==5.27.0
 scipy==1.18.1

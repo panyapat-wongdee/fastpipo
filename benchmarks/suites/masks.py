@@ -159,7 +159,7 @@ def e2e(ctx: Context):
     import cv2
     import supervision as sv
     import ultralytics
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+    from supervision.detection.overlap.iou import OverlapMetric
     from ultralytics import YOLO
 
     from fastpipo import supervision as fsv

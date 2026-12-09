@@ -42,7 +42,7 @@ def test_wrong_box_columns_get_a_hint():
 
 def test_adapter_delegates_a_compact_mask_that_crop_masks_rejects():
     sv = pytest.importorskip("supervision")
-    from supervision.detection.compact_mask import CompactMask
+    from supervision import CompactMask
 
     from fastpipo import supervision as fsv
 

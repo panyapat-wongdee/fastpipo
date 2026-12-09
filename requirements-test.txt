@@ -1,7 +1,7 @@
 pytest
 hypothesis
-sahi==0.14.1
-supervision==0.32.3
+sahi==0.14.2
+supervision==0.33.1
 numba
 ensemble-boxes==1.0.11
 shapely

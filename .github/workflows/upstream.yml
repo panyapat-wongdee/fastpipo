@@ -1,7 +1,8 @@
 name: Upstream (latest reference libraries)
 
-# The golden tests pin SAHI 0.14.1 and supervision 0.32.3. This weekly run installs the newest
-# releases instead, to show early when an upstream release changes behavior FastPiPo reproduces.
+# The golden tests pin SAHI 0.14.2 and supervision 0.33.1 (and run on the previous pins in the `golden-legacy` job of
+# ci.yml). This weekly run installs the newest releases instead, to show early when an upstream release changes
+# behavior FastPiPo reproduces.
 # A failure here is a signal to investigate, not necessarily a FastPiPo bug.
 
 on:

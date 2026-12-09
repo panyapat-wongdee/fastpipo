@@ -128,11 +128,8 @@ _SMOKE = {"dota8": 1, "top": 0}
 def kernel(ctx: Context):
     import fastpipo.supervision as fsv
     from fastpipo import _core, _obb
-    from supervision.detection.utils.iou_and_nms import (
-        OverlapMetric,
-        oriented_box_non_max_merge,
-        oriented_box_non_max_suppression,
-    )
+    from supervision.detection.overlap.iou import OverlapMetric
+    from supervision.detection.overlap.nms import oriented_box_non_max_merge, oriented_box_non_max_suppression
 
     iou = OverlapMetric.IOU
     for name, _, raw in _inputs(ctx, images=False):
@@ -166,7 +163,7 @@ def kernel(ctx: Context):
 )
 def postprocess(ctx: Context):
     import fastpipo.supervision as fsv
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+    from supervision.detection.overlap.iou import OverlapMetric
 
     iou = OverlapMetric.IOU
     for name, _, raw in _inputs(ctx, images=False):
@@ -200,7 +197,7 @@ def postprocess(ctx: Context):
 )
 def e2e(ctx: Context):
     import supervision as sv
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+    from supervision.detection.overlap.iou import OverlapMetric
     from ultralytics import YOLO
 
     import fastpipo.supervision as fsv

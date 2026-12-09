@@ -135,11 +135,8 @@ def synthetic_detections(n):
 
 
 def _soft_cases(ctx: Context, level: str):
-    from supervision.detection.utils.iou_and_nms import (
-        OverlapMetric,
-        _soft_nms_decay_from_iou_matrix,
-        oriented_box_iou_batch,
-    )
+    from supervision.detection.overlap.iou import OverlapMetric, oriented_box_iou_batch
+    from supervision.detection.overlap.nms import _soft_nms_decay_from_iou_matrix
 
     import fastpipo.supervision as fsv
     from fastpipo import _core
@@ -162,9 +159,13 @@ def _soft_cases(ctx: Context, level: str):
             ious = oriented_box_iou_batch(sorted_corners, sorted_corners, OverlapMetric.IOU)
             return _soft_nms_decay_from_iou_matrix(ious, categories, sorted_scores, 0.5)
 
+        scores64 = np.ascontiguousarray(det.confidence, dtype=np.float64)
+
         def kernel_fpp():
-            pairs = _core.sv_obb_pairs_f32(corners, classes, 0, rank)
-            return _core.sv_decay_sum_f64(*pairs[:3], rank)
+            # supervision 0.33's rule: oriented pair search, then the re-selecting loop (exp stays in NumPy)
+            i, j, value = _core.sv_obb_pairs_f32(corners, classes, 0, rank)
+            factor = np.exp(-(value**2) / 0.5)
+            return _core.sv_reselect_f64(scores64, rank, i, j, np.ascontiguousarray(factor, dtype=np.float64))
 
         def check():
             if not np.array_equal(det.with_soft_nms().confidence, fsv.with_soft_nms(det).confidence):

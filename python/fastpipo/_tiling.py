@@ -16,7 +16,7 @@ import numpy as np
 from . import _types
 from ._checks import check_bool, check_option
 
-_SEMANTICS = ("sahi", "supervision")
+_SEMANTICS = ("sahi", "supervision", "ultralytics")
 _DEFAULT_RATIO = 0.2
 _DEFAULT_PX = 100
 
@@ -228,8 +228,32 @@ def _sv_axis_starts(image_size, slice_size, stride):
     return starts
 
 
+def _ultralytics_axis(length: int, tile: int, stride: int) -> list[int]:
+    """``(*range(0, max(n - t, 0), stride), max(n - t, 0))`` of ``ultralytics.data.utils.tile_windows``."""
+    last = max(length - tile, 0)
+    return [*range(0, last, stride), last]
+
+
+def _ultralytics_tiles(height, width, tile_size, overlap_ratio, overlap_px, order) -> Tiles:
+    if overlap_px is not None:
+        raise ValueError("overlap_px does not exist with semantics='ultralytics'; use overlap_ratio (one fraction)")
+    if tile_size is None:
+        raise ValueError("tile_size is required with semantics='ultralytics'")
+    th, tw = _pair(tile_size, "tile_size", _check_size, order)
+    if isinstance(overlap_ratio, (tuple, list, np.ndarray)) and not (
+        isinstance(overlap_ratio, np.ndarray) and overlap_ratio.ndim == 0
+    ):
+        raise ValueError("overlap_ratio is one fraction for both axes with semantics='ultralytics', not a pair")
+    ratio = _check_ratio(_DEFAULT_RATIO if overlap_ratio is None else overlap_ratio, "overlap_ratio")
+    # Python round(): half to even, as the reference
+    xs = _ultralytics_axis(width, tw, max(1, round(tw * (1 - ratio))))
+    ys = _ultralytics_axis(height, th, max(1, round(th * (1 - ratio))))
+    rows = [[x, y, min(x + tw, width), min(y + th, height)] for y in ys for x in xs]
+    return Tiles(_freeze(rows), (height, width), "ultralytics")
+
+
 def tile_grid(
-    image_shape: Sequence[int], tile_size: int | Sequence[int] | None = None, *, overlap_ratio: float | Sequence[float] | None = None, overlap_px: int | Sequence[int] | None = None, order: _types.Order | None = None, semantics: _types.Semantics = "sahi"
+    image_shape: Sequence[int], tile_size: int | Sequence[int] | None = None, *, overlap_ratio: float | Sequence[float] | None = None, overlap_px: int | Sequence[int] | None = None, order: _types.Order | None = None, semantics: _types.TileSemantics = "sahi"
 ) -> Tiles:
     """Tile layout of an image as SAHI or supervision would cut it.
 
@@ -238,6 +262,9 @@ def tile_grid(
 
     ``semantics="sahi"`` takes ``overlap_ratio`` (float or a pair, default 0.2).
     ``semantics="supervision"`` takes ``overlap_px`` (int or a pair, default 100).
+
+    ``semantics="ultralytics"`` (Ultralytics 8.4.222 ``tile_windows``) needs ``tile_size`` and takes one
+    ``overlap_ratio`` in ``[0, 1)`` (default 0.2) for both axes; a pair or ``overlap_px`` raises ``ValueError``.
 
     ``order`` says how every pair argument is read: ``"hw"`` is (height, width), ``"wh"`` is (width, height), as
     ``sv.InferenceSlicer(slice_wh=..., overlap_wh=...)`` takes them. A pair without ``order`` raises
@@ -264,6 +291,9 @@ def tile_grid(
             rh, rw = _pair(ratio, "overlap_ratio", _check_ratio, order)
             y_ov, x_ov = int(rh * sh), int(rw * sw)
         return Tiles(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
+
+    if semantics == "ultralytics":
+        return _ultralytics_tiles(height, width, tile_size, overlap_ratio, overlap_px, order)
 
     if overlap_ratio is not None:
         raise ValueError("overlap_ratio belongs to semantics='sahi'; use overlap_px with semantics='supervision'")

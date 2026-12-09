@@ -774,3 +774,20 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 - **Order.** rtmlib sorts with `scores.argsort()[::-1]`, which is not stable. FastPiPo visits rows by `np.argsort(kind="stable")[::-1]` (equal scores by descending index). The golden requires distinct scores above the threshold and counts a pair whose overlap is within 1e-6 of the threshold as ambiguous (6 of the 18 bit-exact cases at N = 8,400 contain one such pair and are equal anyway); with 300 rows and many tied scores FastPiPo kept 50 rows and rtmlib 49.
 - **Empty result.** When no row survives FastPiPo returns `M = 0`; rtmlib returns one all-zero keypoint row. The model outputs are never modified (rtmlib divides `det_outputs` in place). Raw outputs are converted to float32 like the other decoders.
 - **Preprocessing.** rtmlib truncates the resized size with `int()` where `Letterbox` rounds half to even. `Letterbox(size, center=False, pad_value=114, rounding="floor")` with `Normalize()` (divisor 1, mean 0, std 1) and BGR to BGR gives rtmlib's input bit for bit (480 x 640, 640 x 640 (copy path), 333 x 500, 1080 x 1920, 100 x 333); the batch size is `size` square. rtmlib divides by one `ratio = min(H / h, W / w)`, while `ImageMeta.scale` is `(resized_w / w, resized_h / h)`: the truncation makes them differ by less than one image pixel, so `decode_rtmo(meta=)` and `decode_rtmo(ratio=)` agree within one pixel (the golden checks this); `ratio=` reproduces rtmlib bit for bit.
+
+## v0.16 Ultralytics tiling rules
+
+FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.utils.tile_windows`, `ultralytics.utils.ops.merge_tiles`), read for behavior and run in the golden tests only; the code is AGPL-3.0 and none of it is copied.
+
+### Tile layout (`tile_grid(semantics="ultralytics")`)
+
+- Per axis: starts `range(0, max(n - t, 0), max(1, round(t * (1 - overlap))))` followed by `max(n - t, 0)`, with Python's `round` (half to even). Windows are `(x, y, min(x + tw, w), min(y + th, h))`, rows outer. An image no larger than the tile gives one window `(0, 0, w, h)`.
+- One `overlap_ratio` in `[0, 1)` (default 0.2) for both axes; a pair or `overlap_px` raises `ValueError`. `tile_size` is required; a pair needs `order` (`TypeError` without it, as the other layouts).
+
+### Probe results (9 Dec 2026, torch 2.11.0 CPU, torchvision 0.26.0, NumPy 2.5.4; `benchmarks/python/probe_ultralytics_tiles.py`)
+
+- Depth blend in NumPy (`out[win] += map * weight`, `wsum[win] += weight`, `out / wsum`, window order) equals `ops.merge_tiles` bit for bit for float16, float32 and float64 maps; the result dtype is float32 for float16 maps and the maps' dtype otherwise.
+- Probabilities: NumPy's `mean(0)` differs from torch's in 113 of 117 random cases (torch's float32 sum order matches no NumPy order tried), so the adapter uses torch and the array API has no function.
+- float16 keypoint shift: `np.add(kp16, off32, out=kp16, casting="same_kind")` equals torch's in-place add on 100,000 values.
+- float16 class offset: `fp16(c) * 7681` in NumPy equals torch for c = 0..79; it overflows to `inf` from c = 9.
+- `tv_nms_f32` on class-offset float32 boxes equals `torchvision.ops.nms` on 10 random 5,000-box sets.

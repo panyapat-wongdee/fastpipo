@@ -14,7 +14,7 @@ weighted box fusion for model ensembles and test-time augmentation, with exact c
 [SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
 0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
 
-Status: **0.15.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.16.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -46,6 +46,9 @@ FastPiPo does the merge in C++ on arrays. Its results are bit-identical to the r
 libraries: keepers, their order, group members, classes, scores and merged boxes (see "Precision"
 below for the one case where SAHI's own backends disagree). The golden tests check this on both SAHI
 backends, on supervision, and on real VisDrone detections.
+
+Ultralytics' built-in tiling (`model.predict(tile=...)`) merges with a Python and torch routine that grows with the number of windows and boxes
+(94 ms at 1,600 raw boxes, 5 s at 33,000 on one CPU thread); FastPiPo reproduces it exactly (see "Ultralytics tiling").
 
 ## Install
 
@@ -535,6 +538,34 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop; the input path, the transformers ViTPose rule and RTMO are faster
   (`benchmarks/results/v0.15/README.md`, level 3 not measured).
 
+## Ultralytics tiling
+
+Ultralytics 8.4.222 tiles on its own (`model.predict(tile=640)`, `model.val(tile=640)`). FastPiPo reproduces its layout and its tile merge (written from the
+behavior, no Ultralytics code; Ultralytics is AGPL-3.0), for people who run their own runtime and for people who use `model.predict`.
+
+```python
+# Arrays: your own runtime (ONNX Runtime, TensorRT, a server); no torch or ultralytics needed
+tiles = fpp.tile_grid(image.shape[:2], 640, semantics="ultralytics")        # equals ultralytics.data.utils.tile_windows
+crops = fpp.crop_tiles(image, tiles)
+# ... run the model on every crop, decode (fpp.decode_yolo), concatenate the boxes in tile order ...
+result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, threshold=0.7, max_det=300)
+# xyxy (N, 4) or xywhr (N, 5) boxes, keypoints=, masks=; result.keep, .boxes, .scores, .class_ids, .keypoints, .masks
+depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # semantic maps: mode="center"
+
+# Ultralytics' own predict and val: one line, the same Results
+from fastpipo import ultralytics as fpu
+fpu.register()                      # replaces ultralytics.utils.ops.merge_tiles; fpu.unregister() restores it
+results = model.predict(image, tile=640)
+```
+
+- The merge equals Ultralytics' for xyxy boxes bit for bit (rows, order, boxes, scores, classes, keypoints), for detection, pose, segmentation, semantic maps, depth and classification, and
+  float16 payloads included (the class offset overflows to `inf` there, and so does ours). Oriented boxes (xywhr) use NumPy's `cos`, `sin` and `exp`, so a pair within 1e-5 of the threshold can
+  differ. The decisions run on the CPU; on CUDA payloads Ultralytics' own NMS can decide a pair at the float32 rounding of the threshold differently.
+- Measured (`benchmarks/results/v0.16/README.md`): the merge takes 1.6 ms against 94 ms at 1,600 raw boxes and 175 ms against 5.3 s at 33,000 (32 windows, one reference thread). **End to end the gain
+  was not measurable** (1.00x to 1.02x on three VisDrone images of 1360 x 765 to 1920 x 1080 with 6 to 8 windows and 100 to 300 boxes). Expect a visible gain only on large images with thousands of raw boxes.
+- `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees up to the last bits; the adapter uses torch's mean.
+- `register()` warns for any Ultralytics version other than 8.4.222: the payload format is internal to Ultralytics.
+
 ## Semantics
 
 `semantics="sahi"` (default) and `semantics="supervision"` select which library's behavior is
@@ -704,7 +735,7 @@ use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in
 
 0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
 boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done, unreleased),
-0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.14 are released together after 0.18), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done, unreleased), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding), 0.16 tiling that matches Ultralytics, 0.17 documentation (API reference, example notebook, benchmark page), 0.18 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
+0.8 classification and mask post-processing (done, unreleased), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done, unreleased), 0.10 a consistent API before it is frozen, typing included (done, unreleased), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (0.3 to 0.14 are released together after 0.18), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done, unreleased), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done, unreleased), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done, unreleased), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding; done, unreleased), 0.16 tiling that matches Ultralytics (done, unreleased), 0.17 documentation (API reference, example notebook, benchmark page), 0.18 newer reference versions (SAHI 0.14.2 and others), 1.0 upstream work with SAHI and supervision. Design and decisions:
 `docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
 
 ## Contributing and citing

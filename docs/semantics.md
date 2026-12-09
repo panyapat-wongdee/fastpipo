@@ -791,3 +791,36 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 - float16 keypoint shift: `np.add(kp16, off32, out=kp16, casting="same_kind")` equals torch's in-place add on 100,000 values.
 - float16 class offset: `fp16(c) * 7681` in NumPy equals torch for c = 0..79; it overflows to `inf` from c = 9.
 - `tv_nms_f32` on class-offset float32 boxes equals `torchvision.ops.nms` on 10 random 5,000-box sets.
+
+### Tile merge (`merge_tiles(semantics="ultralytics")`, `ultralytics.utils.ops.merge_tiles`)
+
+Read from 8.4.222; `fpp.merge_tiles` implements steps 1 to 10 on arrays, `fastpipo.ultralytics.merge_tiles_payloads` on torch payloads.
+
+1. **Pass-through:** one window equal to `(0, 0, W, H)` returns the payload unchanged: no shift, no NMS, no `max_det`.
+2. **Shift:** boxes are converted to float32 (`.float()`); the window's `(x1, y1)` (float32) is added to `x, y` (xywhr) or to both corners (xyxy).
+3. **Extent:** xyxy as it is; xywhr through the corners of `xywhr2xyxyxyxy` (`w / 2 * cos`, `w / 2 * sin`, `-h / 2 * sin`, `h / 2 * cos`, in that operation order), the minimum and maximum of the four corners per axis.
+4. **Fragments** (C++ `tile_fragments`, float32): a row is a candidate when a side touches an interior edge of its own window, `x1 <= wx1 + 2`, `y1 <= wy1 + 2`, `x2 >= wx2 - 2` or `y2 >= wy2 - 2`, each counted only where that window coordinate differs from the image border `(0, 0, W, H)`. A candidate is a fragment when some window (its own included) has the extent clear of its interior edges: `wx1 + 2 < x1` or `wx1 == 0`, `wy1 + 2 < y1` or `wy1 == 0`, `wx2 - 2 > x2` or `wx2 == W`, `wy2 - 2 > y2` or `wy2 == H`. Objects larger than a tile, touching interior edges on two opposite sides in every window, are not fragments.
+5. **First NMS** on the non-fragments: class offset `cls * (0 if agnostic else 2 * max(H, W) + 1)` added to all four xyxy coordinates, or to `x, y` of xywhr; xyxy through torchvision's rule (`tv_nms`, suppress when IoU `>` threshold), xywhr through probiou (`fast_nms`: every box against every higher-scored one); scores are `conf.float()`; the keep list is cut to `max_det`.
+6. **Restore lone fragments** (C++ `lone_fragments`): a fragment comes back when no kept box has an overlap with its class-offset extent greater than half its area (`prod(clamp(min(e2, k2) - max(e1, k1), 0)) > area / 2`, strictly); a kept box of another class never covers it, and an infinite offset against itself gives NaN, which never covers. Then a second NMS on kept plus restored rows, cut to `max_det` again.
+7. **Output:** every payload key other than `bboxes`, `masks` and `keypoints` (`conf`, `cls`, `feats`, extra columns) concatenated and indexed by the keep list; boxes are the shifted float32 boxes.
+8. **Keypoints:** `keypoints[keep]` with `x, y` shifted by the row's window offset in the keypoint dtype (float32 offset; float16 keypoints round once, as torch's in-place add does).
+9. **Masks:** dense `(n, h, w)` stacks or box-local `(rois, masks, shape)`. The stride is `r = round(max(window side) / max(mask frame side))`, the full-image frame `ceil(H / r), ceil(W / r)`, each window's first sampled pixel `(v - r // 2 + r - 1) // r`, rois shifted by it with the list position added, then clipped to the frame. Mask pixels are never merged or copied. The array API takes masks at `r = 1` and returns a `CropMasks` of the result rows moved by the window origin and clipped to the image.
+10. **Order:** the order of the last NMS, score descending with torchvision's tie order (FastPiPo's stable order differs only for equal scores, which the goldens treat as ambiguous).
+
+### Dense maps and probabilities
+
+- `semantic_mask` (`mode="center"`): per pixel weight `min(y + 1, h - y, x + 1, w - x)` (float32, from the window size); a pixel takes the tile's value where its weight is strictly greater than the best so far, so the first window wins ties; zeros where no window covers; output dtype of the maps.
+- `depth` (`mode="blend"`): `output[win] += map * weight` and `weights[win] += weight` in window order, then `output / weights`. The output accumulates in the maps' own dtype (float16 maps accumulate in float16 and return float32 after the division by float32 weights; float64 stays float64).
+- `probs`: `torch.stack(probs).mean(0)`. Torch's float32 sum matches no NumPy order (113 of 117 random cases differ), so there is no array function; `np.mean(probs, axis=0)` agrees up to the last bits and the adapter uses torch.
+
+### dtypes
+
+- Boxes and scores enter the decision as float32 (`.float()`); the returned `conf`, `cls` and other keys keep their dtype.
+- The class offset is `cls[:, None] * (2 * max(H, W) + 1)` in `cls`'s dtype. `Results.merge_tiles` slices `cls` from the box tensor, so float16 payloads (half-precision predict) give a float16 offset: on a 3840-px image `fp16(1) * 7681` is 7680 and `fp16(9) * 7681` is `inf`, so every class from 9 up is separated from the others by an infinite offset. The adapter reproduces this (the array API uses a float32 offset: it takes integer class ids, not tensors).
+- `merge_tiles(method=None)` resolves to `"greedy_nmm"` for SAHI and supervision (today's default) and to `"nms"` for `semantics="ultralytics"`; `max_det` (default 300) and `(N, 5)` xywhr boxes exist only with this semantics; `(N, 4, 2)` corners and `(T, 2)` offsets raise `ValueError`.
+
+### Documented limits
+
+- **xyxy** results are bit-exact (rows, order, boxes, scores, classes, keypoints, mask rois) with Ultralytics on CPU. **xywhr** uses NumPy's `cos`, `sin`, `exp` and `log` where torch's differ in the last bits (v0.13 documents the same for probiou): a probiou pair within 1e-5 of the threshold or a fragment decision within 1e-4 px can differ. The goldens count such rows as ambiguous (at most 10 %), as they do tied scores (torch's `argsort` is unstable, FastPiPo's stable).
+- **CUDA:** Ultralytics runs torchvision's CUDA NMS on GPU payloads, which can decide a pair within float32 rounding of the threshold differently from the CPU kernel the adapter reproduces. The adapter moves tensors to the CPU, merges there, and returns tensors on the input device.
+- `ultralytics.utils.ops.merge_tiles` is internal to Ultralytics: `register()` logs a warning for any version other than 8.4.222. The `_loose` second pass of `model.track` calls the same function through `Results.merge_tiles`; it is tested by calling `Results.merge_tiles` on results that carry `_loose` (`model.track` needs the `lap` package, which Ultralytics installs at run time).

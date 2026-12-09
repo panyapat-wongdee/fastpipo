@@ -2,6 +2,24 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.16.0 - unreleased
+
+Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behavior; no AGPL code). No golden or bit-exact value changed: every new parameter is keyword-only and `merge_tiles(method=None)` resolves to today's `"greedy_nmm"` for SAHI and supervision.
+
+### Added
+
+- **Layout:** `fpp.tile_grid(semantics="ultralytics")` equals `ultralytics.data.utils.tile_windows` (one `overlap_ratio`, default 0.2, Python's half-to-even `round`).
+- **Merge:** `fpp.merge_tiles(semantics="ultralytics")` (also the default for a `Tiles` from that layout) reproduces the tile merge of `ultralytics.utils.ops.merge_tiles`: xyxy boxes (bit-exact), xywhr boxes (probiou; NumPy's `cos`, `sin` and `exp` make pairs within 1e-5 of the threshold ambiguous), keypoints and masks (`CropMasks` moved and clipped), with `threshold` (default 0.7) and `max_det` (default 300). `method=None` is the new default.
+- **Maps:** `fpp.merge_tile_maps(maps, tiles, mode="center" | "blend")` for semantic class maps and depth maps, bit-exact.
+- **Adapter:** `fastpipo.ultralytics.register()` / `unregister()` / `merge_tiles_payloads` replace `ultralytics.utils.ops.merge_tiles`, so `model.predict(tile=...)`, `model.val(tile=...)` and the tracking `_loose` pass use FastPiPo's merge for detection, OBB, pose, segmentation, semantic, depth and classification. The payloads' dtypes are mirrored (float16 class offsets included). torch and ultralytics are imported lazily; `register()` warns for versions other than 8.4.222.
+- C++: `include/fastpipo/algorithms/tile_fragments.hpp` (`tile_fragments`, `lone_fragments`, float32 and exact).
+- `benchmarks/python/probe_ultralytics_tiles.py`, `bench_ultralytics_tiles.py`, `summarize_v0_16.py` and `benchmarks/results/v0.16/`.
+
+### Notes
+
+- The merge decisions run on the CPU. On CUDA payloads Ultralytics' own NMS can decide a pair within float32 rounding of the threshold differently from torchvision's CPU kernel.
+- `Tiles.semantics` and `tile_grid(semantics=)` accept `"ultralytics"`; the merge functions `fpp.nms` and `fpp.greedy_nmm` do not (it is a tiling rule).
+
 ## 0.15.0 - unreleased
 
 Top-down pose and RTMO. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps today's result.

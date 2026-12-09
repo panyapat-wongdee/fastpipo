@@ -52,9 +52,9 @@ def nmm(
     threshold: float = 0.5,
     metric: _types.Metric = "ios",
     class_agnostic: bool = False,
-    recheck_match: bool = True,
+    recheck_match: bool = False,
 ) -> _result.MergeResult:
-    """Transitive NMM on SAHI's ``(N, 6)`` array (``recheck_match``: see :func:`fastpipo.nmm`)."""
+    """Transitive NMM on SAHI's ``(N, 6)`` array (``recheck_match``: see :func:`fastpipo.nmm`; the default is SAHI 0.14.2)."""
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
@@ -74,8 +74,8 @@ def nmm(
 def installed_nmm_recheck_match() -> bool:
     """Whether the installed SAHI's ``NMMPostprocess`` re-checks members against the grown box.
 
-    SAHI 0.14.1 always does (``True``). SAHI PR #1524 adds a class attribute ``_recheck_match`` set
-    to ``False`` for ``NMMPostprocess``; if a release ships it, this returns that value.
+    SAHI 0.14.1 always does (``True``). SAHI 0.14.2 (PR #1524) adds the class attribute ``_recheck_match``, ``False``
+    for ``NMMPostprocess``; this returns the installed value.
     """
     from sahi.postprocess.combine import NMMPostprocess
 
@@ -226,7 +226,7 @@ class FastNMMPostprocess(_FastMergePostprocess):
 
     ``recheck_match=None`` (default) follows the installed SAHI (see
     :func:`installed_nmm_recheck_match`): SAHI 0.14.1 re-checks each member against the grown
-    keeper box and drops it on no match; SAHI PR #1524 merges every member. ``True`` or ``False``
+    keeper box and drops it on no match; SAHI 0.14.2 (PR #1524) merges every member. ``True`` or ``False``
     forces one behavior. With masks, SAHI's own ``merge_object_prediction_pair`` merges the groups
     FastPiPo finds, as for :class:`FastGreedyNMMPostprocess`.
     """

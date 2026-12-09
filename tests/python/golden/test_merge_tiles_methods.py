@@ -11,6 +11,7 @@ from benchmarks.harness import synthetic as datasets  # noqa: E402
 from benchmarks.harness.synthetic import distinct_scores, seam, uniform  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 from test_merge_tiles_sahi import IMAGE_HW, cut_into_tiles  # noqa: E402
 
 GENERATORS = {"uniform": uniform, "seam": seam}
@@ -47,7 +48,7 @@ def test_merge_tiles_matches_sahi(dataset, metric, agnostic, size, method, backe
         preds, metric, threshold, agnostic, method
     )
 
-    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=threshold, metric=metric, class_agnostic=agnostic)
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=threshold, metric=metric, class_agnostic=agnostic, **({"recheck_match": versions.sahi_recheck_match()} if method == "nmm" else {}))
     if method == "nms":
         assert r.keep.tolist() == [int(kept[k]) for k in groups]
         assert np.array_equal(r.boxes.astype(np.float64), ref_boxes)

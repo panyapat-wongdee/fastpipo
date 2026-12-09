@@ -156,14 +156,14 @@ def _check_options(
     which accepts any finite threshold as SAHI does.
     """
     check_bool(recheck_match, "recheck_match")
-    if not recheck_match and not (method == "nmm" and semantics == "sahi"):
-        raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
     method = check_option(method, "method", tuple(_METHODS))
     semantics = check_option(semantics, "semantics", tuple(_SEMANTICS))
     if semantics == "supervision" and method == "nmm":
         raise ValueError(
             "semantics='supervision' has no transitive NMM; use greedy_nmm(semantics='supervision')"
         )
+    if not recheck_match and not (method == "nmm" and semantics == "sahi"):
+        raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
     metric_code = resolve_metric(metric, method, semantics)
     pair_code = _PAIR_SEARCH[check_option(pair_search, "pair_search", tuple(_PAIR_SEARCH))]
     if native:
@@ -450,14 +450,14 @@ def nmm(
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.Semantics | None = None,
-    recheck_match: bool = True,
+    recheck_match: bool = False,
 ) -> MergeResult:
     """Transitive non-maximum merging that matches SAHI's ``NMMPostprocess``.
 
     A box joins a group when a box already in the group matches it and has a higher score (or is
-    an exact duplicate). With ``recheck_match=True`` (default, SAHI 0.14.1) phase 2 re-checks each
-    member against the grown keeper box, so members that joined only through another member can be
-    dropped. ``recheck_match=False`` merges every member, as proposed in SAHI PR #1524. Only
+    an exact duplicate). With ``recheck_match=False`` (default, SAHI 0.14.2, PR #1524) phase 2 merges every
+    member. ``recheck_match=True`` is SAHI 0.14.1: phase 2 re-checks each member against the grown keeper
+    box, so members that joined only through another member can be dropped. Only
     ``semantics="sahi"`` exists: supervision has no transitive NMM.
 
     Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).

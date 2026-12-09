@@ -75,8 +75,8 @@ def snapshot(preds):
 def run(method, preds_factory, metric, thr, agnostic, recheck=None):
     mine = CLASSES[method](match_threshold=thr, match_metric=metric.upper(), class_agnostic=agnostic,
                            **({"recheck_match": recheck} if method == "nmm" else {}))(preds_factory())
-    if method == "nmm" and recheck is False:
-        theirs = ref.sahi_nmm_pr1524(preds_factory(), metric, thr, agnostic)
+    if method == "nmm" and recheck is not None:
+        theirs = ref.sahi_nmm_rule(preds_factory(), metric, thr, agnostic, recheck)
     else:
         theirs = ref.sahi_post(method, preds_factory(), metric, thr, agnostic)
     return mine, theirs

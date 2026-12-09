@@ -15,6 +15,7 @@ from fastpipo import _api
 from benchmarks.harness import synthetic as datasets
 
 import sahi_reference as ref
+import versions
 
 MAX_DROPPED_SHARE = 0.05
 DATASETS = ("uniform", "seam", "clustered", "mixed_scale", "dense_cluster")
@@ -69,6 +70,8 @@ def members_of(result):
 
 def ours(method, arr, metric, threshold, agnostic, **kw):
     # SAHI accepts any threshold (the special cases include negative ones), as the drop-in entry points do
+    if method == "nmm":
+        kw.setdefault("recheck_match", versions.sahi_recheck_match())  # the rule of the installed SAHI
     return _api._merge_impl(
         method,
         arr[:, :4],

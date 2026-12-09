@@ -83,19 +83,30 @@ def sahi_post(method, preds, metric, threshold, agnostic):
         return post(list(preds))
 
 
-def sahi_nmm_pr1524(preds, metric, threshold, agnostic):
-    """SAHI's ``NMMPostprocess`` with the rule of SAHI PR #1524 (open on 30 Nov 2026).
+def sahi_nmm_rule(preds, metric, threshold, agnostic, recheck_match):
+    """SAHI's ``NMMPostprocess`` under one explicit rule, whatever SAHI release is installed.
 
-    The PR changes only ``_apply_merge``: ``if not recheck_match or has_match(...)`` with
-    ``recheck_match=False`` for NMM, so every listed member is merged. Patching ``has_match`` to
-    always match inside ``sahi.postprocess.combine`` runs exactly that code on SAHI 0.14.1.
+    ``recheck_match=True`` is SAHI 0.14.1 (a listed member merges only when it matches the grown keeper);
+    ``False`` is the rule of SAHI PR #1524, released in 0.14.2 (every listed member merges). 0.14.2 selects the rule
+    with the class attribute ``NMMPostprocess._recheck_match``; on 0.14.1 the PR's rule is what patching
+    ``has_match`` to always match inside ``sahi.postprocess.combine`` runs.
     """
     from unittest import mock
 
     import sahi.postprocess.combine as combine
 
+    if hasattr(combine.NMMPostprocess, "_recheck_match"):
+        with mock.patch.object(combine.NMMPostprocess, "_recheck_match", bool(recheck_match)):
+            return sahi_post("nmm", preds, metric, threshold, agnostic)
+    if recheck_match:
+        return sahi_post("nmm", preds, metric, threshold, agnostic)
     with mock.patch.object(combine, "has_match", lambda *args, **kwargs: True):
         return sahi_post("nmm", preds, metric, threshold, agnostic)
+
+
+def sahi_nmm_pr1524(preds, metric, threshold, agnostic):
+    """SAHI's ``NMMPostprocess`` with the rule of SAHI PR #1524 (released in SAHI 0.14.2): see :func:`sahi_nmm_rule`."""
+    return sahi_nmm_rule(preds, metric, threshold, agnostic, False)
 
 
 def sahi_path(method, backend, bucket, metric, threshold):

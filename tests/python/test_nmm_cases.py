@@ -20,7 +20,7 @@ A, B, C = [0, 0, 10, 10], [3, 0, 13, 10], [6, 0, 16, 10]
 
 
 def test_chain_joins_phase_1_but_phase_2_drops_the_far_member():
-    r = run([A, B, C], [0.9, 0.8, 0.7], threshold=0.5)
+    r = run([A, B, C], [0.9, 0.8, 0.7], threshold=0.5, recheck_match=True)
     assert r.keep.tolist() == [0]
     assert members(r, 0) == [1, 2]  # C joined through B
     assert r.groups.merged.tolist() == [True, True, False]  # SAHI 0.14.1 drops C in phase 2
@@ -109,10 +109,17 @@ PR = [[0, 0, 10, 10], [5, 0, 15, 10], [10, 0, 20, 10]]
 
 
 def test_pr1524_example_under_sahi_0_14_1():
-    r = run(PR, [0.9, 0.8, 0.7], threshold=0.3)
+    r = run(PR, [0.9, 0.8, 0.7], threshold=0.3, recheck_match=True)
     assert members(r, 0) == [1, 2]
     assert r.groups.merged.tolist() == [True, True, False]  # the third box is dropped
     assert r.boxes.tolist() == [[0, 0, 15, 10]]
+
+
+def test_pr1524_example_is_the_default_since_sahi_0_14_2():
+    default = run(PR, [0.9, 0.8, 0.7], threshold=0.3)
+    explicit = run(PR, [0.9, 0.8, 0.7], threshold=0.3, recheck_match=False)
+    assert default.groups.merged.tolist() == explicit.groups.merged.tolist() == [True, True, True]
+    assert default.boxes.tolist() == [[0, 0, 20, 10]]
 
 
 def test_pr1524_example_without_recheck():

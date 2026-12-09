@@ -1,0 +1,51 @@
+"""What the installed reference libraries do, read once, so that one golden file passes on the newest pins and on the
+legacy pins (``requirements-legacy.txt``). Every function imports its library lazily; a missing library gives ``None``
+or the old behavior, never an exception."""
+
+from __future__ import annotations
+
+import functools
+import importlib.metadata
+import re
+
+
+def release(dist: str) -> tuple[int, ...] | None:
+    """The leading integers of the installed version: ``"0.33.0rc1"`` is ``(0, 33, 0)``; ``None`` if not installed."""
+    try:
+        text = importlib.metadata.version(dist)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    m = re.match(r"\d+(?:\.\d+)*", text)
+    return tuple(int(p) for p in m.group(0).split(".")) if m else None
+
+
+@functools.lru_cache(maxsize=None)
+def sahi_recheck_match() -> bool:
+    """``NMMPostprocess._recheck_match`` of the installed SAHI: ``False`` on 0.14.2 (PR #1524), ``True`` on 0.14.1."""
+    from sahi.postprocess.combine import NMMPostprocess
+
+    return bool(getattr(NMMPostprocess, "_recheck_match", True))
+
+
+@functools.lru_cache(maxsize=None)
+def sv_soft_semantics() -> str:
+    """The ``fpp.soft_nms`` semantics that equals the installed supervision: its soft-NMS re-selects from 0.33.0."""
+    rel = release("supervision")
+    return "supervision" if rel is not None and rel >= (0, 33, 0) else "supervision_0_32"
+
+
+@functools.lru_cache(maxsize=None)
+def torch_bilinear_exact() -> bool:
+    """True when torch's CPU bilinear computes the source index without an FMA (torch 2.15.0 and later)."""
+    rel = release("torch")
+    return rel is not None and rel >= (2, 15, 0)
+
+
+@functools.lru_cache(maxsize=None)
+def ultralytics_max_det() -> int:
+    """The ``max_det`` that Ultralytics' ``non_max_suppression`` and ``predict`` use when none is given."""
+    try:
+        from ultralytics.utils import PREDICT_MAX_DET
+    except ImportError:
+        return 300
+    return int(PREDICT_MAX_DET)

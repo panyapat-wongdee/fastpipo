@@ -322,7 +322,7 @@ def merge_tiles(
 
     ``method`` is ``"greedy_nmm"``, ``"nmm"``, ``"nms"``, ``"soft_nms"`` or ``"wbf"``; ``None`` (default) resolves to
     ``"greedy_nmm"``, and to ``"nms"`` with ``semantics="ultralytics"``. A parameter that
-    the method does not use raises ``TypeError``: ``recheck_match`` is for ``"nmm"`` (default True), ``sigma``
+    the method does not use raises ``TypeError``: ``recheck_match`` is for ``"nmm"`` (default False, SAHI 0.14.2; True is SAHI 0.14.1), ``sigma``
     for ``"soft_nms"`` (default 0.5), ``num_models`` for ``"wbf"``, and ``threshold`` (default 0.5) for every
     method except ``"soft_nms"``. ``metric=None`` is ``"ios"`` for ``greedy_nmm`` and ``nmm`` with SAHI
     semantics and ``"iou"`` otherwise.
@@ -424,7 +424,7 @@ def merge_tiles(
         )
     kp = None if keypoints is None else _carried(keypoints, boxes)
     threshold = 0.5 if threshold is None else threshold
-    recheck_match = True if recheck_match is None else recheck_match
+    recheck_match = method != "nmm" if recheck_match is None else recheck_match  # nmm: SAHI 0.14.2 rule; others ignore it
     sigma = 0.5 if sigma is None else sigma
     sahi_clamp = masks is None and image_shape is not None
     if sahi_clamp:

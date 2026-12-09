@@ -1,6 +1,6 @@
 """NMM with recheck_match=False vs SAHI's NMMPostprocess under the rule of SAHI PR #1524.
 
-The reference is SAHI 0.14.1's own NMMPostprocess with ``has_match`` patched to always match,
+The reference is SAHI's own NMMPostprocess under the PR rule (released in 0.14.2; on 0.14.1 ``has_match`` is patched to always match),
 which is the only change the PR makes (see ``references.sahi_nmm_pr1524``).
 """
 
@@ -13,6 +13,7 @@ import fastpipo as fpp  # noqa: E402
 import fastpipo.sahi as fsahi  # noqa: E402
 import sahi_methods as sm  # noqa: E402
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 from test_adapter_sahi import as_arrays  # noqa: E402
 
 NAMES = {"iou": "IOU", "ios": "IOS"}
@@ -63,11 +64,12 @@ def test_pr_example(agnostic, backend):
     """The example from the PR description: the third box joins only through the second."""
     r = compare_pr(PR_EXAMPLE, "iou", 0.3, agnostic)
     assert r.boxes.tolist() == [[0, 0, 20, 10]]
-    old = fpp.nmm(PR_EXAMPLE[:, :4], PR_EXAMPLE[:, 4], threshold=0.3, metric="iou")
+    old = fpp.nmm(PR_EXAMPLE[:, :4], PR_EXAMPLE[:, 4], threshold=0.3, metric="iou", recheck_match=True)
     assert old.boxes.tolist() == [[0, 0, 15, 10]]  # SAHI 0.14.1 drops the third box
+    assert fpp.nmm(PR_EXAMPLE[:, :4], PR_EXAMPLE[:, 4], threshold=0.3, metric="iou").boxes.tolist() == [[0, 0, 20, 10]]
     assert old.groups.merged.tolist() == [True, True, False]
     released = ref.sahi_post("nmm", ref.to_object_predictions(PR_EXAMPLE), "iou", 0.3, agnostic)
-    assert [p.bbox.to_xyxy() for p in released] == [[0, 0, 15, 10]]
+    assert [p.bbox.to_xyxy() for p in released] == ([[0, 0, 15, 10]] if versions.sahi_recheck_match() else [[0, 0, 20, 10]])
 
 
 @pytest.mark.parametrize("size", ["small", "large"])
@@ -87,15 +89,28 @@ def test_postprocess_class_with_pr1524(metric, size, backend):
 def test_postprocess_class_follows_installed_sahi(monkeypatch):
     from sahi.postprocess.combine import NMMPostprocess
 
-    assert fsahi.installed_nmm_recheck_match() is True  # SAHI 0.14.1
-    assert fsahi.FastNMMPostprocess().recheck_match is True
-    monkeypatch.setattr(NMMPostprocess, "_recheck_match", False, raising=False)  # what the PR adds
-    assert fsahi.installed_nmm_recheck_match() is False
-    assert fsahi.FastNMMPostprocess().recheck_match is False
-    assert fsahi.FastNMMPostprocess(recheck_match=True).recheck_match is True
+    installed = versions.sahi_recheck_match()  # True on SAHI 0.14.1, False from 0.14.2
+    assert fsahi.installed_nmm_recheck_match() is installed
+    assert fsahi.FastNMMPostprocess().recheck_match is installed
+    monkeypatch.setattr(NMMPostprocess, "_recheck_match", not installed, raising=False)  # the other release's rule
+    assert fsahi.installed_nmm_recheck_match() is (not installed)
+    assert fsahi.FastNMMPostprocess().recheck_match is (not installed)
+    assert fsahi.FastNMMPostprocess(recheck_match=installed).recheck_match is installed
     preds = ref.to_object_predictions(PR_EXAMPLE)
     out = fsahi.FastNMMPostprocess(match_threshold=0.3, match_metric="IOU")(preds)
-    assert [p.bbox.to_xyxy() for p in out] == [[0, 0, 20, 10]]
+    flipped_recheck = not installed  # the monkeypatch is still active: the class follows it
+    assert [p.bbox.to_xyxy() for p in out] == ([[0, 0, 15, 10]] if flipped_recheck else [[0, 0, 20, 10]])
+
+
+def test_default_recheck_match_is_sahi_0_14_2():
+    import inspect
+
+    assert inspect.signature(fpp.nmm).parameters["recheck_match"].default is False
+    assert inspect.signature(fsahi.nmm).parameters["recheck_match"].default is False
+    arr = PR_EXAMPLE
+    assert fpp.merge_tiles(
+        arr[:, :4], arr[:, 4], None, tile_counts=[3], tiles=[[0, 0]], method="nmm", threshold=0.3, metric="iou"
+    ).boxes.tolist() == [[0, 0, 20, 10]]
 
 
 def test_register_with_pr1524():

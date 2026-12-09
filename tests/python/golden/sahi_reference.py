@@ -13,6 +13,7 @@ from benchmarks.harness.references import (  # noqa: E402,F401
     sahi_merged,
     sahi_merged_from_predictions,
     sahi_nmm_pr1524,
+    sahi_nmm_rule,
     sahi_post,
     sv_nms_mask,
     sv_nmm_groups,

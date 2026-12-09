@@ -102,6 +102,7 @@ v0.17 rebuilt the suite by feature and removed the old results and scripts; they
 (`git show 4feadc5:benchmarks/results/v0.3/README.md`). The numbers in the project README and in `docs/` come from those
 runs (the versions of the references were SAHI 0.14.1, supervision 0.32.3, ensemble-boxes 1.0.11, Ultralytics 8.4.222, one
 Xeon Gold 5218 machine with a Quadro RTX 8000) and are measured again on the final reference versions in v0.19.
+Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module layout: `supervision.detection.overlap`), Ultralytics 8.4.231 and transformers 5.27.0, with torch 2.11.0 and torchvision 0.26.0 kept for the measuring machine's driver (the goldens run on torch 2.15.0; no benchmark compares a FastPiPo result with torch). The two supervision soft-NMS kernel benchmarks compare FastPiPo's re-selecting loop with supervision 0.33's `_soft_nms_decay_from_iou_matrix`.
 
 ## The port compared with the old measurements (9 Dec 2026)
 

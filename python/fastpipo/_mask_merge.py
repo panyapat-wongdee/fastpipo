@@ -1,4 +1,4 @@
-"""NMS, greedy NMM and soft-NMS decided on masks (supervision 0.32.3 semantics).
+"""NMS, greedy NMM and soft-NMS decided on masks (supervision 0.33 semantics; soft-NMS also the 0.32.3 rule).
 
 The overlap of two masks is counted on pixels, as supervision's `mask_iou_batch` does; boxes only
 supply the tie rule, the merged boxes and the score weights. Candidate pairs come from the tight

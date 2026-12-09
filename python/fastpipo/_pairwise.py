@@ -1,4 +1,4 @@
-"""Pairwise overlap matrices that follow supervision 0.32.3: `box_iou` for HBB and OBB, `mask_iou` for masks."""
+"""Pairwise overlap matrices that follow supervision (0.33 for the mask union, 0.32.3 and 0.33 for boxes): `box_iou` for HBB and OBB, `mask_iou` for masks."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def mask_iou(a: npt.ArrayLike | CropMasks, b: npt.ArrayLike | CropMasks, *, metr
     """Pairwise IoU or IoS of two sets of masks of one image, as the full `(N, M)` float64 matrix.
 
     `a` and `b` are dense bool `(N, H, W)` arrays or `fpp.CropMasks`, in any combination, with the same
-    image shape. The pixels are counted as supervision 0.32.3 does (`mask_iou_batch`, dense and
+    image shape. The pixels are counted as supervision 0.33 does (`mask_iou_batch`, exact union, dense and
     `CompactMask`): in float32 while `H * W <= 2**24`, in float64 above, and a pair with a zero
     denominator is 0. Masks are compared through their crops, so the cost follows the mask areas, not
     `N * M * H * W`. `out`, when given, is filled and returned: shape `(N, M)`, float64, C-contiguous, not
@@ -132,7 +132,7 @@ def box_iou(a: npt.ArrayLike, b: npt.ArrayLike, *, metric: _types.Metric = "iou"
     """Pairwise IoU or IoS of two sets of boxes, as the full `(N, M)` matrix.
 
     `a` `(N, 4)` and `b` `(M, 4)` are HBB xyxy boxes; `a` `(N, 4, 2)` and `b` `(M, 4, 2)` are OBB corners
-    (flat `(N, 8)` is rejected: use `reshape(-1, 4, 2)`). The values equal supervision 0.32.3 bit for bit:
+    (flat `(N, 8)` is rejected: use `reshape(-1, 4, 2)`). The values equal supervision 0.32.3 and 0.33 bit for bit:
     `box_iou_batch` for HBB (float64 arithmetic, float32 result) and `oriented_box_iou_batch` for OBB
     (float64 result; when `a` and `b` are the same array object, the upper triangle is computed and mirrored,
     as supervision does). Boxes of any real dtype are computed in float64 (float32 input is converted exactly);

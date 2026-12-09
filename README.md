@@ -11,10 +11,12 @@ order, normalize, dtype, layout) for classifiers, detectors and segmentation mod
 output and segmentation masks (semantic and instance, including NMS and merging on masks). It covers merging detections from tiled
 inference (NMS, NMM and greedy NMM on horizontal and oriented boxes) and, since 0.4, soft-NMS and
 weighted box fusion for model ensembles and test-time augmentation, with exact compatibility with
-[SAHI](https://github.com/obss/sahi) 0.14.1, [supervision](https://github.com/roboflow/supervision)
-0.32.3 and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
+[SAHI](https://github.com/obss/sahi) 0.14.2 (and 0.14.1), [supervision](https://github.com/roboflow/supervision)
+0.33.1 (and 0.32.3) and [ensemble-boxes](https://github.com/ZFTurbo/Weighted-Boxes-Fusion) 1.0.11.
+Where a reference changed behavior, the native functions default to the newest rule and keep the older one behind an
+option, and the SAHI and supervision drop-ins follow the installed version (see "Reference versions" below).
 
-Status: **0.16.0 (unreleased), early.** The API may change before 1.0.
+Status: **0.18.0 (unreleased), early.** The API may change before 1.0.
 
 **At a glance** (single machine, details under [Performance](#performance)):
 
@@ -116,7 +118,7 @@ float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 
 #### Oriented boxes
 
 `(N, 4, 2)` corner arrays are supported by `nms`, `greedy_nmm`, `soft_nms` and `merge_tiles` with supervision
-semantics, which is the default for that shape. The results match supervision 0.32.3's oriented-box
+semantics, which is the default for that shape. The results match supervision's (0.32.3 and 0.33) oriented-box
 filters bit for bit (corners, envelopes, scores, classes) whenever the scores within a class are
 distinct. With tied scores supervision orders them with an unstable sort, so its output can differ.
 
@@ -369,11 +371,11 @@ labels = fpp.semantic_masks(logits, crop_meta, outside=255)    # a class label f
 # the same functions with output="crop" return fpp.CropMasks (one crop per mask) instead of (N, H, W) bool;
 # resize_masks decodes only a window around each mask for it (25-46x faster than the dense decode on small masks)
 
-# pairwise IoU / IoS as the full (N, M) matrix, bit for bit with supervision 0.32.3
+# pairwise IoU / IoS as the full (N, M) matrix, bit for bit with supervision (0.33; the mask union differs from 0.32.3 by up to 1 float32 ulp on huge masks)
 iou = fpp.box_iou(boxes_a, boxes_b)                  # (N, 4) HBB -> float32, (N, 4, 2) OBB corners -> float64
 iou = fpp.mask_iou(masks_a, masks_b, metric="ios")   # dense bool (N, H, W) or fpp.CropMasks -> float64
 
-# NMS, merging and soft-NMS decided on the masks (supervision 0.32.3 semantics, bit for bit with distinct scores)
+# NMS, merging and soft-NMS decided on the masks (supervision 0.33 semantics, bit for bit with distinct scores)
 r = fpp.nms(boxes, scores, class_ids, masks=masks, threshold=0.5)   # r.keep, r.masks
 r = fpp.greedy_nmm(boxes, scores, class_ids, masks=masks, threshold=0.5, metric="ios")   # r.masks: merged masks
 r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, masks=tile_masks, method="greedy_nmm")
@@ -571,7 +573,7 @@ reproduced. They differ, on purpose:
 | Metric | in the input dtype (float32 stays float32) | in float64, rounded to float32 |
 | NMS match | `metric >= threshold` | `metric > threshold` |
 | Greedy NMM | phase 2 re-checks each member against the grown box and can drop it | every member merges; score is the area-weighted mean |
-| Transitive NMM | `fpp.nmm`, as in SAHI 0.14.1 | not available |
+| Transitive NMM | `fpp.nmm`, as in SAHI 0.14.2 (`recheck_match=True`: 0.14.1) | not available |
 | Threshold (drop-in classes and `fpp.sahi.*`) | any finite value | must be in [0, 1] |
 | Threshold (`fpp.*`, `merge_tiles`) | in [0, 1] | in [0, 1] |
 
@@ -593,12 +595,26 @@ itself is not deterministic across backends remains: on float32 input its numpy 
 can disagree on a pair within a few float32 units of the threshold; FastPiPo follows the numpy
 backend there (`docs/semantics.md`).
 
-SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member.
-FastPiPo reproduces this release behavior by default. `recheck_match=False` gives the behavior of
-SAHI PR #1524, released in SAHI 0.14.2 (4 Dec 2026), which merges every member. FastPiPo's defaults and golden
-tests stay on SAHI 0.14.1 until v0.18, where the default is decided. `FastNMMPostprocess` follows whichever
-behavior the installed SAHI has, and `fastpipo.sahi.register(nmm_recheck_match=False)` forces the PR behavior
-inside `get_sliced_prediction`.
+SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member; SAHI 0.14.2
+(PR #1524, 4 Dec 2026) merges every member. Since v0.18 `fpp.nmm` defaults to the 0.14.2 behavior and
+`recheck_match=True` gives 0.14.1. `FastNMMPostprocess` follows whichever behavior the installed SAHI has, and
+`fastpipo.sahi.register(nmm_recheck_match=...)` forces one inside `get_sliced_prediction`.
+
+### Reference versions
+
+The goldens run on SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, Ultralytics 8.4.231 and transformers 5.27.0, and in a
+second CI job on the previous releases (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
+5.26.0). Where a release changed behavior, the native API defaults to the newest rule and keeps the older one:
+
+| Reference change | Newest (default) | Older |
+| --- | --- | --- |
+| SAHI 0.14.2: NMM merges every member | `recheck_match=False` | `recheck_match=True` |
+| supervision 0.33: soft-NMS selects again after every decay | `soft_nms(semantics="supervision")` | `semantics="supervision_0_32"` |
+| Ultralytics 8.4.231: `max_det` is 1000 | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` |
+
+`fastpipo.supervision` reads the installed supervision and uses its rule, and takes `overlap_on=` (and `overlap_metric=` on
+`with_soft_nms`) from supervision 0.33. The mask IoU union (supervision 0.33) and the bilinear source index (torch 2.15)
+have no option; `docs/semantics.md`, "Reference versions", lists the differences.
 
 ## Performance
 
@@ -727,7 +743,7 @@ pytest tests/python -q                                   # about 17 minutes (one
 cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF && cmake --build build && ctest --test-dir build
 ```
 
-The Python tests include golden tests against SAHI 0.14.1 (both backends), supervision 0.32.3 and
+The Python tests include golden tests against SAHI 0.14.2 and 0.14.1 (both backends), supervision 0.33.1 and 0.32.3 and
 ensemble-boxes 1.0.11, a
 test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
 use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.

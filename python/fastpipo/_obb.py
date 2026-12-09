@@ -1,7 +1,7 @@
 """Merged corners, envelopes and scores for oriented-box groups.
 
 The C++ core finds the groups (keeper and members). The merge itself runs here with NumPy, using
-the same functions and shapes as supervision 0.32.3 (`_merge_detection_group`,
+the same functions and shapes as supervision 0.32.3 and 0.33 (`_merge_detection_group`,
 `_merge_obb_corners`): `np.arctan2` and small matmuls differ from libm and from hand-written
 multiply-adds in the last bits, so reproducing them in C++ would not be bit-exact across NumPy
 builds and CPUs.

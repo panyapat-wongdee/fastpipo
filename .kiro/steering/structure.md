@@ -1,15 +1,16 @@
 # Project structure
 
-v0.1 to v0.17 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.18 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.17.0)
+├── pyproject.toml              # scikit-build-core config (version 0.18.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
-├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.1, supervision==0.32.3, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.2, supervision==0.33.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
-├── requirements-ml.txt         # CPU torch, torchvision, ultralytics, transformers for the golden tests that need a model runtime
+├── requirements-ml.txt         # CPU torch 2.15.0, torchvision, ultralytics, transformers for the golden tests that need a model runtime
+├── requirements-legacy.txt     # v0.18: the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0) for the `golden-legacy` job
 ├── requirements-rtmlib.txt     # v0.15: the rtmlib 0.0.16 wheel with its sha256; only downloaded (FASTPIPO_RTMLIB_WHEEL), never installed
 ├── requirements-mmpose.txt     # v0.14: the mmpose 1.3.2 wheel with its sha256; only downloaded (FASTPIPO_MMPOSE_WHEEL), never installed
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
@@ -22,7 +23,7 @@ fastpipo/
 ├── .git-blame-ignore-revs      # the formatting commits
 ├── cmake/fastpipoConfig.cmake.in  # template of the installed CMake package (`find_package(fastpipo)`)
 ├── .github/
-│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), package
+│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), golden-legacy (v0.18: golden and reference tests on the previous pins), package
 │   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64/macOS arm64/Windows AMD64, sdist, golden tests on the Linux wheel and (`golden-platform`) on the macOS and Windows wheels, PyPI, GitHub Release; manual run: TestPyPI
 │   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests
 │   ├── dependabot.yml          # GitHub Actions, and the four build-tool pins of requirements-build.txt
@@ -69,7 +70,8 @@ fastpipo/
 │   ├── _types.py               # Literal aliases of the option strings (Metric, Semantics, Decay, Order, ...)
 │   ├── py.typed                # marks the package as typed; the wheel also ships _core.pyi (nanobind_add_stub)
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)
-│   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy
+│   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy; both supervision rules (0.33 re-selection, 0.32 closed form)
+│   ├── _sv_compat.py           # v0.18: the installed supervision's release, where its helpers and non-warning kernels live (used by supervision.py only)
 │   ├── _fusion.py              # fpp.weighted_boxes_fusion, non_maximum_weighted, ensemble-boxes rescale and experimental WBF
 │   ├── _fusion_nd.py           # 3D and 1D WBF: visit order, scalar rescale, warnings replay, native entry point
 │   ├── _oriented_fusion.py     # rotated/quadrangle WBF engine: per-box loop, NumPy calls between the C++ steps, batched precompute
@@ -102,7 +104,7 @@ fastpipo/
 │       ├── reference/          # v0.17: the probes of reference behavior (probes_v0_4/5/6.py) and test_probes.py (the 14 probes CI ran as scripts before)
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
-│       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
+│       ├── golden/             # versions.py (v0.18: which rule the installed reference has); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
 │       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;

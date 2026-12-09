@@ -1,6 +1,6 @@
 """Rotated and quadrangle weighted box fusion and oriented soft-NMS (ported from ``bench_v0_5.py``).
 
-References: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_rotated`` / ``_quadrangle``, pure Python) and supervision 0.32.3
+References: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_rotated`` / ``_quadrangle``, pure Python) and supervision 0.33
 (``oriented_box_soft_non_max_suppression``). Every FastPiPo result is compared with the reference before it is timed (bit for
 bit; tied scores are compared as sets of rows). About half of the remaining FastPiPo time of the fusion functions is NumPy
 calls that must stay in NumPy for exactness (``breakdown`` in each case). End to end, with ``yolo26n-obb`` on the densest

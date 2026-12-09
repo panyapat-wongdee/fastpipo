@@ -1,4 +1,4 @@
-"""Tile layouts that match SAHI 0.14.1 and supervision 0.32.3 exactly (see docs/semantics.md, "Tile layout").
+"""Tile layouts that match SAHI 0.14.1 / 0.14.2 and supervision 0.32.3 / 0.33 exactly (see docs/semantics.md, "Tile layout").
 
 Shapes and sizes are ``(height, width)`` everywhere in the public API. The module imports neither
 SAHI nor supervision.

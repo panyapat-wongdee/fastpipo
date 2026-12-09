@@ -49,11 +49,11 @@ jobs:
         run: |
           python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
           if [[ "${{ matrix.numpy }}" == "==1.26"* ]]; then
-            # sahi 0.14.1 requires opencv-python>=4.12, whose metadata demands NumPy 2, but the
+            # sahi 0.14.2 requires opencv-python>=4.12, whose metadata demands NumPy 2, but the
             # wheels also run on NumPy 1.26. Install sahi and opencv without dependency resolution.
             python -m pip install -c constraints.txt $(grep -Ev '^(sahi|opencv-python)' requirements-test.txt) \
               click fire pillow pyyaml requests tqdm matplotlib
-            python -m pip install --no-deps sahi==0.14.1 opencv-python==5.1.0.95  # verified with NumPy 1.26.4
+            python -m pip install --no-deps sahi==0.14.2 opencv-python==5.1.0.95  # verified with NumPy 1.26.4
           else
             python -m pip install -c constraints.txt -r requirements-test.txt
           fi
@@ -174,7 +174,7 @@ jobs:
             # Same workaround as the Linux job: sahi and opencv without dependency resolution.
             python -m pip install -c constraints.txt $(grep -Ev '^(sahi|opencv-python)' requirements-test.txt) \
               click fire pillow pyyaml requests tqdm matplotlib
-            python -m pip install --no-deps sahi==0.14.1 opencv-python==5.1.0.95
+            python -m pip install --no-deps sahi==0.14.2 opencv-python==5.1.0.95
           else
             python -m pip install -c constraints.txt -r requirements-test.txt
           fi

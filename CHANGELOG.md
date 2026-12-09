@@ -2,6 +2,52 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.18.0 - unreleased
+
+The golden references move to the newest releases: SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, torchvision 0.29.2,
+Ultralytics 8.4.231 and transformers 5.27.0. Where a release changed behavior, FastPiPo supports both rules: the native
+API defaults to the newest, the older one is an explicit option, and the SAHI and supervision drop-ins follow the installed
+version (`docs/semantics.md`, "Reference versions"). A run of the 0.17.0 suite against the new releases failed 464 tests,
+and every failure was such a change.
+
+### Added
+
+- `soft_nms(semantics="supervision_0_32")` and `merge_tiles(method="soft_nms", semantics="supervision_0_32")`: the soft-NMS
+  rule of supervision 0.32.3 (boxes, oriented boxes and masks).
+- `fastpipo.supervision.with_nms`, `with_nmm` and `with_soft_nms` take `overlap_on=` (`"box"` or `"mask"`), and
+  `with_soft_nms` takes `overlap_metric=`, as supervision 0.33 does; on supervision 0.32.3 they raise supervision's own
+  `TypeError`.
+- CI job `golden-legacy` (`requirements-legacy.txt`): the golden and reference tests on SAHI 0.14.1, supervision 0.32.3,
+  torch 2.11.0, Ultralytics 8.4.222 and transformers 5.26.0. `tests/python/golden/versions.py` tells a golden which rule
+  the installed reference has.
+
+### Changed
+
+- **`recheck_match` defaults to `False`** in `fpp.nmm`, `fpp.sahi.nmm` and `merge_tiles(method="nmm")` (SAHI 0.14.2,
+  PR #1524: every listed member merges). Pass `recheck_match=True` for SAHI 0.14.1.
+- **Soft-NMS follows supervision 0.33** by default: the highest current score is selected again after every decay
+  (`fpp.soft_nms`, `merge_tiles(method="soft_nms")`, `fastpipo.supervision` on supervision 0.33). Pass
+  `semantics="supervision_0_32"` for the single pass of 0.32.3.
+- **`max_det` defaults to 1000** in `decode_yolo`, `decode_end2end` and `merge_tiles(semantics="ultralytics")` (Ultralytics
+  8.4.231). Pass `max_det=300` for 8.4.222. The test shim accepts both Ultralytics versions.
+- **Mask IoU counts the union exactly** (`a + (b - inter)`, supervision 0.33): `fpp.mask_iou` and the mask NMS, NMM and
+  soft-NMS. Supervision 0.32.3 rounded `a + b` in float32 above `2**24` pixels, so a mask IoU differs from 0.32.3 by up to
+  1 float32 ulp on masks of about 8 million pixels or more. No option.
+- **The bilinear source index follows torch 2.15** (`scale * (j + 0.5) - 0.5` with two roundings, not fused): the mask,
+  window and prototype decoders differ from torch 2.12 to 2.14 by a few ulp in about 5% of the pixels, and equal 2.15 bit
+  for bit. No option.
+- Requirements: `requirements-test.txt` (SAHI 0.14.2, supervision 0.33.1), `requirements-ml.txt` (torch 2.15.0,
+  torchvision 0.29.2, Ultralytics 8.4.231, transformers 5.27.0), `requirements-bench.txt` and
+  `benchmarks/requirements-quick.txt` (SAHI, supervision, Ultralytics, transformers; torch stays 2.11.0 for the benchmark
+  machine's driver). The benchmarks import supervision 0.33's module layout.
+
+### Fixed
+
+- `fastpipo.supervision` imports no deprecated supervision name and emits no `SupervisionWarnings` of its own: the
+  array functions use the private kernels of 0.33 when they hand a call to supervision, and `to_compact_mask` writes the
+  run-length encoding itself (`_mask_to_rle_counts` was removed in 0.33).
+- A `recheck_match=False` error no longer hides the "supervision has no transitive NMM" error.
+
 ## 0.17.0 - unreleased
 
 The benchmark suite, rebuilt by feature so that other people can run, check and extend it. The library does not change: no

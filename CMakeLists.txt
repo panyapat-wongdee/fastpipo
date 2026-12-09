@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(fastpipo VERSION 0.17.0 LANGUAGES CXX)
+project(fastpipo VERSION 0.18.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 

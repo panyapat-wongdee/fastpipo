@@ -1,4 +1,4 @@
-"""Oriented boxes against supervision 0.32.3: kernel, full postprocess and end to end.
+"""Oriented boxes against supervision 0.33: kernel, full postprocess and end to end.
 
 Ported from ``bench_obb.py`` (v0.3). Model: Ultralytics ``yolo26n-obb`` (DOTA-trained, AGPL-3.0 weights downloaded at run
 time). Tiles from ``fpp.tile_grid(..., 512, overlap_px=102, semantics="supervision")``, imgsz 640, conf 0.1, batch 8, GPU.

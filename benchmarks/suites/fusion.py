@@ -1,6 +1,6 @@
 """Soft-NMS, weighted box fusion and the ensemble-boxes drop-in on axis-aligned boxes (ported from ``bench_v0_4.py``).
 
-References: ensemble-boxes 1.0.11 (numba warmed up with one untimed call) and supervision 0.32.3. Every FastPiPo result is
+References: ensemble-boxes 1.0.11 (numba warmed up with one untimed call) and supervision 0.33. Every FastPiPo result is
 compared with the reference before it is timed (bit for bit; a result whose scores tie is compared as a set of rows,
 because both references order ties with an unstable sort). A reference call that takes more than 60 s, or needs more memory
 than is free, is skipped for that size (the case records why). End to end: three-pass test-time augmentation fused with the
@@ -211,7 +211,7 @@ def postprocess_eb(ctx: Context):
     name="fusion.hbb.postprocess.supervision", level="postprocess", suites=("quick",), params=_SYNTH,
     quick_params={**_QUICK, "sizes": (500, 1000)}, smoke_params=_SMOKE,
     notes=("fastpipo.supervision's soft-NMS and weighted-box-fusion array functions and with_soft_nms against supervision "
-           "0.32.3, bit for bit. supervision's soft-NMS builds an N x N matrix: several minutes at 20,000 boxes, so the "
+           "0.33, bit for bit. supervision's soft-NMS builds an N x N matrix: several minutes at 20,000 boxes, so the "
            "reference is skipped where it would need more memory than is free or take more than 60 s."),
 )
 def postprocess_sv(ctx: Context):

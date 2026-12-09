@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        FastPiPo aims to match SAHI 0.14.1 and supervision 0.32.3 exactly. Known, documented
+        FastPiPo aims to match SAHI 0.14.2 / 0.14.1 and supervision 0.33.1 / 0.32.3 exactly (the native API defaults to the newest rule, the drop-ins follow the installed version). Known, documented
         differences are listed in docs/semantics.md; please check there first.
   - type: input
     id: versions
     attributes:
       label: Versions
       description: fastpipo, numpy, and sahi or supervision, plus Python and the OS/CPU
-      placeholder: "fastpipo 0.2.0, numpy 2.3.1, sahi 0.14.1, Python 3.12, Ubuntu 24.04 x86_64"
+      placeholder: "fastpipo 0.2.0, numpy 2.3.1, sahi 0.14.2, supervision 0.33.1, Python 3.12, Ubuntu 24.04 x86_64"
     validations:
       required: true
   - type: textarea

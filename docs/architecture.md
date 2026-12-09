@@ -70,6 +70,8 @@ These do not use `merge()`. Each has a C++ part for pair search and sequential l
 | --- | --- |
 | Pair lists: supervision metric rounded to float32, ensemble-boxes IoU in float64 (`sv_overlap_pairs`, `eb_overlap_pairs`) | `src/core/soft_nms.cpp` |
 | supervision decay sum `S_j` in rank order (`sv_decay_sum`); `exp` and the product in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_sv_decayed`) |
+| supervision 0.33 soft-NMS: lazy max-heap that selects the highest current score again after every decay (`sv_reselect`, ties by sorted position); `exp` of each pair in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_sv_reselect`, `_sv_reselect_obb`), `_mask_merge.py` (`run_soft_nms`) |
+| Which supervision release is installed, and where its helpers live (`overlap.*` from 0.33, `utils.iou_and_nms` in 0.32.3) | `python/fastpipo/_sv_compat.py`, used by `supervision.py` only |
 | ensemble-boxes selection loop (`soft_select`: indexed heap, swap layout, scan fallback); pair weights in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_eb_soft_arrays`) |
 | ensemble-boxes NMS typing (`eb_nms`, float32 areas and differences widened to float64) | `soft_nms.cpp` |
 | supervision WBF (`sv_wbf`: stable visit order, `frexp`/`ldexp` weights, offsets from the cluster origin) | `src/core/fusion.cpp`; the exact path in `_fusion_exact.py` |
@@ -266,7 +268,7 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 ## Tests
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
-- `tests/python/golden/`: bit-level comparison with SAHI 0.14.1 (numpy and numba backends), supervision 0.32.3,
+- `tests/python/golden/`: bit-level comparison with SAHI 0.14.2 and 0.14.1 (numpy and numba backends), supervision 0.33.1 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
   ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
   `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
 - `tests/python/property/`: grid against brute force, and hypothesis invariants.

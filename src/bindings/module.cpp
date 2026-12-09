@@ -1257,7 +1257,7 @@ NB_MODULE(_core, m) {
             nb::arg("width"))
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
-    m.def("version", [] { return "0.17.0"; });
+    m.def("version", [] { return "0.18.0"; });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);
     m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),

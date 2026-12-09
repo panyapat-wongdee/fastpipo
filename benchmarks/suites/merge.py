@@ -1,6 +1,6 @@
 """HBB merging against SAHI: greedy NMM and NMS, kernel and full postprocess, synthetic and real box sets.
 
-Ported from ``bench_postprocess.py`` (the spike day 2 and v0.1 benchmarks). Baseline: SAHI 0.14.1 with the numba backend,
+Ported from ``bench_postprocess.py`` (the spike day 2 and v0.1 benchmarks). Baseline: SAHI 0.14.2 with the numba backend,
 warmed up; the numpy backend and "vs auto" (torchvision on a GPU machine) are separate labeled variants. powerboxes is the
 NMS baseline; torchvision ``batched_nms`` is a different algorithm and only a reference point. FastPiPo and SAHI numba are
 single-threaded. Every FastPiPo result is compared with SAHI before it is timed.

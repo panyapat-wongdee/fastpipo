@@ -26,15 +26,17 @@ def scene(rng, shape, n_objects, classes, big_fraction=0.08):
     return cx, cy, w, h, rng.integers(0, classes, n_objects), rng.random(n_objects)
 
 
-def payloads(rng, windows, shape, *, n_objects=60, kind="xyxy", dtype=None, classes=5, min_visible=0.2, kpt=17):
+def payloads(rng, windows, shape, *, n_objects=60, kind="xyxy", dtype=None, classes=5, min_visible=0.2, kpt=17,
+             objects=None):
     """One payload dict per window, in window coordinates.
 
     ``kind``: ``"xyxy"``, ``"xywhr"``, ``"pose"`` (xyxy with keypoints), ``"seg_dense"`` (xyxy with a dense mask stack
     per window). Every payload carries ``tag``, the global row number, so the reference's output says which rows it
-    kept. ``dtype`` is the float dtype of boxes, scores and classes (default float32).
+    kept. ``dtype`` is the float dtype of boxes, scores and classes (default float32). ``objects`` is an optional
+    ``(cx, cy, w, h, cls, score)`` scene (the benchmarks pass synthetic datasets) instead of a random one.
     """
     dtype = torch.float32 if dtype is None else dtype
-    cx, cy, w, h, cls, base = scene(rng, shape, n_objects, classes)
+    cx, cy, w, h, cls, base = scene(rng, shape, n_objects, classes) if objects is None else objects
     x1, y1, x2, y2 = cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
     out, tag = [], 0
     for wx1, wy1, wx2, wy2 in windows:

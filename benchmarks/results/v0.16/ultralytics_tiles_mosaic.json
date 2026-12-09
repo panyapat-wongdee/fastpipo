@@ -1,0 +1,108 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.85,
+      2.37,
+      2.6
+    ],
+    "libs": {
+      "sahi": "0.14.1",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.222",
+      "supervision": "0.32.3",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.16.0"
+    },
+    "git_commit": "595918b",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": null,
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      2.72,
+      2.51,
+      2.64
+    ]
+  },
+  "config": {
+    "repeat": 9,
+    "warmup": 2,
+    "tile": 640,
+    "image_shape": [
+      2160,
+      3840
+    ],
+    "fastpipo_threads": 1,
+    "device": "cuda:0",
+    "conf": 0.1
+  },
+  "results": [
+    {
+      "level": "mosaic",
+      "name": "predict(tile=640)",
+      "case": "2x2 mosaic 3840x2160 boxes=300 device=cuda:0",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 365.76826125383377,
+          "p95_ms": 381.3470162451267,
+          "mean_ms": 367.5871313446098,
+          "min_ms": 358.6953580379486,
+          "n": 9,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 360.6484532356262,
+          "p95_ms": 365.03551453351974,
+          "mean_ms": 361.03661730885506,
+          "min_ms": 357.17571526765823,
+          "n": 9,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "boxes": 300,
+        "fastpipo_registered_merge_ms_mean": 5.130730230699886,
+        "ultralytics_merge_ms_mean": 1.9733841446312992,
+        "raw_rows_per_predict": 1258.0
+      }
+    },
+    {
+      "level": "mosaic",
+      "name": "predict(tile=640)",
+      "case": "3x3 mosaic 5760x3240 boxes=300 device=cuda:0",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 868.2307675480843,
+          "p95_ms": 915.2053572237492,
+          "mean_ms": 875.2809858156575,
+          "min_ms": 859.8688319325447,
+          "n": 9,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 856.8058833479881,
+          "p95_ms": 867.7394680678844,
+          "mean_ms": 860.5383576618301,
+          "min_ms": 855.893686413765,
+          "n": 9,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "boxes": 300,
+        "fastpipo_registered_merge_ms_mean": 10.786780240860852,
+        "ultralytics_merge_ms_mean": 2.786665138873187,
+        "raw_rows_per_predict": 2788.0
+      }
+    }
+  ]
+}

@@ -28,6 +28,7 @@ from ._result import (
 )
 from ._soft_nms import soft_nms
 from ._tiles import merge_tiles
+from ._ultra_tiles import merge_tile_maps
 from ._tiling import Tiles, crop_tiles, tile_grid
 
 __version__ = "0.15.0"
@@ -86,6 +87,7 @@ __all__ = [
     "soft_nms",
     "ssd_default_boxes",
     "weighted_boxes_fusion",
+    "merge_tile_maps",
     "merge_tiles",
     "ensemble_boxes",
     "sahi",

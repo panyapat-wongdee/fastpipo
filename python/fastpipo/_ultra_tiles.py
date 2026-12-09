@@ -12,13 +12,16 @@ import logging
 from collections.abc import Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric, _prepare_class_ids, _reject_nd
 from ._checks import check_bool, check_int, check_threshold
+from ._types import MapMode
 from ._decode_detect import _fast_nms
 from ._keypoints import _carried
 from ._result import MergeResult, with_keeper
+from ._checks import check_option
 from ._tiling import Tiles, _check_image_shape
 
 _log = logging.getLogger("fastpipo")
@@ -251,3 +254,69 @@ def merge(
         keypoints=out_kp,
         masks=crops,
     )
+
+
+def merge_tile_maps(
+    maps: Sequence[npt.ArrayLike],
+    tiles: Tiles | npt.ArrayLike,
+    *,
+    mode: MapMode,
+    image_shape: tuple[int, int] | None = None,
+) -> np.ndarray:
+    """Merge per-window dense maps (semantic class maps, depth maps) as Ultralytics' tiled predict does.
+
+    ``maps`` holds one ``(h, w)`` array per window, each the size of its window, all of one dtype, and all windows
+    of one size (every Ultralytics layout cuts equal windows). ``tiles`` is a :class:`fastpipo.Tiles` or a ``(T, 4)``
+    integer array of ``(x1, y1, x2, y2)`` windows with ``image_shape=(height, width)``. The weight of a pixel
+    in its window is ``min(y + 1, h - y, x + 1, w - x)`` in float32, computed from the window size.
+
+    ``mode="center"`` (class maps): a pixel takes the value of the window where its weight is strictly greater than
+    the best so far, so the first window wins ties; the output has the maps' dtype (any integer or float dtype) and
+    zeros where no window covers. ``mode="blend"`` (depth): ``sum(map * weight) / sum(weight)`` in window order, the
+    sum accumulated in the maps' dtype (float16, float32 or float64; other dtypes raise ``TypeError``) and the
+    division promoted with the float32 weights, so float16 maps give float32 and float64 stays float64. Both are bit
+    for bit what Ultralytics 8.4.222 returns. A single window equal to the image returns a copy of its map.
+
+    Classification probabilities are not merged here: Ultralytics averages the per-window vectors, and
+    ``np.mean(probs, axis=0)`` gives the same values up to the last bits (torch's float32 sum order matches no NumPy
+    order, so the bits can differ). :func:`fastpipo.ultralytics.merge_tiles_payloads` uses torch's mean.
+    """
+    mode = check_option(mode, "mode", ("blend", "center"))
+    windows, shape = resolve_windows(tiles, image_shape, None)
+    if len(maps) != windows.shape[0]:
+        raise ValueError(f"maps has {len(maps)} entries, there are {windows.shape[0]} windows")
+    arrays = [np.asarray(m) for m in maps]
+    if not arrays:
+        raise ValueError("maps is empty: at least one window is required")
+    dtype = arrays[0].dtype
+    allowed = "iuf" if mode == "center" else "f"
+    if dtype.kind not in allowed or (mode == "blend" and dtype not in (np.float16, np.float32, np.float64)):
+        want = "an integer or float" if mode == "center" else "float16, float32 or float64"
+        raise TypeError(f"maps must be {want} arrays for mode={mode!r}, got dtype {dtype}")
+    sizes = {(int(y2 - y1), int(x2 - x1)) for x1, y1, x2, y2 in windows}
+    if len(sizes) != 1:
+        raise ValueError(f"all windows must have the same size, got {sorted(sizes)}")
+    (h, w) = next(iter(sizes))
+    for i, m in enumerate(arrays):
+        if m.dtype != dtype:
+            raise ValueError(f"maps must share one dtype, maps[0] is {dtype} and maps[{i}] is {m.dtype}")
+        if m.shape != (h, w):
+            raise ValueError(f"maps[{i}] has shape {m.shape}, its window is {(h, w)} (height, width)")
+    if windows.shape[0] == 1 and tuple(windows[0]) == (0, 0, shape[1], shape[0]):
+        return arrays[0].copy()
+    y, x = np.arange(h), np.arange(w)
+    weight = np.minimum(np.minimum(y + 1, h - y)[:, None], np.minimum(x + 1, w - x)[None]).astype(np.float32)
+    output = np.zeros(shape, dtype)
+    weights = np.zeros(shape, np.float32)
+    for m, (x1, y1, x2, y2) in zip(arrays, windows.tolist()):
+        if mode == "center":
+            current = weights[y1:y2, x1:x2]
+            output[y1:y2, x1:x2] = np.where(weight > current, m, output[y1:y2, x1:x2])
+            weights[y1:y2, x1:x2] = np.maximum(weight, current)
+        else:
+            output[y1:y2, x1:x2] += m * weight
+            weights[y1:y2, x1:x2] += weight
+    if mode == "center":
+        return output
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return output / weights

@@ -91,14 +91,13 @@ fastpipo/
 │   ├── _keypoints.py           # v0.14: oks_nms, soft_oks_nms, keypoint validation (_prepare_keypoints), extent boxes and areas, keypoints= carrying (_carried)
 │   ├── _anchors.py             # v0.13: grid_anchors, ssd_default_boxes (bit-exact with torchvision), _TV_ANCHORS presets
 │   ├── _ultra_tiles.py         # v0.16: merge_tiles(semantics="ultralytics") (shift, extents, kernels, two NMS passes, keypoints, masks) and merge_tile_maps
-│   ├── ultralytics.py          # v0.16: register / unregister / merge_tiles_payloads (torch payloads of Ultralytics 8.4.222; lazy torch and ultralytics imports)
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
 │   ├── cmake/                  # v0.11: run_consumer.sh installs Release and Debug and builds consumer/ (a CMake project that builds against the installed package (find_package, exported FP flag)
 │   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores, test_oks_nms, test_heatmaps, test_pose, test_rtmlib_nms, test_tile_fragments)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_oks_nms.py, test_keypoints_carry.py, test_merge_tiles_keypoints.py, test_decode_keypoint_rcnn.py, test_top_down_crop.py, test_decode_simcc.py, test_decode_vitpose.py, test_decode_rtmo.py, test_tiling_ultralytics.py, test_tile_fragments_kernel.py, test_merge_tiles_ultralytics.py, test_merge_tile_maps.py, test_ultralytics_adapter.py, test_require_references.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_oks_nms.py, test_keypoints_carry.py, test_merge_tiles_keypoints.py, test_decode_keypoint_rcnn.py, test_top_down_crop.py, test_decode_simcc.py, test_decode_vitpose.py, test_decode_rtmo.py, test_tiling_ultralytics.py, test_tile_fragments_kernel.py, test_merge_tiles_ultralytics.py, test_merge_tile_maps.py, test_ultralytics_shim.py, test_require_references.py   # no reference library
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
 │       ├── golden/             # vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
@@ -106,7 +105,8 @@ fastpipo/
 │       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;
 │       │                       # rtmlib_reference.py (v0.15) loads the rtmlib 0.0.16 pose, NMS and base modules from the wheel of FASTPIPO_RTMLIB_WHEEL,
-│                       # ultralytics_tiles_reference.py (v0.16) builds synthetic tile payloads and compares with ops.merge_tiles
+│                       # ultralytics_tiles_reference.py (v0.16) builds synthetic tile payloads and compares with ops.merge_tiles,
+│                       # ultralytics_shim.py (v0.16, test only) puts the merge behind Ultralytics' payload format and register() for the predict/val goldens
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/
 │   ├── python/                 # bench_common.py (reference runners, ambiguity, sahi_path, timing), bench_postprocess.py

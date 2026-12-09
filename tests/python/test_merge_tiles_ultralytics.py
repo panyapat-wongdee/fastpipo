@@ -163,10 +163,10 @@ def test_pass_through_does_not_alias_the_input_arrays():
         assert not np.shares_memory(out, src)
 
 
-def test_masks_at_a_lower_resolution_point_to_the_adapter():
+def test_masks_at_a_lower_resolution_are_rejected_with_a_hint():
     b = np.array([[10, 10, 50, 50]], np.float32)
     small = np.zeros((1, 150, 160), bool)  # half the window: stride 2
-    with pytest.raises(ValueError, match="fastpipo.ultralytics"):
+    with pytest.raises(ValueError, match="stride"):
         _call(b, np.array([0.9], np.float32), counts=(1, 0), masks=[small, np.zeros((0, 300, 320), bool)])
 
 

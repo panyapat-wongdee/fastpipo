@@ -1,5 +1,7 @@
 # Design: v0.16 — Ultralytics-compatible tiling
 
+> **Update, 9 Dec 2026 (decision log):** the adapter of section C2 (`fastpipo.ultralytics`) was built and then removed from the package: mosaic benchmarks on real detections showed Ultralytics' merge is 0.1 to 1.3 % of a `predict` call and swapping it gained nothing. `merge_tiles_payloads` and `register()` live on as the test shim `tests/python/golden/ultralytics_shim.py`. Everything else here was implemented as written (with the agent's rulings in the decision log).
+
 ## Intent
 
 The roadmap (decision log, 8 Dec 2026, "Top-down pose split") gives v0.16 Ultralytics-compatible tiling, reimplemented

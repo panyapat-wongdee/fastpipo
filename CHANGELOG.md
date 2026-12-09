@@ -11,15 +11,13 @@ Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behav
 - **Layout:** `fpp.tile_grid(semantics="ultralytics")` equals `ultralytics.data.utils.tile_windows` (one `overlap_ratio`, default 0.2, Python's half-to-even `round`).
 - **Merge:** `fpp.merge_tiles(semantics="ultralytics")` (also the default for a `Tiles` from that layout) reproduces the tile merge of `ultralytics.utils.ops.merge_tiles`: xyxy boxes (bit-exact), xywhr boxes (probiou; NumPy's `cos`, `sin` and `exp` make pairs within 1e-5 of the threshold ambiguous), keypoints and masks (`CropMasks` moved and clipped), with `threshold` (default 0.7) and `max_det` (default 300). `method=None` is the new default.
 - **Maps:** `fpp.merge_tile_maps(maps, tiles, mode="center" | "blend")` for semantic class maps and depth maps, bit-exact.
-- **Adapter:** `fastpipo.ultralytics.register()` / `unregister()` / `merge_tiles_payloads` replace `ultralytics.utils.ops.merge_tiles`, so `model.predict(tile=...)`, `model.val(tile=...)` and the tracking `_loose` pass use FastPiPo's merge for detection, OBB, pose, segmentation, semantic, depth and classification. The payloads' dtypes are mirrored (float16 class offsets included). torch and ultralytics are imported lazily; `register()` warns for versions other than 8.4.222.
 - C++: `include/fastpipo/algorithms/tile_fragments.hpp` (`tile_fragments`, `lone_fragments`, float32 and exact).
 - `benchmarks/python/probe_ultralytics_tiles.py`, `bench_ultralytics_tiles.py`, `summarize_v0_16.py` and `benchmarks/results/v0.16/`.
 
 ### Notes
 
-- `fpp.merge_tiles` decides on the CPU. For payloads on another device the adapter calls torchvision's NMS kernel there, because the CUDA kernel decides a few pairs within float32 rounding of the threshold differently from the CPU kernel.
-- `register()` gives identical results, not a faster `predict`: on VisDrone mosaics of 3840 x 2160 and 5760 x 3240 the merge is 0.1 to 1.3 % of the call and the end-to-end ratio is 0.99x (GPU) to 1.02x (CPU) (`benchmarks/results/v0.16/README.md`).
-- `merge_tiles_payloads` falls back to Ultralytics' own function (the one `register()` replaced) for NaN or inf boxes and scores, a negative `max_det` and bfloat16 maps, and returns the empty result for `max_det=0`, as Ultralytics does.
+- `fpp.merge_tiles` decides on the CPU. torchvision's CUDA NMS decides a few pairs within float32 rounding of the threshold differently from its CPU kernel (165 of 6,000 constructed near-threshold pairs).
+- **No `model.predict` adapter is shipped.** One existed during development (`register()` replacing `ultralytics.utils.ops.merge_tiles`); the mosaic benchmarks showed no end-to-end gain (0.97x to 1.02x, the merge is 0.1 to 1.3 % of a predict call), so it was removed before release and lives on as a test shim that proves equality through `predict`, `val` and the tracking `_loose` pass.
 - `Tiles.semantics` and `tile_grid(semantics=)` accept `"ultralytics"`; the merge functions `fpp.nms` and `fpp.greedy_nmm` do not (it is a tiling rule).
 
 ## 0.15.0 - unreleased

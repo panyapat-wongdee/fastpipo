@@ -1,12 +1,14 @@
-"""Adapter for Ultralytics' tiled prediction and validation (``model.predict(tile=...)``, ``model.val(tile=...)``).
+"""Test-only shim: Ultralytics' tiled predict and val through FastPiPo's merge (``model.predict(tile=...)``).
+
+This was ``fastpipo.ultralytics`` until it was removed from the package (decision log, 9 Dec 2026): on real
+detections Ultralytics' own merge costs a few milliseconds of a predict call, so swapping it gains nothing. It stays
+here because the goldens use it to prove that ``fpp.merge_tiles(semantics="ultralytics")`` and ``fpp.merge_tile_maps``
+equal Ultralytics through the real ``predict``, ``val``, ``Results.merge_tiles`` and ``_loose`` paths.
 
 ``register()`` replaces ``ultralytics.utils.ops.merge_tiles`` with :func:`merge_tiles_payloads`, which returns what
 Ultralytics 8.4.222 returns (same keys, dtypes and devices; xyxy results bit for bit) but decides on NumPy arrays
-with FastPiPo's kernels. Ultralytics keeps building its own ``Results``, ``feats`` and tracking alternatives.
-
-Neither ultralytics nor torch is imported when this module is: both are imported inside the functions that need them,
-so ``import fastpipo`` never depends on them. Ultralytics is AGPL-3.0; this module is written from its behavior and
-contains none of its code.
+with FastPiPo's kernels. torch and ultralytics are imported inside the functions that need them. Ultralytics is
+AGPL-3.0; this module is written from its behavior and contains none of its code.
 """
 
 from __future__ import annotations
@@ -20,8 +22,8 @@ from typing import Any
 
 import numpy as np
 
-from ._ultra_tiles import merge as _merge
-from ._ultra_tiles import merge_tile_maps as _merge_tile_maps
+from fastpipo._ultra_tiles import merge as _merge
+from fastpipo._ultra_tiles import merge_tile_maps as _merge_tile_maps
 
 __all__ = ["merge_tiles_payloads", "register", "unregister"]
 
@@ -48,7 +50,7 @@ def register() -> Callable[..., Any]:
     version = getattr(ultralytics, "__version__", None)
     if version != SUPPORTED_VERSION:
         _log.warning(
-            "fastpipo.ultralytics was written for ultralytics %s, found %s: the tile payload format is internal "
+            "the Ultralytics shim was written for ultralytics %s, found %s: the tile payload format is internal "
             "to Ultralytics and may differ",
             SUPPORTED_VERSION,
             version,

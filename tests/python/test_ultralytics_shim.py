@@ -1,13 +1,16 @@
-"""fastpipo.ultralytics: register / unregister with a stub ultralytics, and the lazy imports (no torch needed)."""
+"""The Ultralytics test shim: register / unregister with a stub ultralytics (no torch needed), and the package's lazy imports."""
 
 import logging
 import subprocess
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
-from fastpipo import ultralytics as fpu
+sys.path.insert(0, str(Path(__file__).resolve().parent / "golden"))
+
+import ultralytics_shim as fpu  # noqa: E402
 
 
 @pytest.fixture
@@ -69,7 +72,7 @@ def test_supported_version_does_not_warn(stub, caplog):
 def test_importing_fastpipo_needs_neither_torch_nor_ultralytics():
     code = (
         "import sys; sys.modules['torch'] = None; sys.modules['ultralytics'] = None; "
-        "import fastpipo, fastpipo.ultralytics; print('ok')"
+        "import fastpipo; print('ok')"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.returncode == 0 and out.stdout.strip() == "ok", out.stderr

@@ -5,7 +5,7 @@ Record only: v0.16 has no speed gate (equality with the reference is the gate, s
 - kernel (``--part kernel``, level 1): ``_core.tile_fragments`` against the reference's N x T broadcast expression
   written in NumPy.
 - merge (``--part merge``, level 2): ``fpp.merge_tiles(semantics="ultralytics")`` on arrays and
-  ``fastpipo.ultralytics.merge_tiles_payloads`` on torch payloads, each against ``ops.merge_tiles`` on the same
+  the test shim ``ultralytics_shim.merge_tiles_payloads`` on torch payloads, each against ``ops.merge_tiles`` on the same
   payloads, on synthetic boxes cut by a 3840 x 2160 / tile 640 layout (``uniform`` and ``clustered`` datasets), CPU.
   The reference is timed with the torch default thread count and with one thread (FastPiPo is single-threaded).
 - mosaic (``--part mosaic``, level 3 on large images): the densest 1920 x 1080 VisDrone validation images (by annotation
@@ -37,7 +37,7 @@ import fastpipo as fpp  # noqa: E402
 from bench_common import interleaved, start_report, summarize, write_report  # noqa: E402
 from benchmarks.datasets import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402
-from fastpipo import ultralytics as fpu  # noqa: E402
+import ultralytics_shim as fpu  # noqa: E402  (the shim moved to tests/python/golden when the adapter left the package)
 
 SHAPE, TILE = (2160, 3840), 640
 

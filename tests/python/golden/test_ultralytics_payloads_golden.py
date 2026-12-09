@@ -1,4 +1,5 @@
-"""Golden: ``fastpipo.ultralytics.merge_tiles_payloads`` and ``register()`` against Ultralytics 8.4.222 (CPU)."""
+"""Golden: the test shim ``ultralytics_shim`` (FastPiPo's merge behind Ultralytics' payload format and ``register()``)
+against Ultralytics 8.4.222: payloads, ``Results.merge_tiles`` with ``_loose``, ``model.predict`` and ``model.val``."""
 
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ tile_windows = pytest.importorskip("ultralytics.data.utils").tile_windows
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fastpipo as fpp  # noqa: E402
-from fastpipo import ultralytics as fpu  # noqa: E402
+import ultralytics_shim as fpu  # noqa: E402
 import ultralytics_tiles_reference as utr  # noqa: E402
 
 

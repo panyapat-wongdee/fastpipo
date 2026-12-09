@@ -540,35 +540,26 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 
 ## Ultralytics tiling
 
-Ultralytics 8.4.222 tiles on its own (`model.predict(tile=640)`, `model.val(tile=640)`). FastPiPo reproduces its layout and its tile merge (written from the
-behavior, no Ultralytics code; Ultralytics is AGPL-3.0), for people who run their own runtime and for people who use `model.predict`.
+Ultralytics 8.4.222 tiles on its own (`model.predict(tile=640)`, `model.val(tile=640)`). FastPiPo reproduces its layout and its tile merge as arrays (written from the
+behavior, no Ultralytics code; Ultralytics is AGPL-3.0), for people who run their own runtime (ONNX Runtime, TensorRT, a server) and want Ultralytics' tiling without depending on Ultralytics.
 
 ```python
-# Arrays: your own runtime (ONNX Runtime, TensorRT, a server); no torch or ultralytics needed
 tiles = fpp.tile_grid(image.shape[:2], 640, semantics="ultralytics")        # equals ultralytics.data.utils.tile_windows
 crops = fpp.crop_tiles(image, tiles)
 # ... run the model on every crop, decode (fpp.decode_yolo), concatenate the boxes in tile order ...
 result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, threshold=0.7, max_det=300)
 # xyxy (N, 4) or xywhr (N, 5) boxes, keypoints=, masks=; result.keep, .boxes, .scores, .class_ids, .keypoints, .masks
 depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # semantic maps: mode="center"
-
-# Ultralytics' own predict and val: one line, the same Results
-from fastpipo import ultralytics as fpu
-fpu.register()                      # replaces ultralytics.utils.ops.merge_tiles; fpu.unregister() restores it
-results = model.predict(image, tile=640)
 ```
 
-- The merge equals Ultralytics' for xyxy boxes bit for bit (rows, order, boxes, scores, classes, keypoints), for detection, pose, segmentation, semantic maps, depth and classification, and
-  float16 payloads included (the class offset overflows to `inf` there, and so does ours). Oriented boxes (xywhr) use NumPy's `cos`, `sin` and `exp`, so a pair within 1e-5 of the threshold can
-  differ. The array API decides on the CPU. For payloads on another device (CUDA) the adapter calls torchvision's own NMS kernel on that device, because torchvision's CUDA kernel decides some
-  pairs within float32 rounding of the threshold differently from its CPU kernel (165 of 6,000 constructed near-threshold pairs; none in 72 random scenes); the array API follows the CPU kernel.
-- **Speed: `register()` does not speed up `model.predict`.** Measured (`benchmarks/results/v0.16/README.md`) on VisDrone mosaics of 3840 x 2160 and 5760 x 3240 (32 and 72 windows, 1,258 and 2,788 raw boxes
-  from the VisDrone-fine-tuned model): Ultralytics' merge takes 2 to 5 ms (on the GPU it runs its broadcasts there), the adapter 3 to 11 ms (it converts to NumPy and back), against a 360 ms to 3.5 s predict.
-  End to end the ratio is 0.99x on GPU and 1.02x on CPU, within the noise. The merge is fast on synthetic scenes only when few boxes are cut by a window edge; with 12 to 14 % cut boxes
-  the reference merge takes 94 ms at 1,600 rows and 5 s at 33,000 (the array call 1.6 ms and 175 ms), but real detections at conf 0.1 do not look like that. Use the adapter when you want
-  FastPiPo's merge to stand in for Ultralytics' (same results), and the array API when you run your own runtime and need Ultralytics' tiling without depending on Ultralytics.
-- `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees up to the last bits; the adapter uses torch's mean.
-- `register()` warns for any Ultralytics version other than 8.4.222: the payload format is internal to Ultralytics.
+- The merge equals Ultralytics' for xyxy boxes bit for bit (rows, order, boxes, scores, classes, keypoints, mask rois) on the CPU, for detection, pose, segmentation, semantic maps and depth. Oriented boxes (xywhr) use NumPy's
+  `cos`, `sin` and `exp`, so a pair within 1e-5 of the threshold can differ. torchvision's CUDA NMS decides some pairs within float32 rounding of the threshold differently from its CPU kernel (165 of 6,000
+  constructed near-threshold pairs, none in 72 random scenes); `fpp.merge_tiles` follows the CPU kernel.
+- **There is no `model.predict` adapter, on purpose.** FastPiPo had one during development (it replaced `ultralytics.utils.ops.merge_tiles` and returned identical results) and it was removed before release: on
+  VisDrone mosaics of 3840 x 2160 and 5760 x 3240 with real detections, Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s `predict`, and swapping it gave 0.97x to 1.02x end to end
+  (`benchmarks/results/v0.16/README.md`). The test suite keeps the adapter as a shim to prove equality through the real `predict`, `val` and tracking paths.
+- The merge is much cheaper in FastPiPo (30 to 65 times on synthetic scenes where 12 to 14 % of the boxes are cut by a window edge: 1.6 ms against 94 ms at 1,600 rows), but that only matters if you merge many such rows yourself.
+- `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees with torch's mean up to the last bits.
 
 ## Semantics
 

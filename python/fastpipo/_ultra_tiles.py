@@ -108,8 +108,8 @@ def _xywhr_extent(boxes: np.ndarray) -> np.ndarray:
 def _nms(candidates: np.ndarray, scores: np.ndarray, threshold: float, rotated: bool, limit: int, kernel=None) -> np.ndarray:
     """Positions into ``candidates`` of the rows NMS keeps, score descending, at most ``limit``.
 
-    ``kernel`` (private, the adapter's) replaces the xyxy NMS: ``kernel(candidates, scores, threshold)`` returns the kept
-    positions in kernel order. The adapter uses torchvision's own kernel for tensors that are not on the CPU, because
+    ``kernel`` (private, the goldens' Ultralytics shim's) replaces the xyxy NMS: ``kernel(candidates, scores, threshold)`` returns the kept
+    positions in kernel order. The shim uses torchvision's own kernel for tensors that are not on the CPU, because
     its CUDA kernel decides pairs within float32 rounding of the threshold differently from the CPU kernel."""
     if candidates.shape[0] == 0:
         return np.zeros(0, np.int64)
@@ -178,7 +178,7 @@ def merge(
 ) -> MergeResult:
     """Ultralytics' tile merge on arrays (see ``merge_tiles(semantics="ultralytics")``).
 
-    ``_offsets`` is private: the adapter's ``(N,)`` float32 class offsets (``cls * (2 * max(H, W) + 1)`` computed
+    ``_offsets`` is private (used by the goldens' Ultralytics shim): the ``(N,)`` float32 class offsets (``cls * (2 * max(H, W) + 1)`` computed
     in the payload's own dtype, which is float16 for half-precision models), used instead of the default float32.
     ``_nms_kernel`` is private too: see ``_nms``.
     """
@@ -295,7 +295,7 @@ def merge_tile_maps(
 
     Classification probabilities are not merged here: Ultralytics averages the per-window vectors, and
     ``np.mean(probs, axis=0)`` gives the same values up to the last bits (torch's float32 sum order matches no NumPy
-    order, so the bits can differ). :func:`fastpipo.ultralytics.merge_tiles_payloads` uses torch's mean.
+    order, so the bits can differ).
     """
     mode = check_option(mode, "mode", ("blend", "center"))
     windows, shape = resolve_windows(tiles, image_shape, None)

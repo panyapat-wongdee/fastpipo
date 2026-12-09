@@ -787,14 +787,14 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 ### Probe results (9 Dec 2026, torch 2.11.0 CPU, torchvision 0.26.0, NumPy 2.5.4; `benchmarks/python/probe_ultralytics_tiles.py`)
 
 - Depth blend in NumPy (`out[win] += map * weight`, `wsum[win] += weight`, `out / wsum`, window order) equals `ops.merge_tiles` bit for bit for float16, float32 and float64 maps; the result dtype is float32 for float16 maps and the maps' dtype otherwise.
-- Probabilities: NumPy's `mean(0)` differs from torch's in 113 of 117 random cases (torch's float32 sum order matches no NumPy order tried), so the adapter uses torch and the array API has no function.
+- Probabilities: NumPy's `mean(0)` differs from torch's in 113 of 117 random cases (torch's float32 sum order matches no NumPy order tried), so the array API has no function.
 - float16 keypoint shift: `np.add(kp16, off32, out=kp16, casting="same_kind")` equals torch's in-place add on 100,000 values.
 - float16 class offset: `fp16(c) * 7681` in NumPy equals torch for c = 0..79; it overflows to `inf` from c = 9.
 - `tv_nms_f32` on class-offset float32 boxes equals `torchvision.ops.nms` on 10 random 5,000-box sets.
 
 ### Tile merge (`merge_tiles(semantics="ultralytics")`, `ultralytics.utils.ops.merge_tiles`)
 
-Read from 8.4.222; `fpp.merge_tiles` implements steps 1 to 10 on arrays, `fastpipo.ultralytics.merge_tiles_payloads` on torch payloads.
+Read from 8.4.222; `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
 
 1. **Pass-through:** one window equal to `(0, 0, W, H)` returns the payload unchanged: no shift, no NMS, no `max_det`.
 2. **Shift:** boxes are converted to float32 (`.float()`); the window's `(x1, y1)` (float32) is added to `x, y` (xywhr) or to both corners (xyxy).
@@ -811,16 +811,16 @@ Read from 8.4.222; `fpp.merge_tiles` implements steps 1 to 10 on arrays, `fastpi
 
 - `semantic_mask` (`mode="center"`): per pixel weight `min(y + 1, h - y, x + 1, w - x)` (float32, from the window size); a pixel takes the tile's value where its weight is strictly greater than the best so far, so the first window wins ties; zeros where no window covers; output dtype of the maps.
 - `depth` (`mode="blend"`): `output[win] += map * weight` and `weights[win] += weight` in window order, then `output / weights`. The output accumulates in the maps' own dtype (float16 maps accumulate in float16 and return float32 after the division by float32 weights; float64 stays float64).
-- `probs`: `torch.stack(probs).mean(0)`. Torch's float32 sum matches no NumPy order (113 of 117 random cases differ), so there is no array function; `np.mean(probs, axis=0)` agrees up to the last bits and the adapter uses torch.
+- `probs`: `torch.stack(probs).mean(0)`. Torch's float32 sum matches no NumPy order (113 of 117 random cases differ), so there is no array function; `np.mean(probs, axis=0)` agrees up to the last bits.
 
 ### dtypes
 
 - Boxes and scores enter the decision as float32 (`.float()`); the returned `conf`, `cls` and other keys keep their dtype.
-- The class offset is `cls[:, None] * (2 * max(H, W) + 1)` in `cls`'s dtype. `Results.merge_tiles` slices `cls` from the box tensor, so float16 payloads (half-precision predict) give a float16 offset: on a 3840-px image `fp16(1) * 7681` is 7680 and `fp16(9) * 7681` is `inf`, so every class from 9 up is separated from the others by an infinite offset. The adapter reproduces this (the array API uses a float32 offset: it takes integer class ids, not tensors).
+- The class offset is `cls[:, None] * (2 * max(H, W) + 1)` in `cls`'s dtype. `Results.merge_tiles` slices `cls` from the box tensor, so float16 payloads (half-precision predict) give a float16 offset: on a 3840-px image `fp16(1) * 7681` is 7680 and `fp16(9) * 7681` is `inf`, so every class from 9 up is separated from the others by an infinite offset. The test shim reproduces this (the array API uses a float32 offset: it takes integer class ids, not tensors).
 - `merge_tiles(method=None)` resolves to `"greedy_nmm"` for SAHI and supervision (today's default) and to `"nms"` for `semantics="ultralytics"`; `max_det` (default 300) and `(N, 5)` xywhr boxes exist only with this semantics; `(N, 4, 2)` corners and `(T, 2)` offsets raise `ValueError`.
 
 ### Documented limits
 
 - **xyxy** results are bit-exact (rows, order, boxes, scores, classes, keypoints, mask rois) with Ultralytics on CPU. **xywhr** uses NumPy's `cos`, `sin`, `exp` and `log` where torch's differ in the last bits (v0.13 documents the same for probiou): a probiou pair within 1e-5 of the threshold or a fragment decision within 1e-4 px can differ. The goldens count such rows as ambiguous (at most 10 %), as they do tied scores (torch's `argsort` is unstable, FastPiPo's stable).
-- **CUDA:** torchvision's CUDA NMS decides some pairs within float32 rounding of the threshold differently from its CPU kernel (measured: 165 of 6,000 constructed pairs with IoU within 4 ulps of 0.7; 0 of 72 random scenes with 16,019 rows). `fpp.merge_tiles` follows the CPU kernel. `merge_tiles_payloads` uses torchvision's own kernel on the payload's device when it is not the CPU (and torchvision is loaded), so CUDA payloads give what Ultralytics gives; xywhr NMS runs in NumPy on every device. The golden for this needs a GPU and is skipped elsewhere.
-- `ultralytics.utils.ops.merge_tiles` is internal to Ultralytics: `register()` logs a warning for any version other than 8.4.222. The `_loose` second pass of `model.track` calls the same function through `Results.merge_tiles`; it is tested by calling `Results.merge_tiles` on results that carry `_loose` (`model.track` needs the `lap` package, which Ultralytics installs at run time).
+- **CUDA:** torchvision's CUDA NMS decides some pairs within float32 rounding of the threshold differently from its CPU kernel (measured: 165 of 6,000 constructed pairs with IoU within 4 ulps of 0.7; 0 of 72 random scenes with 16,019 rows). `fpp.merge_tiles` follows the CPU kernel; the test shim calls torchvision's kernel on the payload's device and matches Ultralytics on CUDA tensors (a golden that needs a GPU, skipped elsewhere). xywhr NMS runs in NumPy on every device.
+- `ultralytics.utils.ops.merge_tiles` is internal to Ultralytics and may change in other versions than 8.4.222. The `_loose` second pass of `model.track` calls the same function through `Results.merge_tiles`; it is tested by calling `Results.merge_tiles` on results that carry `_loose` (`model.track` needs the `lap` package, which Ultralytics installs at run time).

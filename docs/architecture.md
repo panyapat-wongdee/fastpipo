@@ -180,11 +180,9 @@ references' expressions (bit-exactness, as in v0.5). rtmlib and transformers are
 | `tile_grid(semantics="ultralytics")`: starts `range(0, max(n - t, 0), max(1, round(t * (1 - overlap))))` plus the last start | `python/fastpipo/_tiling.py` |
 | `tile_fragments` (candidate and fragment test of the merge, float32 comparisons) and `lone_fragments` (coverage of a cut box by the kept boxes, NaN-propagating min and max) | `include/fastpipo/algorithms/tile_fragments.hpp`, `src/core/tile_fragments.cpp` |
 | The merge: shift, extents, class offset, the two NMS passes (`tv_nms` for xyxy, the probiou `fast_nms` of v0.13 for xywhr), keypoints and `CropMasks`; `merge_tile_maps` (semantic and depth maps) | `python/fastpipo/_ultra_tiles.py`, dispatched from `merge_tiles` in `_tiles.py` |
-| `register()`, `unregister()`, `merge_tiles_payloads`: torch payloads in and out, the class offset in the payload's dtype, box-local mask triples, `probs` with torch's mean | `python/fastpipo/ultralytics.py` |
+| Test shim (not in the package): `register()`, `unregister()`, `merge_tiles_payloads` put the merge behind Ultralytics' payload format for the goldens | `tests/python/golden/ultralytics_shim.py` |
 
-C++ does the two exact N x T tests (the reference broadcasts them and spends most of its time there); NMS reuses the v0.13 kernels. The adapter
-replaces `ultralytics.utils.ops.merge_tiles` (the function `Results.merge_tiles`, the validator and `_loose` all call), so Ultralytics keeps building its own
-`Results`. Neither torch nor ultralytics is imported outside the functions of `fastpipo/ultralytics.py`.
+C++ does the two exact N x T tests (the reference broadcasts them; they dominate only when many boxes are cut by a window edge); NMS reuses the v0.13 kernels. There is no adapter in the package: the shim lets the goldens replace `ultralytics.utils.ops.merge_tiles` (the function `Results.merge_tiles`, the validator and `_loose` call) to compare through the real paths. torch and ultralytics are never imported by the package.
 
 ## Preprocessing (v0.7)
 

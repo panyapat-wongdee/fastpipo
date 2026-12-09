@@ -21,6 +21,7 @@
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
+#include "fastpipo/algorithms/tile_fragments.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
 #include "fastpipo/decode/heatmaps.hpp"
 #include "fastpipo/decode/pose.hpp"
@@ -424,6 +425,44 @@ nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
     }
     const std::size_t k = keep.size();
     return nb::make_tuple(wrap(std::move(keep), {k}), wrap(std::move(by), {n}));
+}
+
+// A NumPy bool array that owns a byte vector holding 0 or 1.
+nb::ndarray<nb::numpy, bool> wrap_bool(std::vector<std::uint8_t>&& bytes) {
+    const std::size_t n = bytes.size();
+    if (bytes.empty()) bytes.reserve(1);
+    auto* owned = new std::vector<std::uint8_t>(std::move(bytes));
+    nb::capsule owner(owned,
+                      [](void* p) noexcept { delete static_cast<std::vector<std::uint8_t>*>(p); });
+    const std::size_t shape[1] = {n};
+    return nb::ndarray<nb::numpy, bool>(reinterpret_cast<bool*>(owned->data()), 1, shape, owner);
+}
+
+nb::ndarray<nb::numpy, bool> tile_fragments_py(Mat<float> extents, Vec<std::int64_t> window_of_row,
+                                               Mat<float> windows, double width, double height) {
+    const std::size_t n = extents.shape(0), t = windows.shape(0);
+    if (window_of_row.shape(0) != n)
+        throw std::invalid_argument("window_of_row must have one entry per row");
+    std::vector<std::uint8_t> out(n);
+    {
+        nb::gil_scoped_release release;
+        tile_fragments(extents.data(), window_of_row.data(), n, windows.data(), t,
+                       static_cast<float>(width), static_cast<float>(height), out.data());
+    }
+    return wrap_bool(std::move(out));
+}
+
+nb::ndarray<nb::numpy, bool> lone_fragments_py(Mat<float> extents, Vec<float> offsets,
+                                               Vec<std::int64_t> lone, Vec<std::int64_t> kept) {
+    const std::size_t n = extents.shape(0), f = lone.shape(0);
+    if (offsets.shape(0) != n) throw std::invalid_argument("offsets must have one entry per row");
+    std::vector<std::uint8_t> out(f);
+    {
+        nb::gil_scoped_release release;
+        lone_fragments(extents.data(), offsets.data(), n, lone.data(), f, kept.data(),
+                       kept.shape(0), out.data());
+    }
+    return wrap_bool(std::move(out));
 }
 
 template <typename T>
@@ -1244,6 +1283,10 @@ NB_MODULE(_core, m) {
           nb::arg("threshold"));
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
+    m.def("tile_fragments", &tile_fragments_py, nb::arg("extents"), nb::arg("window_of_row"),
+          nb::arg("windows"), nb::arg("width"), nb::arg("height"));
+    m.def("lone_fragments", &lone_fragments_py, nb::arg("extents"), nb::arg("offsets"),
+          nb::arg("lone"), nb::arg("kept"));
     m.def("oks_nms_f32", &oks_nms_py<float>, nb::arg("kpts"), nb::arg("order"), nb::arg("areas"),
           nb::arg("vars"), nb::arg("threshold"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));

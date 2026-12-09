@@ -26,6 +26,7 @@ add_library(fastpipo STATIC
   src/core/heatmaps.cpp
   src/core/pose.cpp
   src/core/rtmlib_nms.cpp
+  src/core/tile_fragments.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

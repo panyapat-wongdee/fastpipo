@@ -47,8 +47,8 @@ libraries: keepers, their order, group members, classes, scores and merged boxes
 below for the one case where SAHI's own backends disagree). The golden tests check this on both SAHI
 backends, on supervision, and on real VisDrone detections.
 
-Ultralytics' built-in tiling (`model.predict(tile=...)`) merges with a Python and torch routine that grows with the number of windows and boxes
-(94 ms at 1,600 raw boxes, 5 s at 33,000 on one CPU thread); FastPiPo reproduces it exactly (see "Ultralytics tiling").
+Ultralytics' built-in tiling (`model.predict(tile=...)`) has its own merge, which FastPiPo reproduces exactly (see "Ultralytics tiling") so that
+the layout and the merge are available as arrays, without Ultralytics, in your own runtime.
 
 ## Install
 
@@ -560,9 +560,13 @@ results = model.predict(image, tile=640)
 
 - The merge equals Ultralytics' for xyxy boxes bit for bit (rows, order, boxes, scores, classes, keypoints), for detection, pose, segmentation, semantic maps, depth and classification, and
   float16 payloads included (the class offset overflows to `inf` there, and so does ours). Oriented boxes (xywhr) use NumPy's `cos`, `sin` and `exp`, so a pair within 1e-5 of the threshold can
-  differ. The decisions run on the CPU; on CUDA payloads Ultralytics' own NMS can decide a pair at the float32 rounding of the threshold differently.
-- Measured (`benchmarks/results/v0.16/README.md`): the merge takes 1.6 ms against 94 ms at 1,600 raw boxes and 175 ms against 5.3 s at 33,000 (32 windows, one reference thread). **End to end the gain
-  was not measurable** (1.00x to 1.02x on three VisDrone images of 1360 x 765 to 1920 x 1080 with 6 to 8 windows and 100 to 300 boxes). Expect a visible gain only on large images with thousands of raw boxes.
+  differ. The array API decides on the CPU. For payloads on another device (CUDA) the adapter calls torchvision's own NMS kernel on that device, because torchvision's CUDA kernel decides some
+  pairs within float32 rounding of the threshold differently from its CPU kernel (165 of 6,000 constructed near-threshold pairs; none in 72 random scenes); the array API follows the CPU kernel.
+- **Speed: `register()` does not speed up `model.predict`.** Measured (`benchmarks/results/v0.16/README.md`) on VisDrone mosaics of 3840 x 2160 and 5760 x 3240 (32 and 72 windows, 1,258 and 2,788 raw boxes
+  from the VisDrone-fine-tuned model): Ultralytics' merge takes 2 to 5 ms (on the GPU it runs its broadcasts there), the adapter 3 to 11 ms (it converts to NumPy and back), against a 360 ms to 3.5 s predict.
+  End to end the ratio is 0.99x on GPU and 1.02x on CPU, within the noise. The merge is fast on synthetic scenes only when few boxes are cut by a window edge; with 12 to 14 % cut boxes
+  the reference merge takes 94 ms at 1,600 rows and 5 s at 33,000 (the array call 1.6 ms and 175 ms), but real detections at conf 0.1 do not look like that. Use the adapter when you want
+  FastPiPo's merge to stand in for Ultralytics' (same results), and the array API when you run your own runtime and need Ultralytics' tiling without depending on Ultralytics.
 - `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees up to the last bits; the adapter uses torch's mean.
 - `register()` warns for any Ultralytics version other than 8.4.222: the payload format is internal to Ultralytics.
 

@@ -17,7 +17,8 @@ Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behav
 
 ### Notes
 
-- The merge decisions run on the CPU. On CUDA payloads Ultralytics' own NMS can decide a pair within float32 rounding of the threshold differently from torchvision's CPU kernel.
+- `fpp.merge_tiles` decides on the CPU. For payloads on another device the adapter calls torchvision's NMS kernel there, because the CUDA kernel decides a few pairs within float32 rounding of the threshold differently from the CPU kernel.
+- `register()` gives identical results, not a faster `predict`: on VisDrone mosaics of 3840 x 2160 and 5760 x 3240 the merge is 0.1 to 1.3 % of the call and the end-to-end ratio is 0.99x (GPU) to 1.02x (CPU) (`benchmarks/results/v0.16/README.md`).
 - `merge_tiles_payloads` falls back to Ultralytics' own function (the one `register()` replaced) for NaN or inf boxes and scores, a negative `max_det` and bfloat16 maps, and returns the empty result for `max_det=0`, as Ultralytics does.
 - `Tiles.semantics` and `tile_grid(semantics=)` accept `"ultralytics"`; the merge functions `fpp.nms` and `fpp.greedy_nmm` do not (it is a tiling rule).
 

@@ -8,8 +8,21 @@ Record only: v0.16 has no speed gate (equality with Ultralytics 8.4.222 is the g
 - Protocol: median (p95) in ms, 7 repeats after 1 warm-up, variants interleaved (garbage collection outside the timed region). Every merge row first checks that FastPiPo keeps the same rows as `ops.merge_tiles` on the same payloads.
 - Data: `benchmarks/datasets/synthetic.py` `uniform` and `clustered` at 3840 x 2160, cut by the Ultralytics layout (tile 640, overlap 0.2, 32 windows) the way a detector reports objects (a window reports an object when at least 25 % of it is visible), so seam objects appear whole in one window and cut in its neighbours. N is the number of rows after cutting. `max_det` 300, threshold 0.7, class-aware.
 - Level 1 compares the C++ fragment kernel with the reference's N x T broadcast expression written in NumPy. Level 2 times the array call `fpp.merge_tiles(semantics="ultralytics")` and the adapter function `merge_tiles_payloads` (torch tensors in and out, both include the torch/NumPy conversion) against `ops.merge_tiles` on the same payloads. Level 3 is `model.predict(image, tile=640, conf=0.1)` with `register()` against without, on GPU 0, with the VisDrone-fine-tuned `yolo26n` (weights not committed), on three VisDrone validation images.
-- **What the numbers say.** The merge itself is 30 to 65 times faster than the reference on a single reference thread (1.6 ms against 94 ms at 1,600 rows, 175 ms against 5.3 s at 33,000 rows). **End to end the gain is not measurable on these images** (1.00x to 1.02x): VisDrone validation images are 1360 x 765 to 1920 x 1080, so a tile of 640 gives 6 to 8 windows and 100 to 300 boxes, where the reference's merge takes a few milliseconds of a 75 to 98 ms call. The gain would show on large images (3840 x 2160 and above, 32 or more windows) with thousands of raw boxes; that setting was not measured end to end because no model-detected data of that size is on this machine. Say so; do not extrapolate the level-2 ratios to a whole predict call.
+- **What the numbers say.** On synthetic scenes where 12 to 14 % of the rows are cut by a window edge (the reference's N x T broadcast runs on every one of them) the merge is 30 to 65 times faster than the reference on one reference thread (1.6 ms against 94 ms at 1,600 rows, 175 ms against 5.3 s at 33,000 rows). **Real detections do not look like that, and the end-to-end gain is not measurable** (see "mosaic" below and "e2e": 0.99x to 1.02x). Do not extrapolate the level-2 ratios to a whole predict call.
 - The adapter costs 0.3 to 0.6 ms more than the array call at 1,600 to 3,500 rows (the tensor conversions) and nothing measurable above 8,000 rows.
+
+## mosaic (large images, real detections)
+
+`--part mosaic`: the densest 1920 x 1080 VisDrone validation images (by annotation count) tiled into a 2 x 2 (3840 x 2160, 32 windows, 1,258 raw boxes) and a 3 x 3 mosaic (5760 x 3240, 72 windows, 2,788 raw boxes), `predict(tile=640, conf=0.1)` with the VisDrone-fine-tuned `yolo26n` (`max_det` 300 caps the result). Median (p95) ms, 9 repeats on GPU (5 on CPU), merge time measured inside the call.
+Files: `ultralytics_tiles_mosaic.json` (GPU 0, commit `595918b`) and `ultralytics_tiles_mosaic_cpu.json` (CPU), both `git_dirty: false`.
+
+| case | device | predict with `register()` | predict without | ratio | merge call, adapter | merge call, Ultralytics |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 x 2, 1,258 raw boxes | GPU | 365.8 (381.3) | 360.6 (365.0) | 0.99x | 5.1 ms | 2.0 ms |
+| 3 x 3, 2,788 raw boxes | GPU | 868.2 (915.2) | 856.8 (867.7) | 0.99x | 10.8 ms | 2.8 ms |
+| 2 x 2, 1,258 raw boxes | CPU | 3453.5 (3484.3) | 3516.0 (3543.0) | 1.02x | 3.1 ms | 4.7 ms |
+
+The merge is 0.1 to 1.3 % of the call. On the GPU Ultralytics' merge is already fast (its broadcasts run there) and the adapter is slower (conversions to NumPy and back, torchvision's kernel on the device); on the CPU they are on par. With real detections few boxes are cut by a window edge, so the N x T broadcast that costs the reference 94 ms on the synthetic scenes does not appear. **Conclusion: `register()` is for identical results, not for speed**; the measured speed claims of the level-2 tables hold for fragment-rich input only.
 
 ## kernel
 

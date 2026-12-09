@@ -190,6 +190,13 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Benchmark suite (smoke run of the CPU benchmarks; the harness must work on this platform)
+        if: matrix.python == '3.12'
+        run: |
+          python benchmarks/run.py run --suite quick --smoke --out "$RUNNER_TEMP/bench-smoke"
+          python benchmarks/run.py page "$RUNNER_TEMP/bench-smoke" --out "$RUNNER_TEMP/bench-smoke.md"
+          python benchmarks/run.py data --check
+          python benchmarks/run.py page --check
       - name: C++ tests
         run: |
           cmake -S . -B build-cpp -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release

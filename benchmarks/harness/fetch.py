@@ -159,6 +159,8 @@ def fetch(source_id: str, *, accept_license: bool, interactive: bool, catalogue=
         raise SystemExit(1)
     dest.mkdir(parents=True, exist_ok=True)
     marker.unlink(missing_ok=True)
+    for child in dest.iterdir():  # what an earlier killed attempt left (a half-unpacked tree, a .part file)
+        shutil.rmtree(child, ignore_errors=True) if child.is_dir() and not child.is_symlink() else child.unlink(missing_ok=True)
     try:
         if source.kind == "code" and source.url.endswith(".git"):
             _clone(source, dest)

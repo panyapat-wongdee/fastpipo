@@ -32,7 +32,7 @@ python benchmarks/run.py run "obb.*" --smoke   # every case once at the smallest
   terms first and downloads only after you accept them; it verifies the sha256 and never leaves a partial file. Inputs without a
   stable public URL (THUMOS14 on Google Drive, the MONAI bundle) are verified after you place them (`fetch <id>` says where).
 - **Derived inputs** (the raw per-tile outputs of a model on the VisDrone and DOTA images, the mosaics, the LUNA16 scans of
-  fold 0) are built on demand by `run`, cached under `derived/` and keyed by their sources, library versions and device. They
+  fold 0) are built on demand by `run`, cached under `derived/` and keyed by their sources, library versions, device and the code of their builder. They
   need a GPU where a model runs.
 - **GPU or not**: benchmarks that need one are skipped on a CPU machine; the synthetic CPU benchmarks run anywhere.
 - A **reference mismatch** (FastPiPo differs from the library it reproduces) fails the run with exit code 1 and names the case;

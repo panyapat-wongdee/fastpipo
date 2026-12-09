@@ -400,3 +400,79 @@ def test_downloads_have_a_timeout(server, cache, monkeypatch):
     monkeypatch.setattr(fetch.urllib.request, "urlopen", spy)
     fetch.fetch("toy", accept_license=True, interactive=False, catalogue={"toy": _toy(server)})
     assert seen["timeout"] and seen["timeout"] > 0
+
+
+# ---------------------------------------------------------------- derived inputs: code, races, leftovers; stale files
+
+
+def _module_builder_source(text):
+    return f'def build(ctx):\n    (ctx["out_dir"] / "built.txt").write_text({text!r})\n'
+
+
+def _toy_derived(builder, **recipe):
+    return Source(id="toy-derived", name="Derived toy", version="1", kind="derived", url="", license="same", license_url="",
+                  citation="", sha256="", size_bytes=0, fetch="auto",
+                  recipe=Recipe(sources=(), builder=builder, **recipe))
+
+
+def test_derived_key_follows_the_builder_code(tmp_path, cache, monkeypatch):
+    import importlib
+    import sys
+
+    mod = tmp_path / "mods"
+    mod.mkdir()
+    (mod / "toybuild_mod.py").write_text(_module_builder_source("v1"))
+    monkeypatch.syspath_prepend(str(mod))
+    cat = {"toy-derived": _toy_derived("toybuild_mod:build")}
+    first = derived.resolve("toy-derived", catalogue=cat, device="cpu")
+    assert (first / "built.txt").read_text() == "v1"
+    (mod / "toybuild_mod.py").write_text(_module_builder_source("version two"))
+    importlib.invalidate_caches()
+    sys.modules.pop("toybuild_mod", None)
+    second = derived.resolve("toy-derived", catalogue=cat, device="cpu")
+    assert second != first and (second / "built.txt").read_text() == "version two"
+    assert (first / "built.txt").read_text() == "v1"  # the old build is left alone
+
+
+RACE = {}
+
+
+def racing_builder(ctx):
+    """Another process finishes the same input while this one builds."""
+    final = RACE["final"]
+    final.mkdir(parents=True)
+    (final / "winner.txt").write_text("won")
+    (final / ".ok").write_text("ok\n")
+    (ctx["out_dir"] / "mine.txt").write_text("mine")
+
+
+def test_derived_concurrent_build_keeps_the_finished_one(cache):
+    cat = {"toy-derived": _toy_derived("test_bench_data:racing_builder")}
+    RACE["final"] = cache / "derived" / "toy-derived" / derived.key(cat["toy-derived"], cat, "cpu")
+    path = derived.resolve("toy-derived", catalogue=cat, device="cpu")
+    assert path == RACE["final"]
+    assert (path / "winner.txt").read_text() == "won" and not (path / "mine.txt").exists()
+    assert not [p for p in path.parent.iterdir() if p.name.startswith(".build-")]
+
+
+def test_derived_stale_build_directories_are_cleaned_and_fresh_ones_kept(cache):
+    import os
+    import time
+
+    cat = {"toy-derived": _toy_derived("test_bench_data:toy_builder")}
+    parent = cache / "derived" / "toy-derived"
+    (parent / ".build-dead").mkdir(parents=True)
+    (parent / ".build-live").mkdir()
+    old = time.time() - 3 * 86400
+    os.utime(parent / ".build-dead", (old, old))
+    derived.resolve("toy-derived", catalogue=cat, device="cpu")
+    assert not (parent / ".build-dead").exists() and (parent / ".build-live").exists()
+
+
+def test_fetch_clears_what_an_earlier_attempt_left(server, cache):
+    (cache / "toy").mkdir(parents=True)
+    (cache / "toy" / "old.txt").write_text("left over from a killed unpack")
+    (cache / "toy" / "sub").mkdir()
+    (cache / "toy" / "sub" / "x").write_text("x")
+    path = fetch.fetch("toy", accept_license=True, interactive=False, catalogue={"toy": _toy(server)})
+    assert sorted(p.name for p in path.iterdir() if p.name != ".ok") == ["toy.bin"]

@@ -20,7 +20,8 @@ bit, no API and no dependency (`numpy>=1.26`) changed.
   source, version, license, citation and sha256; academic-use and AGPL-3.0 terms are stated. `run.py fetch` shows them,
   downloads only after the user accepts, verifies the checksum, leaves no partial file and unpacks safely. Inputs built from
   others (captured raw detections, mosaics, the LUNA16 fold-0 scans) are built on demand and keyed by their sources, library
-  versions and device. Inputs live in `FASTPIPO_BENCH_DATA` (default `~/.cache/fastpipo-bench`), never in the repository.
+  versions, device and the code of their builder; a finished build is never replaced by a concurrent one, and a killed
+  build's leftovers are cleaned after a day. Inputs live in `FASTPIPO_BENCH_DATA` (default `~/.cache/fastpipo-bench`), never in the repository.
 - **A CPU `quick` suite** (`benchmarks/requirements-quick.txt`, no torch) and a CI step that smoke-runs it and checks that
   `benchmarks/DATA.md` and `benchmarks/results/README.md` are up to date.
 - `run.py page` renders run directories to Markdown: machine, versions, inputs, the equality check, median and p95 per variant

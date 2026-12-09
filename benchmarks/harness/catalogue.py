@@ -216,3 +216,26 @@ add(Source(
                   spec={"source": "visdrone-det-val", "rows": 4, "cols": 4, "images": list(_DENSE16),
                         "out": "mosaic.jpg"}),
 ))
+
+# The five images of the day 2 / v0.1 benchmarks: the densest 1360x765 image (341 annotated objects), the densest
+# 1920x1080 image (190), the median-density image (68), and the 2x2 and 4x4 mosaics above (the gate images first).
+VISDRONE_IMAGES = (
+    {"source": "visdrone-det-val", "stem": "0000295_02000_d_0000031"},
+    {"source": "visdrone-mosaic-2x2", "stem": "visdrone_mosaic_2x2"},
+    {"source": "visdrone-det-val", "stem": "0000333_02157_d_0000012"},
+    {"source": "visdrone-det-val", "stem": "0000129_02411_d_0000138"},
+    {"source": "visdrone-mosaic-4x4", "stem": "visdrone_mosaic_4x4"},
+)
+
+add(Source(
+    id="visdrone-captures", name="Raw per-tile outputs of visdrone-yolo26n on the five VisDrone images", version="1",
+    kind="derived", url="", license="as visdrone-det-val and visdrone-yolo26n (AGPL-3.0)",
+    license_url="https://huggingface.co/dronefreak/visdrone-yolo26n", citation="", sha256="", size_bytes=0,
+    fetch="auto", terms="Derived from AGPL-3.0 weights and VisDrone images: built on demand, never committed.",
+    recipe=Recipe(
+        sources=("visdrone-det-val", "visdrone-yolo26n", "visdrone-mosaic-2x2", "visdrone-mosaic-4x4"),
+        builder="benchmarks.harness.builders:captures", key_libs=("torch", "ultralytics", "sahi"), device=True,
+        spec={"model": "visdrone-yolo26n", "images": [dict(e) for e in VISDRONE_IMAGES], "conf": 0.1,
+              "image_size": 640, "slice_size": 512, "overlap": 0.2, "batch_size": 8},
+    ),
+))

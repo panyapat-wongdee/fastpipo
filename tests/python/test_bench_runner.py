@@ -189,3 +189,56 @@ def test_select_by_glob_and_suite(reg):
 def test_cli_list_runs():
     done = subprocess.run([sys.executable, str(ROOT / "benchmarks" / "run.py"), "list"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_cases_are_built_lazily_one_at_a_time(reg, tmp_path):
+    """A generator of cases is consumed case by case, so a big case can be freed before the next is built."""
+    events = []
+
+    def make(name):
+        events.append(f"build:{name}")
+        case = _toy_case(name)
+        inner = case.check
+
+        def check():
+            events.append(f"check:{name}")
+            return inner()
+
+        case.check = check
+        return case
+
+    @benchmark(name="toy.lazy", level="kernel")
+    def lazy(ctx):
+        for name in ("a", "b"):
+            yield make(name)
+
+    out = tmp_path / "run"
+    assert runner.run_benchmarks([reg["toy.lazy"]], out_dir=out, mode="smoke", device="cpu", cli_params={}) == 0
+    assert events == ["build:a", "check:a", "build:b", "check:b"]
+    assert [c["name"] for c in json.loads((out / "toy.lazy.json").read_text())["cases"]] == ["a", "b"]
+
+
+def test_case_overrides_repeats_and_warmup(reg, tmp_path):
+    @benchmark(name="toy.slow", level="kernel", params={"repeats": 6, "warmup": 1})
+    def slow(ctx):
+        case = _toy_case("slow")
+        case.repeats, case.warmup = 2, 0
+        return [case]
+
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.slow"]], out_dir=out, mode="full", device="cpu", cli_params={})
+    case = json.loads((out / "toy.slow.json").read_text())["cases"][0]
+    assert case["stats"]["fastpipo"]["n"] == 2 and case["repeats"] == 2 and case["warmup"] == 0
+
+
+def test_case_extra_is_recorded(reg, tmp_path):
+    @benchmark(name="toy.extra", level="kernel")
+    def extra(ctx):
+        case = _toy_case()
+        case.extra = lambda: {"infeasible": {"sahi_numba": {"seconds": 61.0}}}
+        return [case]
+
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.extra"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    case = json.loads((out / "toy.extra.json").read_text())["cases"][0]
+    assert case["extra"]["infeasible"]["sahi_numba"]["seconds"] == 61.0

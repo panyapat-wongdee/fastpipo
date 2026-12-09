@@ -18,6 +18,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 | [`monai-lung-nodule-bundle`](#monai-lung-nodule-bundle) | MONAI lung_nodule_ct_detection bundle (3D RetinaNet) 0.6.9 | model | Apache-2.0 | manual |
 | [`thumos14-actionformer-checkpoint`](#thumos14-actionformer-checkpoint) | ActionFormer THUMOS14 checkpoint (thumos_pretrained.tar.gz) ActionFormer release | checkpoint | MIT | manual |
 | [`thumos14-i3d-features`](#thumos14-i3d-features) | THUMOS14 I3D features and annotations (thumos.tar.gz) ActionFormer release | dataset | No license stated on the THUMOS14 page | manual |
+| [`visdrone-captures`](#visdrone-captures) | Raw per-tile outputs of visdrone-yolo26n on the five VisDrone images 1 | derived | as visdrone-det-val and visdrone-yolo26n (AGPL-3.0) | auto |
 | [`visdrone-det-val`](#visdrone-det-val) | VisDrone2019-DET val (548 images) 2019 | dataset | No license stated by the VisDrone repository | auto |
 | [`visdrone-mosaic-2x2`](#visdrone-mosaic-2x2) | 2x2 mosaic of the 4 densest VisDrone val images (2720x1530) 1 | derived | as visdrone-det-val | auto |
 | [`visdrone-mosaic-4x4`](#visdrone-mosaic-4x4) | 4x4 mosaic of the 16 densest VisDrone val images (5440x3060) 1 | derived | as visdrone-det-val | auto |
@@ -120,6 +121,15 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - fetch: by hand. Download thumos.tar.gz from the Google Drive link above (`pip install gdown`, then `gdown 1zt2eoldshf99vJMDuu8jqxda55dCyhZP`) or from the Box link in the ActionFormer README (https://uwmadison.box.com/s/glpuxadymf3gd01m1cj6g5c3bn39qbgr).
 - used by: (no registered benchmark yet)
 
+## visdrone-captures
+
+- **Raw per-tile outputs of visdrone-yolo26n on the five VisDrone images**, version 1 (derived)
+- built from: `visdrone-det-val`, `visdrone-yolo26n`, `visdrone-mosaic-2x2`, `visdrone-mosaic-4x4` by `benchmarks.harness.builders:captures` (depends on the device)
+- license: as visdrone-det-val and visdrone-yolo26n (AGPL-3.0) (https://huggingface.co/dronefreak/visdrone-yolo26n)
+- terms: Derived from AGPL-3.0 weights and VisDrone images: built on demand, never committed.
+- fetch: built on demand by `run`
+- used by: `merge.greedy_nmm_kernel.real`, `merge.greedy_nmm_postprocess.real`, `merge.nms_kernel.real`, `merge.nms_postprocess.real`
+
 ## visdrone-det-val
 
 - **VisDrone2019-DET val (548 images)**, version 2019 (dataset)
@@ -130,7 +140,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: The VisDrone repository states no license; cite the paper. Used here only to run benchmarks, never redistributed. This is Ultralytics' copy of the validation split.
 - citation: Zhu, Wen, Du, Bian, Fan, Hu, Ling, Detection and tracking meet drones challenge, IEEE TPAMI 44(11), 7380-7399, 2021
 - fetch: `python benchmarks/run.py fetch visdrone-det-val --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
 
 ## visdrone-mosaic-2x2
 
@@ -138,7 +148,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - built from: `visdrone-det-val` by `benchmarks.harness.builders:mosaic`
 - license: as visdrone-det-val (https://github.com/VisDrone/VisDrone-Dataset)
 - fetch: built on demand by `run`
-- used by: (no registered benchmark yet)
+- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
 
 ## visdrone-mosaic-4x4
 
@@ -146,7 +156,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - built from: `visdrone-det-val` by `benchmarks.harness.builders:mosaic`
 - license: as visdrone-det-val (https://github.com/VisDrone/VisDrone-Dataset)
 - fetch: built on demand by `run`
-- used by: (no registered benchmark yet)
+- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
 
 ## visdrone-yolo26n
 
@@ -158,7 +168,7 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - terms: AGPL-3.0 weights: downloaded and run for timing only, never committed or redistributed.
 - citation: dronefreak, DetectionBench (https://github.com/dronefreak/DetectionBench); base model Ultralytics YOLO26
 - fetch: `python benchmarks/run.py fetch visdrone-yolo26n --accept-license`
-- used by: (no registered benchmark yet)
+- used by: `tiling.inference_slicer.supervision`, `tiling.sliced_sahi.imgsz1280_bs1`, `tiling.sliced_sahi.imgsz640_bs8`
 
 ## yolo26n
 

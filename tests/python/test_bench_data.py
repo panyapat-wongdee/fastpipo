@@ -332,3 +332,19 @@ def test_mosaic_builder_rejects_wrong_count_and_sizes(tmp_path):
         builders.mosaic({**base, "spec": {"source": "visdrone-det-val", "rows": 1, "cols": 2, "images": ["a", "b"], "out": "m.jpg"}})
     with pytest.raises(FileNotFoundError, match="nope"):
         builders.mosaic({**base, "spec": {"source": "visdrone-det-val", "rows": 1, "cols": 1, "images": ["nope"], "out": "m.jpg"}})
+
+
+def test_image_path_finds_dataset_images_and_mosaics(tmp_path):
+    from benchmarks.harness import builders
+
+    det = tmp_path / "det" / "VisDrone2019-DET-val" / "images"
+    det.mkdir(parents=True)
+    (det / "x_1.jpg").write_bytes(b"x")
+    mosaic = tmp_path / "mosaic"
+    mosaic.mkdir()
+    (mosaic / "mosaic.jpg").write_bytes(b"m")
+    inputs_ = {"visdrone-det-val": tmp_path / "det", "visdrone-mosaic-2x2": mosaic}
+    assert builders.image_path(inputs_, {"source": "visdrone-det-val", "stem": "x_1"}) == det / "x_1.jpg"
+    assert builders.image_path(inputs_, {"source": "visdrone-mosaic-2x2", "stem": "visdrone_mosaic_2x2"}) == mosaic / "mosaic.jpg"
+    with pytest.raises(FileNotFoundError, match="nope"):
+        builders.image_path(inputs_, {"source": "visdrone-det-val", "stem": "nope"})

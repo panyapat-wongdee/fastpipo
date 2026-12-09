@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import gc
 import importlib
 import pkgutil
 import time
@@ -96,11 +97,10 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
     """Run every case of ``bench``. Returns (ok, summary)."""
     ok = True
     cases_out = []
-    cases = bench.fn(ctx)
-    warmup = int(ctx.params.get("warmup", 2))
-    repeats = int(ctx.params.get("repeats", 11))
-    for case in cases:
-        entry = {"name": case.name, "config": case.config}
+    for case in bench.fn(ctx):
+        warmup = int(case.warmup if case.warmup is not None else ctx.params.get("warmup", 2))
+        repeats = int(case.repeats if case.repeats is not None else ctx.params.get("repeats", 11))
+        entry = {"name": case.name, "config": case.config, "repeats": repeats, "warmup": warmup}
         try:
             entry["check"] = case.check() if case.check else "unchecked"
         except AssertionError as exc:
@@ -108,6 +108,8 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
             entry["check"] = f"mismatch: {exc}"
             print(f"MISMATCH {bench.name} / {case.name}: {exc}")
             cases_out.append(entry)
+            del case
+            gc.collect()
             continue
         samples = interleaved(case.variants, warmup, repeats, setups=case.setups or None,
                               sync_names=case.sync_names, sync=cuda_sync if case.sync_names else None)
@@ -115,6 +117,8 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
         if case.extra:
             entry["extra"] = case.extra()
         cases_out.append(entry)
+        del case  # a big case (object lists, captured arrays) must not slow the collector for the next one
+        gc.collect()
     write_json({"benchmark": bench.name, "level": bench.level, "notes": bench.notes, "mode": mode,
                 "config": ctx.params, "cases": cases_out}, out_dir / f"{bench.name}.json")
     return ok, {"name": bench.name, "level": bench.level, "cases": len(cases_out), "ok": ok}

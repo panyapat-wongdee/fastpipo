@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -27,6 +27,8 @@ class Case:
     check: Callable[[], str] | None = None
     sync_names: tuple[str, ...] = ()
     extra: Callable[[], dict[str, Any]] | None = None
+    repeats: int | None = None  # overrides the benchmark's repeats for this case (slow references run fewer)
+    warmup: int | None = None
 
 
 @dataclass
@@ -50,7 +52,7 @@ class Benchmark:
     quick_params: dict[str, Any]
     smoke_params: dict[str, Any]
     notes: str
-    fn: Callable[[Context], list[Case]]
+    fn: Callable[[Context], Iterable[Case]]  # a generator frees each big case before the next is built
 
 
 REGISTRY: dict[str, Benchmark] = {}

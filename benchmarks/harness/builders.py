@@ -41,3 +41,38 @@ def mosaic(ctx) -> None:
         r, c = divmod(i, cols)
         canvas.paste(tile, (c * width, r * height))
     canvas.save(Path(ctx["out_dir"]) / spec["out"], quality=95)
+
+
+def image_path(inputs, entry) -> Path:
+    """The image file of ``entry = {"source": id, "stem": name}``: a dataset image, or the ``mosaic.jpg`` of a mosaic."""
+    root = Path(inputs[entry["source"]])
+    if (root / "mosaic.jpg").is_file():
+        return root / "mosaic.jpg"
+    path = _find_images_dir(root) / f"{entry['stem']}.jpg"
+    if not path.is_file():
+        raise FileNotFoundError(f"{entry['stem']}: no {path}")
+    return path
+
+
+def captures(ctx) -> None:
+    """Run the model once per image through the array-native sliced pipeline and save its raw per-tile outputs.
+
+    One ``real_<stem>.npz`` per image holds the inputs of ``fpp.merge_tiles`` (boxes, scores, class_ids, tile_counts,
+    tile_offsets, full_shape): the ``real`` box sets of the merge benchmarks.
+    spec: ``model`` (catalogue id; ``best.pt`` or ``model`` file inside), ``images`` (list of ``{source, stem}``),
+    ``conf``, ``image_size``, ``slice_size``, ``overlap``, ``batch_size``.
+    """
+    import numpy as np
+
+    from . import models
+    from .sliced import sliced_merge
+
+    spec = ctx["spec"]
+    weights = next(Path(ctx["inputs"][spec["model"]]).glob("*.pt"))
+    model = models.load_model(weights, ctx["device"], spec["conf"], spec["image_size"])
+    kw = dict(slice_size=spec["slice_size"], overlap=spec["overlap"], batch_size=spec["batch_size"])
+    for entry in spec["images"]:
+        image = models.load_image(image_path(ctx["inputs"], entry))
+        sliced_merge(image, model, **kw)  # warm-up
+        _, raw = sliced_merge(image, model, return_raw=True, **kw)
+        np.savez(Path(ctx["out_dir"]) / f"real_{entry['stem']}.npz", **{k: np.asarray(v) for k, v in raw.items()})

@@ -133,7 +133,15 @@ def _move_masks(masks, counts, windows, shape):
     from ._tiles import _tile_crops
 
     tile_sizes = [(int(y2 - y1), int(x2 - x1)) for x1, y1, x2, y2 in windows]
-    crops, _ = _tile_crops(masks, counts, tile_sizes)
+    try:
+        crops, _ = _tile_crops(masks, counts, tile_sizes)
+    except ValueError as err:
+        if "has size" in str(err):
+            raise ValueError(
+                f"{err}. merge_tiles(masks=) takes masks at window resolution; Ultralytics' lower-resolution "
+                "box-local masks (stride > 1) are merged by fastpipo.ultralytics.merge_tiles_payloads"
+            ) from None
+        raise
     height, width = shape
     if crops is None:
         return CropMasks.from_dense(np.zeros((0, height, width), np.bool_))
@@ -196,7 +204,7 @@ def merge(
         crops = None if masks is None else _move_masks(masks, counts, windows, shape).select(keep)
         return MergeResult(
             boxes=b.copy(),
-            scores=np.ascontiguousarray(s_in),
+            scores=np.array(s_in, order="C"),
             class_ids=None if c is None else c.copy(),
             keep=keep,
             groups=with_keeper(keep, np.zeros(n + 1, np.int64), np.zeros(0, np.int64), np.zeros(0, np.bool_)),

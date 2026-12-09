@@ -18,6 +18,7 @@ Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behav
 ### Notes
 
 - The merge decisions run on the CPU. On CUDA payloads Ultralytics' own NMS can decide a pair within float32 rounding of the threshold differently from torchvision's CPU kernel.
+- `merge_tiles_payloads` falls back to Ultralytics' own function (the one `register()` replaced) for NaN or inf boxes and scores, a negative `max_det` and bfloat16 maps, and returns the empty result for `max_det=0`, as Ultralytics does.
 - `Tiles.semantics` and `tile_grid(semantics=)` accept `"ultralytics"`; the merge functions `fpp.nms` and `fpp.greedy_nmm` do not (it is a tiling rule).
 
 ## 0.15.0 - unreleased

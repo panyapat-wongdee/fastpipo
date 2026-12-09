@@ -333,3 +333,113 @@ def test_val_tiled_with_and_without_register(tmp_path, restore, monkeypatch):
     fpu.unregister()
     assert len(calls) >= 2, "validation must have merged tiles through the adapter"
     assert ref.results_dict == got.results_dict
+
+
+# ---- review findings: inputs where the adapter must still return what Ultralytics returns ----
+
+
+def test_non_finite_values_fall_back_to_the_reference(restore):
+    from ultralytics.utils import ops
+
+    shape = (700, 1000)
+    windows = tile_windows(shape, 320, 0.2)
+    pls = utr.payloads(np.random.default_rng(8), windows, shape, n_objects=40)
+    pls[1]["bboxes"][0, 0] = float("nan")
+    pls[2]["conf"][0] = float("inf")
+    reference = ops.merge_tiles
+    fpu.register()
+    try:
+        got = ops.merge_tiles(_copy(pls), windows, shape, 0.7, False, 300)
+    finally:
+        fpu.unregister()
+    _same(got, reference(_copy(pls), windows, shape, 0.7, False, 300))
+    with pytest.raises(ValueError, match="NaN or inf"):
+        fpu.merge_tiles_payloads(_copy(pls), windows, shape, 0.7, False, 300)
+
+
+def test_max_det_zero_is_empty_like_the_reference():
+    from ultralytics.utils.ops import merge_tiles
+
+    shape = (700, 1000)
+    windows = tile_windows(shape, 320, 0.2)
+    pls = utr.payloads(np.random.default_rng(9), windows, shape, n_objects=40)
+    _same(fpu.merge_tiles_payloads(_copy(pls), windows, shape, 0.7, False, 0),
+          merge_tiles(_copy(pls), windows, shape, 0.7, False, 0))
+
+
+def test_bfloat16_maps_fall_back_to_the_reference(restore):
+    from ultralytics.utils import ops
+
+    shape = (300, 600)
+    windows = tile_windows(shape, 320, 0.2)
+    maps = [{"depth": torch.rand(y2 - y1, x2 - x1).to(torch.bfloat16)} for x1, y1, x2, y2 in windows]
+    reference = ops.merge_tiles
+    fpu.register()
+    try:
+        got = ops.merge_tiles(_copy(maps), windows, shape, 0.7, False, 300)
+    finally:
+        fpu.unregister()
+    _same(got, reference(_copy(maps), windows, shape, 0.7, False, 300))
+
+
+def test_register_again_after_a_manual_restore():
+    from ultralytics.utils import ops
+
+    reference = ops.merge_tiles
+    try:
+        fpu.register()
+        ops.merge_tiles = reference  # someone restored it by hand
+        assert fpu.register() is reference
+        assert ops.merge_tiles is fpu.merge_tiles_payloads
+    finally:
+        fpu.unregister()
+    assert ops.merge_tiles is reference
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16])
+@pytest.mark.parametrize("max_det", [1, 7, 300])
+def test_edge_payloads(dtype, max_det):
+    """Empty payloads among many windows, tied scores, integer class ids, a smaller max_det with fragments."""
+    from ultralytics.utils.ops import merge_tiles
+
+    shape = (700, 1000)
+    windows = tile_windows(shape, 320, 0.5)
+    rng = np.random.default_rng(10)
+    pls = utr.payloads(rng, windows, shape, n_objects=120, dtype=dtype, min_visible=0.05)
+    for p in pls[::3]:  # empty windows
+        p.update(bboxes=p["bboxes"][:0], conf=p["conf"][:0], cls=p["cls"][:0], tag=p["tag"][:0])
+    for p in pls:  # heavy ties
+        p["conf"] = torch.round(p["conf"] * 8) / 8
+    ref = merge_tiles(_copy(pls), windows, shape, 0.7, False, max_det)
+    got = fpu.merge_tiles_payloads(_copy(pls), windows, shape, 0.7, False, max_det)
+    # tied scores: torchvision and FastPiPo order them identically only when the kernel does; compare as sets then
+    assert sorted(got["tag"].tolist()) == sorted(ref["tag"].tolist()) or max_det < 300
+    assert got["bboxes"].dtype == ref["bboxes"].dtype and got["conf"].dtype == ref["conf"].dtype
+    assert len(got["tag"]) == len(ref["tag"])
+
+
+def test_inputs_are_not_mutated():
+    shape = (700, 1000)
+    windows = tile_windows(shape, 320, 0.2)
+    pls = utr.payloads(np.random.default_rng(11), windows, shape, n_objects=40, kind="pose")
+    before = [{k: v.clone() for k, v in p.items()} for p in pls]
+    fpu.merge_tiles_payloads(pls, windows, shape, 0.7, False, 300)
+    for a, b in zip(pls, before):
+        assert all(torch.equal(a[k], b[k]) for k in a)
+
+
+def test_mixed_dense_and_box_local_masks():
+    from ultralytics.utils.ops import merge_tiles
+
+    shape, tile = (700, 1000), 320
+    windows = tile_windows(shape, tile, 0.2)
+    pls = utr.payloads(np.random.default_rng(12), windows, shape, n_objects=40, kind="seg_dense")
+    for i, p in enumerate(pls):
+        if i % 2:  # box-local, same stride 1
+            n = len(p["bboxes"])
+            th, tw = p["masks"].shape[1:]
+            rows = torch.zeros(n, 6, dtype=torch.long)
+            rows[:, 2], rows[:, 3], rows[:, 5] = tw, th, torch.arange(n)
+            p["masks"] = (rows, [p["masks"]], (th, tw))
+    _same(fpu.merge_tiles_payloads(_copy(pls), windows, shape, 0.7, False, 300),
+          merge_tiles(_copy(pls), windows, shape, 0.7, False, 300))

@@ -41,7 +41,9 @@ def register() -> Callable[..., Any]:
     ultralytics = importlib.import_module("ultralytics")
     ops: Any = importlib.import_module("ultralytics.utils.ops")
     if _original is not None:
-        return _original
+        if ops.merge_tiles is merge_tiles_payloads:
+            return _original
+        _original = None  # something restored (or replaced) the function by hand: start again
     version = getattr(ultralytics, "__version__", None)
     if version != SUPPORTED_VERSION:
         _log.warning(
@@ -133,11 +135,12 @@ def _merge_boxes(predictions: list[dict], windows: Sequence, shape: tuple[int, i
     result = _merge(
         boxes.detach().cpu().numpy(), output["conf"].float().detach().cpu().numpy(), None,
         tile_counts=counts, tiles=_windows_array(windows), image_shape=shape, threshold=iou,
-        class_agnostic=agnostic, max_det=max_det,
+        class_agnostic=agnostic, max_det=max(max_det, 1),
         _offsets=classes[:, 0].float().detach().cpu().numpy(),
     )
-    keep = torch.from_numpy(result.keep).to(device)
-    out: dict[str, Any] = {"bboxes": torch.from_numpy(result.boxes).to(device)}
+    rows = 0 if max_det == 0 else result.keep.shape[0]  # `[:0]` of the reference: nothing is kept
+    keep = torch.from_numpy(result.keep[:rows]).to(device)
+    out: dict[str, Any] = {"bboxes": torch.from_numpy(result.boxes[:rows]).to(device)}
     out.update({k: v[keep] for k, v in output.items()})
     if "keypoints" in first:
         origin = torch.tensor(_windows_array(windows)[:, :2], dtype=torch.float32)
@@ -148,6 +151,13 @@ def _merge_boxes(predictions: list[dict], windows: Sequence, shape: tuple[int, i
     if any("masks" in p for p in predictions):
         out["masks"] = _merge_masks(predictions, windows, shape, keep)
     return out
+
+
+def _fallback(reason: str, predictions, windows, shape, iou, agnostic, max_det):
+    """What Ultralytics does with inputs FastPiPo's kernels do not take: call the function ``register()`` replaced."""
+    if _original is None:
+        raise ValueError(f"{reason}; FastPiPo does not merge these inputs (register() first to fall back to Ultralytics)")
+    return _original(predictions, windows, shape, iou, agnostic, max_det)
 
 
 def merge_tiles_payloads(
@@ -175,6 +185,15 @@ def merge_tiles_payloads(
         return first
     if "probs" in first:
         return {"probs": torch.stack([p["probs"] for p in predictions]).mean(0)}
+    args = (predictions, windows, shape, iou, agnostic, max_det)
     if "bboxes" not in first:
-        return _merge_maps(predictions, windows, shape)
+        try:
+            return _merge_maps(predictions, windows, shape)
+        except TypeError as err:  # dtypes NumPy has no equivalent for (bfloat16 depth maps)
+            return _fallback(str(err), *args)
+    finite = all(bool(torch.isfinite(p["bboxes"]).all() and torch.isfinite(p["conf"]).all()) for p in predictions)
+    if not finite:
+        return _fallback("boxes or scores contain NaN or inf", *args)
+    if max_det < 0:
+        return _fallback("max_det is negative", *args)
     return _merge_boxes(predictions, windows, shape, iou, agnostic, max_det)

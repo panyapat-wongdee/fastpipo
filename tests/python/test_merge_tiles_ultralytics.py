@@ -152,3 +152,28 @@ def test_masks_are_moved_and_clipped():
     assert dense[1, 10:50, 10:50].all() and dense[1].sum() == 40 * 40
     with pytest.raises(ValueError, match="masks"):
         _call(b, counts=(1, 1), masks=[m0])
+
+
+def test_pass_through_does_not_alias_the_input_arrays():
+    t = fpp.tile_grid((100, 200), 640, semantics="ultralytics")
+    b = np.array([[1, 2, 30, 40]], np.float32)
+    s = np.array([0.9], np.float32)
+    r = fpp.merge_tiles(b, s, [0], tile_counts=[1], tiles=t)
+    for out, src in ((r.boxes, b), (r.scores, s)):
+        assert not np.shares_memory(out, src)
+
+
+def test_masks_at_a_lower_resolution_point_to_the_adapter():
+    b = np.array([[10, 10, 50, 50]], np.float32)
+    small = np.zeros((1, 150, 160), bool)  # half the window: stride 2
+    with pytest.raises(ValueError, match="fastpipo.ultralytics"):
+        _call(b, np.array([0.9], np.float32), counts=(1, 0), masks=[small, np.zeros((0, 300, 320), bool)])
+
+
+def test_single_window_smaller_than_the_image_and_unequal_windows():
+    w = np.array([[0, 0, 100, 80], [60, 20, 100, 60]])  # unequal sizes are allowed by the merge
+    b = np.array([[10, 10, 50, 50], [10, 10, 50, 50.0]], np.float32)
+    r = fpp.merge_tiles(b, [0.9, 0.8], tile_counts=[1, 1], tiles=w, semantics="ultralytics", image_shape=(80, 100))
+    assert r.keep.tolist() == [0, 1]  # the second is shifted by (60, 20): another object
+    r = fpp.merge_tiles(b[:1], [0.9], tile_counts=[1], tiles=w[:1], semantics="ultralytics", image_shape=(120, 150))
+    assert r.keep.tolist() == [0]

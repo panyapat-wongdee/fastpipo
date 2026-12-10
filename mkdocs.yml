@@ -51,6 +51,19 @@ validation:
 
 nav:
   - Home: index.md
+  - Guides:
+      - guide/index.md
+      - guide/tiling.md
+      - guide/oriented.md
+      - guide/fusion.md
+      - guide/preprocessing.md
+      - guide/decoding.md
+      - guide/masks.md
+      - guide/keypoints.md
+      - guide/top-down-pose.md
+      - guide/ultralytics-tiling.md
+      - guide/cpp.md
+      - guide/input-rules.md
   - API reference:
       - api/index.md
       - api/merge.md

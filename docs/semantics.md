@@ -2,6 +2,61 @@
 
 FastPiPo reproduces three reference libraries exactly: SAHI (`semantics="sahi"`, default) and supervision (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`. Since v0.18 the tests run against the newest releases (SAHI 0.14.2, supervision 0.33.1) and, in the `golden-legacy` CI job, against SAHI 0.14.1 and supervision 0.32.3; where a release changed behavior both rules are implemented (see "Reference versions" below). Sections marked `[verified from ... 0.14.1]` or `0.32.3` describe the rule of that release, and the section "Reference versions" says what changed after it.
 
+## Overview
+
+The short version of the rules below (moved here from the README in v0.19).
+
+`semantics="sahi"` (default) and `semantics="supervision"` select which library's behavior is
+reproduced. They differ, on purpose:
+
+| | `"sahi"` | `"supervision"` |
+| --- | --- | --- |
+| Metric | in the input dtype (float32 stays float32) | in float64, rounded to float32 |
+| NMS match | `metric >= threshold` | `metric > threshold` |
+| Greedy NMM | phase 2 re-checks each member against the grown box and can drop it | every member merges; score is the area-weighted mean |
+| Transitive NMM | `fpp.nmm`, as in SAHI 0.14.2 (`recheck_match=True`: 0.14.1) | not available |
+| Threshold (drop-in classes and `fpp.sahi.*`) | any finite value | must be in [0, 1] |
+| Threshold (`fpp.*`, `merge_tiles`) | in [0, 1] | in [0, 1] |
+
+Ties between equal scores follow SAHI's rule (then x1, y1, x2, y2, input index) in both modes;
+supervision itself orders them with an unstable sort, so results agree with supervision when scores
+are distinct. Inverted boxes count as zero area. The full rules are in
+the sections below.
+
+**Precision.** SAHI decides which boxes match in float32 (the array its postprocess builds), then
+grows merged boxes, re-checks members and picks scores and classes from the float64 values stored in
+each `ObjectPrediction`. FastPiPo does the same: its SAHI classes pass those float64 values to the
+core for phase 2, and `merge_tiles(semantics="sahi")` shifts tiles in float64 as SAHI does and returns
+float64 boxes and scores. The results are bit-identical to SAHI's, including the rare member whose
+overlap with the grown box is within a float32 rounding of the threshold. Functions that receive only
+SAHI's float32 `(N, 6)` array (`fpp.sahi.greedy_nmm/nmm/nms`) compute from those float32 values, so
+their merged boxes can differ from SAHI's by float32 rounding of the coordinates (at most a few
+1e-5 px on 4,000 px images); keepers, members, classes and scores are still identical. The one place where SAHI
+itself is not deterministic across backends remains: on float32 input its numpy and numba backends
+can disagree on a pair within a few float32 units of the threshold; FastPiPo follows the numpy
+backend there ("Metrics" below).
+
+SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member; SAHI 0.14.2
+(PR #1524, 4 Dec 2026) merges every member. Since v0.18 `fpp.nmm` defaults to the 0.14.2 behavior and
+`recheck_match=True` gives 0.14.1. `FastNMMPostprocess` follows whichever behavior the installed SAHI has, and
+`fastpipo.sahi.register(nmm_recheck_match=...)` forces one inside `get_sliced_prediction`.
+
+### Reference versions in short
+
+The goldens run on SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, Ultralytics 8.4.231 and transformers 5.27.0, and in a
+second CI job on the previous releases (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
+5.26.0). Where a release changed behavior, the native API defaults to the newest rule and keeps the older one:
+
+| Reference change | Newest (default) | Older |
+| --- | --- | --- |
+| SAHI 0.14.2: NMM merges every member | `recheck_match=False` | `recheck_match=True` |
+| supervision 0.33: soft-NMS selects again after every decay | `soft_nms(semantics="supervision")` | `semantics="supervision_0_32"` |
+| Ultralytics 8.4.231: `max_det` is 1000 | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` |
+
+`fastpipo.supervision` reads the installed supervision and uses its rule (with tied scores supervision's own order is unstable, so a result can differ there), and takes `overlap_on=` (and `overlap_metric=` on
+`with_soft_nms`) from supervision 0.33. The mask IoU union (supervision 0.33) and the bilinear source index (torch 2.15)
+have no option; "Reference versions (v0.18)" below lists the differences.
+
 ## Reference versions (v0.18)
 
 FastPiPo supports both rules where a reference changed behavior. The native API (`fpp.*`, `merge_tiles`) takes the rule of the newest release as its default and keeps the older one behind an explicit option; it never reads the installed library. The drop-ins (`fastpipo.sahi`, `fastpipo.supervision`) follow the installed version, so their result equals what the installed library returns.

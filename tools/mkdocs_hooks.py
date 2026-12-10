@@ -51,8 +51,19 @@ def site_path(repo_path: str) -> str | None:
     return None
 
 
+_MAIN_BLOB = f"{REPO_URL}/blob/main/"
+
+
 def site_link(page_repo_path: str, target: str, version: str) -> str:
-    """The target a link of ``page_repo_path`` gets on the site (see the module docstring)."""
+    """The target a link of ``page_repo_path`` gets on the site (see the module docstring). A GitHub URL of a file on
+    ``main`` that the site holds (the README links that way, because it is also the PyPI page) becomes the site
+    page; any other URL is unchanged."""
+    if target.startswith(_MAIN_BLOB):
+        path, sep, anchor = target[len(_MAIN_BLOB):].partition("#")
+        page_site, target_site = site_path(page_repo_path), site_path(path)
+        if page_site is not None and target_site is not None:
+            return posixpath.relpath(target_site, posixpath.dirname(page_site) or ".") + sep + anchor
+        return target
     if not target or target.startswith("#") or _SCHEME.match(target) or target.startswith("//"):
         return target
     path, sep, anchor = target.partition("#")

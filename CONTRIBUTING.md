@@ -31,6 +31,11 @@ cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
 cmake --build build && ctest --test-dir build
 ```
 
+The Python tests include golden tests against SAHI 0.14.2 and 0.14.1 (both backends), supervision 0.33.1 and 0.32.3 and
+ensemble-boxes 1.0.11, a
+test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
+use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.
+
 A change to merge behavior needs a test that pins it: a hand-checked case in `tests/python`, and a
 golden test against the reference library when the behavior comes from SAHI or supervision.
 `docs/semantics.md` is the specification of what is reproduced; update it with the code.

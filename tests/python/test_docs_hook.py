@@ -70,3 +70,15 @@ def test_rewrite_changes_only_link_targets(hook):
 def test_version_from_pyproject(hook):
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert f'version = "{hook.project_version()}"' in text
+
+
+def test_site_link_absolute_repo_url_of_a_site_file(hook):
+    """The README is also the PyPI page, where relative links break, so it may link with GitHub URLs of main; the
+    site turns those into its own pages and leaves other files at GitHub."""
+    base = "https://github.com/panyapat-wongdee/fastpipo/blob/main/"
+    assert hook.site_link("README.md", base + "docs/guide/tiling.md#sahi", "0.19.0") == "guide/tiling.md#sahi"
+    assert hook.site_link("README.md", base + "CHANGELOG.md", "0.19.0") == "changelog.md"
+    assert hook.site_link("docs/guide/x.md", base + "docs/semantics.md", "0.19.0") == "../semantics.md"
+    assert hook.site_link("README.md", base + "LICENSE", "0.19.0") == base + "LICENSE"
+    tree = "https://github.com/panyapat-wongdee/fastpipo/tree/main/docs/examples/"
+    assert hook.site_link("README.md", tree, "0.19.0") == tree

@@ -77,6 +77,9 @@ jobs:
           python benchmarks/run.py page "$RUNNER_TEMP/bench-smoke" --out "$RUNNER_TEMP/bench-smoke.md"
           python benchmarks/run.py data --check
           python benchmarks/run.py page --check
+      - name: API reference up to date (docs/api/ from the docstrings)
+        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        run: python tools/gen_api.py --check
       - name: CMake package (install the core, build and run the consumer)
         run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
 

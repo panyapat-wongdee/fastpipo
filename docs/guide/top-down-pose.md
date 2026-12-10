@@ -30,6 +30,10 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop; the input path, the transformers ViTPose rule and RTMO are faster
   ([`benchmarks/results/v0.15/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.15/README.md), level 3 not measured).
 
+## Notebook
+
+[keypoints-and-pose](../examples/keypoints-and-pose.ipynb): the top-down part: crops per person, RTMPose-s with onnxruntime and SimCC decoding.
+
 ## API reference
 
 - [Top-down pose](../api/top_down.md)

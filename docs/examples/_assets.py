@@ -72,6 +72,13 @@ ASSETS: dict[str, Asset] = {
                           sha256="eb3bb8268828aeaf515cec23a4bfafd793944a86fe9af94ba7823609c14522a9",
                           filename="yolo26n-pose.pt", license="AGPL-3.0", credit="Ultralytics YOLO26n-pose (COCO)",
                           note=_AGPL),
+    # RTMPose-s (body7, 256x192), the "lightweight" pose model of rtmlib 0.0.16 (rtmlib/tools/solution/body.py).
+    "rtmpose-s": Asset(
+        url="https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
+            "rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504.zip",
+        sha256="7673922e531014906ca4f0f239b7e233b740146a10b632deaa2a28d45470d802",
+        filename="rtmpose-s_simcc-body7_pt-body7_420e-256x192-acd4a1ef_20230504.zip",
+        license="Apache-2.0", credit="RTMPose-s (OpenMMLab mmpose, ONNX export)"),
 }
 
 

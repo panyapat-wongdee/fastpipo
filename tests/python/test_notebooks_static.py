@@ -28,8 +28,7 @@ def _assets():
 
 def _load(name):
     path = EXAMPLES / f"{name}.ipynb"
-    if not path.is_file():
-        pytest.skip(f"{name}.ipynb not written yet")
+    assert path.is_file(), f"{name}.ipynb is missing: every task of the README links its notebook"
     return path, json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -50,9 +49,17 @@ def _output_text(cell):
     return "\n".join(parts)
 
 
-def test_no_unlisted_notebooks():
+def test_exactly_the_nine_notebooks():
     found = {p.stem for p in EXAMPLES.glob("*.ipynb")}
-    assert found <= set(NOTEBOOKS), found - set(NOTEBOOKS)
+    assert found == set(NOTEBOOKS), found ^ set(NOTEBOOKS)
+
+
+def test_readme_and_site_link_every_notebook():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    for name in NOTEBOOKS:
+        assert f"examples/{name}.ipynb" in nav, name
+        assert f"docs/examples/{name}.ipynb" in readme, name
 
 
 @pytest.mark.parametrize("name", NOTEBOOKS)

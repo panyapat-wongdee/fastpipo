@@ -78,6 +78,7 @@ nav:
       - examples/fusion-and-tta.ipynb
       - examples/decoding.ipynb
       - examples/classification-and-masks.ipynb
+      - examples/keypoints-and-pose.ipynb
   - API reference:
       - api/index.md
       - api/merge.md

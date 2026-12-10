@@ -47,6 +47,10 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
   goldens ran on (the kernel reproduces its fused multiply-adds; another torch build may round differently, see
   `docs/semantics.md`).
 
+## Notebook
+
+[keypoints-and-pose](../examples/keypoints-and-pose.ipynb): YOLO-pose keypoints, OKS NMS and RTMPose-s top-down pose with onnxruntime, checked against Ultralytics and supervision.
+
 ## API reference
 
 - [Keypoints](../api/keypoints.md)

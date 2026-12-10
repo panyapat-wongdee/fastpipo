@@ -1,5 +1,7 @@
 """Mask NMS, NMM and soft-NMS against supervision 0.32.3 (distinct scores, so the tie rule never matters)."""
 
+import types
+
 import numpy as np
 import pytest
 
@@ -7,10 +9,16 @@ import versions
 import fastpipo as fpp
 
 sv = pytest.importorskip("supervision")
-from supervision.detection.compact_mask import CompactMask  # noqa: E402
-from supervision.detection.utils import iou_and_nms as ian  # noqa: E402
+from supervision import CompactMask, OverlapMetric  # noqa: E402
+from sv_refs import ref  # noqa: E402
 
-METRICS = {"iou": sv.detection.utils.iou_and_nms.OverlapMetric.IOU, "ios": sv.detection.utils.iou_and_nms.OverlapMetric.IOS}
+ian = types.SimpleNamespace(
+    mask_non_max_suppression=ref("mask_non_max_suppression"),
+    mask_non_max_merge=ref("mask_non_max_merge"),
+    mask_soft_non_max_suppression=ref("mask_soft_non_max_suppression"),
+)
+
+METRICS = {"iou": OverlapMetric.IOU, "ios": OverlapMetric.IOS}
 
 
 def blobs(n, h, w, seed, spread=0.25):

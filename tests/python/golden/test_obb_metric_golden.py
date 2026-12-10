@@ -5,10 +5,7 @@ import pytest
 
 sv = pytest.importorskip("supervision")
 
-from supervision.detection.utils.iou_and_nms import (  # noqa: E402
-    OverlapMetric,
-    oriented_box_iou_batch,
-)
+from supervision import OverlapMetric, oriented_box_iou_batch  # noqa: E402
 
 from benchmarks.harness import synthetic  # noqa: E402
 from fastpipo import _core  # noqa: E402

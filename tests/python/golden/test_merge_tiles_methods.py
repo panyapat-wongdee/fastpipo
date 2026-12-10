@@ -181,7 +181,10 @@ def test_merge_tiles_supervision_does_not_clamp_or_filter():
 @pytest.mark.parametrize("dataset", ["uniform", "seam"])
 def test_merge_tiles_soft_nms_matches_slicer(dataset, agnostic, metric):
     import supervision as sv
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, box_soft_non_max_suppression
+    from sv_refs import ref
+    from supervision import OverlapMetric
+
+    box_soft_non_max_suppression = ref("box_soft_non_max_suppression")
 
     arr = distinct_rows(dataset, 3000, seed=29)
     plain, raw, counts, offsets = run_slicer(arr, sv.OverlapFilter.NONE, 0.5, "iou")
@@ -207,7 +210,9 @@ def test_merge_tiles_soft_nms_matches_slicer(dataset, agnostic, metric):
 @pytest.mark.parametrize("dataset", ["uniform", "seam"])
 def test_merge_tiles_wbf_matches_slicer(dataset, agnostic, num_models):
     import supervision as sv
-    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+    from sv_refs import ref
+
+    box_weighted_box_fusion = ref("box_weighted_box_fusion")
 
     arr = distinct_rows(dataset, 3000, seed=31)
     arr[:, :4] = np.abs(arr[:, :4])

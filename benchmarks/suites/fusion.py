@@ -73,7 +73,7 @@ def kernels(lists):
     nms_float_fast, supervision's IoU matrix plus decay); the WBF and NMW kernels cannot be separated from the reference's
     Python, which is the postprocess number."""
     from ensemble_boxes.ensemble_boxes_nms import cpu_soft_nms_float, nms_float_fast
-    from supervision.detection.overlap.iou import OverlapMetric, box_iou_batch
+    from supervision import OverlapMetric, box_iou_batch
     from supervision.detection.overlap.nms import _soft_nms_decay_from_iou_matrix
 
     from fastpipo import _core
@@ -216,7 +216,10 @@ def postprocess_eb(ctx: Context):
 )
 def postprocess_sv(ctx: Context):
     import supervision as sv
-    from supervision.detection.overlap.nms import box_soft_non_max_suppression, box_weighted_box_fusion
+    from benchmarks.harness.references import sv_overlap_function
+
+    box_soft_non_max_suppression = sv_overlap_function("box_soft_non_max_suppression")
+    box_weighted_box_fusion = sv_overlap_function("box_weighted_box_fusion")
 
     import fastpipo.supervision as fsv
 
@@ -354,7 +357,9 @@ def _tiles_arrays(model, image, p):
 def e2e_slicer(ctx: Context):
     import cv2
     import supervision as sv
-    from supervision.detection.overlap.nms import box_weighted_box_fusion
+    from benchmarks.harness.references import sv_overlap_function
+
+    box_weighted_box_fusion = sv_overlap_function("box_weighted_box_fusion")
     from ultralytics import YOLO
 
     import fastpipo as fpp

@@ -135,7 +135,7 @@ def synthetic_detections(n):
 
 
 def _soft_cases(ctx: Context, level: str):
-    from supervision.detection.overlap.iou import OverlapMetric, oriented_box_iou_batch
+    from supervision import OverlapMetric, oriented_box_iou_batch
     from supervision.detection.overlap.nms import _soft_nms_decay_from_iou_matrix
 
     import fastpipo.supervision as fsv

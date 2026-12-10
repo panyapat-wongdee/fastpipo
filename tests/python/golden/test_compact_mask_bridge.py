@@ -5,7 +5,7 @@ import fastpipo as fpp
 from fastpipo import supervision as fsv
 
 sv = pytest.importorskip("supervision")
-from supervision.detection.compact_mask import CompactMask  # noqa: E402
+from supervision import CompactMask  # noqa: E402
 
 
 def _masks():

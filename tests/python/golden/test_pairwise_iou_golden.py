@@ -5,7 +5,7 @@ import pytest
 
 sv = pytest.importorskip("supervision")
 
-from supervision.detection.utils.iou_and_nms import OverlapMetric, box_iou_batch, oriented_box_iou_batch  # noqa: E402
+from supervision import OverlapMetric, box_iou_batch, oriented_box_iou_batch  # noqa: E402
 
 from benchmarks.harness import synthetic  # noqa: E402
 import fastpipo as fpp  # noqa: E402
@@ -105,8 +105,7 @@ def test_supervision_result_dtypes():
 
 # ---- masks ----
 
-from supervision.detection.utils.iou_and_nms import mask_iou_batch  # noqa: E402
-from supervision.detection.compact_mask import CompactMask  # noqa: E402
+from supervision import CompactMask, mask_iou_batch  # noqa: E402
 
 from fastpipo import supervision as fsv  # noqa: E402
 

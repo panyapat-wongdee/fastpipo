@@ -6,11 +6,11 @@ import pytest
 pytest.importorskip("supervision")
 
 import supervision as sv  # noqa: E402
-from supervision.detection.utils.iou_and_nms import (  # noqa: E402
-    OverlapMetric,
-    box_soft_non_max_suppression,
-    box_weighted_box_fusion,
-)
+from supervision import OverlapMetric  # noqa: E402
+from sv_refs import ref  # noqa: E402
+
+box_soft_non_max_suppression = ref("box_soft_non_max_suppression")
+box_weighted_box_fusion = ref("box_weighted_box_fusion")
 
 import versions  # noqa: E402
 import fastpipo.supervision as fsv  # noqa: E402
@@ -192,11 +192,6 @@ def _forbid_public_kernels(monkeypatch):
     for name in ("box_soft_non_max_suppression", "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion",
                  "mask_soft_non_max_suppression"):
         monkeypatch.setattr(nms, name, boom)
-    import supervision.detection.utils.iou_and_nms as old
-
-    for name in ("box_soft_non_max_suppression", "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion",
-                 "mask_soft_non_max_suppression"):
-        monkeypatch.setattr(old, name, boom, raising=False)
 
 
 @pytest.mark.skipif(not versions.sv_033(), reason="supervision 0.32.3 does not deprecate its array functions")
@@ -211,7 +206,7 @@ def test_array_drop_ins_do_not_call_deprecated_functions(monkeypatch):
         "soft_inf": box_soft_non_max_suppression(inf),
         "soft_empty": box_soft_non_max_suppression(arr[:0]),
     }
-    from supervision.detection.utils.iou_and_nms import oriented_box_soft_non_max_suppression
+    oriented_box_soft_non_max_suppression = ref("oriented_box_soft_non_max_suppression")
 
     expected["obb"] = oriented_box_soft_non_max_suppression(arr, corners)
     _forbid_public_kernels(monkeypatch)

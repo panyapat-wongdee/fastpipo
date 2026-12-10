@@ -7,8 +7,7 @@ import fastpipo as fpp
 from fastpipo import supervision as fsv
 
 sv = pytest.importorskip("supervision")
-from supervision.detection.compact_mask import CompactMask  # noqa: E402
-from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
+from supervision import CompactMask, OverlapMetric  # noqa: E402
 
 from test_mask_merge_golden import blobs, inputs  # noqa: E402
 

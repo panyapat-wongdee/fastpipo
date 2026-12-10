@@ -13,9 +13,9 @@ import fastpipo as fpp  # noqa: E402
 
 def _reference(predictions, **kwargs):
     pytest.importorskip("supervision")
-    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+    from sv_refs import ref
 
-    return box_weighted_box_fusion(predictions, **kwargs)
+    return ref("box_weighted_box_fusion")(predictions, **kwargs)
 
 
 def _ours(predictions, metric="iou", with_class=True, **kwargs):
@@ -48,7 +48,7 @@ def _assert_same(expected, got):
 @pytest.mark.parametrize("with_class", [True, False])
 @pytest.mark.parametrize("num_models", [None, 3])
 def test_wbf_sv_golden(dataset, n, dtype, metric, with_class, num_models):
-    from supervision.detection.utils.iou_and_nms import OverlapMetric
+    from supervision import OverlapMetric
 
     arr = getattr(synthetic, dataset)(n).astype(dtype)
     predictions = arr if with_class else arr[:, :5]

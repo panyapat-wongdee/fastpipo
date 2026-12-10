@@ -24,7 +24,10 @@ def _dataset(name, n):
 @pytest.mark.parametrize("agnostic", [False, True])
 def test_soft_nms_sv_golden(dataset, n, dtype, metric, agnostic):
     sv = pytest.importorskip("supervision")
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, box_soft_non_max_suppression
+    from sv_refs import ref
+    from supervision import OverlapMetric
+
+    box_soft_non_max_suppression = ref("box_soft_non_max_suppression")
 
     arr = synthetic.distinct_scores(_dataset(dataset, n)).astype(dtype)
     columns = 5 if agnostic else 6

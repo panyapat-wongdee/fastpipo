@@ -13,7 +13,7 @@ from fastpipo import _tiling  # noqa: E402
 from sahi.slicing import get_slice_bboxes  # noqa: E402
 
 pytest.importorskip("supervision")
-from supervision.detection.tools.inference_slicer import InferenceSlicer  # noqa: E402
+from supervision import InferenceSlicer  # noqa: E402
 
 MAX_TILES = 10_000
 
@@ -98,7 +98,7 @@ def test_crops_match_sahi(shape):
 @pytest.mark.parametrize("shape", [(720, 1280), (1000, 1000), (300, 2000)])
 def test_crops_match_supervision(shape):
     import numpy as np
-    from supervision.utils.image import crop_image
+    from supervision import crop_image
 
     image = np.random.default_rng(2).integers(0, 256, (*shape, 3), dtype=np.uint8)
     tiles = fpp.tile_grid(shape, 512, overlap_px=100, semantics="supervision")

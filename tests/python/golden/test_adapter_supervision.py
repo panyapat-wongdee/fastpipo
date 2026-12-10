@@ -11,7 +11,7 @@ pytest.importorskip("supervision")
 import supervision as sv  # noqa: E402
 
 import fastpipo.supervision as fsv  # noqa: E402
-from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
+from supervision import OverlapMetric  # noqa: E402
 from benchmarks.harness import synthetic as datasets  # noqa: E402
 
 import sahi_reference  # noqa: E402,F401  (the SAHI reference helpers, from benchmarks/harness/references.py)
@@ -70,7 +70,7 @@ def test_without_optional_fields(fn):
 def test_overlap_metric_enum_and_inputs_unchanged(fn):
     det = make_detections("seam", 500, np.float32)
     before = (det.xyxy.copy(), det.confidence.copy())
-    metric = sv.detection.utils.iou_and_nms.OverlapMetric.IOS
+    metric = OverlapMetric.IOS
     assert_same(getattr(det, fn)(0.4, False, metric), getattr(fsv, fn)(det, 0.4, False, metric))
     assert np.array_equal(det.xyxy, before[0]) and np.array_equal(det.confidence, before[1])
 

@@ -11,7 +11,7 @@ import fastpipo as fpp
 from fastpipo import supervision as fsv
 
 sv = pytest.importorskip("supervision")
-from supervision.detection.utils.iou_and_nms import OverlapMetric  # noqa: E402
+from supervision import OverlapMetric  # noqa: E402
 
 AREA, INTER, THRESHOLD = 8_000_005, 3_692_310, 0.3  # IoU 3692310 / 12307700: float32 0.3000000119, float64 0.3
 

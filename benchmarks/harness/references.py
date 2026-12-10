@@ -157,7 +157,7 @@ EXPECTED_PATHS = {
 # ------------------------------------------------------------ supervision runs
 
 
-def _sv_overlap_function(name):
+def sv_overlap_function(name):
     """supervision's array function ``name`` from the module that holds it: ``detection.overlap.nms`` (0.33 and later) or
     ``detection.utils.iou_and_nms`` (0.32.3). The goldens run on both."""
     import importlib
@@ -172,7 +172,7 @@ def _sv_overlap_function(name):
 
 def sv_nms_mask(arr, metric, threshold, agnostic):
     """supervision's box_non_max_suppression on an (N, 6) array: boolean keep mask."""
-    box_non_max_suppression = _sv_overlap_function("box_non_max_suppression")
+    box_non_max_suppression = sv_overlap_function("box_non_max_suppression")
 
     preds = arr[:, :5] if agnostic else arr[:, :6]
     return box_non_max_suppression(preds, iou_threshold=threshold, overlap_metric=_METRIC[metric])
@@ -180,7 +180,7 @@ def sv_nms_mask(arr, metric, threshold, agnostic):
 
 def sv_nmm_groups(arr, metric, threshold, agnostic):
     """supervision's box_non_max_merge on an (N, 6) array: list of index groups."""
-    box_non_max_merge = _sv_overlap_function("box_non_max_merge")
+    box_non_max_merge = sv_overlap_function("box_non_max_merge")
 
     preds = arr[:, :5] if agnostic else arr[:, :6]
     return box_non_max_merge(preds, iou_threshold=threshold, overlap_metric=_METRIC[metric])

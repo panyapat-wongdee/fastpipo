@@ -6,10 +6,10 @@ import pytest
 pytest.importorskip("supervision")
 
 import supervision as sv  # noqa: E402
-from supervision.detection.utils.iou_and_nms import (  # noqa: E402
-    OverlapMetric,
-    oriented_box_soft_non_max_suppression,
-)
+from supervision import OverlapMetric  # noqa: E402
+from sv_refs import ref  # noqa: E402
+
+oriented_box_soft_non_max_suppression = ref("oriented_box_soft_non_max_suppression")
 
 import versions  # noqa: E402
 import fastpipo as fpp  # noqa: E402
@@ -233,7 +233,7 @@ def test_sv_private_returns_none_when_a_helper_is_missing():
 
 
 def test_array_functions_delegate_when_supervision_renamed_its_private_helpers(monkeypatch):
-    from supervision.detection.utils.iou_and_nms import box_weighted_box_fusion
+    box_weighted_box_fusion = ref("box_weighted_box_fusion")
 
     det = make_obb_detections(120, np.float32, extras=False)
     preds = np.hstack([det.xyxy, det.confidence[:, None], det.class_id[:, None].astype(np.float32)])

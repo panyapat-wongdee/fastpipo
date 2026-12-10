@@ -52,6 +52,9 @@ and every failure was such a change.
 - `fastpipo.supervision` imports no deprecated supervision name and emits no `SupervisionWarnings` of its own: the
   array functions use the private kernels of 0.33 when they hand a call to supervision, and `to_compact_mask` writes the
   run-length encoding itself (`_mask_to_rle_counts` was removed in 0.33).
+- The golden tests and the benchmarks call no supervision name that 0.33 deprecates (top-level `OverlapMetric`, `CompactMask`,
+  `InferenceSlicer`, `crop_image`, the IoU matrices, and the private kernels through `tests/python/golden/sv_refs.py` and
+  `benchmarks/harness/references.py`), so they keep working when supervision 0.36 removes the old modules.
 - A `recheck_match=False` error no longer hides the "supervision has no transitive NMM" error.
 
 ## 0.17.0 - unreleased

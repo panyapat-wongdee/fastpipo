@@ -104,7 +104,7 @@ fastpipo/
 │       ├── reference/          # v0.17: the probes of reference behavior (probes_v0_4/5/6.py) and test_probes.py (the 14 probes CI ran as scripts before)
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
-│       ├── golden/             # versions.py and test_versions_helper.py (v0.18: which rule the installed reference has); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
+│       ├── golden/             # versions.py, test_versions_helper.py and sv_refs.py (v0.18: which rule the installed reference has, and supervision's array functions without a deprecated name); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
 │       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;

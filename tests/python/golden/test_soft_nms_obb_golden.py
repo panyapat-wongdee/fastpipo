@@ -33,7 +33,10 @@ def _predictions(corners, scores, classes, agnostic):
 @pytest.mark.parametrize("sigma", [0.1, 0.5, 2.0])
 def test_obb_soft_nms_matches_supervision(n, dtype, metric, agnostic, sigma):
     pytest.importorskip("supervision")
-    from supervision.detection.utils.iou_and_nms import OverlapMetric, oriented_box_soft_non_max_suppression
+    from sv_refs import ref
+    from supervision import OverlapMetric
+
+    oriented_box_soft_non_max_suppression = ref("oriented_box_soft_non_max_suppression")
 
     corners, scores, classes = _dataset(n, dtype)
     expected = oriented_box_soft_non_max_suppression(

@@ -45,8 +45,7 @@ def _image(ctx: Context, entry):
 def tile_grid_crop(ctx: Context):
     import fastpipo as fpp
     from sahi.slicing import slice_image
-    from supervision.detection.inference.inference_slicer import InferenceSlicer
-    from supervision.image.ops import crop_image
+    from supervision import InferenceSlicer, crop_image
 
     tile = 512
     rng = np.random.default_rng(0)

@@ -5,11 +5,11 @@ import pytest
 
 sv = pytest.importorskip("supervision")
 
-from supervision.detection.utils.iou_and_nms import (  # noqa: E402
-    OverlapMetric,
-    oriented_box_non_max_merge,
-    oriented_box_non_max_suppression,
-)
+from supervision import OverlapMetric  # noqa: E402
+from sv_refs import ref  # noqa: E402
+
+oriented_box_non_max_merge = ref("oriented_box_non_max_merge")
+oriented_box_non_max_suppression = ref("oriented_box_non_max_suppression")
 
 import fastpipo as fpp  # noqa: E402
 from benchmarks.harness import synthetic  # noqa: E402
@@ -114,7 +114,10 @@ def test_obb_default_xyxy_is_the_corner_envelope():
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("offset_dtype", [np.int64, np.int32, np.int16])
 def test_obb_merge_tiles_matches_slicer_filter(dtype, offset_dtype):
-    from supervision.detection.utils.boxes import move_boxes, move_oriented_boxes
+    try:  # 0.33 moved the module; 0.32.3 has only the old one
+        from supervision.detection.shapes.boxes import move_boxes, move_oriented_boxes
+    except ImportError:
+        from supervision.detection.utils.boxes import move_boxes, move_oriented_boxes
 
     tiles = fpp.tile_grid((600, 800), 320, overlap_px=100, semantics="supervision")
     rng = np.random.default_rng(11)

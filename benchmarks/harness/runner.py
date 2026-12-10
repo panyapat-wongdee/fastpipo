@@ -25,6 +25,11 @@ QUIET_LOADAVG = 4.0
 """A benchmark is published only when the 1-minute load average stayed at or below this at its start and its end
 (64 logical CPUs on the measuring machine; its earlier runs were at about 2)."""
 
+QUIET_GPU_UTIL = 10
+"""Other programs may keep idle processes on a shared GPU (memory held, no compute). The GPU counts as shared when
+such a process computes (utilization above this percentage at the start, before the benchmark launches any work)
+or when a process that was not there at the start appears by the end."""
+
 
 def load_suites():
     """Import every module of ``benchmarks.suites`` so its benchmarks register."""
@@ -129,19 +134,31 @@ def gpu_index(device: str) -> int | None:
 
 def busy(start: dict, end: dict, device: str) -> list[str]:
     """Why the machine was not quiet during one benchmark (empty when it was): a 1-minute load average above
-    ``QUIET_LOADAVG`` at its start or end, or another process on the GPU it used. A CPU benchmark checks load only."""
+    ``QUIET_LOADAVG`` at its start or end; on the GPU it used, another program's process with utilization above
+    ``QUIET_GPU_UTIL`` at the start, or a process of another program that appeared during the benchmark. A CPU
+    benchmark checks load only."""
     reasons = []
-    index = gpu_index(device)
     for when, cond in (("start", start), ("end", end)):
         load = cond.get("loadavg")
         if load and load[0] > QUIET_LOADAVG:
             reasons.append(f"load average {load[0]:.2f} > {QUIET_LOADAVG} at the {when}")
-        if index is None:
-            continue
-        for gpu in cond.get("gpus") or ():
-            if gpu["index"] == index and gpu["other_processes"]:
-                procs = ", ".join(f"pid {p['pid']} ({p['used_memory_mib']} MiB)" for p in gpu["other_processes"])
-                reasons.append(f"GPU {index} shared with {procs} at the {when}")
+    index = gpu_index(device)
+    if index is None:
+        return reasons
+
+    def gpu(cond):
+        return next((g for g in cond.get("gpus") or () if g["index"] == index), None)
+
+    first, last = gpu(start), gpu(end)
+    if first and first["other_processes"] and (first["utilization"] or 0) > QUIET_GPU_UTIL:
+        procs = ", ".join(f"pid {p['pid']}" for p in first["other_processes"])
+        reasons.append(f"GPU {index} {first['utilization']}% busy with other processes ({procs}) at the start")
+    if last:
+        before = {p["pid"] for p in first["other_processes"]} if first else set()
+        new = [p for p in last["other_processes"] if p["pid"] not in before]
+        if new:
+            procs = ", ".join(f"pid {p['pid']} ({p['used_memory_mib']} MiB)" for p in new)
+            reasons.append(f"GPU {index} shared with processes that started during the benchmark: {procs}")
     return reasons
 
 

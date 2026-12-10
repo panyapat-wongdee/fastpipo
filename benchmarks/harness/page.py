@@ -91,7 +91,16 @@ def _conditions(cond: dict) -> list[str]:
     text = f"Load average {load(cond.get('start'))} → {load(cond.get('end'))}"
     if cond.get("gpu") is not None:
         shared = [r for r in cond.get("busy", []) if r.startswith(f"GPU {cond['gpu']} ")]
-        text += f"; GPU {cond['gpu']}: " + ("shared" if shared else "alone")
+        first = next((g for g in (cond.get("start") or {}).get("gpus") or () if g["index"] == cond["gpu"]), None)
+        idle = first["other_processes"] if first else []
+        if shared:
+            state = "shared"
+        elif idle:
+            mib = sum(p.get("used_memory_mib") or 0 for p in idle)
+            state = f"idle processes of other programs ({len(idle)}, {mib} MiB)"
+        else:
+            state = "alone"
+        text += f"; GPU {cond['gpu']}: {state}"
     lines = [text + ".", ""]
     if cond.get("busy"):
         lines += [f"**Busy machine: {'; '.join(cond['busy'])}.**", ""]

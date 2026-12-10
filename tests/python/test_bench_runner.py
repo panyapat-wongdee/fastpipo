@@ -403,10 +403,11 @@ def test_conditions_without_nvidia_smi(monkeypatch):
     assert report.conditions()["gpus"] is None
 
 
-def _cond(load, foreign_on=()):
+def _cond(load, foreign_on=(), util=50, pid=9):
+    """GPUs 0 and 1; a GPU in ``foreign_on`` has another program's process ``pid`` and ``util`` percent use."""
     return {"time": 1.0, "loadavg": (load, 0.0, 0.0),
-            "gpus": [{"index": i, "utilization": 0,
-                      "other_processes": [{"pid": 9, "used_memory_mib": 10}] if i in foreign_on else []}
+            "gpus": [{"index": i, "utilization": util if i in foreign_on else 0,
+                      "other_processes": [{"pid": pid, "used_memory_mib": 10}] if i in foreign_on else []}
                      for i in (0, 1)]}
 
 
@@ -419,6 +420,14 @@ def test_busy_thresholds(monkeypatch):
     assert runner.busy(_cond(1.0, foreign_on=(1,)), _cond(1.0), "cuda:0") == []
     assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cuda:0")
     assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cpu") == []  # a CPU benchmark checks load only
+    # an idle resident process (memory held, no compute) does not make the GPU busy; one that computes or arrives does
+    assert runner.QUIET_GPU_UTIL == 10
+    idle = _cond(1.0, foreign_on=(0,), util=0)
+    assert runner.busy(idle, idle, "cuda:0") == []
+    assert runner.busy(_cond(1.0, foreign_on=(0,), util=10), idle, "cuda:0") == []
+    assert runner.busy(_cond(1.0, foreign_on=(0,), util=11), idle, "cuda:0")
+    assert runner.busy(idle, _cond(1.0, foreign_on=(0,), util=0, pid=10), "cuda:0")  # a new process during the run
+    assert runner.busy(_cond(1.0), _cond(1.0, foreign_on=(0,), util=0), "cuda:0")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1")
     assert runner.busy(_cond(1.0, foreign_on=(1,)), _cond(1.0), "cuda:0")
     assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cuda:0") == []

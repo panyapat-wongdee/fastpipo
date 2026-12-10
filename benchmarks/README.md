@@ -50,7 +50,9 @@ and a reference call slower than 60 s is skipped with a note.
 
 Every benchmark also records the machine's conditions at its start and end: the 1-minute load average and, per GPU,
 `nvidia-smi` utilization and the other processes on it (this run excluded). The page prints them under the benchmark's
-heading and marks a benchmark **busy** when the load average exceeded 4 or another process shared its GPU. A busy
+heading and marks a benchmark **busy** when the load average exceeded 4, or when another program's process on its GPU
+computed (above 10% utilization at the start) or appeared during the benchmark; idle processes that only hold memory are
+named but do not count. A busy
 benchmark is rerun before its numbers are published, into the same directory:
 
 ```text

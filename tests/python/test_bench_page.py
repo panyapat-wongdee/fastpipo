@@ -177,3 +177,13 @@ def test_page_lists_updates(tmp_path):
     (tmp_path / "r1" / "run.json").write_text(json.dumps(meta))
     text = page.render_page([tmp_path / "r1"])
     assert "- rerun: `merge.toy.kernel` at 2025-12-10 20:53 UTC (commit def5678)" in text
+
+
+def test_page_names_idle_processes_of_other_programs(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    data = json.loads((tmp_path / "r1" / "merge.toy.kernel.json").read_text())
+    gpus = [{"index": 1, "utilization": 0, "other_processes": [{"pid": 7, "used_memory_mib": 900}]}]
+    data["conditions"] = {"start": {"time": 1.0, "loadavg": [1.0, 1.0, 1.0], "gpus": gpus},
+                          "end": {"time": 2.0, "loadavg": [1.0, 1.0, 1.0], "gpus": gpus}, "gpu": 1, "busy": []}
+    (tmp_path / "r1" / "merge.toy.kernel.json").write_text(json.dumps(data))
+    assert "GPU 1: idle processes of other programs (1, 900 MiB)" in page.render_page([tmp_path / "r1"])

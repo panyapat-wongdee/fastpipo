@@ -252,7 +252,10 @@ def probe_sv_operands() -> dict:
 
     from fastpipo import _sv_compat
 
-    (oriented_box_iou_batch,) = _sv_compat.private("oriented_box_iou_batch")
+    found = _sv_compat.private("oriented_box_iou_batch")
+    if found is None:
+        raise ImportError("supervision has no oriented_box_iou_batch", name="supervision")
+    (oriented_box_iou_batch,) = found
 
     from benchmarks.harness.synthetic import obb_clustered
 

@@ -9,6 +9,7 @@ registered benchmarks and the commands that make a run.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,10 +23,10 @@ All numbers on this page come from **a single machine** per run (named in each r
 processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
-counts of the references are in each run header. Inputs and their licenses: [`../DATA.md`](../DATA.md). A `†` marks a case
-whose p95 is more than three times its median (a noisy measurement). The ratios quoted inside a benchmark's notes (the
-sentence under its table) are numbers from the measurements made before v0.17 and are replaced by those of a full run in
-v0.19; the table is what this run measured.
+counts of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
+whose p95 is more than three times its median (a noisy measurement). Ratios quoted inside a benchmark's notes (the
+sentence under its table) come from the measurements made before v0.17 and describe what the benchmark is for; the table
+is what this run measured.
 
 Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten minutes, no downloads) or `--suite full`
 (needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
@@ -144,8 +145,17 @@ def _registered() -> list[str]:
     return lines
 
 
-def render_page(run_dirs) -> str:
-    lines = [HEADER]
+_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _data_link(out) -> str:
+    """The link to benchmarks/DATA.md from the page written at ``out`` (default: benchmarks/results/README.md)."""
+    out = Path(out) if out is not None else _ROOT / "benchmarks" / "results" / "README.md"
+    return os.path.relpath(_ROOT / "benchmarks" / "DATA.md", out.resolve().parent).replace(os.sep, "/")
+
+
+def render_page(run_dirs, out=None) -> str:
+    lines = [HEADER.format(data_link=_data_link(out))]
     run_dirs = [Path(d) for d in run_dirs]
     if not run_dirs:
         return "\n".join(lines + _registered()) + "\n"
@@ -164,10 +174,10 @@ def render_page(run_dirs) -> str:
 
 def check(path, run_dirs) -> bool:
     path = Path(path)
-    return path.is_file() and path.read_text(encoding="utf-8") == render_page(run_dirs)
+    return path.is_file() and path.read_text(encoding="utf-8") == render_page(run_dirs, out=path)
 
 
 def write(path, run_dirs) -> Path:
     path = Path(path)
-    path.write_text(render_page(run_dirs), encoding="utf-8")
+    path.write_text(render_page(run_dirs, out=path), encoding="utf-8")
     return path

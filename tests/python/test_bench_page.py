@@ -105,7 +105,7 @@ def test_page_is_deterministic(tmp_path):
 def test_page_check(tmp_path):
     with registry.isolated():
         out = tmp_path / "README.md"
-        out.write_text(page.render_page([]), encoding="utf-8")
+        out.write_text(page.render_page([], out=out), encoding="utf-8")
         assert page.check(out, []) is True
         out.write_text("stale", encoding="utf-8")
         assert page.check(out, []) is False
@@ -187,3 +187,15 @@ def test_page_names_idle_processes_of_other_programs(tmp_path):
                           "end": {"time": 2.0, "loadavg": [1.0, 1.0, 1.0], "gpus": gpus}, "gpu": 1, "busy": []}
     (tmp_path / "r1" / "merge.toy.kernel.json").write_text(json.dumps(data))
     assert "GPU 1: idle processes of other programs (1, 900 MiB)" in page.render_page([tmp_path / "r1"])
+
+
+def test_page_links_data_md_relative_to_where_it_is_written(tmp_path):
+    """The committed run's page lives at docs/benchmarks.md, the empty page at benchmarks/results/README.md."""
+    from pathlib import Path
+
+    root = Path(page.__file__).resolve().parents[2]
+    assert "[`DATA.md`](../DATA.md)" in page.render_page([], out=root / "benchmarks" / "results" / "README.md")
+    assert "[`DATA.md`](../benchmarks/DATA.md)" in page.render_page([], out=root / "docs" / "benchmarks.md")
+    out = root / "docs" / "benchmarks.md"
+    out_text = page.render_page([], out=out)
+    assert page.check(tmp_path / "missing.md", []) is False and isinstance(out_text, str)

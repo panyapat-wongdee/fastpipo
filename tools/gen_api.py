@@ -308,9 +308,8 @@ def render() -> dict[str, str]:
     pages = {}
     index = [GENERATED, "", "# API reference", "",
              "Generated from the docstrings of the installed package. Import the package as `import fastpipo as fpp`;",
-             "the adapters are `fastpipo.sahi`, `fastpipo.supervision` and `fastpipo.ensemble_boxes`. Input rules",
-             "shared by every function (dtypes, empty input, NaN, errors) are in the",
-             "[input rules guide](../guide/input-rules.md); the exact reference rules in [semantics](../semantics.md).",
+             "the adapters are `fastpipo.sahi`, `fastpipo.supervision` and `fastpipo.ensemble_boxes`. The exact",
+             "reference rules each function reproduces are in [semantics](../semantics.md).",
              ""]
     for file, (title, names) in TOPICS.items():
         lines = [GENERATED, "", f"# {title}", ""]

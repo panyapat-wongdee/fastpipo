@@ -7,7 +7,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # Only the pinned build tools get update PRs. Reference libraries (SAHI, supervision, ensemble-boxes, torch, ...)
+  # Only the pinned build tools and the documentation tools get update PRs. Reference libraries (SAHI, supervision, ensemble-boxes, torch, ...)
   # are pinned on purpose: the golden tests reproduce those exact versions, and moving them is a planned change.
   - package-ecosystem: pip
     directory: /
@@ -18,3 +18,7 @@ updates:
       - dependency-name: nanobind
       - dependency-name: cmake
       - dependency-name: ninja
+      # the documentation site (requirements-docs.txt)
+      - dependency-name: mkdocs
+      - dependency-name: mkdocs-material
+      - dependency-name: mkdocs-jupyter

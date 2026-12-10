@@ -1,0 +1,4 @@
+# The documentation site (mkdocs build --strict; CI job `docs`, release job `docs`). Exact pins; dependabot updates them.
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+mkdocs-jupyter==0.27.0

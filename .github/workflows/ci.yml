@@ -243,6 +243,24 @@ jobs:
           python -m twine check --strict wheelhouse/*.whl
           python tools/check_dist.py wheelhouse/*.whl
 
+  docs:
+    name: docs (mkdocs build --strict)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+      - name: Build the site (no FastPiPo build, the API pages are committed Markdown)
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: |
+          python -m pip install -r requirements-docs.txt
+          mkdocs build --strict
+
   lint:
     name: lint (clang-format, clang-tidy, mypy)
     runs-on: ubuntu-24.04

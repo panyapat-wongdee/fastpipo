@@ -1,0 +1,73 @@
+# The documentation site. It renders the repository's own Markdown: docs/ plus the root files that
+# tools/mkdocs_hooks.py adds unchanged (only link targets are rewritten). Build: mkdocs build --strict
+site_name: FastPiPo
+site_description: Pre- and post-processing for deployed vision models, bit for bit with the reference libraries
+site_url: https://panyapat-wongdee.github.io/fastpipo/
+repo_url: https://github.com/panyapat-wongdee/fastpipo
+repo_name: panyapat-wongdee/fastpipo
+edit_uri: ""
+docs_dir: docs
+strict: true
+
+hooks:
+  - tools/mkdocs_hooks.py
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+plugins:
+  - search
+  - mkdocs-jupyter:
+      execute: false
+      include_source: true
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+nav:
+  - Home: index.md
+  - API reference:
+      - api/index.md
+      - api/merge.md
+      - api/tiling.md
+      - api/preprocess.md
+      - api/masks.md
+      - api/decode.md
+      - api/keypoints.md
+      - api/top_down.md
+      - api/sahi.md
+      - api/supervision.md
+      - api/ensemble_boxes.md
+  - Benchmarks:
+      - Suite: benchmarks/suite.md
+      - Data: benchmarks/data.md
+  - Semantics: semantics.md
+  - Architecture: architecture.md
+  - Decisions: decisions.md
+  - Changelog: changelog.md
+  - Contributing: contributing.md

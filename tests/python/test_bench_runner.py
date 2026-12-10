@@ -363,3 +363,145 @@ def test_the_readme_claim_table_names_only_registered_benchmarks():
     assert names, "the claim table names no benchmark"
     missing = sorted(n for n in names if n not in registry.REGISTRY)
     assert not missing, missing
+
+
+# --- v0.19: load and GPU conditions per benchmark, updating a run directory ---------------------------------------
+
+GPU_CSV = "0, GPU-aaa, 3\n1, GPU-bbb, 97\n"
+APPS_CSV = "GPU-aaa, 4242, 900\nGPU-bbb, 777, 15000\n"
+
+
+def _fake_smi(gpu_csv=GPU_CSV, apps_csv=APPS_CSV):
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[0] != "nvidia-smi":
+            raise AssertionError(cmd)
+        out = gpu_csv if any(a.startswith("--query-gpu") for a in cmd) else apps_csv
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    return fake_run
+
+
+def test_conditions_shape(monkeypatch):
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report.subprocess, "run", _fake_smi())
+    monkeypatch.setattr(report.os, "getpid", lambda: 4242)
+    monkeypatch.setattr(report, "loadavg", lambda: (1.5, 1.0, 0.5))
+    c = report.conditions()
+    assert isinstance(c["time"], float) and c["loadavg"] == (1.5, 1.0, 0.5)
+    assert c["gpus"] == [{"index": 0, "utilization": 3, "other_processes": []},
+                         {"index": 1, "utilization": 97, "other_processes": [{"pid": 777, "used_memory_mib": 15000}]}]
+
+
+def test_conditions_without_nvidia_smi(monkeypatch):
+    from benchmarks.harness import report
+
+    def missing(*a, **k):
+        raise FileNotFoundError("nvidia-smi")
+
+    monkeypatch.setattr(report.subprocess, "run", missing)
+    assert report.conditions()["gpus"] is None
+
+
+def _cond(load, foreign_on=()):
+    return {"time": 1.0, "loadavg": (load, 0.0, 0.0),
+            "gpus": [{"index": i, "utilization": 0,
+                      "other_processes": [{"pid": 9, "used_memory_mib": 10}] if i in foreign_on else []}
+                     for i in (0, 1)]}
+
+
+def test_busy_thresholds(monkeypatch):
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    assert runner.QUIET_LOADAVG == 4.0
+    assert runner.busy(_cond(4.0), _cond(4.0), "cpu") == []
+    reasons = runner.busy(_cond(1.0), _cond(4.01), "cpu")
+    assert len(reasons) == 1 and "4.01" in reasons[0]
+    assert runner.busy(_cond(1.0, foreign_on=(1,)), _cond(1.0), "cuda:0") == []
+    assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cuda:0")
+    assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cpu") == []  # a CPU benchmark checks load only
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1")
+    assert runner.busy(_cond(1.0, foreign_on=(1,)), _cond(1.0), "cuda:0")
+    assert runner.busy(_cond(1.0, foreign_on=(0,)), _cond(1.0), "cuda:0") == []
+
+
+def _fixed_git(commit="abc1234", dirty=False):
+    def fake(*args):
+        if args[:1] == ("rev-parse",):
+            return commit
+        if args[:1] == ("status",):
+            return " M x" if dirty else ""
+        return None
+
+    return fake
+
+
+def _two_toys():
+    @benchmark(name="toy.u1", level="kernel")
+    def u1(ctx):
+        return [_toy_case()]
+
+    @benchmark(name="toy.u2", level="kernel")
+    def u2(ctx):
+        return [_toy_case()]
+
+
+def test_update_replaces_one_benchmark(reg, tmp_path, monkeypatch):
+    import os
+    import time as _time
+
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "run"
+    assert runner.run_benchmarks([reg["toy.u1"], reg["toy.u2"]], out_dir=out, mode="smoke", device="cpu",
+                                 cli_params={}) == 0
+    first = json.loads((out / "toy.u1.json").read_text())
+    assert set(first["conditions"]) == {"start", "end", "gpu", "busy"}
+    for name in ("toy.u1", "toy.u2"):
+        os.utime(out / f"{name}.json", (1.0, 1.0))
+    _time.sleep(0.01)
+    assert runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={},
+                                 update=True) == 0
+    assert (out / "toy.u1.json").stat().st_mtime > 1.0
+    assert (out / "toy.u2.json").stat().st_mtime == 1.0
+    meta = json.loads((out / "run.json").read_text())
+    assert sorted(b["name"] for b in meta["benchmarks"]) == ["toy.u1", "toy.u2"]
+    assert len(meta["updates"]) == 1
+    upd = meta["updates"][0]
+    assert upd["names"] == ["toy.u1"] and upd["git_commit"] == "abc1234" and upd["git_dirty"] is False
+    assert {"started", "finished", "loadavg_end"} <= set(upd)
+
+
+@pytest.mark.parametrize("commit,dirty", [("fff0000", False), ("abc1234", True)])
+def test_update_refuses_other_commit(reg, tmp_path, monkeypatch, commit, dirty):
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    monkeypatch.setattr(report, "_git", _fixed_git(commit, dirty))
+    with pytest.raises(SystemExit, match="commit|dirty"):
+        runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={}, update=True)
+    assert runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={},
+                                 update=True, allow_other_commit=True) == 0
+    assert json.loads((out / "run.json").read_text())["updates"][0]["git_commit"] == commit
+
+
+def test_update_needs_an_existing_run(reg, tmp_path):
+    _two_toys()
+    with pytest.raises(SystemExit, match="run.json"):
+        runner.run_benchmarks([reg["toy.u1"]], out_dir=tmp_path / "none", mode="smoke", device="cpu", cli_params={},
+                              update=True)
+
+
+def test_run_refuses_existing_dir_without_update(reg, tmp_path, monkeypatch):
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    with pytest.raises(SystemExit, match="exists"):
+        runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})

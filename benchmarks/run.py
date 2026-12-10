@@ -4,6 +4,7 @@
     python benchmarks/run.py list [--suite quick|full] [--missing]
     python benchmarks/run.py fetch ID... | --all [--accept-license]
     python benchmarks/run.py run (--suite quick|full | NAME_OR_GLOB...) [--smoke] [--device cuda:0] [--out DIR]
+                                                             [--update [--allow-other-commit]]
     python benchmarks/run.py data [--check] [--out PATH]
     python benchmarks/run.py page [RUN_DIR...] [--check] [--out PATH]
 
@@ -102,10 +103,15 @@ def cmd_run(args):
         raise SystemExit("give --suite quick|full or at least one benchmark name or glob")
     selected = runner.select(patterns=args.names or None, suite=args.suite)
     mode = "smoke" if args.smoke else (args.suite if args.suite == "quick" else "full")
+    if args.allow_other_commit and not args.update:
+        raise SystemExit("--allow-other-commit applies to --update only")
+    if args.update and not args.out:
+        raise SystemExit("--update needs --out: the run directory whose benchmarks are replaced")
     out = Path(args.out) if args.out else runner.default_out_dir(ROOT / "benchmarks" / "results", mode)
     device = args.device or ("cpu" if args.suite == "quick" or not _has_cuda() else "cuda:0")
     code = runner.run_benchmarks(selected, out_dir=out, mode=mode, device=device,
-                                 cli_params=_parse_params(args.param))
+                                 cli_params=_parse_params(args.param), update=args.update,
+                                 allow_other_commit=args.allow_other_commit)
     print(f"results: {out}")
     return code
 
@@ -143,6 +149,10 @@ def main(argv=None):
     p.add_argument("--device", default=None, help="default: cuda:0 when there is a GPU, else cpu; the quick suite uses cpu")
     p.add_argument("--out", help="run directory (default: benchmarks/results/<timestamp>-<host>-<mode>)")
     p.add_argument("--param", action="append", metavar="KEY=VALUE", help="override a benchmark parameter")
+    p.add_argument("--update", action="store_true",
+                   help="rerun the selected benchmarks into the existing run directory --out, replacing their results")
+    p.add_argument("--allow-other-commit", action="store_true",
+                   help="with --update: allow a commit or working tree other than the one the run measured")
     p.set_defaults(func=cmd_run)
 
     args = parser.parse_args(argv)

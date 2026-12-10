@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 import os
 import platform
+import subprocess
+import time
 from pathlib import Path
 
 
 def _git(*args):
-    import subprocess
-
     try:
         return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
                               cwd=Path(__file__).resolve().parent).stdout.strip()
@@ -27,6 +27,35 @@ def loadavg():
         return getter()
     except OSError:
         return None
+
+
+def _smi(query: str) -> list[list[str]]:
+    done = subprocess.run(["nvidia-smi", query, "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                          check=True, timeout=30)
+    return [[f.strip() for f in line.split(",")] for line in done.stdout.splitlines() if line.strip()]
+
+
+def _gpus():
+    """Per GPU: index, utilization in percent and the compute processes of other programs (this one excluded), or
+    None where ``nvidia-smi`` is missing or fails."""
+    try:
+        gpus = _smi("--query-gpu=index,uuid,utilization.gpu")
+        apps = _smi("--query-compute-apps=gpu_uuid,pid,used_memory")
+        own = os.getpid()
+        out = []
+        for index, uuid, util in gpus:
+            others = [{"pid": int(pid), "used_memory_mib": int(mem) if mem.isdigit() else None}
+                      for g, pid, mem in apps if g == uuid and int(pid) != own]
+            out.append({"index": int(index), "utilization": int(util) if util.isdigit() else None,
+                        "other_processes": others})
+    except (OSError, subprocess.SubprocessError, ValueError):  # no driver, a hung driver, an unexpected format
+        return None
+    return out
+
+
+def conditions() -> dict:
+    """What else the machine was doing at this moment: the load averages and, per GPU, its use by other processes."""
+    return {"time": time.time(), "loadavg": loadavg(), "gpus": _gpus()}
 
 
 def _cpu_name():

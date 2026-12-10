@@ -48,6 +48,19 @@ original scripts: variants of a case are interleaved (the order rotates each rep
 timed call, SAHI's numba backend is warmed up and selected explicitly as the baseline ("vs auto" is a separate labeled number),
 and a reference call slower than 60 s is skipped with a note.
 
+Every benchmark also records the machine's conditions at its start and end: the 1-minute load average and, per GPU,
+`nvidia-smi` utilization and the other processes on it (this run excluded). The page prints them under the benchmark's
+heading and marks a benchmark **busy** when the load average exceeded 4 or another process shared its GPU. A busy
+benchmark is rerun before its numbers are published, into the same directory:
+
+```text
+python benchmarks/run.py run NAME_OR_GLOB... --out benchmarks/results/<run> --update
+```
+
+`--update` replaces the selected benchmarks' JSON files and run.json entries and appends an `updates` record (names,
+time, commit); the page lists each rerun. It refuses a commit or a dirty working tree other than the run's unless
+`--allow-other-commit` is given.
+
 ## Adding a benchmark
 
 One function in the file of its feature under `benchmarks/suites/`:

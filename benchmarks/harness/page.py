@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import registry
@@ -69,6 +70,11 @@ def _machine(run: dict) -> list[str]:
     inputs = run.get("inputs") or []
     if inputs:
         lines.append("- inputs: " + ", ".join(f"`{i['id']}` ({(i.get('sha256') or '?')[:12]})" for i in inputs))
+    for upd in run.get("updates") or ():
+        when = datetime.fromtimestamp(upd["started"], tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        names = ", ".join(f"`{n}`" for n in upd["names"]) or "nothing completed"
+        lines.append(f"- rerun: {names} at {when} (commit {upd.get('git_commit')}"
+                     + (", working tree dirty" if upd.get("git_dirty") else "") + ")")
     if run.get("skipped"):
         lines.append("- skipped: " + ", ".join(f"`{s['name']}` (missing {', '.join(s['missing'])})" for s in run["skipped"]))
     if run.get("errors"):
@@ -76,8 +82,26 @@ def _machine(run: dict) -> list[str]:
     return lines
 
 
+def _conditions(cond: dict) -> list[str]:
+    """The load line under a benchmark heading, and a bold warning when the machine was busy."""
+    def load(c):
+        value = (c or {}).get("loadavg")
+        return f"{value[0]:.1f}" if value else "?"
+
+    text = f"Load average {load(cond.get('start'))} → {load(cond.get('end'))}"
+    if cond.get("gpu") is not None:
+        shared = [r for r in cond.get("busy", []) if r.startswith(f"GPU {cond['gpu']} ")]
+        text += f"; GPU {cond['gpu']}: " + ("shared" if shared else "alone")
+    lines = [text + ".", ""]
+    if cond.get("busy"):
+        lines += [f"**Busy machine: {'; '.join(cond['busy'])}.**", ""]
+    return lines
+
+
 def _benchmark_section(data: dict, smoke: bool) -> list[str]:
     lines = ["", f"### {data['benchmark']} ({data['level'].replace('_', ' ')})", ""]
+    if data.get("conditions"):
+        lines += _conditions(data["conditions"])
     if data.get("notes"):
         lines += [data["notes"], ""]
     if smoke:

@@ -147,3 +147,33 @@ def test_page_and_data_files_are_utf8_whatever_the_locale(tmp_path):
 def test_page_says_that_ratios_in_notes_are_older_numbers():
     text = page.render_page([])
     assert "before v0.17" in text and "notes" in text.lower()
+
+
+def _with_conditions(path, name, *, busy=(), gpu=1):
+    data = json.loads((path / f"{name}.json").read_text())
+    data["conditions"] = {"start": {"time": 1.0, "loadavg": [1.25, 1.0, 1.0], "gpus": None},
+                          "end": {"time": 2.0, "loadavg": [2.5, 1.0, 1.0], "gpus": None},
+                          "gpu": gpu, "busy": list(busy)}
+    (path / f"{name}.json").write_text(json.dumps(data))
+
+
+def test_page_shows_conditions_and_busy_warning(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    _with_conditions(tmp_path / "r1", "merge.toy.kernel")
+    text = page.render_page([tmp_path / "r1"])
+    assert "Load average 1.2 → 2.5; GPU 1: alone" in text
+    assert "**Busy" not in text
+    _with_conditions(tmp_path / "r1", "merge.toy.kernel", busy=["load average 5.10 > 4.0 at the end"], gpu=None)
+    text = page.render_page([tmp_path / "r1"])
+    assert "Load average 1.2 → 2.5" in text and "GPU" not in text.split("Load average", 1)[1].split("\n", 1)[0]
+    assert "**Busy machine: load average 5.10 > 4.0 at the end.**" in text
+
+
+def test_page_lists_updates(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    meta = json.loads((tmp_path / "r1" / "run.json").read_text())
+    meta["updates"] = [{"names": ["merge.toy.kernel"], "started": 1765400000.0, "finished": 1765400100.0,
+                        "git_commit": "def5678", "git_dirty": False, "loadavg_end": [1.0, 1.0, 1.0]}]
+    (tmp_path / "r1" / "run.json").write_text(json.dumps(meta))
+    text = page.render_page([tmp_path / "r1"])
+    assert "- rerun: `merge.toy.kernel` at 2025-12-10 20:53 UTC (commit def5678)" in text

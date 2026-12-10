@@ -5,6 +5,8 @@ from __future__ import annotations
 import fnmatch
 import gc
 import importlib
+import json
+import os
 import pkgutil
 import time
 import traceback
@@ -13,10 +15,15 @@ from pathlib import Path
 
 from . import inputs
 from .registry import REGISTRY, Benchmark, Context
+from . import report
 from .report import env_info, loadavg, write_json
 from .timing import cuda_sync, interleaved, summarize
 
 FETCH_HINT = "python benchmarks/run.py fetch {ids} --accept-license"
+
+QUIET_LOADAVG = 4.0
+"""A benchmark is published only when the 1-minute load average stayed at or below this at its start and its end
+(64 logical CPUs on the measuring machine; its earlier runs were at about 2)."""
 
 
 def load_suites():
@@ -104,9 +111,44 @@ def _input_record(source_id: str) -> dict:
     return {"id": source_id, "sha256": sha}
 
 
+def gpu_index(device: str) -> int | None:
+    """The ``nvidia-smi`` index of the GPU ``device`` runs on (``CUDA_VISIBLE_DEVICES`` maps ``cuda:k`` to its k-th
+    entry), or None for a CPU device or a mapping by UUID that cannot be resolved here."""
+    if not device.startswith("cuda"):
+        return None
+    _, _, k = device.partition(":")
+    k = int(k) if k.isdigit() else 0
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is None or not visible.strip():
+        return k
+    entries = [e.strip() for e in visible.split(",")]
+    if k >= len(entries) or not entries[k].isdigit():
+        return None
+    return int(entries[k])
+
+
+def busy(start: dict, end: dict, device: str) -> list[str]:
+    """Why the machine was not quiet during one benchmark (empty when it was): a 1-minute load average above
+    ``QUIET_LOADAVG`` at its start or end, or another process on the GPU it used. A CPU benchmark checks load only."""
+    reasons = []
+    index = gpu_index(device)
+    for when, cond in (("start", start), ("end", end)):
+        load = cond.get("loadavg")
+        if load and load[0] > QUIET_LOADAVG:
+            reasons.append(f"load average {load[0]:.2f} > {QUIET_LOADAVG} at the {when}")
+        if index is None:
+            continue
+        for gpu in cond.get("gpus") or ():
+            if gpu["index"] == index and gpu["other_processes"]:
+                procs = ", ".join(f"pid {p['pid']} ({p['used_memory_mib']} MiB)" for p in gpu["other_processes"])
+                reasons.append(f"GPU {index} shared with {procs} at the {when}")
+    return reasons
+
+
 def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[bool, dict]:
     """Run every case of ``bench``. Returns (ok, summary)."""
     ok = True
+    start = report.conditions()
     cases_out = []
     for case in bench.fn(ctx):
         warmup = int(case.warmup if case.warmup is not None else ctx.params.get("warmup", 2))
@@ -135,22 +177,54 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
         cases_out.append(entry)
         case = None  # a big case (object lists, captured arrays) must not slow the collector for the next one
         gc.collect()
+    end = report.conditions()
+    reasons = busy(start, end, ctx.device)
+    if reasons:
+        print(f"BUSY {bench.name}: {'; '.join(reasons)} (rerun it with --update when the machine is quiet)")
     write_json({"benchmark": bench.name, "level": bench.level, "notes": bench.notes, "mode": mode,
-                "config": ctx.params, "cases": cases_out}, out_dir / f"{bench.name}.json")
+                "config": ctx.params, "cases": cases_out,
+                "conditions": {"start": start, "end": end, "gpu": gpu_index(ctx.device), "busy": reasons}},
+               out_dir / f"{bench.name}.json")
     return ok, {"name": bench.name, "level": bench.level, "cases": len(cases_out), "ok": ok}
 
 
-def run_benchmarks(selected, *, out_dir, mode, device, cli_params) -> int:
+def _open_update(out_dir: Path, mode: str, allow_other_commit: bool) -> dict:
+    """The run.json an update goes into; refused when this tree is not the measured commit (unless allowed)."""
+    path = out_dir / "run.json"
+    if not path.is_file():
+        raise SystemExit(f"--update needs an existing run: {path} not found")
+    run = json.loads(path.read_text(encoding="utf-8"))
+    if run.get("mode") != mode:
+        raise SystemExit(f"{out_dir} is a {run.get('mode')!r} run; an update in mode {mode!r} would mix them")
+    measured = run["environment"].get("git_commit")
+    here = report._git("rev-parse", "--short", "HEAD")
+    dirty = bool(report._git("status", "--porcelain"))
+    if not allow_other_commit and (here != measured or dirty):
+        what = f"commit {here}" + (" with a dirty working tree" if dirty else "")
+        raise SystemExit(f"{out_dir} measured commit {measured}; this is {what}. Rerun from that commit, or pass "
+                         "--allow-other-commit (the update record names the commit)")
+    return run
+
+
+def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool = False,
+                   allow_other_commit: bool = False) -> int:
     """Run ``selected`` and write ``out_dir/run.json`` and one JSON per benchmark. Returns the exit code (1 on a
-    reference mismatch or an error, 0 otherwise; a skipped benchmark is not an error)."""
+    reference mismatch or an error, 0 otherwise; a skipped benchmark is not an error).
+
+    With ``update`` the run directory must exist: the selected benchmarks' JSON files and run.json entries are
+    replaced (an error or a skip leaves the earlier record) and run.json gains an ``updates`` entry."""
     out_dir = Path(out_dir)
     check_cli_params(selected, cli_params)
-    if out_dir.exists():
-        raise SystemExit(f"{out_dir} exists; choose another --out")
-    try:
-        out_dir.mkdir(parents=True)
-    except FileExistsError:  # another run made it between the check and here
-        raise SystemExit(f"{out_dir} exists; choose another --out") from None
+    previous = None
+    if update:
+        previous = _open_update(out_dir, mode, allow_other_commit)
+    else:
+        if out_dir.exists():
+            raise SystemExit(f"{out_dir} exists; choose another --out (or --update to rerun benchmarks into it)")
+        try:
+            out_dir.mkdir(parents=True)
+        except FileExistsError:  # another run made it between the check and here
+            raise SystemExit(f"{out_dir} exists; choose another --out") from None
     inputs.DEVICE = device
     code = 0
     ran, skipped, errors, used = [], [], [], []
@@ -181,7 +255,20 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params) -> int:
             code = 1
     env = env_info()
     env["loadavg_end"] = loadavg()
-    write_json({"mode": mode, "device": device, "cli_params": cli_params, "environment": env,
-                "started": started, "finished": time.time(), "benchmarks": ran, "skipped": skipped,
-                "errors": errors, "inputs": [_input_record(i) for i in used]}, out_dir / "run.json")
+    if previous is None:
+        write_json({"mode": mode, "device": device, "cli_params": cli_params, "environment": env,
+                    "started": started, "finished": time.time(), "benchmarks": ran, "skipped": skipped,
+                    "errors": errors, "inputs": [_input_record(i) for i in used]}, out_dir / "run.json")
+        return code
+    done = {b["name"] for b in ran}
+    for key in ("benchmarks", "skipped", "errors"):
+        previous[key] = [e for e in previous.get(key, []) if e["name"] not in done]
+    previous["benchmarks"] = sorted(previous["benchmarks"] + ran, key=lambda b: b["name"])
+    known = {i["id"] for i in previous.get("inputs", [])}
+    previous.setdefault("inputs", []).extend(_input_record(i) for i in used if i not in known)
+    previous.setdefault("updates", []).append({
+        "names": sorted(done), "skipped": skipped, "errors": errors, "device": device, "cli_params": cli_params,
+        "started": started, "finished": time.time(), "git_commit": env["git_commit"], "git_dirty": env["git_dirty"],
+        "fastpipo_version": env["fastpipo_version"], "loadavg_end": env["loadavg_end"]})
+    write_json(previous, out_dir / "run.json")
     return code

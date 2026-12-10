@@ -25,6 +25,10 @@ merges the axis-aligned envelopes, which the SAHI classes already reproduce). `f
 because supervision has no transitive NMM. Corners must form convex quadrilaterals; this is not
 checked. See `docs/semantics.md` for the rules.
 
+## Notebook
+
+[oriented-boxes](../examples/oriented-boxes.ipynb): an aerial photo with yolo26n-obb, NMS, merging and soft-NMS on corners, checked against supervision.
+
 ## API reference
 
 - [Merging, suppression and fusion](../api/merge.md)

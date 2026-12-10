@@ -21,6 +21,10 @@ depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # se
 - The merge is much cheaper in FastPiPo (30 to 65 times on synthetic scenes where 12 to 14 % of the boxes are cut by a window edge: 1.6 ms against 94 ms at 1,600 rows), but that only matters if you merge many such rows yourself.
 - `probs` (classification) has no array function: `np.mean(probs, axis=0)` agrees with torch's mean up to the last bits.
 
+## Notebook
+
+[ultralytics-tiling](../examples/ultralytics-tiling.ipynb): Ultralytics' layout and merge on per-tile detections, checked against `ultralytics.utils.ops.merge_tiles`.
+
 ## API reference
 
 - [Tiling](../api/tiling.md)

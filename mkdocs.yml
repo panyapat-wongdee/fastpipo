@@ -72,6 +72,9 @@ nav:
   - Examples:
       - examples/getting-started.ipynb
       - examples/preprocessing.ipynb
+      - examples/tiled-detection.ipynb
+      - examples/oriented-boxes.ipynb
+      - examples/ultralytics-tiling.ipynb
   - API reference:
       - api/index.md
       - api/merge.md

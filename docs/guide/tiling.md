@@ -126,6 +126,10 @@ optional `score_threshold`) and array versions of supervision's `box_soft_non_ma
 `oriented_box_soft_non_max_suppression` and `box_weighted_box_fusion`; `fpp.merge_tiles(..., method="soft_nms")` and `method="wbf"` do the
 same on per-tile arrays.
 
+## Notebook
+
+[tiled-detection](../examples/tiled-detection.ipynb): a photo on 640 px tiles with yolo26n, merged on your own runtime, inside SAHI and after supervision's slicer, each checked against the reference.
+
 ## API reference
 
 - [Tiling](../api/tiling.md)

@@ -145,3 +145,17 @@ def on_files(files, config):
 
 def on_page_markdown(markdown, page, config, files):
     return rewrite_links(repo_path_of(page.file.src_uri), markdown, project_version())
+
+
+_NB_LINK = re.compile(r'href="([A-Za-z0-9_.-]+)\.ipynb(#[^"]*)?"')
+
+
+def notebook_html_links(html: str) -> str:
+    """Links between notebooks (``x.ipynb``) as the pages mkdocs-jupyter makes of them (``../x/``)."""
+    return _NB_LINK.sub(lambda m: f'href="../{m.group(1)}/{m.group(2) or ""}"', html)
+
+
+def on_page_content(html, page, config, files):
+    if page.file.src_uri.endswith(".ipynb"):
+        return notebook_html_links(html)
+    return html

@@ -44,6 +44,10 @@ or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float
 Not included: converting color to gray, GPU tensors,
 augmentation. The rules and their tests are in `docs/semantics.md` ("v0.7 preprocessing rules").
 
+## Notebook
+
+[preprocessing](../examples/preprocessing.ipynb): a photo through `Letterbox` and `Resize`, checked against Ultralytics and torchvision.
+
 ## API reference
 
 - [Preprocessing](../api/preprocess.md)

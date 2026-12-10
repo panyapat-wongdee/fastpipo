@@ -82,3 +82,10 @@ def test_site_link_absolute_repo_url_of_a_site_file(hook):
     assert hook.site_link("README.md", base + "LICENSE", "0.19.0") == base + "LICENSE"
     tree = "https://github.com/panyapat-wongdee/fastpipo/tree/main/docs/examples/"
     assert hook.site_link("README.md", tree, "0.19.0") == tree
+
+
+def test_notebook_links_become_site_pages(hook):
+    """mkdocs-jupyter leaves links of a notebook as written; a link to a sibling notebook becomes its page."""
+    html = '<a href="tiled-detection.ipynb">t</a> <a href="decoding.ipynb#raw">d</a> <a href="https://x.org/a.ipynb">e</a>'
+    out = hook.notebook_html_links(html)
+    assert 'href="../tiled-detection/"' in out and 'href="../decoding/#raw"' in out and 'href="https://x.org/a.ipynb"' in out

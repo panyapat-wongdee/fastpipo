@@ -49,7 +49,7 @@ fpp.nms(boxes, scores, threshold=0.5).keep          # array([0, 2])
 | Merge detections of tiles on your own runtime, or speed up SAHI and supervision | `fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=fpp.tile_grid(shape, 512))` | [Tiled detection](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/tiling.md) | |
 | NMS, merging and soft-NMS on oriented boxes | `fpp.greedy_nmm(corners, scores)` with `(N, 4, 2)` corners | [Oriented boxes](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/oriented.md) | |
 | Fuse ensemble or TTA outputs (WBF, soft-NMS, NMW; 1D, 2D, 3D) | `from fastpipo import ensemble_boxes` | [Fusion](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/fusion.md) | |
-| Prepare model input and map boxes back | `x, meta = fpp.Preprocessor(resize=fpp.Letterbox(640), normalize="unit", input_order="bgr", output_order="rgb")(img)` | [Preprocessing](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/preprocessing.md) | |
+| Prepare model input and map boxes back | `x, meta = fpp.Preprocessor(resize=fpp.Letterbox(640), normalize="unit", input_order="bgr", output_order="rgb")(img)` | [Preprocessing](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/preprocessing.md) || [preprocessing](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/examples/preprocessing.ipynb) |
 | Decode raw YOLO, DETR and torchvision outputs | `fpp.decode_yolo(pred, meta=meta)` | [Decoding](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/decoding.md) | |
 | Classifier output, semantic and instance masks, mask NMS | `fpp.masks_from_prototypes(protos, coefficients, boxes, meta)` | [Classification and masks](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/masks.md) | |
 | OKS NMS, keypoints through the merges, pose decoders | `fpp.oks_nms(keypoints, scores)` | [Keypoints and pose](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/keypoints.md) | |
@@ -58,7 +58,7 @@ fpp.nms(boxes, scores, threshold=0.5).keep          # array([0, 2])
 | Use the core from C++ | `find_package(fastpipo)` | [C++ library](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/cpp.md) | |
 
 Input rules shared by every function (dtypes, empty input, NaN, errors, result conventions):
-[input rules](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/input-rules.md). Every public function: the [API reference](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/api/index.md).
+[input rules](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/input-rules.md). New to FastPiPo: the [getting-started notebook](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/examples/getting-started.ipynb). Every public function: the [API reference](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/api/index.md).
 
 ## Performance
 

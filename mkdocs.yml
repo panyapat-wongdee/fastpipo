@@ -8,6 +8,11 @@ repo_name: panyapat-wongdee/fastpipo
 edit_uri: ""
 docs_dir: docs
 strict: true
+# Notebook helpers are not pages.
+exclude_docs: |
+  examples/_assets.py
+  examples/requirements.txt
+  __pycache__/
 
 hooks:
   - tools/mkdocs_hooks.py
@@ -64,6 +69,9 @@ nav:
       - guide/ultralytics-tiling.md
       - guide/cpp.md
       - guide/input-rules.md
+  - Examples:
+      - examples/getting-started.ipynb
+      - examples/preprocessing.ipynb
   - API reference:
       - api/index.md
       - api/merge.md

@@ -1,7 +1,8 @@
 # Guides
 
 One page per task. Each shows the shortest working code, what is reproduced and where it differs from the reference;
-the [API reference](../api/index.md) lists every argument.
+the [API reference](../api/index.md) lists every argument. New to FastPiPo: start with the
+[getting-started notebook](../examples/getting-started.ipynb).
 
 | Task | Guide |
 | --- | --- |

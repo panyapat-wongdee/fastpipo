@@ -116,7 +116,7 @@ def postprocess(ctx: Context):
             for n in ctx.params["sizes"]:
                 windows, pls, flat = scene(name, n)
                 tiles = fpp.tile_grid(SHAPE, TILE, semantics="ultralytics")
-                kw = dict(tile_counts=flat["tile_counts"], tiles=tiles)
+                kw = dict(tile_counts=flat["tile_counts"], tiles=tiles, max_det=300)  # the reference calls below pass 300
                 arrays = lambda: fpp.merge_tiles(flat["boxes"], flat["scores"], flat["class_ids"], **kw)  # noqa: E731
                 payloads = lambda: fpu.merge_tiles_payloads(pls, windows, SHAPE, 0.7, False, 300)  # noqa: E731
                 ref = lambda: reference(pls, windows, SHAPE, 0.7, False, 300)  # noqa: E731

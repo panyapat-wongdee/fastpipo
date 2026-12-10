@@ -514,3 +514,16 @@ def test_run_refuses_existing_dir_without_update(reg, tmp_path, monkeypatch):
     runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
     with pytest.raises(SystemExit, match="exists"):
         runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+
+
+def test_ultralytics_postprocess_check_holds_above_300_rows():
+    """The v0.19 full run found this benchmark comparing `merge_tiles` at its default `max_det` (1000 since v0.18) with
+    the reference at 300: equal below 300 kept rows (the smoke size), different above."""
+    pytest.importorskip("torch")
+    pytest.importorskip("ultralytics")
+    runner.load_suites()
+    bench = registry.REGISTRY["ultralytics.postprocess.synthetic"]
+    params = {**bench.params, "datasets": ("uniform",), "sizes": (1000,)}
+    ctx = registry.Context(params=params, device="cpu", smoke=True, data=inputs.path)
+    case = next(iter(bench.fn(ctx)))
+    assert case.check() == "equal"

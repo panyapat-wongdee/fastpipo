@@ -1,0 +1,18 @@
+# The example notebooks (docs/examples/*.ipynb) and the `notebooks` workflow. The reference libraries are the golden pins
+# (requirements-test.txt, requirements-ml.txt); CPU wheels of torch. rtmlib is not installed: its opencv-contrib-python
+# conflicts with Ultralytics' opencv-python, and the top-down notebook runs the RTMPose ONNX model with onnxruntime.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+ultralytics==8.4.231
+transformers==5.27.0
+sahi==0.14.2
+supervision==0.33.1
+ensemble-boxes==1.0.11
+opencv-python==5.1.0.95
+onnxruntime==1.32.0
+matplotlib==3.11.2
+pillow==13.0.0
+nbformat==5.11.1
+nbclient==0.11.0
+ipykernel==7.4.0

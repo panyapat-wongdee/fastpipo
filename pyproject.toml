@@ -44,7 +44,7 @@ cmake.version = ">=3.26"
 build-dir = "build/{wheel_tag}"
 wheel.py-api = "cp312"
 # Keep the sdist to what a source build and the tests need.
-sdist.exclude = [".kiro", ".github", "benchmarks/results"]
+sdist.exclude = [".kiro", ".github", "benchmarks/results", "docs/examples/*.ipynb", "site"]
 
 [tool.cibuildwheel]
 # cp310 and cp311 get version-specific wheels; cp312 builds one abi3 wheel that cibuildwheel then

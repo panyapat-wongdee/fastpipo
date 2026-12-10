@@ -22,3 +22,15 @@ updates:
       - dependency-name: mkdocs
       - dependency-name: mkdocs-material
       - dependency-name: mkdocs-jupyter
+  # The notebook tools; the reference libraries in the same file stay at the golden pins on purpose.
+  - package-ecosystem: pip
+    directory: /docs/examples
+    schedule:
+      interval: monthly
+    allow:
+      - dependency-name: onnxruntime
+      - dependency-name: nbformat
+      - dependency-name: nbclient
+      - dependency-name: ipykernel
+      - dependency-name: matplotlib
+      - dependency-name: pillow

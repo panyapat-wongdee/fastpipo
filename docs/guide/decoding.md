@@ -51,6 +51,10 @@ keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5,
   identical in the goldens with logits rounded to 1/4 and 1/16). `docs/semantics.md` lists every rule.
 - Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting.
 
+## Notebook
+
+[decoding](../examples/decoding.ipynb): raw outputs of yolo26n, DETR and Faster R-CNN decoded and checked against Ultralytics, transformers and torchvision.
+
 ## API reference
 
 - [Decoding raw detector outputs](../api/decode.md)

@@ -75,6 +75,9 @@ nav:
       - examples/tiled-detection.ipynb
       - examples/oriented-boxes.ipynb
       - examples/ultralytics-tiling.ipynb
+      - examples/fusion-and-tta.ipynb
+      - examples/decoding.ipynb
+      - examples/classification-and-masks.ipynb
   - API reference:
       - api/index.md
       - api/merge.md

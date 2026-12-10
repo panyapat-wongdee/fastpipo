@@ -65,6 +65,10 @@ Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisio
 not faster (the SAHI drop-in with masks is about 1.05×, because SAHI's polygon merge dominates; with `compact_masks=True` the
 slicer end to end is equal): [`benchmarks/results/v0.8/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.8/README.md).
 
+## Notebook
+
+[classification-and-masks](../examples/classification-and-masks.ipynb): a classifier, a segmenter and YOLO-seg prototypes decoded, and mask NMS, checked against torch, Ultralytics and supervision.
+
 ## API reference
 
 - [Classification and masks](../api/masks.md)

@@ -54,6 +54,10 @@ ensemble-boxes' exact result.
 `soft_nms`, ...) raise `NotImplementedError` on these shapes: no reference defines them there. 3D `conf_type` is `avg` or
 `max`; 1D has all four of ensemble-boxes.
 
+## Notebook
+
+[fusion-and-tta](../examples/fusion-and-tta.ipynb): three test-time augmentation passes of yolo26n fused with WBF and soft-NMS, plus 1D and 3D fusion, checked against ensemble-boxes.
+
 ## API reference
 
 - [Merging, suppression and fusion](../api/merge.md)

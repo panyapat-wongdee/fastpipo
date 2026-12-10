@@ -1,13 +1,15 @@
 # Project structure
 
-v0.1 to v0.18 are implemented. Follow this layout when creating files, and update this document if it changes.
+v0.1 to v0.19 are implemented. Follow this layout when creating files, and update this document if it changes.
 
 ```text
 fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.18.0)
+├── pyproject.toml              # scikit-build-core config (version 0.19.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.2, supervision==0.33.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
+├── mkdocs.yml                  # v0.19: the site, docs_dir docs/, hooks tools/mkdocs_hooks.py
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
 ├── requirements-ml.txt         # CPU torch 2.15.0, torchvision, ultralytics, transformers for the golden tests that need a model runtime
 ├── requirements-legacy.txt     # v0.18: the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0) for the `golden-legacy` job
@@ -23,9 +25,10 @@ fastpipo/
 ├── .git-blame-ignore-revs      # the formatting commits
 ├── cmake/fastpipoConfig.cmake.in  # template of the installed CMake package (`find_package(fastpipo)`)
 ├── .github/
-│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), golden-legacy (v0.18: golden and reference tests on the previous pins), package
-│   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64/macOS arm64/Windows AMD64, sdist, golden tests on the Linux wheel and (`golden-platform`) on the macOS and Windows wheels, PyPI, GitHub Release; manual run: TestPyPI
+│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), golden-legacy (v0.18: golden and reference tests on the previous pins), docs (v0.19: mkdocs build --strict), package
+│   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64/macOS arm64/Windows AMD64, sdist, golden tests on the Linux wheel and (`golden-platform`) on the macOS and Windows wheels, PyPI, GitHub Release, `docs` (v0.19: GitHub Pages from the newest version tag); manual run: TestPyPI
 │   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests
+│   ├── workflows/notebooks.yml # v0.19: executes docs/examples/*.ipynb on CPU (weekly and on changes)
 │   ├── dependabot.yml          # GitHub Actions, and the four build-tool pins of requirements-build.txt
 │   └── ISSUE_TEMPLATE/, pull_request_template.md
 ├── include/fastpipo/           # public C++ headers
@@ -121,9 +124,15 @@ fastpipo/
 │   │                           # references.py (SAHI and supervision reference runs, ambiguity), models.py, synthetic.py (the synthetic box sets),
 │   │                           # rtmlib_reference.py, ultralytics_shim.py (test shim of Ultralytics' payload format and register()), ultralytics_payloads.py
 │   ├── suites/                 # one file per feature: merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks, keypoints, top_down, ultralytics
-│   └── results/                # run directories (git-ignored) and the generated README.md page; no timed results are committed (the old ones are at git 4feadc5)
-├── tools/                      # check_dist.py (wheel and sdist contents), bench_simd.py (AVX2 against baseline loops, Windows CI)
+│   └── results/                # run directories (git-ignored except v0.19/, the committed full run) and the generated README.md page (the old results are at git 4feadc5)
+├── tools/                      # check_dist.py (wheel and sdist contents), bench_simd.py (AVX2 against baseline loops, Windows CI),
+│                               # gen_api.py (v0.19: docs/api/ from the docstrings, --check), mkdocs_hooks.py (root files on the site, link rewriting),
+│                               # run_notebooks.py (executes the notebooks with nbclient)
 └── docs/
+    ├── api/                    # v0.19: generated API reference (tools/gen_api.py), committed
+    ├── guide/                  # v0.19: one guide per task (moved from the README) and index.md (with the roadmap)
+    ├── examples/               # v0.19: nine notebooks committed with outputs, _assets.py (pinned inputs), requirements.txt
+    ├── benchmarks.md           # v0.19: the page of the committed full run (benchmarks/run.py page)
     ├── architecture.md         # layers, algorithm structure, grid, where each semantics rule lives
     ├── semantics.md            # exact SAHI / supervision / ensemble-boxes rules and golden test criteria
     └── decisions.md            # decision log

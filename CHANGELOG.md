@@ -2,6 +2,30 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.19.0 - unreleased
+
+Documentation and one full measurement. No library API changes.
+
+### Added
+
+- API reference generated from the docstrings: `tools/gen_api.py` writes `docs/api/*.md` (one page per topic, every
+  public name of `fastpipo`, `fastpipo.sahi`, `fastpipo.supervision` and `fastpipo.ensemble_boxes`); `--check` runs in CI.
+- A documentation site (mkdocs-material, `mkdocs.yml`, `requirements-docs.txt`) rendered from the repository's own
+  Markdown; CI builds it with `--strict`, the release workflow publishes it to GitHub Pages from the newest version tag.
+- Guides by task in `docs/guide/` (tiled detection, oriented boxes, fusion, preprocessing, decoding, masks, keypoints,
+  top-down pose, Ultralytics tiling, C++, input rules), moved from the README.
+- Nine example notebooks by task in `docs/examples/`, committed with their outputs. Each runs on a laptop CPU with small
+  public models and freely licensed photos (CC BY 2.0 or CC0, credited in the notebook) and checks its result against
+  the reference library. The `notebooks` workflow runs them weekly and on changes; `tools/run_notebooks.py` runs them
+  locally.
+- Benchmark harness: every benchmark records the load average and the use of its GPU by other processes at its start and
+  end; the page marks busy benchmarks; `run --update` reruns benchmarks into an existing run directory.
+
+### Changed
+
+- The README is a front page: install, a table of tasks with their guide and notebook, performance and correctness.
+- `Preprocessor.__call__` has a docstring (the API page showed `object.__call__`'s).
+
 ## 0.18.0 - unreleased
 
 The golden references move to the newest releases: SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, torchvision 0.29.2,

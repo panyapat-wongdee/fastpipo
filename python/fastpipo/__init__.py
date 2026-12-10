@@ -31,7 +31,7 @@ from ._tiles import merge_tiles
 from ._ultra_tiles import merge_tile_maps
 from ._tiling import Tiles, crop_tiles, tile_grid
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"
 
 __all__ = [
     "BatchMeta",

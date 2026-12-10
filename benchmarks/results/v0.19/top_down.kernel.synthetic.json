@@ -1,0 +1,303 @@
+{
+  "benchmark": "top_down.kernel.synthetic",
+  "level": "kernel",
+  "notes": "The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, gaussian_reflect against scipy.ndimage.gaussian_filter per map (about 4x), rtmlib_nms against rtmlib's nms.",
+  "mode": "full",
+  "config": {
+    "warmup": 2,
+    "repeats": 10,
+    "slow_repeats": 5
+  },
+  "cases": [
+    {
+      "name": "row_argmax 136 rows x 384",
+      "config": {
+        "rows": 136
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.10174699127674103,
+          "p95_ms": 0.10884571820497513,
+          "mean_ms": 0.10295361280441284,
+          "min_ms": 0.10027363896369934,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 0.14212727546691895,
+          "p95_ms": 0.15400834381580353,
+          "mean_ms": 0.14355406165122986,
+          "min_ms": 0.13899430632591248,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "row_argmax 4256 rows x 384",
+      "config": {
+        "rows": 4256
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 1.4658663421869278,
+          "p95_ms": 1.5170786529779434,
+          "mean_ms": 1.4741886407136917,
+          "min_ms": 1.4340803027153015,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 2.0386874675750732,
+          "p95_ms": 2.1186213940382004,
+          "mean_ms": 2.036324515938759,
+          "min_ms": 1.9425936043262482,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "gaussian_reflect 136 maps 64x48, radius 5",
+      "config": {
+        "maps": 136
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 3.207240253686905,
+          "p95_ms": 3.3945947885513306,
+          "mean_ms": 3.2207604497671127,
+          "min_ms": 3.063403069972992,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 13.701120391488075,
+          "p95_ms": 14.060214348137379,
+          "mean_ms": 13.72804157435894,
+          "min_ms": 13.408984988927841,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "gaussian_reflect 1064 maps 64x48, radius 5",
+      "config": {
+        "maps": 1064
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 24.981224909424782,
+          "p95_ms": 26.742958091199398,
+          "mean_ms": 25.18930174410343,
+          "min_ms": 24.400461465120316,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 104.0546540170908,
+          "p95_ms": 106.15510065108538,
+          "mean_ms": 104.4244360178709,
+          "min_ms": 103.02557051181793,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib_nms N=2000",
+      "config": {
+        "n": 2000
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 6.20422326028347,
+          "p95_ms": 6.468558311462402,
+          "mean_ms": 6.248980388045311,
+          "min_ms": 6.122875958681107,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 44.395558536052704,
+          "p95_ms": 45.479271933436394,
+          "mean_ms": 44.533711299300194,
+          "min_ms": 43.5175783932209,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib_nms N=8400",
+      "config": {
+        "n": 8400
+      },
+      "repeats": 5,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 57.96431005001068,
+          "p95_ms": 58.66511985659599,
+          "mean_ms": 58.10594782233238,
+          "min_ms": 57.51841142773628,
+          "n": 5,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 171.3651642203331,
+          "p95_ms": 173.85602593421936,
+          "mean_ms": 171.55383974313736,
+          "min_ms": 169.23538967967033,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796927538.3098674,
+      "loadavg": [
+        1.77,
+        1.97,
+        1.98
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796927582.7391727,
+      "loadavg": [
+        1.74,
+        1.93,
+        1.96
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

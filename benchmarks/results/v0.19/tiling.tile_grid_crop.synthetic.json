@@ -1,0 +1,313 @@
+{
+  "benchmark": "tiling.tile_grid_crop.synthetic",
+  "level": "postprocess",
+  "notes": "Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes about 0.1 to 0.3 ms per image: it is not where the time goes. Single-threaded, random uint8 images.",
+  "mode": "full",
+  "config": {
+    "shapes": [
+      "1080x1920",
+      "2160x3840",
+      "4320x7680"
+    ],
+    "warmup": 10,
+    "repeats": 200
+  },
+  "cases": [
+    {
+      "name": "1080x1920",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "tiles": {
+          "fastpipo_sahi": 15,
+          "sahi_slice_image": 15,
+          "fastpipo_supervision": 15,
+          "supervision_generate_offset_crop": 15
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.1391582190990448,
+          "p95_ms": 0.15684738755226135,
+          "mean_ms": 0.14068679884076118,
+          "min_ms": 0.12903288006782532,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.15202723443508148,
+          "p95_ms": 0.1775648444890976,
+          "mean_ms": 0.15534492209553719,
+          "min_ms": 0.14277547597885132,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.13333745300769806,
+          "p95_ms": 0.14966987073421478,
+          "mean_ms": 0.13539830222725868,
+          "min_ms": 0.12188032269477844,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 0.5247592926025391,
+          "p95_ms": 0.5827298387885094,
+          "mean_ms": 0.5318298563361168,
+          "min_ms": 0.49787014722824097,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "2160x3840",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "tiles": {
+          "fastpipo_sahi": 60,
+          "sahi_slice_image": 60,
+          "fastpipo_supervision": 60,
+          "supervision_generate_offset_crop": 60
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.2006925642490387,
+          "p95_ms": 0.22271275520324701,
+          "mean_ms": 0.20360521972179413,
+          "min_ms": 0.18515437841415405,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.2986285835504532,
+          "p95_ms": 0.32669026404619217,
+          "mean_ms": 0.3019234910607338,
+          "min_ms": 0.27839094400405884,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.19940361380577087,
+          "p95_ms": 0.22679455578327176,
+          "mean_ms": 0.20274123176932335,
+          "min_ms": 0.1856684684753418,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 1.3413019478321075,
+          "p95_ms": 1.4515826478600502,
+          "mean_ms": 1.346811093389988,
+          "min_ms": 1.263454556465149,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "4320x7680",
+      "config": {
+        "shape_hw": [
+          4320,
+          7680
+        ],
+        "tiles": {
+          "fastpipo_sahi": 209,
+          "sahi_slice_image": 209,
+          "fastpipo_supervision": 209,
+          "supervision_generate_offset_crop": 209
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.3900323063135147,
+          "p95_ms": 0.42910464107990265,
+          "mean_ms": 0.3937307931482792,
+          "min_ms": 0.3659576177597046,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.7273349910974503,
+          "p95_ms": 0.8151274174451827,
+          "mean_ms": 0.734445545822382,
+          "min_ms": 0.6869211792945862,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.4178229719400406,
+          "p95_ms": 0.4629358649253845,
+          "mean_ms": 0.422665998339653,
+          "min_ms": 0.3945678472518921,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 4.0137916803359985,
+          "p95_ms": 4.2296163737773895,
+          "mean_ms": 4.025495201349258,
+          "min_ms": 3.8215965032577515,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796926653.157048,
+      "loadavg": [
+        1.7,
+        1.83,
+        1.9
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796927374.0279799,
+      "loadavg": [
+        1.69,
+        1.86,
+        1.93
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

@@ -1,0 +1,275 @@
+{
+  "benchmark": "tiling.sliced_sahi.imgsz1280_bs1",
+  "level": "end_to_end",
+  "notes": "The context configuration of the same benchmark: imgsz 1280, batch 1, conf 0.25, on the densest image and the 2x2 mosaic. Slower inference leaves less to gain: the array-native path is 1.16x to 1.22x here.",
+  "mode": "full",
+  "config": {
+    "image_size": 1280,
+    "batch_size": 1,
+    "conf": 0.25,
+    "warmup": 3,
+    "repeats": 20
+  },
+  "cases": [
+    {
+      "name": "0000295_02000_d_0000031",
+      "config": {
+        "image": "0000295_02000_d_0000031",
+        "image_size": 1280,
+        "batch_size": 1,
+        "conf": 0.25
+      },
+      "repeats": 20,
+      "warmup": 3,
+      "pairs": {
+        "sahi_adapter": "sahi_numba",
+        "array_native": [
+          "sahi_numba",
+          "sahi_auto"
+        ]
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba": {
+          "median_ms": 150.69541335105896,
+          "p95_ms": 152.48380061239004,
+          "mean_ms": 150.32650493085384,
+          "min_ms": 146.62398770451546,
+          "n": 20,
+          "noisy": false
+        },
+        "sahi_adapter": {
+          "median_ms": 134.5686260610819,
+          "p95_ms": 145.60364931821823,
+          "mean_ms": 136.1985905095935,
+          "min_ms": 133.3492323756218,
+          "n": 20,
+          "noisy": false
+        },
+        "array_native": {
+          "median_ms": 124.02601726353168,
+          "p95_ms": 128.6132227629423,
+          "mean_ms": 124.3856355547905,
+          "min_ms": 122.22780659794807,
+          "n": 20,
+          "noisy": false
+        },
+        "sahi_auto": {
+          "median_ms": 158.5994828492403,
+          "p95_ms": 161.89545579254627,
+          "mean_ms": 158.37267767637968,
+          "min_ms": 154.32941541075706,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "sahi_postprocess_median_ms": {
+          "sahi_numba_pp": 17.72129535675049,
+          "sahi_adapter_pp": 2.8455257415771484,
+          "sahi_auto_pp": 24.534940719604492
+        },
+        "outputs": {
+          "sahi_numba_pp_out": 278,
+          "sahi_adapter_out": 278,
+          "array_native_out": 278,
+          "sahi_auto_pp_out": 278
+        }
+      }
+    },
+    {
+      "name": "visdrone_mosaic_2x2",
+      "config": {
+        "image": "visdrone_mosaic_2x2",
+        "image_size": 1280,
+        "batch_size": 1,
+        "conf": 0.25
+      },
+      "repeats": 20,
+      "warmup": 3,
+      "pairs": {
+        "sahi_adapter": "sahi_numba",
+        "array_native": [
+          "sahi_numba",
+          "sahi_auto"
+        ]
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba": {
+          "median_ms": 454.8764042556286,
+          "p95_ms": 459.8753249272704,
+          "mean_ms": 453.9999794214964,
+          "min_ms": 447.52104580402374,
+          "n": 20,
+          "noisy": false
+        },
+        "sahi_adapter": {
+          "median_ms": 419.45337690413,
+          "p95_ms": 430.7113379240036,
+          "mean_ms": 420.7663267850876,
+          "min_ms": 413.324061781168,
+          "n": 20,
+          "noisy": false
+        },
+        "array_native": {
+          "median_ms": 388.7877073138952,
+          "p95_ms": 396.1559269577265,
+          "mean_ms": 389.65513464063406,
+          "min_ms": 384.2332437634468,
+          "n": 20,
+          "noisy": false
+        },
+        "sahi_auto": {
+          "median_ms": 469.24859285354614,
+          "p95_ms": 489.2723184078932,
+          "mean_ms": 471.1992159485817,
+          "min_ms": 460.64332872629166,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "sahi_postprocess_median_ms": {
+          "sahi_numba_pp": 43.57731342315674,
+          "sahi_adapter_pp": 6.311655044555664,
+          "sahi_auto_pp": 53.832054138183594
+        },
+        "outputs": {
+          "sahi_numba_pp_out": 948,
+          "sahi_adapter_out": 948,
+          "array_native_out": 948,
+          "sahi_auto_pp_out": 948
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796926278.805444,
+      "loadavg": [
+        1.83,
+        1.97,
+        1.96
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796926388.4844394,
+      "loadavg": [
+        1.71,
+        1.9,
+        1.93
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

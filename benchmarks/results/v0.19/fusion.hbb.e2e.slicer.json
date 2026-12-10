@@ -1,0 +1,691 @@
+{
+  "benchmark": "fusion.hbb.e2e.slicer",
+  "level": "end_to_end",
+  "notes": "InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's soft-NMS / WBF on the densest val images; slicer_none is the slicer alone and fpp_tiles_wbf is the array-native path (tile loop plus merge_tiles(method='wbf'), no Detections). 1.4x to 4.8x for soft-NMS and 2.7x to 5.3x for WBF.",
+  "mode": "full",
+  "config": {
+    "imgsz": 1280,
+    "slice_imgsz": 640,
+    "tile": 640,
+    "batch": 8,
+    "conf": 0.1,
+    "max_det": 3000,
+    "top": 8,
+    "warmup": 1,
+    "repeats": 7
+  },
+  "cases": [
+    {
+      "name": "0000295_02200_d_0000032",
+      "config": {
+        "image": "0000295_02200_d_0000032",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 23.962564766407013,
+          "p95_ms": 24.16653148829937,
+          "mean_ms": 23.965544998645782,
+          "min_ms": 23.77886325120926,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 186.1499883234501,
+          "p95_ms": 497.023444622755,
+          "mean_ms": 275.74312474046434,
+          "min_ms": 178.9361760020256,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 26.988308876752853,
+          "p95_ms": 28.797855228185654,
+          "mean_ms": 27.326454009328568,
+          "min_ms": 26.649992913007736,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 73.8200806081295,
+          "p95_ms": 75.21300315856934,
+          "mean_ms": 73.95805471709797,
+          "min_ms": 72.4974013864994,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 25.312304496765137,
+          "p95_ms": 25.4132017493248,
+          "mean_ms": 25.29559816632952,
+          "min_ms": 25.187574326992035,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 23.213066160678864,
+          "p95_ms": 23.34410324692726,
+          "mean_ms": 23.217140031712397,
+          "min_ms": 23.055944591760635,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02400_d_0000033",
+      "config": {
+        "image": "0000295_02400_d_0000033",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 23.867201060056686,
+          "p95_ms": 24.114129692316055,
+          "mean_ms": 23.884539625474385,
+          "min_ms": 23.747455328702927,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 154.2365662753582,
+          "p95_ms": 182.48354233801362,
+          "mean_ms": 160.0184174520629,
+          "min_ms": 153.52437645196915,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 26.40877664089203,
+          "p95_ms": 26.850339770317078,
+          "mean_ms": 26.467372796365193,
+          "min_ms": 26.226438581943512,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 69.5144273340702,
+          "p95_ms": 71.43692560493946,
+          "mean_ms": 69.6890577673912,
+          "min_ms": 68.43153014779091,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 25.21035075187683,
+          "p95_ms": 25.384119898080826,
+          "mean_ms": 25.246371115956986,
+          "min_ms": 25.141168385744095,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 23.198038339614868,
+          "p95_ms": 23.321489989757538,
+          "mean_ms": 23.215700473104203,
+          "min_ms": 23.13452959060669,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02000_d_0000031",
+      "config": {
+        "image": "0000295_02000_d_0000031",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 22.585902363061905,
+          "p95_ms": 22.656217589974403,
+          "mean_ms": 22.568092814513616,
+          "min_ms": 22.42526412010193,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 129.8157386481762,
+          "p95_ms": 148.94559159874913,
+          "mean_ms": 133.8488103023597,
+          "min_ms": 128.78305092453957,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 25.048285722732544,
+          "p95_ms": 25.171765312552452,
+          "mean_ms": 25.04429700119155,
+          "min_ms": 24.889420717954636,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 62.094222754240036,
+          "p95_ms": 64.02974463999271,
+          "mean_ms": 62.31067861829485,
+          "min_ms": 61.24448403716087,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 23.924246430397034,
+          "p95_ms": 24.129274487495422,
+          "mean_ms": 23.89145376426833,
+          "min_ms": 23.62419292330742,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 21.899808198213577,
+          "p95_ms": 21.993596851825714,
+          "mean_ms": 21.900476621729986,
+          "min_ms": 21.82083949446678,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01800_d_0000030",
+      "config": {
+        "image": "0000295_01800_d_0000030",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 22.07895740866661,
+          "p95_ms": 22.179187089204788,
+          "mean_ms": 22.094315184014185,
+          "min_ms": 22.004906088113785,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 101.5084758400917,
+          "p95_ms": 102.47031450271606,
+          "mean_ms": 101.62671282887459,
+          "min_ms": 101.04850307106972,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 24.632476270198822,
+          "p95_ms": 24.8872809112072,
+          "mean_ms": 24.633453892810003,
+          "min_ms": 24.241629987955093,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 55.20516633987427,
+          "p95_ms": 56.324527785182,
+          "mean_ms": 55.22762345416205,
+          "min_ms": 54.30710315704346,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 23.186393082141876,
+          "p95_ms": 23.68904836475849,
+          "mean_ms": 23.23991964970316,
+          "min_ms": 22.985976189374924,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 21.329674869775772,
+          "p95_ms": 21.400852873921394,
+          "mean_ms": 21.316831133195333,
+          "min_ms": 21.199554204940796,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_05201_d_0000893",
+      "config": {
+        "image": "0000291_05201_d_0000893",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 21.888919174671173,
+          "p95_ms": 22.050169110298157,
+          "mean_ms": 21.91927656531334,
+          "min_ms": 21.815065294504166,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 61.41281872987747,
+          "p95_ms": 63.133201748132706,
+          "mean_ms": 61.63269973226956,
+          "min_ms": 60.65331771969795,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 23.39298650622368,
+          "p95_ms": 23.53070303797722,
+          "mean_ms": 23.42431300452777,
+          "min_ms": 23.366335779428482,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 44.02703791856766,
+          "p95_ms": 46.39711007475853,
+          "mean_ms": 44.58006684269224,
+          "min_ms": 43.82068291306496,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 22.941987961530685,
+          "p95_ms": 23.347413539886475,
+          "mean_ms": 23.01082547221865,
+          "min_ms": 22.75150641798973,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 21.164629608392715,
+          "p95_ms": 21.47684283554554,
+          "mean_ms": 21.248695041452134,
+          "min_ms": 21.130654960870743,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01600_d_0000029",
+      "config": {
+        "image": "0000295_01600_d_0000029",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 21.153733134269714,
+          "p95_ms": 21.30988799035549,
+          "mean_ms": 21.1726576089859,
+          "min_ms": 21.0346020758152,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 73.99911433458328,
+          "p95_ms": 75.54587796330452,
+          "mean_ms": 74.30962419935635,
+          "min_ms": 73.22268560528755,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 23.47211167216301,
+          "p95_ms": 23.610543459653854,
+          "mean_ms": 23.477406906230108,
+          "min_ms": 23.24690669775009,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 46.72020673751831,
+          "p95_ms": 49.273962154984474,
+          "mean_ms": 47.18708885567529,
+          "min_ms": 45.676905661821365,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 22.23389968276024,
+          "p95_ms": 22.66049087047577,
+          "mean_ms": 22.235689418656484,
+          "min_ms": 21.956946700811386,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 20.420502871274948,
+          "p95_ms": 20.57008258998394,
+          "mean_ms": 20.45215985604695,
+          "min_ms": 20.343542098999023,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_01201_d_0000874",
+      "config": {
+        "image": "0000291_01201_d_0000874",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 20.269788801670074,
+          "p95_ms": 20.443126186728477,
+          "mean_ms": 20.274573138781957,
+          "min_ms": 20.08086070418358,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 43.33832114934921,
+          "p95_ms": 43.719615414738655,
+          "mean_ms": 43.37523079344204,
+          "min_ms": 43.02547127008438,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 21.368570625782013,
+          "p95_ms": 21.527012065052986,
+          "mean_ms": 21.36094495654106,
+          "min_ms": 21.196622401475906,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 35.14401987195015,
+          "p95_ms": 35.591038689017296,
+          "mean_ms": 35.127573779651094,
+          "min_ms": 34.75462645292282,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 21.195169538259506,
+          "p95_ms": 21.36322818696499,
+          "mean_ms": 21.193004612411773,
+          "min_ms": 20.93661203980446,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 19.535642117261887,
+          "p95_ms": 19.67141181230545,
+          "mean_ms": 19.49003285595349,
+          "min_ms": 19.31190863251686,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01400_d_0000028",
+      "config": {
+        "image": "0000295_01400_d_0000028",
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "slicer_fpp_wbf": "slicer_sv_wbf",
+        "fpp_tiles_wbf": "slicer_sv_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 20.615283399820328,
+          "p95_ms": 20.834295451641083,
+          "mean_ms": 20.637443023068563,
+          "min_ms": 20.47974243760109,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 57.5961172580719,
+          "p95_ms": 59.161391481757164,
+          "mean_ms": 57.623766362667084,
+          "min_ms": 56.560736149549484,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 22.15312048792839,
+          "p95_ms": 22.577854990959167,
+          "mean_ms": 22.220306630645478,
+          "min_ms": 21.945297718048096,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_wbf": {
+          "median_ms": 44.252872467041016,
+          "p95_ms": 45.036354288458824,
+          "mean_ms": 44.24970011625971,
+          "min_ms": 43.35519298911095,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_wbf": {
+          "median_ms": 21.502558141946793,
+          "p95_ms": 30.091059207916253,
+          "mean_ms": 23.23977489556585,
+          "min_ms": 21.418333053588867,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_wbf": {
+          "median_ms": 19.74867284297943,
+          "p95_ms": 20.50328589975834,
+          "mean_ms": 19.8983901313373,
+          "min_ms": 19.642874598503113,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796907020.0978613,
+      "loadavg": [
+        1.73,
+        2.4,
+        3.09
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796907087.7354538,
+      "loadavg": [
+        2.11,
+        2.34,
+        3.01
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 7,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

@@ -1,0 +1,854 @@
+{
+  "benchmark": "ultralytics.postprocess.synthetic",
+  "level": "postprocess",
+  "notes": "fpp.merge_tiles(semantics='ultralytics') on arrays and the shim on torch payloads against ops.merge_tiles on the same payloads (torch default threads and one thread). 30x to 65x on synthetic scenes where 12 to 14 % of the boxes are cut by a window edge (1.6 ms against 94 ms at 1,600 rows); synthetic only, and the merge is 0.1 to 1.3 % of a real predict call.",
+  "mode": "full",
+  "config": {
+    "datasets": [
+      "uniform",
+      "clustered"
+    ],
+    "sizes": [
+      1000,
+      2000,
+      5000,
+      20000
+    ],
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "uniform N=1625 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.8045548349618912,
+          "p95_ms": 1.9291998818516731,
+          "mean_ms": 1.804562285542488,
+          "min_ms": 1.6823261976242065,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.3320728689432144,
+          "p95_ms": 3.513529524207115,
+          "mean_ms": 3.332401067018509,
+          "min_ms": 3.1522661447525024,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 4.937179386615753,
+          "p95_ms": 5.10100182145834,
+          "mean_ms": 4.932250082492828,
+          "min_ms": 4.703108221292496,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=1625 T=32, torch threads 32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.7025284469127655,
+          "p95_ms": 1.8221646547317503,
+          "mean_ms": 1.7160307615995407,
+          "min_ms": 1.656658947467804,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.2837223261594772,
+          "p95_ms": 4.617127031087874,
+          "mean_ms": 3.518286347389221,
+          "min_ms": 3.125246614217758,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 6.020892411470413,
+          "p95_ms": 6.242041848599911,
+          "mean_ms": 6.059623882174492,
+          "min_ms": 5.9318989515304565,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=3356 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 3356,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.213480278849602,
+          "p95_ms": 4.303555563092232,
+          "mean_ms": 4.217653721570969,
+          "min_ms": 4.098538309335709,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.785135552287102,
+          "p95_ms": 5.975530669093132,
+          "mean_ms": 5.754131078720093,
+          "min_ms": 5.446530878543854,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 10.449310764670372,
+          "p95_ms": 10.905862785875797,
+          "mean_ms": 10.476584360003471,
+          "min_ms": 10.228145867586136,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=3356 T=32, torch threads 32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 3356,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.228029400110245,
+          "p95_ms": 4.743985086679459,
+          "mean_ms": 4.2924851179122925,
+          "min_ms": 4.056036472320557,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.70254772901535,
+          "p95_ms": 6.120897084474564,
+          "mean_ms": 5.783740431070328,
+          "min_ms": 5.516964942216873,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 13.313114643096924,
+          "p95_ms": 15.81601481884718,
+          "mean_ms": 13.84090818464756,
+          "min_ms": 13.200618326663971,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 16.07021875679493,
+          "p95_ms": 16.745826601982117,
+          "mean_ms": 16.196618974208832,
+          "min_ms": 15.849411487579346,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 18.07350106537342,
+          "p95_ms": 18.435579165816307,
+          "mean_ms": 18.036901578307152,
+          "min_ms": 17.70078018307686,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 38.14292140305042,
+          "p95_ms": 39.16995543986559,
+          "mean_ms": 38.226474821567535,
+          "min_ms": 37.665266543626785,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32, torch threads 32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 16.212482005357742,
+          "p95_ms": 16.582389920949936,
+          "mean_ms": 16.149679571390152,
+          "min_ms": 15.646710991859436,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 17.62719824910164,
+          "p95_ms": 18.37365571409464,
+          "mean_ms": 17.762751504778862,
+          "min_ms": 17.278704792261124,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 42.44798980653286,
+          "p95_ms": 51.45495235919951,
+          "mean_ms": 43.75951252877712,
+          "min_ms": 41.0861000418663,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 202.15990580618382,
+          "p95_ms": 224.0962691605091,
+          "mean_ms": 207.7846448868513,
+          "min_ms": 197.46510684490204,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 201.96370407938957,
+          "p95_ms": 227.26702392101288,
+          "mean_ms": 206.51970393955708,
+          "min_ms": 198.08437675237656,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 553.3708482980728,
+          "p95_ms": 563.7445533648133,
+          "mean_ms": 554.0539115667343,
+          "min_ms": 544.0372079610825,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32, torch threads 32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 201.91669277846813,
+          "p95_ms": 209.59570799022913,
+          "mean_ms": 203.14025096595287,
+          "min_ms": 197.92340323328972,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 208.55125412344933,
+          "p95_ms": 218.52137800306082,
+          "mean_ms": 210.61615534126759,
+          "min_ms": 205.3336650133133,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 538.8097893446684,
+          "p95_ms": 563.9756450429559,
+          "mean_ms": 543.2403739541769,
+          "min_ms": 530.4292850196362,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.786801964044571,
+          "p95_ms": 1.8754975870251656,
+          "mean_ms": 1.7933372408151627,
+          "min_ms": 1.7032399773597717,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.421112895011902,
+          "p95_ms": 3.5330843180418015,
+          "mean_ms": 3.427129238843918,
+          "min_ms": 3.2933950424194336,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5.159307271242142,
+          "p95_ms": 5.311073362827301,
+          "mean_ms": 5.159934237599373,
+          "min_ms": 4.944413900375366,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32, torch threads 32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.8107760697603226,
+          "p95_ms": 1.8944673240184784,
+          "mean_ms": 1.807105913758278,
+          "min_ms": 1.705896109342575,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.3583659678697586,
+          "p95_ms": 3.4793170168995857,
+          "mean_ms": 3.382248431444168,
+          "min_ms": 3.2834038138389587,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 7.127547636628151,
+          "p95_ms": 10.107211209833617,
+          "mean_ms": 7.668651267886162,
+          "min_ms": 7.066767662763596,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=3536 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 3536,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.051830619573593,
+          "p95_ms": 4.206101410090923,
+          "mean_ms": 4.061756655573845,
+          "min_ms": 3.8937851786613464,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.651647225022316,
+          "p95_ms": 5.886089988052845,
+          "mean_ms": 5.6711457669734955,
+          "min_ms": 5.495317280292511,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 10.353628545999527,
+          "p95_ms": 10.591905191540718,
+          "mean_ms": 10.34243069589138,
+          "min_ms": 10.06784662604332,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=3536 T=32, torch threads 32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 3536,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.094775766134262,
+          "p95_ms": 4.25760131329298,
+          "mean_ms": 4.065842181444168,
+          "min_ms": 3.821808844804764,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.707055330276489,
+          "p95_ms": 5.850309133529663,
+          "mean_ms": 5.670052766799927,
+          "min_ms": 5.358085036277771,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 13.644758611917496,
+          "p95_ms": 16.16734433919191,
+          "mean_ms": 14.078110083937645,
+          "min_ms": 13.508681207895279,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 18.12785677611828,
+          "p95_ms": 18.858062103390694,
+          "mean_ms": 18.214554712176323,
+          "min_ms": 17.681974917650223,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 19.862646237015724,
+          "p95_ms": 20.26250958442688,
+          "mean_ms": 19.82230469584465,
+          "min_ms": 19.32431012392044,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 43.64633187651634,
+          "p95_ms": 44.41986232995987,
+          "mean_ms": 43.70252266526222,
+          "min_ms": 42.936697602272034,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32, torch threads 32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 18.37151311337948,
+          "p95_ms": 18.971477076411247,
+          "mean_ms": 18.341903388500214,
+          "min_ms": 17.707459628582,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 19.968684762716293,
+          "p95_ms": 22.1732722595334,
+          "mean_ms": 20.276539400219917,
+          "min_ms": 19.36829835176468,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 48.103656619787216,
+          "p95_ms": 100.01266468316314,
+          "mean_ms": 57.9105157405138,
+          "min_ms": 45.21046578884125,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 220.71492858231068,
+          "p95_ms": 222.82426226884127,
+          "mean_ms": 220.31697258353233,
+          "min_ms": 215.70434048771858,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 223.3713585883379,
+          "p95_ms": 234.0843129903078,
+          "mean_ms": 225.24627037346363,
+          "min_ms": 220.42770311236382,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 626.1435002088547,
+          "p95_ms": 642.2291299328208,
+          "mean_ms": 628.2005093991756,
+          "min_ms": 618.8149601221085,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32, torch threads 32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986,
+        "torch_threads": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 216.4661269634962,
+          "p95_ms": 223.68552964180708,
+          "mean_ms": 217.36361645162106,
+          "min_ms": 214.48545157909393,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 229.23146560788155,
+          "p95_ms": 241.70697759836912,
+          "mean_ms": 230.0636924803257,
+          "min_ms": 221.80506214499474,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 609.9271923303604,
+          "p95_ms": 617.5856038928032,
+          "mean_ms": 611.2415842711926,
+          "min_ms": 607.6956167817116,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796929931.7392635,
+      "loadavg": [
+        2.06,
+        1.12,
+        0.95
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796930042.7815883,
+      "loadavg": [
+        2.43,
+        1.71,
+        1.19
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

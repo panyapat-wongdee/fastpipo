@@ -1,0 +1,219 @@
+{
+  "benchmark": "ultralytics.e2e.mosaic",
+  "level": "end_to_end",
+  "notes": "model.predict(mosaic, tile=640) with and without the FastPiPo shim registered, on mosaics of the densest 1920x1080 VisDrone validation images (2x2 = 3840x2160, 3x3 = 5760x3240), real detections from a VisDrone-trained model, on --device (run it on a GPU and on the CPU). Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s predict: the swap gives 0.97x to 1.02x end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent inside the merge call.",
+  "mode": "full",
+  "config": {
+    "grids": [
+      2,
+      3
+    ],
+    "conf": 0.1,
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "2x2 mosaic 3840x2160 device=cuda:0",
+      "config": {
+        "grid": 2,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "device": "cuda:0"
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 355.5521499365568,
+          "p95_ms": 357.9705907031894,
+          "mean_ms": 353.97881120443344,
+          "min_ms": 347.4172167479992,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 349.3046071380377,
+          "p95_ms": 352.925281226635,
+          "mean_ms": 349.28069449961185,
+          "min_ms": 345.0927473604679,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "fastpipo_registered_merge_ms_mean": 5.510959463814895,
+        "ultralytics_merge_ms_mean": 2.1454067900776863,
+        "raw_rows_per_predict": 1258.0
+      }
+    },
+    {
+      "name": "3x3 mosaic 5760x3240 device=cuda:0",
+      "config": {
+        "grid": 3,
+        "shape_hw": [
+          3240,
+          5760
+        ],
+        "device": "cuda:0"
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 845.3106582164764,
+          "p95_ms": 850.2842757850885,
+          "mean_ms": 845.7545164972544,
+          "min_ms": 841.5919579565525,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 836.3997787237167,
+          "p95_ms": 841.5311813354492,
+          "mean_ms": 836.4253394305706,
+          "min_ms": 831.4804211258888,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "fastpipo_registered_merge_ms_mean": 11.366378826399645,
+        "ultralytics_merge_ms_mean": 2.996379199127356,
+        "raw_rows_per_predict": 2788.0
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796929873.9074943,
+      "loadavg": [
+        1.05,
+        0.78,
+        0.84
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796929919.3239043,
+      "loadavg": [
+        1.88,
+        1.03,
+        0.92
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 36,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

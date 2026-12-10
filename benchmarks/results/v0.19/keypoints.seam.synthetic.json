@@ -1,0 +1,220 @@
+{
+  "benchmark": "keypoints.seam.synthetic",
+  "level": "postprocess",
+  "notes": "Counts, not times: rows kept, people kept twice or more, people lost, for a box NMS and for OKS NMS at several thresholds, on synthetic skeletons cut by a tile seam.",
+  "mode": "full",
+  "config": {
+    "people": [
+      100,
+      400
+    ]
+  },
+  "cases": [
+    {
+      "name": "100 people, 1280x1280, tiles 712, overlap 144 px (20%)",
+      "config": {
+        "people": 100
+      },
+      "repeats": 11,
+      "warmup": 2,
+      "check": "unchecked",
+      "extra": {
+        "people": 100,
+        "detections": 118,
+        "people_in_two_or_more_tiles": 18,
+        "box_nms_iou0.5": {
+          "kept_rows": 91,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 9
+        },
+        "box_nms_iou0.3": {
+          "kept_rows": 74,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 26
+        },
+        "oks_nms_0.9": {
+          "kept_rows": 104,
+          "people_kept_twice_or_more": 4,
+          "people_lost": 0
+        },
+        "oks_nms_0.5": {
+          "kept_rows": 100,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        },
+        "oks_nms_0.3": {
+          "kept_rows": 100,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        }
+      }
+    },
+    {
+      "name": "400 people, 1280x1280, tiles 712, overlap 144 px (20%)",
+      "config": {
+        "people": 400
+      },
+      "repeats": 11,
+      "warmup": 2,
+      "check": "unchecked",
+      "extra": {
+        "people": 400,
+        "detections": 468,
+        "people_in_two_or_more_tiles": 61,
+        "box_nms_iou0.5": {
+          "kept_rows": 309,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 91
+        },
+        "box_nms_iou0.3": {
+          "kept_rows": 175,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 225
+        },
+        "oks_nms_0.9": {
+          "kept_rows": 420,
+          "people_kept_twice_or_more": 19,
+          "people_lost": 0
+        },
+        "oks_nms_0.5": {
+          "kept_rows": 400,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        },
+        "oks_nms_0.3": {
+          "kept_rows": 400,
+          "people_kept_twice_or_more": 0,
+          "people_lost": 0
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796915071.5620925,
+      "loadavg": [
+        2.5,
+        2.03,
+        2.04
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796915072.3318026,
+      "loadavg": [
+        2.5,
+        2.03,
+        2.04
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

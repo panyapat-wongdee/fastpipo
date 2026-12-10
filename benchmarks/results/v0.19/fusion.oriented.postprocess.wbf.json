@@ -1,0 +1,366 @@
+{
+  "benchmark": "fusion.oriented.postprocess.wbf",
+  "level": "postprocess",
+  "notes": "fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic 3-model lists, bit for bit: rotated 9x to 36x and quadrangle 20x to 64x at 1,000 to 10,000 boxes. `breakdown` splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "soft_sizes": [
+      500,
+      1000,
+      3000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "rotated/999",
+      "config": {
+        "function": "rotated",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 143.00177618861198,
+          "p95_ms": 150.91071836650372,
+          "mean_ms": 144.38566463914785,
+          "min_ms": 141.10077172517776,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 15.32331109046936,
+          "p95_ms": 15.915730968117714,
+          "mean_ms": 15.401194718751041,
+          "min_ms": 14.918476343154907,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 8.516017347574234,
+          "numpy_batch_ms": 0.41048601269721985,
+          "total_ms": 16.053881496191025,
+          "cpp_and_loop_ms": 7.127378135919571
+        }
+      }
+    },
+    {
+      "name": "rotated/3000",
+      "config": {
+        "function": "rotated",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 753.2127164304256,
+          "p95_ms": 766.4322648197412,
+          "mean_ms": 755.5205391889268,
+          "min_ms": 743.7332719564438,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 44.604577124118805,
+          "p95_ms": 54.704366251826286,
+          "mean_ms": 46.32711275057359,
+          "min_ms": 43.462302535772324,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 25.10097250342369,
+          "numpy_batch_ms": 1.081373542547226,
+          "total_ms": 47.51986265182495,
+          "cpp_and_loop_ms": 21.337516605854034
+        }
+      }
+    },
+    {
+      "name": "rotated/9999",
+      "config": {
+        "function": "rotated",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 6107.152096927166,
+          "p95_ms": 6152.166010439396,
+          "mean_ms": 6105.391098558903,
+          "min_ms": 6062.4643713235855,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 168.33097860217094,
+          "p95_ms": 171.0050418972969,
+          "mean_ms": 167.98501387238503,
+          "min_ms": 164.3488146364689,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 86.67969331145287,
+          "numpy_batch_ms": 3.5156644880771637,
+          "total_ms": 180.11947348713875,
+          "cpp_and_loop_ms": 89.92411568760872
+        }
+      }
+    },
+    {
+      "name": "quadrangle/999",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 379.69016656279564,
+          "p95_ms": 387.39476539194584,
+          "mean_ms": 380.48472966660154,
+          "min_ms": 375.4696361720562,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 18.7668614089489,
+          "p95_ms": 20.296458154916763,
+          "mean_ms": 18.92691749063405,
+          "min_ms": 18.156427890062332,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 10.425329208374023,
+          "numpy_batch_ms": 1.8967874348163605,
+          "total_ms": 19.203580915927887,
+          "cpp_and_loop_ms": 6.881464272737503
+        }
+      }
+    },
+    {
+      "name": "quadrangle/3000",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 3000
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1696.9851553440094,
+          "p95_ms": 1719.618584960699,
+          "mean_ms": 1703.2239899039268,
+          "min_ms": 1685.6842376291752,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 54.03653532266617,
+          "p95_ms": 55.05705177783966,
+          "mean_ms": 54.04748320579529,
+          "min_ms": 52.25303769111633,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 30.849482864141464,
+          "numpy_batch_ms": 4.676006734371185,
+          "total_ms": 55.51469326019287,
+          "cpp_and_loop_ms": 19.98920366168022
+        }
+      }
+    },
+    {
+      "name": "quadrangle/9999",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 9999
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 12306.393340229988,
+          "p95_ms": 12423.123287782073,
+          "mean_ms": 12345.051969091097,
+          "min_ms": 12292.669285088778,
+          "n": 3,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 194.6897879242897,
+          "p95_ms": 196.22475244104862,
+          "mean_ms": 194.53726088007292,
+          "min_ms": 192.5266906619072,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 101.72002762556076,
+          "numpy_batch_ms": 14.155671000480652,
+          "total_ms": 196.9713494181633,
+          "cpp_and_loop_ms": 81.09565079212189
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796914880.8113985,
+      "loadavg": [
+        1.94,
+        1.91,
+        2.01
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796915071.4920433,
+      "loadavg": [
+        2.5,
+        2.03,
+        2.04
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

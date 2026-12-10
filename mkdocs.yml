@@ -92,6 +92,7 @@ nav:
       - api/supervision.md
       - api/ensemble_boxes.md
   - Benchmarks:
+      - Results (v0.19): benchmarks.md
       - Suite: benchmarks/suite.md
       - Data: benchmarks/data.md
   - Semantics: semantics.md

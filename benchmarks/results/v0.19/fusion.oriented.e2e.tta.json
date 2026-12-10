@@ -1,0 +1,795 @@
+{
+  "benchmark": "fusion.oriented.e2e.tta",
+  "level": "end_to_end",
+  "notes": "Three-pass test-time augmentation with yolo26n-obb on the densest DOTA-v1.0 validation images, fused as rotated boxes and as quadrangles with the drop-in against ensemble-boxes: 1.9x to 4.2x (rotated) and 3.0x to 10.5x (quadrangle) where the image has thousands of boxes; about 1.0x to 1.1x where whole-image inference finds few (276 boxes on one large image). Inference is the floor; tta_post_* rows are the fusion alone.",
+  "mode": "full",
+  "config": {
+    "imgsz": 1280,
+    "slice_imgsz": 640,
+    "tile": 512,
+    "batch": 8,
+    "conf": 0.1,
+    "max_det": 3000,
+    "top": 6,
+    "warmup": 1,
+    "repeats": 7
+  },
+  "cases": [
+    {
+      "name": "P0897",
+      "config": {
+        "image": "P0897",
+        "tta_boxes": 4020,
+        "shape_hw": [
+          5028,
+          2331
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 152.84938365221024,
+          "p95_ms": 156.67349100112915,
+          "mean_ms": 153.5561973495143,
+          "min_ms": 150.58154240250587,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 912.1326878666878,
+          "p95_ms": 930.8395404368639,
+          "mean_ms": 916.0635673574039,
+          "min_ms": 906.2342755496502,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 205.26453852653503,
+          "p95_ms": 218.12557019293308,
+          "mean_ms": 207.29646193129676,
+          "min_ms": 201.8475979566574,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 2268.564894795418,
+          "p95_ms": 2308.5799500346184,
+          "mean_ms": 2277.28947358472,
+          "min_ms": 2254.2675510048866,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 209.41860973834991,
+          "p95_ms": 218.9901288598776,
+          "mean_ms": 211.33807354739733,
+          "min_ms": 206.7418396472931,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0897:fusion_only",
+      "config": {
+        "image": "P0897",
+        "tta_boxes": 4020
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 767.9958157241344,
+          "p95_ms": 768.652581423521,
+          "mean_ms": 763.6161458988985,
+          "min_ms": 754.1270665824413,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 51.421187818050385,
+          "p95_ms": 51.96930728852749,
+          "mean_ms": 51.5460322300593,
+          "min_ms": 51.1866994202137,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 2118.3580309152603,
+          "p95_ms": 2118.764915317297,
+          "mean_ms": 2115.5109902222953,
+          "min_ms": 2109.364815056324,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 55.36036193370819,
+          "p95_ms": 55.808207020163536,
+          "mean_ms": 55.33791954318682,
+          "min_ms": 54.79542911052704,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1478",
+      "config": {
+        "image": "P1478",
+        "tta_boxes": 4181,
+        "shape_hw": [
+          1986,
+          1877
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 167.26667061448097,
+          "p95_ms": 170.1497558504343,
+          "mean_ms": 167.80627891421318,
+          "min_ms": 166.36742651462555,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 875.1106075942516,
+          "p95_ms": 888.7884598225355,
+          "mean_ms": 878.5557060369423,
+          "min_ms": 873.3598738908768,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 225.67027807235718,
+          "p95_ms": 226.8523808568716,
+          "mean_ms": 225.70028422134263,
+          "min_ms": 224.60953518748283,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 1969.3349115550518,
+          "p95_ms": 1999.5377734303474,
+          "mean_ms": 1976.93457826972,
+          "min_ms": 1962.5822193920612,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 236.4407740533352,
+          "p95_ms": 241.46545827388763,
+          "mean_ms": 237.21097516162055,
+          "min_ms": 235.35503819584846,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1478:fusion_only",
+      "config": {
+        "image": "P1478",
+        "tta_boxes": 4181
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 718.1919068098068,
+          "p95_ms": 721.835707873106,
+          "mean_ms": 718.7803822259108,
+          "min_ms": 715.9086652100086,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 60.140375047922134,
+          "p95_ms": 62.969109788537025,
+          "mean_ms": 60.74996789296468,
+          "min_ms": 58.82611498236656,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 1815.5981190502644,
+          "p95_ms": 1824.0797098726034,
+          "mean_ms": 1817.6390665272872,
+          "min_ms": 1812.2969716787338,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 68.36216524243355,
+          "p95_ms": 68.50709170103073,
+          "mean_ms": 67.93838615218799,
+          "min_ms": 66.92979857325554,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0706",
+      "config": {
+        "image": "P0706",
+        "tta_boxes": 2172,
+        "shape_hw": [
+          1182,
+          1111
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 122.2795806825161,
+          "p95_ms": 123.59656505286694,
+          "mean_ms": 122.45334791285651,
+          "min_ms": 121.76283821463585,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 562.6031868159771,
+          "p95_ms": 570.9866743534803,
+          "mean_ms": 563.1565973162651,
+          "min_ms": 555.4313100874424,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 154.23866733908653,
+          "p95_ms": 156.03781454265118,
+          "mean_ms": 154.58890848926134,
+          "min_ms": 153.6976955831051,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 1341.7073749005795,
+          "p95_ms": 1355.258672311902,
+          "mean_ms": 1343.542211822101,
+          "min_ms": 1334.1766633093357,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 158.59990194439888,
+          "p95_ms": 160.08814461529255,
+          "mean_ms": 158.5660119141851,
+          "min_ms": 156.9325067102909,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0706:fusion_only",
+      "config": {
+        "image": "P0706",
+        "tta_boxes": 2172
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 437.46673315763474,
+          "p95_ms": 438.8454422354698,
+          "mean_ms": 437.84751867254573,
+          "min_ms": 437.07719072699547,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 31.15728870034218,
+          "p95_ms": 31.541116163134575,
+          "mean_ms": 31.111898521582287,
+          "min_ms": 30.59464320540428,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 1220.0604677200317,
+          "p95_ms": 1223.4726667404175,
+          "mean_ms": 1218.7793714304764,
+          "min_ms": 1212.425846606493,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 35.57019308209419,
+          "p95_ms": 36.145567148923874,
+          "mean_ms": 35.57983785867691,
+          "min_ms": 34.9598228931427,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1397",
+      "config": {
+        "image": "P1397",
+        "tta_boxes": 1880,
+        "shape_hw": [
+          3466,
+          8374
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 313.17394599318504,
+          "p95_ms": 315.58328457176685,
+          "mean_ms": 312.4167700963361,
+          "min_ms": 309.012234210968,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 662.6868657767773,
+          "p95_ms": 670.4590264707804,
+          "mean_ms": 663.6315648044858,
+          "min_ms": 657.2035998106003,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 340.79357236623764,
+          "p95_ms": 343.1592732667923,
+          "mean_ms": 340.4236664729459,
+          "min_ms": 336.2365663051605,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 1080.6195065379143,
+          "p95_ms": 1089.3634971231222,
+          "mean_ms": 1081.9886433226723,
+          "min_ms": 1076.0951600968838,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 342.7688926458359,
+          "p95_ms": 352.1838925778866,
+          "mean_ms": 343.8384256192616,
+          "min_ms": 338.7078419327736,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1397:fusion_only",
+      "config": {
+        "image": "P1397",
+        "tta_boxes": 1880
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 348.8677144050598,
+          "p95_ms": 349.6337130665779,
+          "mean_ms": 348.1922410428524,
+          "min_ms": 345.9901846945286,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 26.84767171740532,
+          "p95_ms": 27.640173956751823,
+          "mean_ms": 27.04620733857155,
+          "min_ms": 26.56272053718567,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 763.9319002628326,
+          "p95_ms": 781.2114652246237,
+          "mean_ms": 770.3034902612368,
+          "min_ms": 763.8471536338329,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 30.553121119737625,
+          "p95_ms": 31.305618211627007,
+          "mean_ms": 30.630294233560562,
+          "min_ms": 29.948532581329346,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0262",
+      "config": {
+        "image": "P0262",
+        "tta_boxes": 2135,
+        "shape_hw": [
+          2438,
+          2284
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 105.74258118867874,
+          "p95_ms": 107.41126649081707,
+          "mean_ms": 105.95694929361343,
+          "min_ms": 104.6273224055767,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 448.95973056554794,
+          "p95_ms": 454.1652478277683,
+          "mean_ms": 447.7949004088129,
+          "min_ms": 440.75485691428185,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 137.5201791524887,
+          "p95_ms": 141.09010323882103,
+          "mean_ms": 137.82315435154098,
+          "min_ms": 135.24262234568596,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 1011.3080851733685,
+          "p95_ms": 1022.2601216286421,
+          "mean_ms": 1013.5576937879835,
+          "min_ms": 1006.8926960229874,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 145.42829617857933,
+          "p95_ms": 149.7879322618246,
+          "mean_ms": 145.97834912793977,
+          "min_ms": 143.31836625933647,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0262:fusion_only",
+      "config": {
+        "image": "P0262",
+        "tta_boxes": 2135
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 339.68351408839226,
+          "p95_ms": 342.7859850227833,
+          "mean_ms": 339.44734061757725,
+          "min_ms": 335.52780374884605,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 31.39347955584526,
+          "p95_ms": 31.608280912041664,
+          "mean_ms": 31.160606692234676,
+          "min_ms": 30.456192791461945,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 911.58077865839,
+          "p95_ms": 912.8041375428438,
+          "mean_ms": 909.9580508967241,
+          "min_ms": 905.353307723999,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 39.811842143535614,
+          "p95_ms": 40.86168892681599,
+          "mean_ms": 40.13912007212639,
+          "min_ms": 39.62717950344086,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1854",
+      "config": {
+        "image": "P1854",
+        "tta_boxes": 276,
+        "shape_hw": [
+          4287,
+          13383
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_rotated": "tta_ref_rotated",
+        "tta_fpp_quadrangle": "tta_ref_quadrangle"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 695.1305009424686,
+          "p95_ms": 700.9618792682886,
+          "mean_ms": 694.3563355931213,
+          "min_ms": 686.1836463212967,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_rotated": {
+          "median_ms": 720.884844660759,
+          "p95_ms": 736.51601113379,
+          "mean_ms": 720.50143884761,
+          "min_ms": 705.0912640988827,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_rotated": {
+          "median_ms": 691.4006359875202,
+          "p95_ms": 702.0064763724804,
+          "mean_ms": 692.448016256094,
+          "min_ms": 685.186430811882,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_quadrangle": {
+          "median_ms": 768.5383707284927,
+          "p95_ms": 787.7371430397034,
+          "mean_ms": 770.2371355678354,
+          "min_ms": 743.757102638483,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_quadrangle": {
+          "median_ms": 688.5266676545143,
+          "p95_ms": 697.289977222681,
+          "mean_ms": 683.4362745285034,
+          "min_ms": 663.8220362365246,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1854:fusion_only",
+      "config": {
+        "image": "P1854",
+        "tta_boxes": 276
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "tta_post_fpp_rotated": "tta_post_ref_rotated",
+        "tta_post_fpp_quadrangle": "tta_post_ref_quadrangle"
+      },
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_rotated": {
+          "median_ms": 33.32909569144249,
+          "p95_ms": 33.87036547064781,
+          "mean_ms": 33.18901980916659,
+          "min_ms": 32.3074571788311,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_rotated": {
+          "median_ms": 5.06943091750145,
+          "p95_ms": 5.232053250074387,
+          "mean_ms": 5.082989732424418,
+          "min_ms": 4.9294158816337585,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_ref_quadrangle": {
+          "median_ms": 81.59380033612251,
+          "p95_ms": 81.62058554589748,
+          "mean_ms": 81.08734836181004,
+          "min_ms": 80.04468306899071,
+          "n": 3,
+          "noisy": false
+        },
+        "tta_post_fpp_quadrangle": {
+          "median_ms": 6.124489009380341,
+          "p95_ms": 6.198159232735634,
+          "mean_ms": 6.147557248671849,
+          "min_ms": 6.111837923526764,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796914463.8037498,
+      "loadavg": [
+        1.8,
+        2.11,
+        2.14
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796914764.6230004,
+      "loadavg": [
+        2.07,
+        2.0,
+        2.07
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

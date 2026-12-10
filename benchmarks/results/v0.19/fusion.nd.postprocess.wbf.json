@@ -1,0 +1,389 @@
+{
+  "benchmark": "fusion.nd.postprocess.wbf",
+  "level": "postprocess",
+  "notes": "weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_fusion against ensemble-boxes 1.0.11 on synthetic 3-model lists: 20x to 246x (3D) and 31x to 193x (1D) for the drop-in; the native call is 25x to 212x and 41x to 185x. The native call uses FastPiPo's tie rule and can fuse tied boxes differently.",
+  "mode": "full",
+  "config": {
+    "kinds": [
+      "3d",
+      "1d"
+    ],
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "3d/999",
+      "config": {
+        "kind": "3d",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 64.00416046380997,
+          "p95_ms": 68.43150220811367,
+          "mean_ms": 64.92038375952028,
+          "min_ms": 62.81949207186699,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.9880329966545105,
+          "p95_ms": 3.1684059649705887,
+          "mean_ms": 2.9992183501070198,
+          "min_ms": 2.8523877263069153,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.45106965303421,
+          "p95_ms": 2.5967154651880264,
+          "mean_ms": 2.4690746583721856,
+          "min_ms": 2.389073371887207,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3d/3000",
+      "config": {
+        "kind": "3d",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 503.5153478384018,
+          "p95_ms": 506.26613944768906,
+          "mean_ms": 503.3877671442249,
+          "min_ms": 499.7047111392021,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 6.397899240255356,
+          "p95_ms": 6.871933117508888,
+          "mean_ms": 6.499732759865847,
+          "min_ms": 6.135847419500351,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 6.473354995250702,
+          "p95_ms": 6.753379479050636,
+          "mean_ms": 6.473109803416512,
+          "min_ms": 6.139941513538361,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3d/9999",
+      "config": {
+        "kind": "3d",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 5366.440292447805,
+          "p95_ms": 5390.950725227594,
+          "mean_ms": 5367.9883897304535,
+          "min_ms": 5348.696641623974,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 20.438198000192642,
+          "p95_ms": 21.276996284723282,
+          "mean_ms": 20.464233309030533,
+          "min_ms": 19.595172256231308,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 23.349452763795853,
+          "p95_ms": 23.725389689207077,
+          "mean_ms": 23.404549062252045,
+          "min_ms": 22.945497184991837,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/999",
+      "config": {
+        "kind": "1d",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 50.208982080221176,
+          "p95_ms": 51.72409676015377,
+          "mean_ms": 50.34186792644587,
+          "min_ms": 49.351394176483154,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.6114600002765656,
+          "p95_ms": 1.6674119979143143,
+          "mean_ms": 1.6073557463559238,
+          "min_ms": 1.5551000833511353,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.2325309216976166,
+          "p95_ms": 1.347757875919342,
+          "mean_ms": 1.2433251196687871,
+          "min_ms": 1.1463463306427002,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/3000",
+      "config": {
+        "kind": "1d",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 213.22430297732353,
+          "p95_ms": 219.7425179183483,
+          "mean_ms": 214.09081599929115,
+          "min_ms": 210.49978584051132,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.883773297071457,
+          "p95_ms": 3.055702894926071,
+          "mean_ms": 2.873265269127759,
+          "min_ms": 2.6452504098415375,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.4633854627609253,
+          "p95_ms": 2.5639329105615616,
+          "mean_ms": 2.466995607722889,
+          "min_ms": 2.384644001722336,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/9999",
+      "config": {
+        "kind": "1d",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1452.654242515564,
+          "p95_ms": 1454.3384112417698,
+          "mean_ms": 1453.0590027570724,
+          "min_ms": 1451.897170394659,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 6.889361888170242,
+          "p95_ms": 7.279428094625473,
+          "mean_ms": 7.005754858255386,
+          "min_ms": 6.841186434030533,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.231950759887695,
+          "p95_ms": 7.357276976108551,
+          "mean_ms": 7.168465852737427,
+          "min_ms": 6.973452866077423,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796913984.382277,
+      "loadavg": [
+        2.05,
+        2.0,
+        2.16
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796914104.4794776,
+      "loadavg": [
+        1.86,
+        1.95,
+        2.12
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

@@ -1,0 +1,317 @@
+{
+  "benchmark": "ultralytics.kernel.synthetic",
+  "level": "kernel",
+  "notes": "The fragment test (which boxes a tile window cut) against the reference's N x T broadcast expression in NumPy.",
+  "mode": "full",
+  "config": {
+    "datasets": [
+      "uniform",
+      "clustered"
+    ],
+    "sizes": [
+      1000,
+      5000,
+      20000
+    ],
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "uniform N=1625 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.06662309169769287,
+          "p95_ms": 0.08529629558324811,
+          "mean_ms": 0.06929859519004822,
+          "min_ms": 0.05947425961494446,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.8003935217857361,
+          "p95_ms": 3.006227128207679,
+          "mean_ms": 1.1948421597480774,
+          "min_ms": 0.7515586912631989,
+          "n": 10,
+          "noisy": true
+        }
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.1642853021621704,
+          "p95_ms": 0.1713065430521965,
+          "mean_ms": 0.16551949083805084,
+          "min_ms": 0.15717744827270508,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.1693074852228165,
+          "p95_ms": 3.2806379720568657,
+          "mean_ms": 3.1631436198949814,
+          "min_ms": 3.027651458978653,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.4935041069984436,
+          "p95_ms": 0.5332358181476593,
+          "mean_ms": 0.49290210008621216,
+          "min_ms": 0.460553914308548,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 12.39410974085331,
+          "p95_ms": 13.189778849482535,
+          "mean_ms": 12.456279247999191,
+          "min_ms": 11.800765991210938,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.06743520498275757,
+          "p95_ms": 0.07425826042890549,
+          "mean_ms": 0.06874799728393555,
+          "min_ms": 0.064067542552948,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.8212067186832428,
+          "p95_ms": 0.8512614294886589,
+          "mean_ms": 0.8201185613870621,
+          "min_ms": 0.7772482931613922,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.17048604786396027,
+          "p95_ms": 0.1787981018424034,
+          "mean_ms": 0.16973689198493958,
+          "min_ms": 0.15927106142044067,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.211960196495056,
+          "p95_ms": 3.3753734081983566,
+          "mean_ms": 3.213139623403549,
+          "min_ms": 3.045070916414261,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.5264319479465485,
+          "p95_ms": 0.5702344700694084,
+          "mean_ms": 0.528930127620697,
+          "min_ms": 0.4987567663192749,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 11.534133926033974,
+          "p95_ms": 14.493115618824959,
+          "mean_ms": 12.072989717125893,
+          "min_ms": 10.915689170360565,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796930506.6694791,
+      "loadavg": [
+        0.96,
+        1.02,
+        1.03
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796930512.8237891,
+      "loadavg": [
+        0.96,
+        1.02,
+        1.03
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

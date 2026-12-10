@@ -1,0 +1,453 @@
+{
+  "benchmark": "fusion.oriented.e2e.slicer",
+  "level": "end_to_end",
+  "notes": "InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path (merge_tiles(method='soft_nms'), no Detections). 1.5x to 36x; 1.5x to 2x where the slicer's own inference takes 0.9 to 1.6 s.",
+  "mode": "full",
+  "config": {
+    "imgsz": 1280,
+    "slice_imgsz": 640,
+    "tile": 512,
+    "batch": 8,
+    "conf": 0.1,
+    "max_det": 3000,
+    "top": 6,
+    "warmup": 1,
+    "repeats": 7
+  },
+  "cases": [
+    {
+      "name": "P0897",
+      "config": {
+        "image": "P0897",
+        "shape_hw": [
+          5028,
+          2331
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 324.2727629840374,
+          "p95_ms": 325.07737651467323,
+          "mean_ms": 323.4709171312196,
+          "min_ms": 321.0328333079815,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 4061.455812305212,
+          "p95_ms": 4116.937844082713,
+          "mean_ms": 4075.5993526961124,
+          "min_ms": 4046.1840704083443,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 346.74032777547836,
+          "p95_ms": 353.5013522952795,
+          "mean_ms": 342.8372639630522,
+          "min_ms": 326.77970454096794,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 305.77535927295685,
+          "p95_ms": 317.52774976193905,
+          "mean_ms": 308.2490366484438,
+          "min_ms": 303.713072091341,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1478",
+      "config": {
+        "image": "P1478",
+        "shape_hw": [
+          1986,
+          1877
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 145.1030746102333,
+          "p95_ms": 147.12893851101398,
+          "mean_ms": 145.657482956137,
+          "min_ms": 144.07992362976074,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 1234.9310852587223,
+          "p95_ms": 1245.7090847194195,
+          "mean_ms": 1235.4956146861825,
+          "min_ms": 1218.2903215289116,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 149.41253140568733,
+          "p95_ms": 152.97163277864456,
+          "mean_ms": 150.10441892913408,
+          "min_ms": 148.47971871495247,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 138.87720555067062,
+          "p95_ms": 139.73280005156994,
+          "mean_ms": 138.97505083254404,
+          "min_ms": 137.79151067137718,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0706",
+      "config": {
+        "image": "P0706",
+        "shape_hw": [
+          1182,
+          1111
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 63.055068254470825,
+          "p95_ms": 65.2771595865488,
+          "mean_ms": 63.47321399620601,
+          "min_ms": 62.36822158098221,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 2812.6321472227573,
+          "p95_ms": 2846.056131273508,
+          "mean_ms": 2813.4158828428813,
+          "min_ms": 2779.9148559570312,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 67.31725856661797,
+          "p95_ms": 69.12927255034447,
+          "mean_ms": 67.6480084657669,
+          "min_ms": 66.24611467123032,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 63.05262818932533,
+          "p95_ms": 63.3821465075016,
+          "mean_ms": 63.00422389592443,
+          "min_ms": 62.67582252621651,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1397",
+      "config": {
+        "image": "P1397",
+        "shape_hw": [
+          3466,
+          8374
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 795.5137118697166,
+          "p95_ms": 797.8285379707813,
+          "mean_ms": 793.7360927462578,
+          "min_ms": 787.4212488532066,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 1732.8364588320255,
+          "p95_ms": 1744.557237252593,
+          "mean_ms": 1733.5290163755417,
+          "min_ms": 1720.0802825391293,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 797.9435622692108,
+          "p95_ms": 806.5325621515512,
+          "mean_ms": 798.5161510961397,
+          "min_ms": 791.9688299298286,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 740.0025762617588,
+          "p95_ms": 743.2553209364414,
+          "mean_ms": 740.4183575085232,
+          "min_ms": 737.2566722333431,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0262",
+      "config": {
+        "image": "P0262",
+        "shape_hw": [
+          2438,
+          2284
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 161.4469774067402,
+          "p95_ms": 161.64951398968697,
+          "mean_ms": 161.16775519081526,
+          "min_ms": 159.2969186604023,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 1642.9590284824371,
+          "p95_ms": 1665.8763363957405,
+          "mean_ms": 1646.1411363312177,
+          "min_ms": 1625.9969472885132,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 163.5526344180107,
+          "p95_ms": 174.0660447627306,
+          "mean_ms": 165.661198752267,
+          "min_ms": 162.8684252500534,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 152.4582952260971,
+          "p95_ms": 155.85820823907852,
+          "mean_ms": 153.20881828665733,
+          "min_ms": 150.99694579839706,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1854",
+      "config": {
+        "image": "P1854",
+        "shape_hw": [
+          4287,
+          13383
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 1489.293072372675,
+          "p95_ms": 1508.8031481951475,
+          "mean_ms": 1491.3193423833166,
+          "min_ms": 1479.1434928774834,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 2379.4242404401302,
+          "p95_ms": 2395.1743599027395,
+          "mean_ms": 2378.8810622479236,
+          "min_ms": 2361.7967888712883,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 1495.6422187387943,
+          "p95_ms": 1522.5406970828772,
+          "mean_ms": 1496.5537722621646,
+          "min_ms": 1470.438227057457,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 1390.6639516353607,
+          "p95_ms": 1407.2547029703856,
+          "mean_ms": 1392.3444753246647,
+          "min_ms": 1378.338735550642,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796914104.552973,
+      "loadavg": [
+        1.86,
+        1.95,
+        2.12
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796914463.7309756,
+      "loadavg": [
+        1.8,
+        2.11,
+        2.14
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

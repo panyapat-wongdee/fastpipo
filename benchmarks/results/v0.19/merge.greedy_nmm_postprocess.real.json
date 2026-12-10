@@ -1,0 +1,460 @@
+{
+  "benchmark": "merge.greedy_nmm_postprocess.real",
+  "level": "postprocess",
+  "notes": "The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data.",
+  "mode": "full",
+  "config": {
+    "warmup": 3,
+    "repeats": 30
+  },
+  "cases": [
+    {
+      "name": "real_0000129_02411_d_0000138",
+      "config": {
+        "set": "real",
+        "requested_n": 611,
+        "n": 611,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": [
+          "sahi_numba_full",
+          "sahi_numpy_full"
+        ],
+        "fpp_array": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 12.564100325107574,
+          "p95_ms": 13.45076933503151,
+          "mean_ms": 12.451270843545595,
+          "min_ms": 10.82799956202507,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_numpy_full": {
+          "median_ms": 16.1584559828043,
+          "p95_ms": 16.905125975608826,
+          "mean_ms": 16.04037682215373,
+          "min_ms": 14.553021639585495,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 2.1811891347169876,
+          "p95_ms": 2.34502013772726,
+          "mean_ms": 2.200868974129359,
+          "min_ms": 2.094551920890808,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_array": {
+          "median_ms": 0.5987174808979034,
+          "p95_ms": 0.6597789004445076,
+          "mean_ms": 0.6051342934370041,
+          "min_ms": 0.5664154887199402,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_auto_full": {
+          "median_ms": 19.422410055994987,
+          "p95_ms": 20.418857783079147,
+          "mean_ms": 19.43878618379434,
+          "min_ms": 17.657790333032608,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {}
+      }
+    },
+    {
+      "name": "real_0000295_02000_d_0000031",
+      "config": {
+        "set": "real",
+        "requested_n": 1309,
+        "n": 1309,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": [
+          "sahi_numba_full",
+          "sahi_numpy_full"
+        ],
+        "fpp_array": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 29.90279346704483,
+          "p95_ms": 31.905878707766533,
+          "mean_ms": 29.99756671488285,
+          "min_ms": 27.776777744293213,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_numpy_full": {
+          "median_ms": 40.34131206572056,
+          "p95_ms": 43.940642289817326,
+          "mean_ms": 40.45540230969588,
+          "min_ms": 36.44997999072075,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 3.65598127245903,
+          "p95_ms": 3.8099173456430435,
+          "mean_ms": 3.671729192137718,
+          "min_ms": 3.5500116646289825,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_array": {
+          "median_ms": 0.8840840309858322,
+          "p95_ms": 0.965639017522335,
+          "mean_ms": 0.8990045636892319,
+          "min_ms": 0.8402764797210693,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_auto_full": {
+          "median_ms": 38.50656375288963,
+          "p95_ms": 40.585862286388874,
+          "mean_ms": 38.58669437468052,
+          "min_ms": 36.83331608772278,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {}
+      }
+    },
+    {
+      "name": "real_0000333_02157_d_0000012",
+      "config": {
+        "set": "real",
+        "requested_n": 210,
+        "n": 210,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": [
+          "sahi_numba_full",
+          "sahi_numpy_full"
+        ],
+        "fpp_array": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 4.41645085811615,
+          "p95_ms": 5.10883554816246,
+          "mean_ms": 4.43878856798013,
+          "min_ms": 4.064008593559265,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_numpy_full": {
+          "median_ms": 5.697077140212059,
+          "p95_ms": 6.082808040082455,
+          "mean_ms": 5.647315829992294,
+          "min_ms": 5.057007074356079,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 1.1182259768247604,
+          "p95_ms": 1.1869357898831367,
+          "mean_ms": 1.119931663076083,
+          "min_ms": 1.047387719154358,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_array": {
+          "median_ms": 0.42648985981941223,
+          "p95_ms": 0.47565158456563944,
+          "mean_ms": 0.43005508681138355,
+          "min_ms": 0.4021488130092621,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_auto_full": {
+          "median_ms": 8.516231551766396,
+          "p95_ms": 8.916340582072735,
+          "mean_ms": 8.555220315853754,
+          "min_ms": 8.13661515712738,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {}
+      }
+    },
+    {
+      "name": "real_visdrone_mosaic_2x2",
+      "config": {
+        "set": "real",
+        "requested_n": 3192,
+        "n": 3192,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": [
+          "sahi_numba_full",
+          "sahi_numpy_full"
+        ],
+        "fpp_array": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 58.087265118956566,
+          "p95_ms": 64.3617482855916,
+          "mean_ms": 58.55485560993353,
+          "min_ms": 55.23776635527611,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_numpy_full": {
+          "median_ms": 109.79845561087132,
+          "p95_ms": 114.570502191782,
+          "mean_ms": 110.24877553184827,
+          "min_ms": 106.78669810295105,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 8.020926266908646,
+          "p95_ms": 8.407671190798283,
+          "mean_ms": 8.060338844855627,
+          "min_ms": 7.75749608874321,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_array": {
+          "median_ms": 1.5842560678720474,
+          "p95_ms": 1.6850393265485764,
+          "mean_ms": 1.5914368132750194,
+          "min_ms": 1.5182234346866608,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_auto_full": {
+          "median_ms": 81.90494030714035,
+          "p95_ms": 88.42282239347696,
+          "mean_ms": 82.46006468931834,
+          "min_ms": 78.28592136502266,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {}
+      }
+    },
+    {
+      "name": "real_visdrone_mosaic_4x4",
+      "config": {
+        "set": "real",
+        "requested_n": 8457,
+        "n": 8457,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": [
+          "sahi_numba_full",
+          "sahi_numpy_full"
+        ],
+        "fpp_array": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 178.0730653554201,
+          "p95_ms": 186.24427802860737,
+          "mean_ms": 178.8454182446003,
+          "min_ms": 169.93917897343636,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_numpy_full": {
+          "median_ms": 200.54906234145164,
+          "p95_ms": 212.12207581847906,
+          "mean_ms": 201.80823107560477,
+          "min_ms": 191.20194017887115,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 20.499207079410553,
+          "p95_ms": 21.6036407276988,
+          "mean_ms": 20.71409250299136,
+          "min_ms": 19.93340253829956,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_array": {
+          "median_ms": 3.320600837469101,
+          "p95_ms": 3.744349628686905,
+          "mean_ms": 3.366914764046669,
+          "min_ms": 3.115590661764145,
+          "n": 30,
+          "noisy": false
+        },
+        "sahi_auto_full": {
+          "median_ms": 192.50852055847645,
+          "p95_ms": 203.1668236479163,
+          "mean_ms": 193.8341765354077,
+          "min_ms": 184.77677553892136,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {}
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796916236.1511877,
+      "loadavg": [
+        2.2,
+        2.16,
+        2.31
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796916524.1687202,
+      "loadavg": [
+        2.0,
+        1.96,
+        2.17
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

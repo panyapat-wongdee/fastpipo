@@ -1,0 +1,436 @@
+{
+  "benchmark": "masks.window.synthetic",
+  "level": "kernel",
+  "notes": "resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path): 25x to 46x on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way.",
+  "mode": "full",
+  "config": {
+    "cases": [
+      [
+        100,
+        160,
+        [
+          1080,
+          1920
+        ]
+      ],
+      [
+        20,
+        160,
+        [
+          2160,
+          3840
+        ]
+      ],
+      [
+        300,
+        80,
+        [
+          1080,
+          1920
+        ]
+      ]
+    ],
+    "warmup": 1,
+    "repeats": 20
+  },
+  "cases": [
+    {
+      "name": "100 maps 160x160 -> 1080x1920 bilinear",
+      "config": {
+        "maps": 100,
+        "size": 160,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 14.389041811227798,
+          "p95_ms": 15.556280128657823,
+          "mean_ms": 14.78283554315567,
+          "min_ms": 13.668209314346313,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 464.6572433412075,
+          "p95_ms": 478.5710884258151,
+          "mean_ms": 466.9786499813199,
+          "min_ms": 458.426870405674,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 439.8729782551527,
+          "p95_ms": 445.91897167265415,
+          "mean_ms": 440.11274483054876,
+          "min_ms": 433.94411727786064,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "100 maps 160x160 -> 1080x1920 nearest",
+      "config": {
+        "maps": 100,
+        "size": 160,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 12.554384768009186,
+          "p95_ms": 13.301186263561249,
+          "mean_ms": 12.636483833193779,
+          "min_ms": 12.039914727210999,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 467.47733280062675,
+          "p95_ms": 484.2279102653265,
+          "mean_ms": 469.11091953516006,
+          "min_ms": 462.20625191926956,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 443.48729588091373,
+          "p95_ms": 464.14120718836784,
+          "mean_ms": 446.1474822834134,
+          "min_ms": 434.0088814496994,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "20 maps 160x160 -> 2160x3840 bilinear",
+      "config": {
+        "maps": 20,
+        "size": 160,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 9.127246215939522,
+          "p95_ms": 9.904123470187189,
+          "mean_ms": 9.230908937752247,
+          "min_ms": 8.540626615285873,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 356.1165798455477,
+          "p95_ms": 364.5913362503052,
+          "mean_ms": 356.9449359551072,
+          "min_ms": 345.42523324489594,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 332.12633058428764,
+          "p95_ms": 341.53816867619753,
+          "mean_ms": 333.31497609615326,
+          "min_ms": 323.37581366300583,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "20 maps 160x160 -> 2160x3840 nearest",
+      "config": {
+        "maps": 20,
+        "size": 160,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 7.85190612077713,
+          "p95_ms": 8.112704567611217,
+          "mean_ms": 7.845843210816383,
+          "min_ms": 7.512975484132767,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 344.4564361125231,
+          "p95_ms": 349.6207585558295,
+          "mean_ms": 345.26494834572077,
+          "min_ms": 340.65980091691017,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 324.9112218618393,
+          "p95_ms": 331.606724858284,
+          "mean_ms": 325.52379108965397,
+          "min_ms": 320.08836790919304,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "300 maps 80x80 -> 1080x1920 bilinear",
+      "config": {
+        "maps": 300,
+        "size": 80,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.56
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 34.18402932584286,
+          "p95_ms": 36.903988383710384,
+          "mean_ms": 34.682570584118366,
+          "min_ms": 33.242836594581604,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 1365.1271555572748,
+          "p95_ms": 1387.5775462016463,
+          "mean_ms": 1368.0816695094109,
+          "min_ms": 1355.5469289422035,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 1287.2230373322964,
+          "p95_ms": 1302.8959050774574,
+          "mean_ms": 1288.7811286374927,
+          "min_ms": 1281.343724578619,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "300 maps 80x80 -> 1080x1920 nearest",
+      "config": {
+        "maps": 300,
+        "size": 80,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 28.005246073007584,
+          "p95_ms": 31.917632557451725,
+          "mean_ms": 28.808199614286423,
+          "min_ms": 27.332790195941925,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 1365.387188270688,
+          "p95_ms": 1390.3199499472976,
+          "mean_ms": 1369.5542993023992,
+          "min_ms": 1355.399340391159,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 1293.9754035323858,
+          "p95_ms": 1314.2506249248981,
+          "mean_ms": 1294.8113061487675,
+          "min_ms": 1282.9519212245941,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796915361.406398,
+      "loadavg": [
+        2.76,
+        3.52,
+        2.75
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796915663.953873,
+      "loadavg": [
+        2.32,
+        2.73,
+        2.62
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

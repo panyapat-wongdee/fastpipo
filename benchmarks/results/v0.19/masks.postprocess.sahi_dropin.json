@@ -1,0 +1,206 @@
+{
+  "benchmark": "masks.postprocess.sahi_dropin",
+  "level": "postprocess",
+  "notes": "FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): about 1.05x, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      40,
+      120
+    ],
+    "warmup": 1,
+    "repeats": 5
+  },
+  "cases": [
+    {
+      "name": "640x640 39 predictions",
+      "config": {
+        "predictions": 39,
+        "shape_hw": [
+          640,
+          640
+        ]
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 16.73712208867073,
+          "p95_ms": 17.59839504957199,
+          "mean_ms": 16.967498511075974,
+          "min_ms": 16.46415889263153,
+          "n": 5,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 17.215050756931305,
+          "p95_ms": 17.674017697572708,
+          "mean_ms": 17.271888256072998,
+          "min_ms": 16.975782811641693,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "640x640 119 predictions",
+      "config": {
+        "predictions": 119,
+        "shape_hw": [
+          640,
+          640
+        ]
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 49.126289784908295,
+          "p95_ms": 50.079308450222015,
+          "mean_ms": 49.171965569257736,
+          "min_ms": 48.1676422059536,
+          "n": 5,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 51.01320147514343,
+          "p95_ms": 51.73095762729645,
+          "mean_ms": 51.10929533839226,
+          "min_ms": 50.23748055100441,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796915352.175452,
+      "loadavg": [
+        3.08,
+        3.61,
+        2.77
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796915361.2817485,
+      "loadavg": [
+        2.76,
+        3.52,
+        2.75
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

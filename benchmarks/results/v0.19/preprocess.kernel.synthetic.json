@@ -1,0 +1,705 @@
+{
+  "benchmark": "preprocess.kernel.synthetic",
+  "level": "kernel",
+  "notes": "The fused pack kernel (pad, channel order, normalize, NCHW in one pass) against the NumPy chain on the same resized image: 10x to 23x for uint8 to float32. cv2.resize is not part of this level. Speed is a by-product.",
+  "mode": "full",
+  "config": {
+    "shapes": [
+      "1080x1920",
+      "2160x3840"
+    ],
+    "batches": [
+      1,
+      8
+    ],
+    "warmup": 5,
+    "repeats": 100,
+    "threads": 1
+  },
+  "cases": [
+    {
+      "name": "letterbox640/1080x1920/b1",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 1,
+        "case": "letterbox640"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain",
+        "kernel_u16_in_f32_out_fastpipo": "kernel_u16_in_f32_out_numpy_chain",
+        "kernel_f32_in_f32_out_fastpipo": "kernel_f32_in_f32_out_numpy_chain",
+        "kernel_u8_in_f16_out_fastpipo": "kernel_u8_in_f16_out_numpy_chain",
+        "kernel_u8_in_i8_quantized_out_fastpipo": "kernel_u8_in_i8_quantized_out_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 0.6922390311956406,
+          "p95_ms": 1.0617496445775032,
+          "mean_ms": 0.7261025160551071,
+          "min_ms": 0.662975013256073,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 12.852611020207405,
+          "p95_ms": 13.496121391654015,
+          "mean_ms": 12.902278453111649,
+          "min_ms": 12.39127293229103,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u16_in_f32_out_fastpipo": {
+          "median_ms": 0.7639210671186447,
+          "p95_ms": 1.1769458651542664,
+          "mean_ms": 0.8025025576353073,
+          "min_ms": 0.7390789687633514,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u16_in_f32_out_numpy_chain": {
+          "median_ms": 12.393813580274582,
+          "p95_ms": 12.964032776653767,
+          "mean_ms": 12.474768124520779,
+          "min_ms": 11.888138949871063,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_f32_in_f32_out_fastpipo": {
+          "median_ms": 0.7557105273008347,
+          "p95_ms": 1.1630037799477577,
+          "mean_ms": 0.7840095832943916,
+          "min_ms": 0.7283799350261688,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_f32_in_f32_out_numpy_chain": {
+          "median_ms": 12.85555399954319,
+          "p95_ms": 13.709801062941551,
+          "mean_ms": 12.915090881288052,
+          "min_ms": 12.327734380960464,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_f16_out_fastpipo": {
+          "median_ms": 0.5509648472070694,
+          "p95_ms": 0.9983252733945847,
+          "mean_ms": 0.5887587368488312,
+          "min_ms": 0.5225203931331635,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_f16_out_numpy_chain": {
+          "median_ms": 16.913412138819695,
+          "p95_ms": 18.23078729212284,
+          "mean_ms": 17.04763773828745,
+          "min_ms": 16.36529341340065,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_i8_quantized_out_fastpipo": {
+          "median_ms": 0.49803219735622406,
+          "p95_ms": 0.6556088104844092,
+          "mean_ms": 0.5124513804912567,
+          "min_ms": 0.46790391206741333,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_i8_quantized_out_numpy_chain": {
+          "median_ms": 14.209281653165817,
+          "p95_ms": 14.852372370660305,
+          "mean_ms": 14.209997057914734,
+          "min_ms": 13.633031398057938,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "shorter800_max1333/1080x1920/b1",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 1,
+        "case": "shorter800_max1333"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 2.0050499588251114,
+          "p95_ms": 2.181691862642765,
+          "mean_ms": 2.021557092666626,
+          "min_ms": 1.906421035528183,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 34.71314534544945,
+          "p95_ms": 36.910597048699856,
+          "mean_ms": 34.966875836253166,
+          "min_ms": 33.693354576826096,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "resizecrop256_224/1080x1920/b1",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 1,
+        "case": "resizecrop256_224"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 0.16801804304122925,
+          "p95_ms": 0.18709786236286163,
+          "mean_ms": 0.17196811735630035,
+          "min_ms": 0.16175955533981323,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 1.7332136631011963,
+          "p95_ms": 1.8870973959565163,
+          "mean_ms": 1.7412956058979034,
+          "min_ms": 1.6231611371040344,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "letterbox640/1080x1920/b8",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 8,
+        "case": "letterbox640"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 5.108421668410301,
+          "p95_ms": 5.355054140090942,
+          "mean_ms": 5.13157844543457,
+          "min_ms": 4.928067326545715,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 102.37155668437481,
+          "p95_ms": 105.90186379849911,
+          "mean_ms": 102.69878461956978,
+          "min_ms": 100.6847396492958,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "shorter800_max1333/1080x1920/b8",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 8,
+        "case": "shorter800_max1333"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 15.991205349564552,
+          "p95_ms": 16.825238056480885,
+          "mean_ms": 16.08871977776289,
+          "min_ms": 15.33035933971405,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 312.30252236127853,
+          "p95_ms": 373.15013222396374,
+          "mean_ms": 330.2698251977563,
+          "min_ms": 304.9859628081322,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "resizecrop256_224/1080x1920/b8",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "batch": 8,
+        "case": "resizecrop256_224"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 1.0357014834880829,
+          "p95_ms": 1.0886793956160545,
+          "mean_ms": 1.0429562255740166,
+          "min_ms": 0.99964439868927,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 13.397332280874252,
+          "p95_ms": 14.60014432668686,
+          "mean_ms": 13.580307252705097,
+          "min_ms": 13.023260980844498,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "letterbox640/2160x3840/b1",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 1,
+        "case": "letterbox640"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain",
+        "kernel_u16_in_f32_out_fastpipo": "kernel_u16_in_f32_out_numpy_chain",
+        "kernel_f32_in_f32_out_fastpipo": "kernel_f32_in_f32_out_numpy_chain",
+        "kernel_u8_in_f16_out_fastpipo": "kernel_u8_in_f16_out_numpy_chain",
+        "kernel_u8_in_i8_quantized_out_fastpipo": "kernel_u8_in_i8_quantized_out_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 0.6870180368423462,
+          "p95_ms": 0.8950233459472656,
+          "mean_ms": 0.7100805267691612,
+          "min_ms": 0.6556510925292969,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 12.922683730721474,
+          "p95_ms": 13.52626085281372,
+          "mean_ms": 12.984029427170753,
+          "min_ms": 12.376956641674042,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u16_in_f32_out_fastpipo": {
+          "median_ms": 0.7690060883760452,
+          "p95_ms": 1.2714764103293419,
+          "mean_ms": 0.8053535968065262,
+          "min_ms": 0.7394216954708099,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u16_in_f32_out_numpy_chain": {
+          "median_ms": 12.438995763659477,
+          "p95_ms": 12.94785626232624,
+          "mean_ms": 12.470925226807594,
+          "min_ms": 11.938299983739853,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_f32_in_f32_out_fastpipo": {
+          "median_ms": 0.7457230240106583,
+          "p95_ms": 1.176065020263195,
+          "mean_ms": 0.7905606925487518,
+          "min_ms": 0.7236897945404053,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_f32_in_f32_out_numpy_chain": {
+          "median_ms": 12.584136798977852,
+          "p95_ms": 13.316217996180058,
+          "mean_ms": 12.805855423212051,
+          "min_ms": 12.061186134815216,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_f16_out_fastpipo": {
+          "median_ms": 0.5433093756437302,
+          "p95_ms": 0.9861011058092116,
+          "mean_ms": 0.5834492668509483,
+          "min_ms": 0.5209743976593018,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_f16_out_numpy_chain": {
+          "median_ms": 17.163868993520737,
+          "p95_ms": 17.854273319244385,
+          "mean_ms": 17.24143836647272,
+          "min_ms": 16.49624854326248,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_i8_quantized_out_fastpipo": {
+          "median_ms": 0.4895739257335663,
+          "p95_ms": 0.6758151575922965,
+          "mean_ms": 0.5096271634101868,
+          "min_ms": 0.4662349820137024,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_u8_in_i8_quantized_out_numpy_chain": {
+          "median_ms": 14.278382062911987,
+          "p95_ms": 14.907469972968102,
+          "mean_ms": 14.293768554925919,
+          "min_ms": 13.697918504476547,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "shorter800_max1333/2160x3840/b1",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 1,
+        "case": "shorter800_max1333"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 1.990215852856636,
+          "p95_ms": 2.1014539524912834,
+          "mean_ms": 2.0026248693466187,
+          "min_ms": 1.8890947103500366,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 34.28521379828453,
+          "p95_ms": 35.98849102854729,
+          "mean_ms": 34.48316376656294,
+          "min_ms": 33.19527581334114,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "resizecrop256_224/2160x3840/b1",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 1,
+        "case": "resizecrop256_224"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 0.16813352704048157,
+          "p95_ms": 0.19094180315732956,
+          "mean_ms": 0.17210964113473892,
+          "min_ms": 0.16123056411743164,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 1.700378954410553,
+          "p95_ms": 1.8047379329800606,
+          "mean_ms": 1.7078174278140068,
+          "min_ms": 1.6132481396198273,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "letterbox640/2160x3840/b8",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 8,
+        "case": "letterbox640"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 5.081307142972946,
+          "p95_ms": 5.249203555285931,
+          "mean_ms": 5.1228514686226845,
+          "min_ms": 4.930809140205383,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 102.08810307085514,
+          "p95_ms": 104.27162442356348,
+          "mean_ms": 102.29111671447754,
+          "min_ms": 100.56492313742638,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "shorter800_max1333/2160x3840/b8",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 8,
+        "case": "shorter800_max1333"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 15.972645953297615,
+          "p95_ms": 16.6631069034338,
+          "mean_ms": 16.051972210407257,
+          "min_ms": 15.396185219287872,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 312.6381654292345,
+          "p95_ms": 378.5117316991091,
+          "mean_ms": 332.4383258447051,
+          "min_ms": 306.5267354249954,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "resizecrop256_224/2160x3840/b8",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "batch": 8,
+        "case": "resizecrop256_224"
+      },
+      "repeats": 100,
+      "warmup": 5,
+      "pairs": {
+        "kernel_fastpipo": "kernel_numpy_chain"
+      },
+      "check": "equal",
+      "stats": {
+        "kernel_fastpipo": {
+          "median_ms": 1.0304469615221024,
+          "p95_ms": 1.0897381231188774,
+          "mean_ms": 1.039411686360836,
+          "min_ms": 0.9994879364967346,
+          "n": 100,
+          "noisy": false
+        },
+        "kernel_numpy_chain": {
+          "median_ms": 13.443823903799057,
+          "p95_ms": 13.852477259933949,
+          "mean_ms": 13.508625030517578,
+          "min_ms": 13.023249804973602,
+          "n": 100,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796924046.401991,
+      "loadavg": [
+        1.87,
+        1.85,
+        1.9
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796925376.39498,
+      "loadavg": [
+        1.99,
+        2.09,
+        2.04
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

@@ -1,0 +1,407 @@
+{
+  "mode": "full",
+  "device": "cuda:0",
+  "cli_params": {},
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "os": "Linux",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.39,
+      1.81,
+      1.92
+    ],
+    "libs": {
+      "sahi": "0.14.2",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.231",
+      "supervision": "0.33.1",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.19.0"
+    },
+    "fastpipo_version": "0.19.0",
+    "git_commit": "768a359",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 1,
+    "cuda_visible_devices": "0",
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      1.39,
+      1.81,
+      1.92
+    ]
+  },
+  "started": 1796907020.0968971,
+  "finished": 1796927678.7021542,
+  "benchmarks": [
+    {
+      "name": "fusion.hbb.e2e.slicer",
+      "level": "end_to_end",
+      "cases": 8,
+      "ok": true
+    },
+    {
+      "name": "fusion.hbb.e2e.tta",
+      "level": "end_to_end",
+      "cases": 16,
+      "ok": true
+    },
+    {
+      "name": "fusion.hbb.kernel.synthetic",
+      "level": "kernel",
+      "cases": 10,
+      "ok": true
+    },
+    {
+      "name": "fusion.hbb.postprocess.ensemble_boxes",
+      "level": "postprocess",
+      "cases": 48,
+      "ok": true
+    },
+    {
+      "name": "fusion.hbb.postprocess.supervision",
+      "level": "postprocess",
+      "cases": 30,
+      "ok": true
+    },
+    {
+      "name": "fusion.nd.e2e.luna16",
+      "level": "end_to_end",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "fusion.nd.e2e.thumos14",
+      "level": "end_to_end",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "fusion.nd.kernel.wbf",
+      "level": "kernel",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "fusion.nd.postprocess.wbf",
+      "level": "postprocess",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.e2e.slicer",
+      "level": "end_to_end",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.e2e.tta",
+      "level": "end_to_end",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.kernel.soft_nms",
+      "level": "kernel",
+      "cases": 3,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.postprocess.soft_nms",
+      "level": "postprocess",
+      "cases": 3,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.postprocess.wbf",
+      "level": "postprocess",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "keypoints.seam.synthetic",
+      "level": "postprocess",
+      "cases": 2,
+      "ok": true
+    },
+    {
+      "name": "masks.e2e.inference_slicer",
+      "level": "end_to_end",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "masks.postprocess.sahi_dropin",
+      "level": "postprocess",
+      "cases": 2,
+      "ok": true
+    },
+    {
+      "name": "masks.window.synthetic",
+      "level": "kernel",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "merge.greedy_nmm_kernel.real",
+      "level": "kernel",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "merge.greedy_nmm_kernel.synthetic",
+      "level": "kernel",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "merge.greedy_nmm_postprocess.real",
+      "level": "postprocess",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "merge.greedy_nmm_postprocess.synthetic",
+      "level": "postprocess",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "merge.nms_kernel.real",
+      "level": "kernel",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "merge.nms_kernel.synthetic",
+      "level": "kernel",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "merge.nms_postprocess.real",
+      "level": "postprocess",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "merge.nms_postprocess.synthetic",
+      "level": "postprocess",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "obb.e2e.dota",
+      "level": "end_to_end",
+      "cases": 17,
+      "ok": true
+    },
+    {
+      "name": "obb.kernel.dota",
+      "level": "kernel",
+      "cases": 17,
+      "ok": true
+    },
+    {
+      "name": "obb.postprocess.dota",
+      "level": "postprocess",
+      "cases": 17,
+      "ok": true
+    },
+    {
+      "name": "preprocess.full.synthetic",
+      "level": "postprocess",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "preprocess.kernel.synthetic",
+      "level": "kernel",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "tiling.inference_slicer.supervision",
+      "level": "end_to_end",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "tiling.sliced_sahi.imgsz1280_bs1",
+      "level": "end_to_end",
+      "cases": 2,
+      "ok": true
+    },
+    {
+      "name": "tiling.sliced_sahi.imgsz640_bs8",
+      "level": "end_to_end",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "tiling.tile_grid_crop.synthetic",
+      "level": "postprocess",
+      "cases": 3,
+      "ok": true
+    },
+    {
+      "name": "top_down.full.synthetic",
+      "level": "postprocess",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "top_down.kernel.synthetic",
+      "level": "kernel",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "ultralytics.e2e.mosaic",
+      "level": "end_to_end",
+      "cases": 2,
+      "ok": true
+    },
+    {
+      "name": "ultralytics.kernel.synthetic",
+      "level": "kernel",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "ultralytics.postprocess.synthetic",
+      "level": "postprocess",
+      "cases": 16,
+      "ok": true
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "inputs": [
+    {
+      "id": "visdrone-det-val",
+      "sha256": "abeea063037e5d20398837deb11084e652402a34ddf4f207bdf541a6f2a35ef9"
+    },
+    {
+      "id": "visdrone-yolo26n",
+      "sha256": "22bce564cd5ea10b21ba81b33c71230ad1c99a7a89718e1d5f902004b6264f1f"
+    },
+    {
+      "id": "visdrone-val-ranking",
+      "sha256": null
+    },
+    {
+      "id": "monai-lung-nodule-bundle",
+      "sha256": "b5e79231466adae93a6fe8e8594029e9add142914e223b879aa0343bb2402d01"
+    },
+    {
+      "id": "luna16-fold0-val",
+      "sha256": null
+    },
+    {
+      "id": "luna16-datasplit",
+      "sha256": "0b7cfeae77cffdf02dad4fe194f5a23895390e6b0ae29c66df04f17730329a68"
+    },
+    {
+      "id": "luna16-ranking",
+      "sha256": null
+    },
+    {
+      "id": "actionformer",
+      "sha256": "61ea7eb9308a568b0cf45e3804830836e30061de"
+    },
+    {
+      "id": "thumos14-i3d-features",
+      "sha256": "97fd1147641c5fde4454bd8db7fc556f72d649d45cd859ecf47cda3877640b97"
+    },
+    {
+      "id": "thumos14-actionformer-checkpoint",
+      "sha256": "e028f7e487713d0c68f0515ba9bdafda0ed05fc1271b9999ea995652b034c929"
+    },
+    {
+      "id": "dota-captures",
+      "sha256": null
+    },
+    {
+      "id": "dota-v1",
+      "sha256": "59e84c52a8e7ee0ba89ee0679dc2a95833d6a11d0debba20ca01cbb11d58b816"
+    },
+    {
+      "id": "yolo26n-obb",
+      "sha256": "6f51c78197aacda4a33be77294065a9001675fb893f56227a179731b53dbd2b0"
+    },
+    {
+      "id": "yolov8m-seg",
+      "sha256": "51fa7e5ef385efa6d5b1d8e31b73399be6ed5d7ca71bda4bd4b2794bb445c4f4"
+    },
+    {
+      "id": "visdrone-captures",
+      "sha256": null
+    },
+    {
+      "id": "dota8",
+      "sha256": "6f901955660fc5c613a0389f44240db359f07741effb48afc99d17155ee3e7ec"
+    },
+    {
+      "id": "visdrone-mosaic-2x2",
+      "sha256": null
+    },
+    {
+      "id": "visdrone-mosaic-4x4",
+      "sha256": null
+    },
+    {
+      "id": "rtmlib-wheel",
+      "sha256": "ba932b25f7d264d7ec4837545c5e7c392001f48b53e22e514cb1497882389eaa"
+    }
+  ],
+  "updates": [
+    {
+      "names": [
+        "ultralytics.e2e.mosaic",
+        "ultralytics.kernel.synthetic",
+        "ultralytics.postprocess.synthetic"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796929873.904739,
+      "finished": 1796930043.4746363,
+      "git_commit": "d983942",
+      "git_dirty": false,
+      "fastpipo_version": "0.19.0",
+      "loadavg_end": [
+        2.43,
+        1.71,
+        1.19
+      ]
+    },
+    {
+      "names": [
+        "ultralytics.kernel.synthetic"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796930506.6694157,
+      "finished": 1796930513.0816638,
+      "git_commit": "d983942",
+      "git_dirty": false,
+      "fastpipo_version": "0.19.0",
+      "loadavg_end": [
+        0.96,
+        1.02,
+        1.03
+      ]
+    }
+  ]
+}

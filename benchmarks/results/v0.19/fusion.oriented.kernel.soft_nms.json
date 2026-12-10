@@ -1,0 +1,231 @@
+{
+  "benchmark": "fusion.oriented.kernel.soft_nms",
+  "level": "kernel",
+  "notes": "The oriented soft-NMS core (pair search plus decay sum) against supervision's oriented IoU matrix plus decay.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "soft_sizes": [
+      500,
+      1000,
+      3000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "500",
+      "config": {
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 285.8324870467186,
+          "p95_ms": 286.94137558341026,
+          "mean_ms": 284.99334407123655,
+          "min_ms": 279.74168583750725,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 0.5810260772705078,
+          "p95_ms": 0.6299018859863281,
+          "mean_ms": 0.5913837389512495,
+          "min_ms": 0.5510374903678894,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1000",
+      "config": {
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 701.3052776455879,
+          "p95_ms": 707.4503842741251,
+          "mean_ms": 700.8540803058581,
+          "min_ms": 694.7464793920517,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 1.1183097958564758,
+          "p95_ms": 1.15889310836792,
+          "mean_ms": 1.114223829724572,
+          "min_ms": 1.0614953935146332,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3000",
+      "config": {
+        "boxes": 3000
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 3229.6268083155155,
+          "p95_ms": 3240.9973457455635,
+          "mean_ms": 3230.1838651299477,
+          "min_ms": 3214.569538831711,
+          "n": 5,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 3.8341470062732697,
+          "p95_ms": 4.040878266096115,
+          "mean_ms": 3.884640336036682,
+          "min_ms": 3.7411339581012726,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796914764.6985993,
+      "loadavg": [
+        2.07,
+        2.0,
+        2.07
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796914822.7662725,
+      "loadavg": [
+        1.42,
+        1.83,
+        2.0
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "busy": []
+  }
+}

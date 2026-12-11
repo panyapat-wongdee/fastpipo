@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import functools
+
 from . import _types
 
 import numpy as np
@@ -139,6 +141,87 @@ def nms(
     ).keep
 
 
+def _last_names(preds, ids):
+    """``{id: name}`` of the last prediction with each id in ``ids`` (what ``{p.category.id: p.category.name for p in
+    preds}`` gives for them), scanning from the end and stopping once every id is found."""
+    names: dict = {}
+    for p in reversed(preds):
+        cat = p.category
+        if cat.id in ids and cat.id not in names:
+            names[cat.id] = cat.name
+            if len(names) == len(ids):
+                break
+    return names
+
+
+def _construct_prediction(box, category_id, category_name, score, shift_amount):
+    from sahi.prediction import ObjectPrediction
+
+    return ObjectPrediction(bbox=box, category_id=category_id, category_name=category_name, score=score,
+                            shift_amount=list(shift_amount), full_shape=None)
+
+
+def _fast_prediction_factory():
+    """An ``ObjectPrediction`` built field by field, as ``ObjectPrediction(bbox, category_id, category_name, score,
+    shift_amount, full_shape=None)`` sets them for a merged box (no mask; non-negative boxes, as merged boxes of valid
+    predictions are): the score wrapper, ``mask=None``, the bounding box after the constructor's clamp, the category
+    (its name, or ``str(id)`` when empty) and ``merged=None``. About half the cost of the constructor."""
+    from sahi.annotation import BoundingBox, Category
+    from sahi.prediction import ObjectPrediction, PredictionScore
+
+    new = object.__new__
+    categories: dict = {}
+
+    def make(box, category_id, category_name, score, shift_amount):
+        sc = new(PredictionScore)
+        sc.value = score
+        # max(v, 0) as the constructor computes it (it returns v unless 0 > v, so -0.0 and NaN stay)
+        xmin = 0 if 0 > box[0] else box[0]
+        ymin = 0 if 0 > box[1] else box[1]
+        bb = new(BoundingBox)  # frozen dataclasses keep their fields in __dict__
+        d = bb.__dict__
+        d["box"] = [xmin, ymin, max(box[2], xmin), max(box[3], ymin)]
+        d["shift_amount"] = (int(shift_amount[0]), int(shift_amount[1]))
+        cat = categories.get(category_id)
+        if cat is None or cat.name != (category_name if category_name else str(category_id)):
+            cat = new(Category)
+            d = cat.__dict__
+            d["id"] = category_id
+            d["name"] = category_name if category_name else str(category_id)
+            categories[category_id] = cat  # frozen: rows of one call can share it
+        obj = new(ObjectPrediction)
+        obj.__dict__ = {"score": sc, "mask": None, "bbox": bb, "category": cat, "merged": None}
+        return obj
+
+    return make
+
+
+def _same_prediction(a, b) -> bool:
+    """Field-by-field equality of two predictions (type, attribute names and order, and every value)."""
+    if type(a) is not type(b) or list(vars(a)) != list(vars(b)):
+        return False
+    for name in vars(a):
+        x, y = getattr(a, name), getattr(b, name)
+        if hasattr(x, "__dict__") or hasattr(y, "__dict__"):
+            if type(x) is not type(y) or vars(x) != vars(y) or list(vars(x)) != list(vars(y)):
+                return False
+        elif x != y or type(x) is not type(y):
+            return False
+    return True
+
+
+@functools.lru_cache(maxsize=None)
+def _prediction_factory():
+    """The fast factory when it builds what the installed SAHI's constructor builds (checked once on sample values),
+    else the constructor."""
+    fast = _fast_prediction_factory()
+    samples = [([1.5, 2.25, 30.0, 40.5], 3, "car", 0.75, (16, 32)), ([0.0, 0.0, 1.0, 1.0], 0, "", 0.5, (0, 0)),
+               ([5.0, 6.0, 5.0, 6.0], 7, None, 0.1, (1, 2)), ([-0.0, 0.0, 2.0, 3.0], 1, "a", 0.2, [3.0, 4.0])]
+    if all(_same_prediction(fast(*v), _construct_prediction(*v)) for v in samples):
+        return fast
+    return _construct_prediction
+
+
 class _FastPostprocess:
     """Shared body of the SAHI postprocess classes (boxes and masks).
 
@@ -165,7 +248,13 @@ class _FastPostprocess:
             return preds
         # SAHI's postprocess array is the float32 rounding of bbox.to_xyxy() (the stored, unshifted
         # box), score and category id; its phase 2 then uses the float64 originals.
-        arr64 = np.array([(*p.bbox.box, p.score.value, p.category.id) for p in preds], dtype=np.float64)
+        flat: list = []  # one flat list converts faster than a list of rows (same float64 values)
+        extend, append = flat.extend, flat.append
+        for p in preds:
+            extend(p.bbox.box)
+            append(p.score.value)
+            append(p.category.id)
+        arr64 = np.array(flat, dtype=np.float64).reshape(-1, 6)
         return self._merge(preds, arr64.astype(np.float32), arr64)
 
     def _merge(self, preds, arr, arr64):
@@ -199,28 +288,16 @@ class _FastMergePostprocess(_FastPostprocess):
         if any(p.mask is not None for p in preds):
             return self._merge_with_masks(preds, r, keep)
 
-        from sahi.prediction import ObjectPrediction
-
-        name_of = {p.category.id: p.category.name for p in preds}
         boxes = r.boxes.tolist()
         scores = r.scores.tolist()
         classes = r.class_ids.tolist()
-        out = []
-        for t, k in enumerate(keep):
-            if has_merge[t]:
-                keeper = preds[k]
-                out.append(
-                    ObjectPrediction(
-                        bbox=boxes[t],
-                        category_id=classes[t],
-                        category_name=name_of.get(classes[t]),
-                        score=scores[t],
-                        shift_amount=list(keeper.bbox.shift_amount),
-                        full_shape=None,
-                    )
-                )
-            else:
-                out.append(preds[k])
+        merged_rows = np.flatnonzero(has_merge).tolist()
+        name_of = _last_names(preds, {classes[t] for t in merged_rows})
+        make = _prediction_factory()
+        out = [preds[k] for k in keep]
+        for t in merged_rows:
+            c = classes[t]
+            out[t] = make(boxes[t], c, name_of.get(c), scores[t], preds[keep[t]].bbox.shift_amount)
         return out
 
 

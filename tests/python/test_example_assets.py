@@ -83,3 +83,34 @@ def test_assets_table_complete(assets):
         assert a.license.strip() and a.credit.strip(), name
         assert a.filename and "/" not in a.filename and "\\" not in a.filename, name
     assert len({a.filename for a in assets.ASSETS.values()}) == len(assets.ASSETS)
+
+
+def test_a_cut_download_names_the_asset_and_leaves_nothing(assets, tmp_path, monkeypatch):
+    import http.client
+
+    _local(assets, tmp_path, monkeypatch)
+
+    def cut(url, out, attempts=4):
+        out.write(b"pix")
+        raise http.client.IncompleteRead(b"pix", 3)
+
+    monkeypatch.setattr(assets, "_download", cut)
+    with pytest.raises(RuntimeError, match="toy"):
+        assets.fetch("toy")
+    assert list(assets.cache_dir().iterdir()) == []
+
+
+def test_a_corrupt_cached_file_is_removed_even_when_the_download_fails(assets, tmp_path, monkeypatch):
+    import urllib.error
+
+    _local(assets, tmp_path, monkeypatch)
+    assets.cache_dir().mkdir(parents=True)
+    (assets.cache_dir() / "img.jpg").write_bytes(b"truncated")
+
+    def offline(url, out, attempts=4):
+        raise urllib.error.URLError("offline")
+
+    monkeypatch.setattr(assets, "_download", offline)
+    with pytest.raises(RuntimeError, match="toy"):
+        assets.fetch("toy")
+    assert list(assets.cache_dir().iterdir()) == []

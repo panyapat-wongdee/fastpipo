@@ -10,6 +10,7 @@ The cache is ``$FASTPIPO_EXAMPLES_CACHE``, else ``%LOCALAPPDATA%\\fastpipo-examp
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import sys
 import tempfile
@@ -126,14 +127,19 @@ def fetch(name: str) -> Path:
     asset = ASSETS[name]
     directory = cache_dir()
     target = directory / asset.filename
-    if target.is_file() and _sha256(target) == asset.sha256:
-        return target
+    if target.is_file():
+        if _sha256(target) == asset.sha256:
+            return target
+        target.unlink()  # a corrupt or outdated copy never stays behind, even if the download below fails
     directory.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{asset.filename}.", suffix=".part", dir=directory)
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "wb") as out:
-            _download(asset.url, out)
+        try:
+            with os.fdopen(fd, "wb") as out:
+                _download(asset.url, out)
+        except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSError
+            raise RuntimeError(f"example asset {name!r} ({asset.url}) could not be downloaded: {exc!r}") from exc
         actual = _sha256(tmp)
         if actual != asset.sha256:
             raise RuntimeError(f"example asset {name!r} ({asset.url}) has sha256 {actual}, expected {asset.sha256}; "

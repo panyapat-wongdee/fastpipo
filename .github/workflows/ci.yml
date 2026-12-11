@@ -69,6 +69,11 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Golden tests at 4 threads (an explicit count above the runner default, so every parallel section uses the pool)
+        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        env:
+          FASTPIPO_NUM_THREADS: "4"
+        run: python -m pytest tests/python/golden tests/python/test_thread_equality.py -q -p no:cacheprovider
       - name: Benchmark suite (smoke run of the CPU benchmarks, generated files up to date)
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         run: |
@@ -367,6 +372,10 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
         run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+      - name: Golden tests at 4 threads
+        env:
+          FASTPIPO_NUM_THREADS: "4"
+        run: python -m pytest tests/python/golden -q -p no:cacheprovider
 
   golden-legacy:
     name: golden tests on the legacy references (py3.12, CPU)

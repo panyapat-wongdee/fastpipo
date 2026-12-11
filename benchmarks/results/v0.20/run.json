@@ -1,0 +1,286 @@
+{
+  "mode": "full",
+  "device": "cuda:0",
+  "cli_params": {},
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-5.4.0-216-generic-x86_64-with-glibc2.31",
+    "os": "Linux",
+    "cpu": "Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz",
+    "logical_cpus": 64,
+    "loadavg": [
+      1.96,
+      2.0,
+      2.13
+    ],
+    "libs": {
+      "sahi": "0.14.2",
+      "numba": "0.68.1",
+      "numpy": "2.5.4",
+      "torch": "2.11.0+cu126",
+      "torchvision": "0.26.0+cu126",
+      "ultralytics": "8.4.231",
+      "supervision": "0.33.1",
+      "shapely": "2.2.0",
+      "powerboxes": "0.3.1",
+      "fastpipo": "0.20.0"
+    },
+    "fastpipo_version": "0.20.0",
+    "git_commit": "38a25c1",
+    "git_dirty": false,
+    "numba_threads": 64,
+    "torch_threads": 32,
+    "cuda_visible_devices": "0",
+    "gpu": "Quadro RTX 8000",
+    "loadavg_end": [
+      1.96,
+      2.0,
+      2.13
+    ]
+  },
+  "started": 1796977920.3694887,
+  "finished": 1796980925.3603652,
+  "benchmarks": [
+    {
+      "name": "fusion.oriented.e2e.tta",
+      "level": "end_to_end",
+      "cases": 12,
+      "ok": true
+    },
+    {
+      "name": "fusion.oriented.postprocess.wbf",
+      "level": "postprocess",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "masks.e2e.inference_slicer",
+      "level": "end_to_end",
+      "cases": 6,
+      "ok": true
+    },
+    {
+      "name": "merge.greedy_nmm_postprocess.real",
+      "level": "postprocess",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "merge.nms_kernel.real",
+      "level": "kernel",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "overhead.call.synthetic",
+      "level": "postprocess",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "tiling.sliced_sahi.imgsz1280_bs1",
+      "level": "end_to_end",
+      "cases": 2,
+      "ok": true
+    },
+    {
+      "name": "tiling.sliced_sahi.imgsz640_bs8",
+      "level": "end_to_end",
+      "cases": 5,
+      "ok": true
+    },
+    {
+      "name": "tiling.tile_grid_crop.synthetic",
+      "level": "postprocess",
+      "cases": 3,
+      "ok": true
+    },
+    {
+      "name": "top_down.full.synthetic",
+      "level": "postprocess",
+      "cases": 20,
+      "ok": true
+    },
+    {
+      "name": "top_down.kernel.synthetic",
+      "level": "kernel",
+      "cases": 6,
+      "ok": true
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "inputs": [
+    {
+      "id": "dota-captures",
+      "sha256": null
+    },
+    {
+      "id": "dota-v1",
+      "sha256": "59e84c52a8e7ee0ba89ee0679dc2a95833d6a11d0debba20ca01cbb11d58b816"
+    },
+    {
+      "id": "yolo26n-obb",
+      "sha256": "6f51c78197aacda4a33be77294065a9001675fb893f56227a179731b53dbd2b0"
+    },
+    {
+      "id": "yolov8m-seg",
+      "sha256": "51fa7e5ef385efa6d5b1d8e31b73399be6ed5d7ca71bda4bd4b2794bb445c4f4"
+    },
+    {
+      "id": "visdrone-captures",
+      "sha256": null
+    },
+    {
+      "id": "visdrone-det-val",
+      "sha256": "abeea063037e5d20398837deb11084e652402a34ddf4f207bdf541a6f2a35ef9"
+    },
+    {
+      "id": "visdrone-yolo26n",
+      "sha256": "22bce564cd5ea10b21ba81b33c71230ad1c99a7a89718e1d5f902004b6264f1f"
+    },
+    {
+      "id": "visdrone-mosaic-2x2",
+      "sha256": null
+    },
+    {
+      "id": "visdrone-mosaic-4x4",
+      "sha256": null
+    },
+    {
+      "id": "rtmlib-wheel",
+      "sha256": "ba932b25f7d264d7ec4837545c5e7c392001f48b53e22e514cb1497882389eaa"
+    }
+  ],
+  "updates": [
+    {
+      "names": [
+        "masks.e2e.inference_slicer",
+        "merge.greedy_nmm_postprocess.real"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796980975.2656474,
+      "finished": 1796981391.0199034,
+      "git_commit": "38a25c1",
+      "git_dirty": false,
+      "fastpipo_version": "0.20.0",
+      "loadavg_end": [
+        2.44,
+        4.27,
+        3.35
+      ],
+      "python": "3.12.16",
+      "libs": {
+        "sahi": "0.14.2",
+        "numba": "0.68.1",
+        "numpy": "2.5.4",
+        "torch": "2.11.0+cu126",
+        "torchvision": "0.26.0+cu126",
+        "ultralytics": "8.4.231",
+        "supervision": "0.33.1",
+        "shapely": "2.2.0",
+        "powerboxes": "0.3.1",
+        "fastpipo": "0.20.0"
+      }
+    },
+    {
+      "names": [
+        "merge.greedy_nmm_postprocess.real"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796981616.435666,
+      "finished": 1796981755.8545213,
+      "git_commit": "38a25c1",
+      "git_dirty": false,
+      "fastpipo_version": "0.20.0",
+      "loadavg_end": [
+        1.92,
+        2.25,
+        2.67
+      ],
+      "python": "3.12.16",
+      "libs": {
+        "sahi": "0.14.2",
+        "numba": "0.68.1",
+        "numpy": "2.5.4",
+        "torch": "2.11.0+cu126",
+        "torchvision": "0.26.0+cu126",
+        "ultralytics": "8.4.231",
+        "supervision": "0.33.1",
+        "shapely": "2.2.0",
+        "powerboxes": "0.3.1",
+        "fastpipo": "0.20.0"
+      }
+    },
+    {
+      "names": [
+        "masks.e2e.inference_slicer"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796982034.4253433,
+      "finished": 1796982288.763283,
+      "git_commit": "38a25c1",
+      "git_dirty": false,
+      "fastpipo_version": "0.20.0",
+      "loadavg_end": [
+        4.91,
+        5.07,
+        3.69
+      ],
+      "python": "3.12.16",
+      "libs": {
+        "sahi": "0.14.2",
+        "numba": "0.68.1",
+        "numpy": "2.5.4",
+        "torch": "2.11.0+cu126",
+        "torchvision": "0.26.0+cu126",
+        "ultralytics": "8.4.231",
+        "supervision": "0.33.1",
+        "shapely": "2.2.0",
+        "powerboxes": "0.3.1",
+        "fastpipo": "0.20.0"
+      }
+    },
+    {
+      "names": [
+        "masks.e2e.inference_slicer"
+      ],
+      "skipped": [],
+      "errors": [],
+      "device": "cuda:0",
+      "cli_params": {},
+      "started": 1796982569.225761,
+      "finished": 1796982821.2633042,
+      "git_commit": "38a25c1",
+      "git_dirty": false,
+      "fastpipo_version": "0.20.0",
+      "loadavg_end": [
+        7.23,
+        4.8,
+        3.8
+      ],
+      "python": "3.12.16",
+      "libs": {
+        "sahi": "0.14.2",
+        "numba": "0.68.1",
+        "numpy": "2.5.4",
+        "torch": "2.11.0+cu126",
+        "torchvision": "0.26.0+cu126",
+        "ultralytics": "8.4.231",
+        "supervision": "0.33.1",
+        "shapely": "2.2.0",
+        "powerboxes": "0.3.1",
+        "fastpipo": "0.20.0"
+      }
+    }
+  ]
+}

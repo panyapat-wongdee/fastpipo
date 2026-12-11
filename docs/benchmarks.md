@@ -12,6 +12,392 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 (needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
 
 
+## Run `v0.20`
+
+- machine: Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz, 64 logical CPUs, GPU Quadro RTX 8000, Linux-5.4.0-216-generic-x86_64-with-glibc2.31, Python 3.12.16
+- FastPiPo 0.20.0 (commit 38a25c1); mode `full`, device `cuda:0`
+- libraries: fastpipo 0.20.0, numba 0.68.1, numpy 2.5.4, powerboxes 0.3.1, sahi 0.14.2, shapely 2.2.0, supervision 0.33.1, torch 2.11.0+cu126, torchvision 0.26.0+cu126, ultralytics 8.4.231
+- threads: numba 64, torch 32; load average 2.0 at the start, 2.0 at the end
+- inputs: `dota-captures` (?), `dota-v1` (59e84c52a8e7), `yolo26n-obb` (6f51c78197aa), `yolov8m-seg` (51fa7e5ef385), `visdrone-captures` (?), `visdrone-det-val` (abeea063037e), `visdrone-yolo26n` (22bce564cd5e), `visdrone-mosaic-2x2` (?), `visdrone-mosaic-4x4` (?), `rtmlib-wheel` (ba932b25f7d2)
+- rerun: `masks.e2e.inference_slicer`, `merge.greedy_nmm_postprocess.real` at 2026-12-11 09:22 UTC (commit 38a25c1)
+- rerun: `merge.greedy_nmm_postprocess.real` at 2026-12-11 09:33 UTC (commit 38a25c1)
+- rerun: `masks.e2e.inference_slicer` at 2026-12-11 09:40 UTC (commit 38a25c1)
+- rerun: `masks.e2e.inference_slicer` at 2026-12-11 09:49 UTC (commit 38a25c1)
+
+### fusion.oriented.e2e.tta (end to end)
+
+Load average 1.3 → 2.0; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+Three-pass test-time augmentation with yolo26n-obb on the densest DOTA-v1.0 validation images, fused as rotated boxes and as quadrangles with the drop-in against ensemble-boxes. The gain is large where the image has thousands of boxes and close to none where whole-image inference finds few (276 boxes on one large image). Inference is the floor; tta_post_* rows are the fusion alone.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| P0897 | equal | `tta_infer` | 166 (173) |  |
+|  |  | `tta_ref_rotated` | 904 (921) |  |
+|  |  | `tta_fpp_rotated` | 189 (193) | 4.8× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 2.25e+03 (2.3e+03) |  |
+|  |  | `tta_fpp_quadrangle` | 181 (185) | 12.4× vs `tta_ref_quadrangle` |
+| P0897:fusion_only | unchecked | `tta_post_ref_rotated` | 739 (741) |  |
+|  |  | `tta_post_fpp_rotated` | 22 (22.4) | 33.6× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 2.08e+03 (2.08e+03) |  |
+|  |  | `tta_post_fpp_quadrangle` | 14.6 (15) | 142.2× vs `tta_post_ref_quadrangle` |
+| P1478 | equal | `tta_infer` | 168 (184) |  |
+|  |  | `tta_ref_rotated` | 866 (897) |  |
+|  |  | `tta_fpp_rotated` | 191 (195) | 4.5× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 1.96e+03 (1.97e+03) |  |
+|  |  | `tta_fpp_quadrangle` | 183 (187) | 10.7× vs `tta_ref_quadrangle` |
+| P1478:fusion_only | unchecked | `tta_post_ref_rotated` | 701 (707) |  |
+|  |  | `tta_post_fpp_rotated` | 22.7 (23.5) | 31.0× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 1.78e+03 (1.79e+03) |  |
+|  |  | `tta_post_fpp_quadrangle` | 14.5 (14.5) | 123.2× vs `tta_post_ref_quadrangle` |
+| P0706 | equal | `tta_infer` | 123 (124) |  |
+|  |  | `tta_ref_rotated` | 550 (555) |  |
+|  |  | `tta_fpp_rotated` | 141 (144) | 3.9× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 1.31e+03 (1.32e+03) |  |
+|  |  | `tta_fpp_quadrangle` | 133 (136) | 9.9× vs `tta_ref_quadrangle` |
+| P0706:fusion_only | unchecked | `tta_post_ref_rotated` | 425 (428) |  |
+|  |  | `tta_post_fpp_rotated` | 16.2 (16.2) | 26.3× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 1.19e+03 (1.19e+03) |  |
+|  |  | `tta_post_fpp_quadrangle` | 9.96 (10.1) | 118.9× vs `tta_post_ref_quadrangle` |
+| P1397 | equal | `tta_infer` | 333 (334) |  |
+|  |  | `tta_ref_rotated` | 676 (690) |  |
+|  |  | `tta_fpp_rotated` | 349 (391) | 1.9× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 1.09e+03 (1.12e+03) |  |
+|  |  | `tta_fpp_quadrangle` | 342 (344) | 3.2× vs `tta_ref_quadrangle` |
+| P1397:fusion_only | unchecked | `tta_post_ref_rotated` | 339 (344) |  |
+|  |  | `tta_post_fpp_rotated` | 16.2 (16.5) | 21.0× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 748 (759) |  |
+|  |  | `tta_post_fpp_quadrangle` | 7.71 (7.73) | 97.1× vs `tta_post_ref_quadrangle` |
+| P0262 | equal | `tta_infer` | 107 (112) |  |
+|  |  | `tta_ref_rotated` | 434 (436) |  |
+|  |  | `tta_fpp_rotated` | 122 (125) | 3.6× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 994 (1.01e+03) |  |
+|  |  | `tta_fpp_quadrangle` | 115 (117) | 8.6× vs `tta_ref_quadrangle` |
+| P0262:fusion_only | unchecked | `tta_post_ref_rotated` | 326 (329) |  |
+|  |  | `tta_post_fpp_rotated` | 15.4 (15.6) | 21.2× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 889 (892) |  |
+|  |  | `tta_post_fpp_quadrangle` | 8.5 (8.55) | 104.6× vs `tta_post_ref_quadrangle` |
+| P1854 | equal | `tta_infer` | 587 (589) |  |
+|  |  | `tta_ref_rotated` | 618 (630) |  |
+|  |  | `tta_fpp_rotated` | 593 (604) | 1.0× vs `tta_ref_rotated` |
+|  |  | `tta_ref_quadrangle` | 674 (697) |  |
+|  |  | `tta_fpp_quadrangle` | 591 (615) | 1.1× vs `tta_ref_quadrangle` |
+| P1854:fusion_only | unchecked | `tta_post_ref_rotated` | 31.4 (31.5) |  |
+|  |  | `tta_post_fpp_rotated` | 3.83 (3.86) | 8.2× vs `tta_post_ref_rotated` |
+|  |  | `tta_post_ref_quadrangle` | 80.1 (80.3) |  |
+|  |  | `tta_post_fpp_quadrangle` | 2.24 (2.3) | 35.7× vs `tta_post_ref_quadrangle` |
+
+### fusion.oriented.postprocess.wbf (postprocess)
+
+Load average 2.0 → 1.7; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic 3-model lists, bit for bit, at 1,000 to 10,000 boxes. `breakdown` splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| rotated/999 | equal | `post_ref` | 139 (145) |  |
+|  |  | `post_fpp` | 9.54 (11.2) | 14.6× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 8.512526750564575, "numpy_batch_ms": 0.4096776247024536, "numpy_join_ms": 0.0, "total_ms": 8.922204375267029}}` | |
+| rotated/3000 | equal | `post_ref` | 736 (743) |  |
+|  |  | `post_fpp` | 25.7 (26.8) | 28.6× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 24.04746785759926, "numpy_batch_ms": 1.2582838535308838, "numpy_join_ms": 0.0, "total_ms": 25.305751711130142}}` | |
+| rotated/9999 | equal | `post_ref` | 5.95e+03 (5.97e+03) |  |
+|  |  | `post_fpp` | 93.6 (98) | 63.6× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 87.628573179245, "numpy_batch_ms": 3.9269551634788513, "numpy_join_ms": 0.0, "total_ms": 91.55552834272385}}` | |
+| quadrangle/999 | equal | `post_ref` | 373 (381) |  |
+|  |  | `post_fpp` | 5.22 (6.45) | 71.4× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 2.9158815741539, "numpy_batch_ms": 1.8707215785980225, "numpy_join_ms": 0.0, "total_ms": 4.786603152751923}}` | |
+| quadrangle/3000 | equal | `post_ref` | 1.68e+03 (1.69e+03) |  |
+|  |  | `post_fpp` | 13.6 (13.8) | 123.4× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 8.147384971380234, "numpy_batch_ms": 4.543166607618332, "numpy_join_ms": 0.0, "total_ms": 12.690551578998566}}` | |
+| quadrangle/9999 | equal | `post_ref` | 1.21e+04 (1.21e+04) |  |
+|  |  | `post_fpp` | 58.2 (60.3) | 208.2× vs `post_ref` |
+| | | extra | `{"breakdown": {"cpp_and_loop_ms": 41.4404571056366, "numpy_batch_ms": 13.624012470245361, "numpy_join_ms": 0.0, "total_ms": 55.06446957588196}}` | |
+
+### masks.e2e.inference_slicer (end to end)
+
+Load average 0.9 → 7.2; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+**Busy machine: load average 7.23 > 4.0 at the end.**
+
+sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL (no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| 2160x1620 compact=False tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 4.09e+03 (4.22e+03) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` | 3.45e+03 (3.61e+03) | 1.2× vs `supervision_slicer_own_filter` |
+| 2160x1620 compact=False tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 594 (609) |  |
+|  |  | `postprocess_fastpipo_with_nmm` | 61.9 (65.1) | 9.6× vs `postprocess_supervision_with_nmm` |
+| 2160x1620 compact=True tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 2.99e+03 (3.22e+03) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` | 3.05e+03 (3.15e+03) | 1.0× vs `supervision_slicer_own_filter` |
+| 2160x1620 compact=True tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 41.7 (54.2) |  |
+|  |  | `postprocess_fastpipo_with_nmm` | 15.7 (15.7) | 2.7× vs `postprocess_supervision_with_nmm` |
+| 3240x2430 compact=True tiles=130 boxes_before_merge=136 | equal | `supervision_slicer_own_filter` | 6.63e+03 (6.8e+03) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` | 6.62e+03 (6.67e+03) | 1.0× vs `supervision_slicer_own_filter` |
+| 3240x2430 compact=True tiles=130 boxes_before_merge=136:merge_only | unchecked | `postprocess_supervision_with_nmm` | 51.4 (52.8) |  |
+|  |  | `postprocess_fastpipo_with_nmm` | 24.1 (24.5) | 2.1× vs `postprocess_supervision_with_nmm` |
+
+### merge.greedy_nmm_postprocess.real (postprocess)
+
+Load average 1.1 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data. The drop-in's time above the array function is the Python object traffic of SAHI's list API: three attribute reads per input prediction and the new ObjectPrediction objects of the merged boxes.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| real_0000129_02411_d_0000138 | equal | `sahi_numba_full` | 11.9 (13.4) |  |
+|  |  | `sahi_numpy_full` | 15.4 (16.4) |  |
+|  |  | `fpp_adapter` | 1.34 (1.43) | 8.9× vs `sahi_numba_full`; 11.5× vs `sahi_numpy_full` |
+|  |  | `fpp_array` | 0.343 (0.374) | 34.8× vs `sahi_numba_full` |
+|  |  | `sahi_auto_full` | 18.6 (19.8) |  |
+| | | extra | `{"infeasible": {}}` | |
+| real_0000295_02000_d_0000031 | equal | `sahi_numba_full` | 29.9 (32) |  |
+|  |  | `sahi_numpy_full` | 45 (46.9) |  |
+|  |  | `fpp_adapter` | 2.26 (2.37) | 13.2× vs `sahi_numba_full`; 19.9× vs `sahi_numpy_full` |
+|  |  | `fpp_array` | 0.555 (0.598) | 53.8× vs `sahi_numba_full` |
+|  |  | `sahi_auto_full` | 38.6 (42) |  |
+| | | extra | `{"infeasible": {}}` | |
+| real_0000333_02157_d_0000012 | equal | `sahi_numba_full` | 4.34 (4.71) |  |
+|  |  | `sahi_numpy_full` | 5.49 (5.86) |  |
+|  |  | `fpp_adapter` | 0.733 (0.899) | 5.9× vs `sahi_numba_full`; 7.5× vs `sahi_numpy_full` |
+|  |  | `fpp_array` | 0.202 (0.3) | 21.5× vs `sahi_numba_full` |
+|  |  | `sahi_auto_full` | 8.22 (11.5) |  |
+| | | extra | `{"infeasible": {}}` | |
+| real_visdrone_mosaic_2x2 | equal | `sahi_numba_full` | 63.5 (68.4) |  |
+|  |  | `sahi_numpy_full` | 139 (148) |  |
+|  |  | `fpp_adapter` | 5.06 (5.28) | 12.5× vs `sahi_numba_full`; 27.4× vs `sahi_numpy_full` |
+|  |  | `fpp_array` | 1.16 (1.29) | 54.9× vs `sahi_numba_full` |
+|  |  | `sahi_auto_full` | 93.9 (101) |  |
+| | | extra | `{"infeasible": {}}` | |
+| real_visdrone_mosaic_4x4 | equal | `sahi_numba_full` | 180 (191) |  |
+|  |  | `sahi_numpy_full` | 210 (220) |  |
+|  |  | `fpp_adapter` | 13.4 (15.5) | 13.4× vs `sahi_numba_full`; 15.6× vs `sahi_numpy_full` |
+|  |  | `fpp_array` | 2.96 (3.23) | 60.9× vs `sahi_numba_full` |
+|  |  | `sahi_auto_full` | 193 (209) |  |
+| | | extra | `{"infeasible": {}}` | |
+
+### merge.nms_kernel.real (kernel)
+
+Load average 2.8 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference point only. powerboxes is faster on the smallest sets.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| real_0000129_02411_d_0000138 | equal | `sahi_numba_kernel` | 1.03 (1.14) |  |
+|  |  | `fpp_array` | 0.337 (0.378) | 3.1× vs `sahi_numba_kernel` |
+|  |  | `sahi_numba_agnostic_kernel` | 0.987 (1.03) |  |
+|  |  | `fpp_array_agnostic` | 0.322 (0.34) | 3.1× vs `sahi_numba_agnostic_kernel`; 1.6× vs `ref_powerboxes_rtree_nms_agnostic` |
+|  |  | `ref_powerboxes_rtree_nms_agnostic` | 0.518 (0.614) |  |
+|  |  | `ref_tv_batched_nms_cpu` | 0.936 (1.02) |  |
+|  |  | `ref_tv_batched_nms_gpu_resident` | 0.799 (0.835) |  |
+| | | extra | `{"infeasible": {}, "slowest_reference_call_s": 0.004923943430185318}` | |
+| real_0000295_02000_d_0000031 | equal | `sahi_numba_kernel` | 2.18 (2.39) |  |
+|  |  | `fpp_array` | 0.613 (0.73) | 3.6× vs `sahi_numba_kernel` |
+|  |  | `sahi_numba_agnostic_kernel` | 3 (3.07) |  |
+|  |  | `fpp_array_agnostic` | 0.619 (0.65) | 4.8× vs `sahi_numba_agnostic_kernel`; 2.0× vs `ref_powerboxes_rtree_nms_agnostic` |
+|  |  | `ref_powerboxes_rtree_nms_agnostic` | 1.25 (1.34) |  |
+|  |  | `ref_tv_batched_nms_cpu` | 2.28 (2.41) |  |
+|  |  | `ref_tv_batched_nms_gpu_resident` | 0.911 (0.969) |  |
+| | | extra | `{"infeasible": {}, "slowest_reference_call_s": 0.0028157569468021393}` | |
+| real_0000333_02157_d_0000012 | equal | `sahi_numba_kernel` | 0.494 (0.525) |  |
+|  |  | `fpp_array` | 0.205 (0.233) | 2.4× vs `sahi_numba_kernel` |
+|  |  | `sahi_numba_agnostic_kernel` | 0.252 (0.286) |  |
+|  |  | `fpp_array_agnostic` | 0.183 (0.204) | 1.4× vs `sahi_numba_agnostic_kernel`; 0.9× vs `ref_powerboxes_rtree_nms_agnostic` |
+|  |  | `ref_powerboxes_rtree_nms_agnostic` | 0.171 (0.188) |  |
+|  |  | `ref_tv_batched_nms_cpu` | 0.457 (0.503) |  |
+|  |  | `ref_tv_batched_nms_gpu_resident` | 0.71 (0.764) |  |
+| | | extra | `{"infeasible": {}, "slowest_reference_call_s": 0.00042220577597618103}` | |
+| real_visdrone_mosaic_2x2 | equal | `sahi_numba_kernel` | 8.93 (9.34) |  |
+|  |  | `fpp_array` | 1.35 (1.45) | 6.6× vs `sahi_numba_kernel` |
+|  |  | `sahi_numba_agnostic_kernel` | 13.8 (14.5) |  |
+|  |  | `fpp_array_agnostic` | 1.38 (1.46) | 10.0× vs `sahi_numba_agnostic_kernel`; 2.5× vs `ref_powerboxes_rtree_nms_agnostic` |
+|  |  | `ref_powerboxes_rtree_nms_agnostic` | 3.39 (3.49) |  |
+|  |  | `ref_tv_batched_nms_cpu` | 9.35 (9.5) |  |
+|  |  | `ref_tv_batched_nms_gpu_resident` | 1.39 (1.47) |  |
+| | | extra | `{"infeasible": {}, "slowest_reference_call_s": 0.014307618141174316}` | |
+| real_visdrone_mosaic_4x4 | equal | `sahi_numba_kernel` | 30.4 (31.1) |  |
+|  |  | `fpp_array` | 3.29 (3.55) | 9.3× vs `sahi_numba_kernel` |
+|  |  | `sahi_numba_agnostic_kernel` | 32 (33.1) |  |
+|  |  | `fpp_array_agnostic` | 3.66 (3.78) | 8.7× vs `sahi_numba_agnostic_kernel`; 2.8× vs `ref_powerboxes_rtree_nms_agnostic` |
+|  |  | `ref_powerboxes_rtree_nms_agnostic` | 10.1 (10.4) |  |
+|  |  | `ref_tv_batched_nms_cpu` | 36.3 (79) |  |
+|  |  | `ref_tv_batched_nms_gpu_resident` | 4.89 (4.93) |  |
+| | | extra | `{"infeasible": {}, "slowest_reference_call_s": 0.0326712466776371}` | |
+
+### overhead.call.synthetic (postprocess)
+
+Load average 1.8 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+The fixed cost of one call at N = 10 (validation, dtype handling, dispatch, result objects) for every public function that takes boxes, maps or images, on float32 C-contiguous input. No reference: the references are timed in the benchmark of each feature. decode_vitpose uses the transformers rule (no cv2).
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| nms N=10 | unchecked | `fpp_nms` | 0.125 (0.138) |  |
+| greedy_nmm N=10 | unchecked | `fpp_greedy_nmm` | 0.123 (0.138) |  |
+| nmm N=10 | unchecked | `fpp_nmm` | 0.127 (0.138) |  |
+| soft_nms N=10 | unchecked | `fpp_soft_nms` | 0.211 (0.247) |  |
+| weighted_boxes_fusion N=10 | unchecked | `fpp_weighted_boxes_fusion` | 0.344 (0.42) |  |
+| non_maximum_weighted N=10 | unchecked | `fpp_non_maximum_weighted` | 0.415 (0.455) |  |
+| box_iou N=10 | unchecked | `fpp_box_iou` | 0.0844 (0.105) |  |
+| mask_iou N=10 | unchecked | `fpp_mask_iou` | 0.282 (0.335) |  |
+| merge_tiles N=10 | unchecked | `fpp_merge_tiles` | 0.29 (0.317) |  |
+| tile_grid N=10 | unchecked | `fpp_tile_grid` | 0.0848 (0.0951) |  |
+| crop_tiles N=10 | unchecked | `fpp_crop_tiles` | 0.0419 (0.0519) |  |
+| classify N=10 | unchecked | `fpp_classify` | 0.215 (0.24) |  |
+| decode_yolo N=10 | unchecked | `fpp_decode_yolo` | 0.238 (0.265) |  |
+| decode_end2end N=10 | unchecked | `fpp_decode_end2end` | 0.133 (0.151) |  |
+| oks_nms N=10 | unchecked | `fpp_oks_nms` | 0.362 (0.394) |  |
+| soft_oks_nms N=10 | unchecked | `fpp_soft_oks_nms` | 0.271 (0.298) |  |
+| decode_simcc N=10 | unchecked | `fpp_decode_simcc` | 0.304 (0.331) |  |
+| decode_vitpose N=10 | unchecked | `fpp_decode_vitpose` | 5.34 (5.65) |  |
+| sahi_nms N=10 | unchecked | `fpp_sahi_nms` | 0.105 (0.121) |  |
+| sahi_greedy_nmm N=10 | unchecked | `fpp_sahi_greedy_nmm` | 0.108 (0.121) |  |
+
+### tiling.sliced_sahi.imgsz1280_bs1 (end to end)
+
+Load average 1.8 → 2.1; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+The context configuration of the same benchmark: imgsz 1280, batch 1, conf 0.25, on the densest image and the 2x2 mosaic. Slower inference leaves less to gain: the array-native path gains less here.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| 0000295_02000_d_0000031 | equal | `sahi_numba` | 149 (152) |  |
+|  |  | `sahi_adapter` | 134 (140) | 1.1× vs `sahi_numba` |
+|  |  | `array_native` | 124 (126) | 1.2× vs `sahi_numba`; 1.3× vs `sahi_auto` |
+|  |  | `sahi_auto` | 156 (159) |  |
+| | | extra | `{"outputs": {"array_native_out": 278, "sahi_adapter_out": 278, "sahi_auto_pp_out": 278, "sahi_numba_pp_out": 278}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 2.0003318786621094, "sahi_auto_pp": 23.36752414703369, "sahi_numba_pp": 16.902923583984375}}` | |
+| visdrone_mosaic_2x2 | equal | `sahi_numba` | 442 (456) |  |
+|  |  | `sahi_adapter` | 410 (416) | 1.1× vs `sahi_numba` |
+|  |  | `array_native` | 382 (387) | 1.2× vs `sahi_numba`; 1.2× vs `sahi_auto` |
+|  |  | `sahi_auto` | 457 (466) |  |
+| | | extra | `{"outputs": {"array_native_out": 948, "sahi_adapter_out": 948, "sahi_auto_pp_out": 948, "sahi_numba_pp_out": 948}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 4.415035247802734, "sahi_auto_pp": 51.523447036743164, "sahi_numba_pp": 37.93156147003174}}` | |
+
+### tiling.sliced_sahi.imgsz640_bs8 (end to end)
+
+Load average 2.1 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+get_sliced_prediction on a VisDrone-fine-tuned model, GPU, imgsz 640, batch 8, conf 0.1, GREEDYNMM / IoS 0.5. sahi_numba is the baseline; sahi_adapter swaps in FastGreedyNMMPostprocess (the drop-in); array_native skips ObjectPrediction entirely (one line changed in user code); sahi_auto is SAHI's auto backend (torchvision on GPU), a separate labeled number. The gain is large only for dense images with fast inference; on the median-density and 1920x1080 images it is small.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| 0000295_02000_d_0000031 | equal | `sahi_numba` | 97.4 (103) |  |
+|  |  | `sahi_adapter` | 73.6 (79) | 1.3× vs `sahi_numba` |
+|  |  | `array_native` | 58.1 (59.6) | 1.7× vs `sahi_numba`; 1.8× vs `sahi_auto` |
+|  |  | `sahi_auto` | 106 (111) |  |
+| | | extra | `{"outputs": {"array_native_out": 454, "sahi_adapter_out": 454, "sahi_auto_pp_out": 454, "sahi_numba_pp_out": 454}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 2.5707483291625977, "sahi_auto_pp": 35.04586219787598, "sahi_numba_pp": 26.363015174865723}}` | |
+| visdrone_mosaic_2x2 | equal | `sahi_numba` | 273 (281) |  |
+|  |  | `sahi_adapter` | 217 (219) | 1.3× vs `sahi_numba` |
+|  |  | `array_native` | 177 (180) | 1.5× vs `sahi_numba`; 1.6× vs `sahi_auto` |
+|  |  | `sahi_auto` | 292 (302) |  |
+| | | extra | `{"outputs": {"array_native_out": 1508, "sahi_adapter_out": 1508, "sahi_auto_pp_out": 1508, "sahi_numba_pp_out": 1508}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 6.221771240234375, "sahi_auto_pp": 81.4124345779419, "sahi_numba_pp": 62.33036518096924}}` | |
+| 0000333_02157_d_0000012 | equal | `sahi_numba` | 60.5 (61.3) |  |
+|  |  | `sahi_adapter` | 57.1 (59.4) | 1.1× vs `sahi_numba` |
+|  |  | `array_native` | 54.3 (55.8) | 1.1× vs `sahi_numba`; 1.2× vs `sahi_auto` |
+|  |  | `sahi_auto` | 64 (67.4) |  |
+| | | extra | `{"outputs": {"array_native_out": 101, "sahi_adapter_out": 101, "sahi_auto_pp_out": 101, "sahi_numba_pp_out": 101}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 0.6594657897949219, "sahi_auto_pp": 7.352948188781738, "sahi_numba_pp": 3.9021968841552734}}` | |
+| 0000129_02411_d_0000138 | equal | `sahi_numba` | 111 (115) |  |
+|  |  | `sahi_adapter` | 102 (105) | 1.1× vs `sahi_numba` |
+|  |  | `array_native` | 94.2 (96.2) | 1.2× vs `sahi_numba`; 1.3× vs `sahi_auto` |
+|  |  | `sahi_auto` | 118 (125) |  |
+| | | extra | `{"outputs": {"array_native_out": 291, "sahi_adapter_out": 291, "sahi_auto_pp_out": 291, "sahi_numba_pp_out": 291}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 1.5600919723510742, "sahi_auto_pp": 17.31252670288086, "sahi_numba_pp": 10.556459426879883}}` | |
+| visdrone_mosaic_4x4 | equal | `sahi_numba` | 919 (927) |  |
+|  |  | `sahi_adapter` | 759 (769) | 1.2× vs `sahi_numba` |
+|  |  | `array_native` | 652 (659) | 1.4× vs `sahi_numba`; 1.4× vs `sahi_auto` |
+|  |  | `sahi_auto` | 934 (961) |  |
+| | | extra | `{"outputs": {"array_native_out": 4599, "sahi_adapter_out": 4599, "sahi_auto_pp_out": 4599, "sahi_numba_pp_out": 4599}, "sahi_postprocess_median_ms": {"sahi_adapter_pp": 16.408562660217285, "sahi_auto_pp": 183.36057662963867, "sahi_numba_pp": 174.0931272506714}}` | |
+
+### tiling.tile_grid_crop.synthetic (postprocess)
+
+Load average 1.8 → 2.2; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes about 0.1 to 0.3 ms per image: it is not where the time goes. What is left is the Python loop of the layout and one slice per tile. Single-threaded, random uint8 images.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| 1080x1920 | unchecked | `fastpipo_sahi` | 0.109 (0.122) | 1.3× vs `sahi_slice_image` |
+|  |  | `sahi_slice_image` | 0.139 (0.155) |  |
+|  |  | `fastpipo_supervision` | 0.104 (0.119) | 4.6× vs `supervision_generate_offset_crop` |
+|  |  | `supervision_generate_offset_crop` | 0.475 (0.522) |  |
+| 2160x3840 | unchecked | `fastpipo_sahi` | 0.164 (0.178) | 1.7× vs `sahi_slice_image` |
+|  |  | `sahi_slice_image` | 0.282 (0.312) |  |
+|  |  | `fastpipo_supervision` | 0.163 (0.179) | 7.4× vs `supervision_generate_offset_crop` |
+|  |  | `supervision_generate_offset_crop` | 1.21 (1.3) |  |
+| 4320x7680 | unchecked | `fastpipo_sahi` | 0.346 (0.378) | 2.0× vs `sahi_slice_image` |
+|  |  | `sahi_slice_image` | 0.68 (0.769) |  |
+|  |  | `fastpipo_supervision` | 0.372 (0.399) | 10.0× vs `supervision_generate_offset_crop` |
+|  |  | `supervision_generate_offset_crop` | 3.71 (3.92) |  |
+
+### top_down.full.synthetic (postprocess)
+
+Load average 2.0 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transformers' VitPoseImageProcessor; decode_simcc against rtmlib's per-box RTMPose.postprocess; decode_vitpose (both rules) against ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess. The rtmlib rule of decode_vitpose calls cv2.GaussianBlur once per map, as rtmlib does, and that blur is most of its time; at one box the fixed cost of a call is the rest, so the one-box rows gain least.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| rtmlib input N=1, 256x192 | unchecked | `fastpipo_crop_normalize` | 0.952 (0.999) | 1.8× vs `rtmlib_preprocess_loop` |
+|  |  | `rtmlib_preprocess_loop` | 1.75 (1.8) |  |
+| transformers input N=1, 256x192 | unchecked | `fastpipo_crop_normalize` | 1.39 (1.49) | 8.2× vs `transformers_processor` |
+|  |  | `transformers_processor` | 11.4 (11.5) |  |
+| rtmlib input N=8, 256x192 | unchecked | `fastpipo_crop_normalize` | 4.14 (4.26) | 2.6× vs `rtmlib_preprocess_loop` |
+|  |  | `rtmlib_preprocess_loop` | 10.8 (11.3) |  |
+| transformers input N=8, 256x192 | unchecked | `fastpipo_crop_normalize` | 7.96 (8.18) | 7.0× vs `transformers_processor` |
+|  |  | `transformers_processor` | 55.5 (63.9) |  |
+| rtmlib input N=32, 256x192 | unchecked | `fastpipo_crop_normalize` | 14.2 (15.7) | 2.9× vs `rtmlib_preprocess_loop` |
+|  |  | `rtmlib_preprocess_loop` | 41.7 (43.7) |  |
+| transformers input N=32, 256x192 | unchecked | `fastpipo_crop_normalize` | 26.2 (26.9) | 7.9× vs `transformers_processor` |
+|  |  | `transformers_processor` | 206 (231) |  |
+| rtmlib input N=128, 256x192 | unchecked | `fastpipo_crop_normalize` | 67.1 (69.4) | 2.4× vs `rtmlib_preprocess_loop` |
+|  |  | `rtmlib_preprocess_loop` | 158 (165) |  |
+| transformers input N=128, 256x192 | unchecked | `fastpipo_crop_normalize` | 108 (110) | 11.2× vs `transformers_processor` |
+|  |  | `transformers_processor` | 1.21e+03 (1.26e+03) |  |
+| decode_simcc N=1, K=133 | unchecked | `fastpipo_decode_simcc` | 0.285 (0.289) | 1.1× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 0.305 (0.31) |  |
+| decode_simcc N=8, K=133 | unchecked | `fastpipo_decode_simcc` | 0.742 (0.79) | 2.0× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 1.5 (1.55) |  |
+| decode_simcc N=32, K=133 | unchecked | `fastpipo_decode_simcc` | 2.21 (2.3) | 2.4× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 5.3 (5.45) |  |
+| decode_simcc N=128, K=133 | unchecked | `fastpipo_decode_simcc` | 8.25 (8.51) | 2.6× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 21.2 (21.6) |  |
+| decode_vitpose rtmlib rule N=1, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 0.87 (0.887) | 1.2× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 1.05 (1.12) |  |
+| decode_vitpose transformers rule N=1, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 1.02 (1.07) | 2.5× vs `transformers_keypoints_from_heatmaps_loop` |
+|  |  | `transformers_keypoints_from_heatmaps_loop` | 2.49 (2.56) |  |
+| decode_vitpose rtmlib rule N=8, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 3.09 (3.33) | 2.1× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 6.6 (7.15) |  |
+| decode_vitpose transformers rule N=8, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 4.49 (4.76) | 3.9× vs `transformers_keypoints_from_heatmaps_loop` |
+|  |  | `transformers_keypoints_from_heatmaps_loop` | 17.7 (18.1) |  |
+| decode_vitpose rtmlib rule N=32, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 10.5 (10.9) | 2.3× vs `rtmlib_postprocess_loop` |
+|  |  | `rtmlib_postprocess_loop` | 24 (25.6) |  |
+| decode_vitpose transformers rule N=32, K=17, 64x48 | unchecked | `fastpipo_decode_vitpose` | 15.8 (16.1) | 4.4× vs `transformers_keypoints_from_heatmaps_loop` |
+|  |  | `transformers_keypoints_from_heatmaps_loop` | 69.2 (70.1) |  |
+| decode_rtmo N=2000, K=17, score_thr 0.7 | unchecked | `fastpipo_decode_rtmo` | 0.867 (0.927) | 9.9× vs `rtmlib_postprocess` |
+|  |  | `rtmlib_postprocess` | 8.62 (9.06) |  |
+| decode_rtmo N=8400, K=17, score_thr 0.7 | unchecked | `fastpipo_decode_rtmo` | 5.93 (10.4) | 5.1× vs `rtmlib_postprocess` |
+|  |  | `rtmlib_postprocess` | 30.1 (32.2) |  |
+
+### top_down.kernel.synthetic (kernel)
+
+Load average 1.9 → 2.0; GPU 0: idle processes of other programs (4, 4642 MiB).
+
+The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, gaussian_reflect against scipy.ndimage.gaussian_filter per map, rtmlib_nms against rtmlib's nms.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| row_argmax 136 rows x 384 | unchecked | `fastpipo_core_row_argmax` | 0.0914 (0.124) | 1.5× vs `numpy_argmax_amax` |
+|  |  | `numpy_argmax_amax` | 0.134 (0.163) |  |
+| row_argmax 4256 rows x 384 | unchecked | `fastpipo_core_row_argmax` | 0.846 (1.14) | 2.4× vs `numpy_argmax_amax` |
+|  |  | `numpy_argmax_amax` | 2.03 (2.1) |  |
+| gaussian_reflect 136 maps 64x48, radius 5 | unchecked | `fastpipo_core_gaussian_reflect` | 3.2 (3.5) | 4.4× vs `scipy_gaussian_filter` |
+|  |  | `scipy_gaussian_filter` | 14.2 (15.1) |  |
+| gaussian_reflect 1064 maps 64x48, radius 5 | unchecked | `fastpipo_core_gaussian_reflect` | 24.5 (26.4) | 4.6× vs `scipy_gaussian_filter` |
+|  |  | `scipy_gaussian_filter` | 112 (116) |  |
+| rtmlib_nms N=2000 | unchecked | `fastpipo_core_rtmlib_nms` | 5.21 (5.35) | 9.1× vs `rtmlib_nms` |
+|  |  | `rtmlib_nms` | 47.6 (51) |  |
+| rtmlib_nms N=8400 | unchecked | `fastpipo_core_rtmlib_nms` | 55.6 (57.3) | 3.2× vs `rtmlib_nms` |
+|  |  | `rtmlib_nms` | 180 (184) |  |
+
 ## Run `v0.19`
 
 - machine: Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz, 64 logical CPUs, GPU Quadro RTX 8000, Linux-5.4.0-216-generic-x86_64-with-glibc2.31, Python 3.12.16
@@ -885,7 +1271,7 @@ Grouping step only (SAHI numba kernel against the FastPiPo array function), IoS 
 
 Load average 2.2 → 2.0; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data.
+The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data. The drop-in's time above the array function is the Python object traffic of SAHI's list API: three attribute reads per input prediction and the new ObjectPrediction objects of the merged boxes.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -924,7 +1310,7 @@ The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastP
 
 Load average 2.0 → 2.4; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data.
+The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' (torchvision on a GPU machine), a separate labeled number. Synthetic sets are not evidence about real data. The drop-in's time above the array function is the Python object traffic of SAHI's list API: three attribute reads per input prediction and the new ObjectPrediction objects of the merged boxes.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1053,7 +1439,7 @@ The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastP
 
 Load average 2.4 → 1.6; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference point only. powerboxes is faster below about 500 boxes.
+NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference point only. powerboxes is faster on the smallest sets.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1102,7 +1488,7 @@ NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI
 
 Load average 1.6 → 1.6; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference point only. powerboxes is faster below about 500 boxes.
+NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference point only. powerboxes is faster on the smallest sets.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1877,7 +2263,7 @@ get_sliced_prediction on a VisDrone-fine-tuned model, GPU, imgsz 640, batch 8, c
 
 Load average 1.7 → 1.7; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes about 0.1 to 0.3 ms per image: it is not where the time goes. Single-threaded, random uint8 images.
+Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes about 0.1 to 0.3 ms per image: it is not where the time goes. What is left is the Python loop of the layout and one slice per tile. Single-threaded, random uint8 images.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1898,7 +2284,7 @@ Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel ove
 
 Load average 1.7 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transformers' VitPoseImageProcessor; decode_simcc against rtmlib's per-box RTMPose.postprocess (on par); decode_vitpose (both rules) against ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess.
+fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transformers' VitPoseImageProcessor; decode_simcc against rtmlib's per-box RTMPose.postprocess; decode_vitpose (both rules) against ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess. The rtmlib rule of decode_vitpose calls cv2.GaussianBlur once per map, as rtmlib does, and that blur is most of its time; at one box the fixed cost of a call is the rest, so the one-box rows gain least.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |

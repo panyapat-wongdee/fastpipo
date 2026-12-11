@@ -1,0 +1,541 @@
+{
+  "benchmark": "overhead.call.synthetic",
+  "level": "postprocess",
+  "notes": "The fixed cost of one call at N = 10 (validation, dtype handling, dispatch, result objects) for every public function that takes boxes, maps or images, on float32 C-contiguous input. No reference: the references are timed in the benchmark of each feature. decode_vitpose uses the transformers rule (no cv2).",
+  "mode": "full",
+  "config": {
+    "warmup": 50,
+    "repeats": 500
+  },
+  "cases": [
+    {
+      "name": "nms N=10",
+      "config": {
+        "n": 10,
+        "function": "nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nms": {
+          "median_ms": 0.12463517487049103,
+          "p95_ms": 0.13764966279268262,
+          "mean_ms": 0.12585024535655975,
+          "min_ms": 0.11695548892021179,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_greedy_nmm": {
+          "median_ms": 0.12340769171714783,
+          "p95_ms": 0.13793371617794034,
+          "mean_ms": 0.1252133846282959,
+          "min_ms": 0.11695548892021179,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nmm": {
+          "median_ms": 0.12650340795516968,
+          "p95_ms": 0.13794433325529099,
+          "mean_ms": 0.12778273224830627,
+          "min_ms": 0.11733919382095337,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_nms": {
+          "median_ms": 0.21089427173137665,
+          "p95_ms": 0.24703461676836014,
+          "mean_ms": 0.21553032845258713,
+          "min_ms": 0.20017847418785095,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "weighted_boxes_fusion N=10",
+      "config": {
+        "n": 10,
+        "function": "weighted_boxes_fusion"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_weighted_boxes_fusion": {
+          "median_ms": 0.34423545002937317,
+          "p95_ms": 0.4204489290714262,
+          "mean_ms": 0.35274865478277206,
+          "min_ms": 0.32025203108787537,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "non_maximum_weighted N=10",
+      "config": {
+        "n": 10,
+        "function": "non_maximum_weighted"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_non_maximum_weighted": {
+          "median_ms": 0.41451677680015564,
+          "p95_ms": 0.4547949880361555,
+          "mean_ms": 0.42554159462451935,
+          "min_ms": 0.3925226628780365,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "box_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "box_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_box_iou": {
+          "median_ms": 0.08437782526016235,
+          "p95_ms": 0.10492503643035886,
+          "mean_ms": 0.08892221003770828,
+          "min_ms": 0.07733702659606934,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "mask_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "mask_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_mask_iou": {
+          "median_ms": 0.2816617488861084,
+          "p95_ms": 0.33466219902038563,
+          "mean_ms": 0.2843616008758545,
+          "min_ms": 0.23531168699264526,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "merge_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "merge_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_merge_tiles": {
+          "median_ms": 0.2898089587688446,
+          "p95_ms": 0.31677521765232086,
+          "mean_ms": 0.29355841130018234,
+          "min_ms": 0.2757124602794647,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "tile_grid N=10",
+      "config": {
+        "n": 10,
+        "function": "tile_grid"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_tile_grid": {
+          "median_ms": 0.08482113480567932,
+          "p95_ms": 0.09505674242973328,
+          "mean_ms": 0.0858931913971901,
+          "min_ms": 0.08019432425498962,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "crop_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "crop_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_crop_tiles": {
+          "median_ms": 0.041874125599861145,
+          "p95_ms": 0.05189497023820876,
+          "mean_ms": 0.04295826703310013,
+          "min_ms": 0.03884732723236084,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "classify N=10",
+      "config": {
+        "n": 10,
+        "function": "classify"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_classify": {
+          "median_ms": 0.2151932567358017,
+          "p95_ms": 0.23968741297721863,
+          "mean_ms": 0.21850265562534332,
+          "min_ms": 0.20565837621688843,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_yolo N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_yolo"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_yolo": {
+          "median_ms": 0.23827329277992249,
+          "p95_ms": 0.264972448348999,
+          "mean_ms": 0.24113935232162476,
+          "min_ms": 0.2236589789390564,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_end2end N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_end2end"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_end2end": {
+          "median_ms": 0.1328401267528534,
+          "p95_ms": 0.15050806105136869,
+          "mean_ms": 0.13514768332242966,
+          "min_ms": 0.12500956654548645,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_oks_nms": {
+          "median_ms": 0.3615356981754303,
+          "p95_ms": 0.39404500275850296,
+          "mean_ms": 0.37049050629138947,
+          "min_ms": 0.34374743700027466,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_oks_nms": {
+          "median_ms": 0.2707839012145996,
+          "p95_ms": 0.2979913726449013,
+          "mean_ms": 0.27447984367609024,
+          "min_ms": 0.2579912543296814,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_simcc"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_simcc": {
+          "median_ms": 0.30390918254852295,
+          "p95_ms": 0.3305885940790176,
+          "mean_ms": 0.30806946009397507,
+          "min_ms": 0.2916790544986725,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_vitpose"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_vitpose": {
+          "median_ms": 5.340687930583954,
+          "p95_ms": 5.6459128856658936,
+          "mean_ms": 5.372461251914501,
+          "min_ms": 5.104679614305496,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_nms": {
+          "median_ms": 0.10468065738677979,
+          "p95_ms": 0.12091770768165587,
+          "mean_ms": 0.10666865110397339,
+          "min_ms": 0.09853392839431763,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_greedy_nmm": {
+          "median_ms": 0.10752677917480469,
+          "p95_ms": 0.12065544724464411,
+          "mean_ms": 0.10920710116624832,
+          "min_ms": 0.10007619857788086,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796978871.0187116,
+      "loadavg": [
+        1.76,
+        3.03,
+        3.29
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796980216.2419052,
+      "loadavg": [
+        1.79,
+        2.0,
+        2.24
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

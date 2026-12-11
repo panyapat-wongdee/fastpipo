@@ -1,0 +1,367 @@
+{
+  "benchmark": "fusion.oriented.postprocess.wbf",
+  "level": "postprocess",
+  "notes": "fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic 3-model lists, bit for bit, at 1,000 to 10,000 boxes. `breakdown` splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "soft_sizes": [
+      500,
+      1000,
+      3000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "rotated/999",
+      "config": {
+        "function": "rotated",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 139.2904333770275,
+          "p95_ms": 145.3180592507124,
+          "mean_ms": 140.5916457826441,
+          "min_ms": 138.04905861616135,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 9.535610675811768,
+          "p95_ms": 11.17010973393917,
+          "mean_ms": 9.864907373081554,
+          "min_ms": 9.389914572238922,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 0.4096776247024536,
+          "total_ms": 8.922204375267029,
+          "cpp_and_loop_ms": 8.512526750564575
+        }
+      }
+    },
+    {
+      "name": "rotated/3000",
+      "config": {
+        "function": "rotated",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 736.132301390171,
+          "p95_ms": 742.7486125379801,
+          "mean_ms": 737.2041781517593,
+          "min_ms": 732.6373159885406,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 25.744903832674026,
+          "p95_ms": 26.77963115274906,
+          "mean_ms": 25.77172727747397,
+          "min_ms": 25.13633668422699,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 1.2582838535308838,
+          "total_ms": 25.305751711130142,
+          "cpp_and_loop_ms": 24.04746785759926
+        }
+      }
+    },
+    {
+      "name": "rotated/9999",
+      "config": {
+        "function": "rotated",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 5954.5370154082775,
+          "p95_ms": 5973.823945969343,
+          "mean_ms": 5954.595517367125,
+          "min_ms": 5928.3657148480415,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 93.57430040836334,
+          "p95_ms": 97.963397949934,
+          "mean_ms": 94.54496204853058,
+          "min_ms": 92.43890270590782,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 3.9269551634788513,
+          "total_ms": 91.55552834272385,
+          "cpp_and_loop_ms": 87.628573179245
+        }
+      }
+    },
+    {
+      "name": "quadrangle/999",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 372.7944828569889,
+          "p95_ms": 380.57371973991394,
+          "mean_ms": 373.78765642642975,
+          "min_ms": 368.1137226521969,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 5.221553146839142,
+          "p95_ms": 6.451737135648727,
+          "mean_ms": 5.440137941728938,
+          "min_ms": 5.116108804941177,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 1.8707215785980225,
+          "total_ms": 4.786603152751923,
+          "cpp_and_loop_ms": 2.9158815741539
+        }
+      }
+    },
+    {
+      "name": "quadrangle/3000",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 3000
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1679.9034103751183,
+          "p95_ms": 1689.2276376485825,
+          "mean_ms": 1681.1870865523815,
+          "min_ms": 1675.097942352295,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 13.617873191833496,
+          "p95_ms": 13.781186938285828,
+          "mean_ms": 13.57225626707077,
+          "min_ms": 13.254988938570023,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 4.543166607618332,
+          "total_ms": 12.690551578998566,
+          "cpp_and_loop_ms": 8.147384971380234
+        }
+      }
+    },
+    {
+      "name": "quadrangle/9999",
+      "config": {
+        "function": "quadrangle",
+        "boxes": 9999
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 12119.389843195677,
+          "p95_ms": 12149.454566463828,
+          "mean_ms": 12119.716367373863,
+          "min_ms": 12086.964167654514,
+          "n": 3,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 58.22176858782768,
+          "p95_ms": 60.31469292938709,
+          "mean_ms": 58.35608889659246,
+          "min_ms": 56.29925802350044,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "breakdown": {
+          "numpy_join_ms": 0.0,
+          "numpy_batch_ms": 13.624012470245361,
+          "total_ms": 55.06446957588196,
+          "cpp_and_loop_ms": 41.4404571056366
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1796978152.7931156,
+      "loadavg": [
+        2.02,
+        2.72,
+        3.09
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1796978317.0212913,
+      "loadavg": [
+        1.74,
+        2.33,
+        2.88
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

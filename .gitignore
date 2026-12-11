@@ -231,4 +231,5 @@ secret/
 # Benchmark run directories (benchmarks/run.py writes them; the generated README.md page is tracked)
 benchmarks/results/*/
 !benchmarks/results/v0.19/
+!benchmarks/results/v0.20/
 site/

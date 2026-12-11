@@ -473,7 +473,7 @@ def _blur(maps: np.ndarray, rule: str, kernel: int) -> np.ndarray:
     out = np.empty_like(maps)
     flat_in, flat_out = maps.reshape(n * k, h, w), out.reshape(n * k, h, w)
     for i in range(n * k):
-        flat_out[i] = cv2.GaussianBlur(flat_in[i], (kernel, kernel), 0)
+        cv2.GaussianBlur(flat_in[i], (kernel, kernel), 0, dst=flat_out[i])  # writes the row in place
     return out
 
 
@@ -492,6 +492,8 @@ def _initial_coords(maps: np.ndarray, threshold: float) -> tuple[np.ndarray, np.
 
 def _dark_row(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
     """DARK refinement of one box (`blurred` `(K, H, W)`, `coords` `(K, 2)`), the code of both references with B = 1.
+
+    `decode_vitpose` calls `_dark_batch`, which equals this per box; this stays as its test reference.
 
     A keypoint at -1 reads the padded maps at negative flat indices, which wrap inside this box's own maps (D4).
     """
@@ -519,6 +521,47 @@ def _dark_row(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
     hessian = np.linalg.inv(hessian + np.finfo(np.float32).eps * np.eye(2))
     c -= np.einsum("ijmn,ijnk->ijmk", hessian, derivative).squeeze()
     return c[0]
+
+
+def _dark_batch(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
+    """`_dark_row` for every box at once: `blurred` `(N, K, H, W)`, `coords` `(N, K, 2)` -> `(N, K, 2)`.
+
+    The references take the log of every clipped, edge-padded map and read seven values per joint at flat indices of
+    the padded `(K, H + 2, W + 2)` array of one box. This reads the same seven pixels directly: each flat index (with
+    the references' wrap of negative indices inside the box, D4) is turned into its padded position and then into the
+    pixel the edge padding copies there, and only those values are clipped and passed to `np.log` (one contiguous
+    float32 array, the same SIMD loop as the references' contiguous maps). The rest is the references' arithmetic on
+    arrays with a box axis, element by element in the same order, so the bits are equal
+    (`tests/python/test_top_down_dark.py`).
+    """
+    n, k, h, w = blurred.shape
+    pw, ph = w + 2, h + 2
+    per_box = k * ph * pw
+    c = coords.copy()
+    index = c[..., 0] + 1 + (c[..., 1] + 1) * (w + 2)
+    index += (w + 2) * (h + 2) * np.arange(0, k).reshape(-1, k)
+    index = index.astype(int).reshape(n, k, 1)
+    offsets = np.array([0, 1, w + 2, w + 3, -w - 3, -1, -2 - w]).reshape(1, 1, 7)
+    flat = index + offsets
+    flat = np.where(flat < 0, flat + per_box, flat)
+    joint, rest = np.divmod(flat, ph * pw)
+    py, px = np.divmod(rest, pw)
+    y = np.clip(py - 1, 0, h - 1)
+    x = np.clip(px - 1, 0, w - 1)
+    box = np.arange(n).reshape(n, 1, 1)
+    picked = np.ascontiguousarray(blurred[box, joint, y, x])
+    v = np.log(np.clip(picked, 0.001, 50)).reshape(n * k, 7)
+    i_, ix1, iy1, ix1y1, ix1_y1_, ix1_, iy1_ = (v[:, j : j + 1] for j in range(7))
+    dx = 0.5 * (ix1 - ix1_)
+    dy = 0.5 * (iy1 - iy1_)
+    derivative = np.concatenate([dx, dy], axis=1).reshape(n, k, 2, 1)
+    dxx = ix1 - 2 * i_ + ix1_
+    dyy = iy1 - 2 * i_ + iy1_
+    dxy = 0.5 * (ix1y1 - ix1 - iy1 + i_ + i_ - ix1_ - iy1_ + ix1_y1_)
+    hessian = np.concatenate([dxx, dxy, dxy, dyy], axis=1).reshape(n, k, 2, 2)
+    hessian = np.linalg.inv(hessian + np.finfo(np.float32).eps * np.eye(2))
+    c -= np.einsum("ijmn,ijnk->ijmk", hessian, derivative).reshape(n, k, 2)
+    return c
 
 
 def _transformers_map(coords: np.ndarray, center: np.ndarray, scale: np.ndarray, h: int, w: int) -> np.ndarray:
@@ -565,7 +608,7 @@ def decode_vitpose(
         return PoseResult(np.empty((0, k, 2), np.float32 if meta.rule == "transformers" else np.float64), np.empty((0, k), np.float32))
     blurred = _blur(maps, meta.rule, kernel)
     coords, scores = _initial_coords(maps, 0.0 if meta.rule == "transformers" else threshold)
-    refined = np.stack([_dark_row(blurred[i], coords[i]) for i in range(n)])
+    refined = _dark_batch(blurred, coords)
     if meta.rule == "transformers":
         keypoints = np.stack(
             [_transformers_map(refined[i], meta.centers[i], meta.scales[i], h, w) for i in range(n)]

@@ -89,7 +89,9 @@ def _conditions(cond: dict) -> list[str]:
         return f"{value[0]:.1f}" if value else "?"
 
     text = f"Load average {load(cond.get('start'))} → {load(cond.get('end'))}"
-    if cond.get("gpu") is not None:
+    if cond.get("gpu_known") is False:
+        text += "; GPU: unknown (no nvidia-smi record or an unmapped device)"
+    elif cond.get("gpu") is not None:
         shared = [r for r in cond.get("busy", []) if r.startswith(f"GPU {cond['gpu']} ")]
         first = next((g for g in (cond.get("start") or {}).get("gpus") or () if g["index"] == cond["gpu"]), None)
         idle = first["other_processes"] if first else []

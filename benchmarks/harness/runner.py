@@ -132,6 +132,14 @@ def gpu_index(device: str) -> int | None:
     return int(entries[k])
 
 
+def _gpu_known(device: str, start: dict) -> bool:
+    """False for a GPU benchmark whose GPU cannot be identified (UUIDs in CUDA_VISIBLE_DEVICES) or observed (no
+    nvidia-smi): its quiet record then means nothing."""
+    if not device.startswith("cuda"):
+        return True
+    return gpu_index(device) is not None and start.get("gpus") is not None
+
+
 def busy(start: dict, end: dict, device: str) -> list[str]:
     """Why the machine was not quiet during one benchmark (empty when it was): a 1-minute load average above
     ``QUIET_LOADAVG`` at its start or end; on the GPU it used, another program's process with utilization above
@@ -162,9 +170,25 @@ def busy(start: dict, end: dict, device: str) -> list[str]:
     return reasons
 
 
+SETTLE_SECONDS = 2.0
+"""nvidia-smi reports utilization over its last sample period: after the previous benchmark's GPU work is synchronized,
+wait this long so the start sample does not see FastPiPo's own work."""
+
+
+def _settle(device: str) -> None:
+    if not device.startswith("cuda"):
+        return
+    try:
+        cuda_sync()
+    except Exception:  # noqa: BLE001  (no torch: nothing of ours runs on the GPU)
+        return
+    time.sleep(SETTLE_SECONDS)
+
+
 def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[bool, dict]:
     """Run every case of ``bench``. Returns (ok, summary)."""
     ok = True
+    _settle(ctx.device)
     start = report.conditions()
     cases_out = []
     for case in bench.fn(ctx):
@@ -200,7 +224,8 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
         print(f"BUSY {bench.name}: {'; '.join(reasons)} (rerun it with --update when the machine is quiet)")
     write_json({"benchmark": bench.name, "level": bench.level, "notes": bench.notes, "mode": mode,
                 "config": ctx.params, "cases": cases_out,
-                "conditions": {"start": start, "end": end, "gpu": gpu_index(ctx.device), "busy": reasons}},
+                "conditions": {"start": start, "end": end, "gpu": gpu_index(ctx.device),
+                               "gpu_known": _gpu_known(ctx.device, start), "busy": reasons}},
                out_dir / f"{bench.name}.json")
     return ok, {"name": bench.name, "level": bench.level, "cases": len(cases_out), "ok": ok}
 
@@ -286,6 +311,7 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
     previous.setdefault("updates", []).append({
         "names": sorted(done), "skipped": skipped, "errors": errors, "device": device, "cli_params": cli_params,
         "started": started, "finished": time.time(), "git_commit": env["git_commit"], "git_dirty": env["git_dirty"],
-        "fastpipo_version": env["fastpipo_version"], "loadavg_end": env["loadavg_end"]})
+        "fastpipo_version": env["fastpipo_version"], "loadavg_end": env["loadavg_end"],
+        "python": env["python"], "libs": env["libs"]})
     write_json(previous, out_dir / "run.json")
     return code

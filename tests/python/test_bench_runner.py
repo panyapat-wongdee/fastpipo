@@ -466,7 +466,7 @@ def test_update_replaces_one_benchmark(reg, tmp_path, monkeypatch):
     assert runner.run_benchmarks([reg["toy.u1"], reg["toy.u2"]], out_dir=out, mode="smoke", device="cpu",
                                  cli_params={}) == 0
     first = json.loads((out / "toy.u1.json").read_text())
-    assert set(first["conditions"]) == {"start", "end", "gpu", "busy"}
+    assert set(first["conditions"]) == {"start", "end", "gpu", "gpu_known", "busy"}
     for name in ("toy.u1", "toy.u2"):
         os.utime(out / f"{name}.json", (1.0, 1.0))
     _time.sleep(0.01)
@@ -527,3 +527,47 @@ def test_ultralytics_postprocess_check_holds_above_300_rows():
     ctx = registry.Context(params=params, device="cpu", smoke=True, data=inputs.path)
     case = next(iter(bench.fn(ctx)))
     assert case.check() == "equal"
+
+
+def test_gpu_state_unknown_is_recorded(reg, tmp_path, monkeypatch):
+    """Without nvidia-smi, or with CUDA_VISIBLE_DEVICES holding UUIDs, nothing is known about the GPU: the record
+    says so instead of reporting it quiet."""
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "conditions", lambda: {"time": 1.0, "loadavg": (1.0, 1.0, 1.0), "gpus": None})
+    monkeypatch.setattr(runner, "_settle", lambda device: None)
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cuda:0", cli_params={})
+    cond = json.loads((out / "toy.u1.json").read_text())["conditions"]
+    assert cond["gpu_known"] is False
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-31299b54")
+    assert runner.gpu_index("cuda:0") is None
+
+
+def test_gpu_benchmark_settles_before_the_start_sample(reg, tmp_path, monkeypatch):
+    """The start sample comes after the previous benchmark's GPU work has finished, so FastPiPo's own leftover use does
+    not count against an idle process of another program."""
+    from benchmarks.harness import report
+
+    calls = []
+    monkeypatch.setattr(runner, "_settle", lambda device: calls.append(("settle", device)))
+    monkeypatch.setattr(report, "conditions", lambda: calls.append(("sample",)) or
+                        {"time": 1.0, "loadavg": (1.0, 1.0, 1.0), "gpus": []})
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=tmp_path / "run", mode="smoke", device="cuda:0", cli_params={})
+    assert calls[:2] == [("settle", "cuda:0"), ("sample",)]
+
+
+def test_update_records_library_versions(reg, tmp_path, monkeypatch):
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "run"
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={})
+    runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={}, update=True)
+    upd = json.loads((out / "run.json").read_text())["updates"][0]
+    assert upd["libs"]["numpy"] and upd["python"]

@@ -52,7 +52,10 @@ Every benchmark also records the machine's conditions at its start and end: the 
 `nvidia-smi` utilization and the other processes on it (this run excluded). The page prints them under the benchmark's
 heading and marks a benchmark **busy** when the load average exceeded 4, or when another program's process on its GPU
 computed (above 10% utilization at the start) or appeared during the benchmark; idle processes that only hold memory are
-named but do not count. A busy
+named but do not count. Before the start sample of a GPU benchmark the runner synchronizes CUDA and waits 2 s, so
+the previous benchmark's own GPU work is not counted; a GPU that cannot be observed (no `nvidia-smi`, or UUIDs in
+`CUDA_VISIBLE_DEVICES`) is recorded and shown as unknown, not as quiet. Each update record also stores the Python and
+library versions it ran with. A busy
 benchmark is rerun before its numbers are published, into the same directory:
 
 ```text

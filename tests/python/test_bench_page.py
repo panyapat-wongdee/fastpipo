@@ -226,3 +226,14 @@ def test_registered_notes_quote_no_ratio():
     pattern = re.compile(r"\b\d+(\.\d+)?x\b|×|\b\d+ times\b")
     stale = {b.name: b.notes for b in registry.REGISTRY.values() if pattern.search(b.notes or "")}
     assert not stale, stale
+
+
+def test_page_says_when_the_gpu_state_is_unknown(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH)
+    data = json.loads((tmp_path / "r1" / "merge.toy.kernel.json").read_text())
+    data["conditions"] = {"start": {"time": 1.0, "loadavg": [1.0, 1.0, 1.0], "gpus": None},
+                          "end": {"time": 2.0, "loadavg": [1.0, 1.0, 1.0], "gpus": None}, "gpu": 0, "gpu_known": False,
+                          "busy": []}
+    (tmp_path / "r1" / "merge.toy.kernel.json").write_text(json.dumps(data))
+    text = page.render_page([tmp_path / "r1"])
+    assert "GPU: unknown (no nvidia-smi record or an unmapped device)" in text and "alone" not in text

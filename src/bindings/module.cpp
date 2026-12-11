@@ -66,12 +66,34 @@ template <typename T>
 using Vec = nb::ndarray<const T, nb::shape<-1>, nb::c_contig, nb::device::cpu>;
 using ClassVec = Vec<std::int64_t>;
 
+// The public group layout (python/fastpipo/_result.py, `Groups`): each row lists its keeper first,
+// flagged as merged, then the core's members. Done here so Python builds no index arrays per call.
+template <typename T>
+void keeper_first(MergeResult<T>& r) {
+    const std::size_t k = r.keep.size();
+    std::vector<std::int64_t> indices;
+    std::vector<std::uint8_t> merged;
+    indices.reserve(r.indices.size() + k);
+    merged.reserve(r.indices.size() + k);
+    for (std::size_t row = 0; row < k; ++row) {
+        indices.push_back(r.keep[row]);
+        merged.push_back(1);
+        const auto lo = static_cast<std::ptrdiff_t>(r.indptr[row]);
+        const auto hi = static_cast<std::ptrdiff_t>(r.indptr[row + 1]);
+        indices.insert(indices.end(), r.indices.begin() + lo, r.indices.begin() + hi);
+        merged.insert(merged.end(), r.merged.begin() + lo, r.merged.begin() + hi);
+    }
+    for (std::size_t row = 0; row <= k; ++row) r.indptr[row] += static_cast<std::int64_t>(row);
+    r.indices = std::move(indices);
+    r.merged = std::move(merged);
+}
+
 template <typename T>
 nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
                  std::optional<ClassVec> class_ids, int metric, double threshold,
                  bool class_agnostic, int pair_search, bool recheck_members,
-                 std::optional<Mat<double>> phase2_boxes,
-                 std::optional<Vec<double>> phase2_scores) {
+                 std::optional<Mat<double>> phase2_boxes, std::optional<Vec<double>> phase2_scores,
+                 bool public_groups, bool check_finite) {
     const std::size_t n = boxes.shape(0);
     if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
         throw std::invalid_argument("boxes, scores and class_ids must have the same length");
@@ -105,7 +127,12 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
     MergeResult<T> r;
     {
         nb::gil_scoped_release release;
+        if (check_finite) {
+            if (!all_finite(b, 4 * n)) throw std::invalid_argument("boxes contain NaN or inf");
+            if (!all_finite(s, n)) throw std::invalid_argument("scores contain NaN or inf");
+        }
         r = merge<HbbGeometry<T>, T>(b, s, c, n, opt, p2);
+        if (public_groups) keeper_first(r);
     }
 
     const std::size_t k = r.keep.size();
@@ -116,6 +143,68 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
                           wrap(std::move(r.merged), {m}),
                           wrap(std::move(r.boxes64), {r.boxes64.size() / 4, 4}),
                           wrap(std::move(r.scores64), {r.scores64.size()}));
+}
+
+// SAHI's (N, 6) postprocess array [x1, y1, x2, y2, score, class_id] in any strides: the columns are
+// copied and checked here in one pass (class ids first, then boxes, then scores, the order and the
+// messages of the Python validation in python/fastpipo/_api.py), then merged with sahi semantics.
+template <typename T>
+using SahiMat = nb::ndarray<const T, nb::shape<-1, 6>, nb::device::cpu>;
+
+template <typename T>
+nb::tuple run_sahi_py(int method, SahiMat<T> pred, int metric, double threshold,
+                      bool class_agnostic, bool recheck_members) {
+    if (method < 0 || method > 2) throw std::invalid_argument("invalid method code");
+    if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
+    const std::size_t n = pred.shape(0);
+    const std::int64_t rs = pred.stride(0), cs = pred.stride(1);
+    const T* base = pred.data();
+    auto at = [&](std::size_t i, std::int64_t j) {
+        return base[static_cast<std::int64_t>(i) * rs + j * cs];
+    };
+    MergeOptions opt;
+    opt.method = static_cast<Method>(method);
+    opt.semantics = Semantics::Sahi;
+    opt.metric = metric == 0 ? Metric::IoU : Metric::IoS;
+    opt.threshold = threshold;
+    opt.class_agnostic = class_agnostic;
+    opt.pair_search = PairSearch::Auto;
+    opt.recheck_members = recheck_members;
+    MergeResult<T> r;
+    {
+        nb::gil_scoped_release release;
+        std::vector<T> boxes(4 * n), scores(n);
+        std::vector<std::int64_t> classes(n);
+        bool integral = true, in_range = true;
+        for (std::size_t i = 0; i < n; ++i) {
+            const T v = at(i, 5);
+            // np.round is exact on integers, so "v == round(v)" is "v is an integer"; NaN and inf
+            // fail.
+            integral &= std::isfinite(v) && v == std::nearbyint(v);
+            in_range &= static_cast<double>(v) >= -9223372036854775808.0 &&
+                        static_cast<double>(v) < 9223372036854775808.0;
+        }
+        if (!integral) throw std::invalid_argument("class_ids must be integer-valued");
+        if (!in_range) throw std::invalid_argument("class_ids must fit in int64");
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::int64_t j = 0; j < 4; ++j)
+                boxes[4 * i + static_cast<std::size_t>(j)] = at(i, j);
+            scores[i] = at(i, 4);
+            classes[i] = static_cast<std::int64_t>(at(i, 5));
+        }
+        if (!all_finite(boxes.data(), boxes.size()))
+            throw std::invalid_argument("boxes contain NaN or inf");
+        if (!all_finite(scores.data(), n)) throw std::invalid_argument("scores contain NaN or inf");
+        r = merge<HbbGeometry<T>, T>(boxes.data(), scores.data(), classes.data(), n, opt,
+                                     Phase2Input{});
+        keeper_first(r);
+    }
+    const std::size_t k = r.keep.size();
+    const std::size_t m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.boxes), {k, 4}), wrap(std::move(r.scores), {k}),
+                          wrap(std::move(r.class_ids), {k}), wrap(std::move(r.keep), {k}),
+                          wrap(std::move(r.indptr), {k + 1}), wrap(std::move(r.indices), {m}),
+                          wrap(std::move(r.merged), {m}));
 }
 
 template <typename T>
@@ -1357,19 +1446,25 @@ NB_MODULE(_core, m) {
     m.def("run_obb_f32", &run_obb_py<float>, nb::arg("method"), nb::arg("semantics"),
           nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
           nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
+    m.def("run_sahi_f32", &run_sahi_py<float>, nb::arg("method"), nb::arg("predictions"),
+          nb::arg("metric"), nb::arg("threshold"), nb::arg("class_agnostic"),
+          nb::arg("recheck_members"));
+    m.def("run_sahi_f64", &run_sahi_py<double>, nb::arg("method"), nb::arg("predictions"),
+          nb::arg("metric"), nb::arg("threshold"), nb::arg("class_agnostic"),
+          nb::arg("recheck_members"));
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
-          nb::arg("phase2_boxes").none() = nb::none(),
-          nb::arg("phase2_scores").none() = nb::none());
+          nb::arg("phase2_boxes").none() = nb::none(), nb::arg("phase2_scores").none() = nb::none(),
+          nb::arg("public_groups") = false, nb::arg("check_finite") = false);
     m.def("run_obb_f64", &run_obb_py<double>, nb::arg("method"), nb::arg("semantics"),
           nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
           nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f64", &run_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
           nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
-          nb::arg("phase2_boxes").none() = nb::none(),
-          nb::arg("phase2_scores").none() = nb::none());
+          nb::arg("phase2_boxes").none() = nb::none(), nb::arg("phase2_scores").none() = nb::none(),
+          nb::arg("public_groups") = false, nb::arg("check_finite") = false);
 
     m.def("bilinear_f32", &bilinear_f32_py, nb::arg("src"), nb::arg("out_h"), nb::arg("out_w"));
     m.def("decode_argmax", &decode_argmax_py, nb::arg("maps"), nb::arg("mid_h"), nb::arg("mid_w"),

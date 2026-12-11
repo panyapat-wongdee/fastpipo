@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import math
 import numbers
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -111,6 +111,18 @@ class Tiles:
         object.__setattr__(self, "image_shape", _check_image_shape(self.image_shape))
         object.__setattr__(self, "has_full_image", check_bool(self.has_full_image, "has_full_image"))
 
+    @classmethod
+    def _trusted(cls, xyxy: np.ndarray, image_shape: tuple, semantics: str, has_full_image: bool = False) -> "Tiles":
+        """A `Tiles` from values this module already validated: a read-only int64 ``(T, 4)`` array from `_freeze`, a
+        checked ``(height, width)`` of Python ints and a known semantics. Skips `__post_init__` (its checks and
+        copy are the fixed cost of `tile_grid`)."""
+        obj = object.__new__(cls)
+        object.__setattr__(obj, "xyxy", xyxy.view())  # a view of a read-only base cannot be made writable
+        object.__setattr__(obj, "image_shape", image_shape)
+        object.__setattr__(obj, "semantics", semantics)
+        object.__setattr__(obj, "has_full_image", has_full_image)
+        return obj
+
     def __eq__(self, other):
         if not isinstance(other, Tiles):
             return NotImplemented
@@ -143,11 +155,13 @@ class Tiles:
             raise ValueError("this Tiles already has the full-image tile")
         height, width = self.image_shape
         rows = np.concatenate([self.xyxy, np.array([[0, 0, width, height]], dtype=np.int64)])
-        return replace(self, xyxy=_freeze(rows), has_full_image=True)
+        return Tiles._trusted(_freeze(rows), self.image_shape, self.semantics, True)
 
 
 def _freeze(rows) -> np.ndarray:
-    arr = np.array(rows, dtype=np.int64).reshape(-1, 4)
+    arr = np.array(rows, dtype=np.int64)
+    if arr.ndim != 2:  # no rows: shape (0,); the copy owns its data, so the read-only flag holds
+        arr = arr.reshape(-1, 4).copy()
     arr.flags.writeable = False
     return arr
 
@@ -249,7 +263,7 @@ def _ultralytics_tiles(height, width, tile_size, overlap_ratio, overlap_px, orde
     xs = _ultralytics_axis(width, tw, max(1, round(tw * (1 - ratio))))
     ys = _ultralytics_axis(height, th, max(1, round(th * (1 - ratio))))
     rows = [[x, y, min(x + tw, width), min(y + th, height)] for y in ys for x in xs]
-    return Tiles(_freeze(rows), (height, width), "ultralytics")
+    return Tiles._trusted(_freeze(rows), (height, width), "ultralytics")
 
 
 def tile_grid(
@@ -290,7 +304,7 @@ def tile_grid(
             ratio = _DEFAULT_RATIO if overlap_ratio is None else overlap_ratio
             rh, rw = _pair(ratio, "overlap_ratio", _check_ratio, order)
             y_ov, x_ov = int(rh * sh), int(rw * sw)
-        return Tiles(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
+        return Tiles._trusted(_freeze(_sahi_boxes(height, width, sh, sw, y_ov, x_ov)), (height, width), "sahi")
 
     if semantics == "ultralytics":
         return _ultralytics_tiles(height, width, tile_size, overlap_ratio, overlap_px, order)
@@ -306,7 +320,7 @@ def tile_grid(
     xs = _sv_axis_starts(width, sw, sw - ow)
     ys = _sv_axis_starts(height, sh, sh - oh)
     rows = [[x, y, min(x + sw, width), min(y + sh, height)] for y in ys for x in xs]
-    return Tiles(_freeze(rows), (height, width), "supervision")
+    return Tiles._trusted(_freeze(rows), (height, width), "supervision")
 
 
 def crop_tiles(image: np.ndarray, tiles: Tiles, *, layout: str = "hwc") -> list[np.ndarray]:

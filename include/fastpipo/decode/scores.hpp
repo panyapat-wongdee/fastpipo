@@ -50,5 +50,6 @@ TopK scan_topk(const float* logits, const float* aux, std::int64_t rows, std::in
 // True when none of the n values is NaN or infinite (exponent bits all ones). Branch-free inside
 // chunks so it vectorizes; stops at the first chunk with a bad value.
 bool all_finite(const float* values, std::size_t n);
+bool all_finite(const double* values, std::size_t n);
 
 }  // namespace fastpipo

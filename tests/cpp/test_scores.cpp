@@ -134,13 +134,33 @@ TEST_CASE("all_finite accepts finite values and rejects NaN and both infinities 
     v[4] = std::numeric_limits<float>::denorm_min();
     v[5] = std::numeric_limits<float>::max();
     REQUIRE(all_finite(v.data(), v.size()));
-    REQUIRE(all_finite(nullptr, 0));
+    REQUIRE(all_finite(static_cast<const float*>(nullptr), 0));
     for (const std::size_t pos :
          {std::size_t{0}, std::size_t{4095}, std::size_t{4096}, v.size() - 1}) {
         for (const float bad :
              {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
               -std::numeric_limits<float>::infinity()}) {
             std::vector<float> w = v;
+            w[pos] = bad;
+            REQUIRE_FALSE(all_finite(w.data(), w.size()));
+        }
+    }
+}
+
+TEST_CASE("all_finite on doubles rejects NaN and both infinities anywhere", "[scores]") {
+    std::vector<double> v(5003, 2.5);
+    v[3] = -0.0;
+    v[4] = std::numeric_limits<double>::denorm_min();
+    v[5] = std::numeric_limits<double>::max();
+    v[6] = static_cast<double>(std::numeric_limits<float>::max()) * 4.0;  // finite in double
+    REQUIRE(all_finite(v.data(), v.size()));
+    REQUIRE(all_finite(static_cast<const double*>(nullptr), 0));
+    for (const std::size_t pos :
+         {std::size_t{0}, std::size_t{4095}, std::size_t{4096}, v.size() - 1}) {
+        for (const double bad :
+             {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+              -std::numeric_limits<double>::infinity()}) {
+            std::vector<double> w = v;
             w[pos] = bad;
             REQUIRE_FALSE(all_finite(w.data(), w.size()));
         }

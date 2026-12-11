@@ -78,10 +78,13 @@ def _prepare_class_ids(class_ids, n):
     if arr.shape[0] != n:
         raise ValueError(f"class_ids has length {arr.shape[0]}, boxes has length {n}")
     if arr.dtype.kind == "f":
-        if not np.all(np.isfinite(arr)) or not np.all(arr == np.round(arr)):
-            raise ValueError("class_ids must be integer-valued")
-        # float64 values at or above 2**63 do not fit int64 (the cast would wrap and merge classes)
-        if arr.size and (arr.min() < -(2.0**63) or arr.max() >= 2.0**63):
+        # min and max are NaN when any value is NaN, so in-range finite bounds prove every value finite; the
+        # slow branch only picks the error message.
+        lo, hi = (arr.min(), arr.max()) if arr.size else (0.0, 0.0)
+        if not (-(2.0**63) <= lo and hi < 2.0**63) or not np.array_equal(arr, np.round(arr)):
+            if not np.all(np.isfinite(arr)) or not np.all(arr == np.round(arr)):
+                raise ValueError("class_ids must be integer-valued")
+            # float64 values at or above 2**63 do not fit int64 (the cast would wrap and merge classes)
             raise ValueError("class_ids must fit in int64")
     elif arr.dtype == np.uint64 and arr.size and arr.max() > np.iinfo(np.int64).max:
         raise ValueError("class_ids must fit in int64")
@@ -100,7 +103,7 @@ def _nms_order(b, s, c, class_agnostic, keep) -> np.ndarray:
     class id (class-aware only), x1, y1, x2, y2 and input index.
     """
     keys = [keep, b[:, 3], b[:, 2], b[:, 1], b[:, 0]]
-    if not class_agnostic:
+    if not class_agnostic and c is not None:  # without class ids every row is in class 0
         keys.append(c)
     keys.append(-s)
     return np.lexsort(keys).astype(np.int64)
@@ -277,8 +280,13 @@ def _run_core(
     recheck_match=True,
     phase2=None,
     reorder=True,
+    check_finite=False,
+    classes=True,
 ) -> MergeResult:
-    """Call the C++ core on validated, contiguous arrays (no validation here).
+    """Call the C++ core on validated, contiguous arrays.
+
+    ``check_finite=True`` lets the core reject NaN or inf boxes and scores (``ValueError``, the messages of
+    ``_check_finite``) in the pass that reads them anyway; ``classes=False`` returns ``class_ids=None``.
 
     ``phase2`` is an optional ``(boxes (N, 4), scores (N,))`` pair of float64 C-contiguous arrays in
     input order: the values SAHI's phase 2 uses (``ObjectPrediction`` coordinates and scores), while
@@ -286,7 +294,8 @@ def _run_core(
     float64 and equal SAHI's merged values bit for bit.
     """
     if b.shape[0] == 0:
-        return _empty_result(np.float64 if phase2 is not None else b.dtype)
+        out = _empty_result(np.float64 if phase2 is not None else b.dtype)
+        return out if classes else dataclasses.replace(out, class_ids=None)
     fn = _core.run_f32 if b.dtype == np.float32 else _core.run_f64
     p2b, p2s = phase2 if phase2 is not None else (None, None)
     ob, os_, oc, keep, indptr, indices, merged, ob64, os64 = fn(
@@ -302,15 +311,17 @@ def _run_core(
         bool(recheck_match),
         p2b,
         p2s,
+        True,
+        check_finite,
     )
     if phase2 is not None:
         ob, os_ = ob64, os64
     out = MergeResult(
         boxes=ob,
         scores=os_,
-        class_ids=oc,
+        class_ids=oc if classes else None,
         keep=keep,
-        groups=with_keeper(keep, indptr, indices, merged.view(np.bool_)),
+        groups=Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
     )
     return _nms_reorder(out, class_agnostic) if method == "nms" and semantics == "supervision" and reorder else out
 
@@ -323,7 +334,7 @@ def _merge_impl(*args, **kw) -> MergeResult:
 
 def without_classes(r: MergeResult, class_ids) -> MergeResult:
     """`r` with `class_ids=None` when the call had none (the core numbers such rows 0)."""
-    return r if class_ids is not None else dataclasses.replace(r, class_ids=None)
+    return r if class_ids is not None or r.class_ids is None else dataclasses.replace(r, class_ids=None)
 
 
 def _merge_raw(
@@ -370,15 +381,19 @@ def _merge_raw(
     n = b.shape[0]
     s = _prepare_scores(scores, n, b.dtype)
     c = _prepare_class_ids(class_ids, n)
-    _check_finite(b, s)
-    weight = _prepare_weight_xyxy(weight_boxes, n, b.ndim == 3)
     if b.ndim == 3:
+        _check_finite(b, s)
+        weight = _prepare_weight_xyxy(weight_boxes, n, True)
         return _run_core_obb(
             b, s, c, metric_code, threshold, class_agnostic, pair_code, method, weight, reorder=reorder
         )
+    if weight_boxes is not None:
+        _check_finite(b, s)
+        _prepare_weight_xyxy(weight_boxes, n, False)  # raises: weight_boxes is for oriented boxes only
+    # The core checks boxes and scores for NaN and inf (one C++ pass, same messages as _check_finite).
     return _run_core(
         b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2,
-        reorder,
+        reorder, check_finite=True, classes=class_ids is not None,
     )
 
 

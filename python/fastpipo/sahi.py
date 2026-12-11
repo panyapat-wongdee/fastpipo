@@ -7,8 +7,33 @@ from . import _types
 import numpy as np
 import numpy.typing as npt
 
-from ._api import _merge_impl
+import logging
+
+from ._api import _METHODS, _check_options, _merge_impl
+from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from . import _result
+
+_log = logging.getLogger("fastpipo")
+
+
+def _fast(method, arr, threshold, metric, class_agnostic, recheck_match=True):
+    """One core call for float32/float64 ``(N, 6)`` input with N > 0 (any strides), else None.
+
+    The core copies the columns and applies the input rules of the general path (``_merge_impl``) in the same
+    order with the same messages; other dtypes and N = 0 take the general path.
+    """
+    if arr.dtype not in (np.float32, np.float64) or arr.shape[0] == 0:
+        return None
+    metric_code, threshold, _ = _check_options("sahi", metric, threshold, "auto", method, recheck_match, False)
+    _log.debug("predictions: copying the (N, 6) columns to contiguous arrays")
+    fn = _core.run_sahi_f32 if arr.dtype == np.float32 else _core.run_sahi_f64
+    ob, os_, oc, keep, indptr, indices, merged = fn(
+        _METHODS[method], arr, metric_code, threshold, class_agnostic, recheck_match
+    )
+    return _result.MergeResult(
+        boxes=ob, scores=os_, class_ids=oc, keep=keep,
+        groups=_result.Groups(indptr=indptr, indices=indices, merged=merged.view(np.bool_)),
+    )
 
 __all__ = [
     "FastGreedyNMMPostprocess",
@@ -34,6 +59,9 @@ def greedy_nmm(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    fast = _fast("greedy_nmm", arr, threshold, metric, bool(class_agnostic))
+    if fast is not None:
+        return fast
     return _merge_impl(
         "greedy_nmm",
         arr[:, :4],
@@ -58,6 +86,9 @@ def nmm(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    fast = _fast("nmm", arr, threshold, metric, bool(class_agnostic), bool(recheck_match))
+    if fast is not None:
+        return fast
     return _merge_impl(
         "nmm",
         arr[:, :4],
@@ -93,6 +124,9 @@ def nms(
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
+    fast = _fast("nms", arr, threshold, metric, bool(class_agnostic))
+    if fast is not None:
+        return fast.keep
     return _merge_impl(
         "nms",
         arr[:, :4],

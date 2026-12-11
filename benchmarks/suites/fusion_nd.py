@@ -151,8 +151,7 @@ def kernel(ctx: Context):
     name="fusion.nd.postprocess.wbf", level="postprocess", suites=("quick",), params=_SYNTH, quick_params=_QUICK,
     smoke_params=_SMOKE,
     notes=("weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_fusion against ensemble-boxes "
-           "1.0.11 on synthetic 3-model lists: 20x to 246x (3D) and 31x to 193x (1D) for the drop-in; the native call is "
-           "25x to 212x and 41x to 185x. The native call uses FastPiPo's tie rule and can fuse tied boxes differently."),
+           "1.0.11 on synthetic 3-model lists. The native call uses FastPiPo's tie rule and can fuse tied boxes differently."),
 )
 def postprocess(ctx: Context):
     import fastpipo as fpp
@@ -203,8 +202,8 @@ def postprocess(ctx: Context):
                                                               "thumos14-actionformer-checkpoint"),
     params={"top": 6, "warmup": 1, "repeats": 7, "af_iou": 0.5}, smoke_params={"top": 1},
     notes=("ActionFormer on THUMOS14 (I3D features), the pre-NMS candidates (about 12,000 per video) fused with "
-           "weighted_boxes_fusion_1d instead of its NMS: 7.9x to 9.4x faster than the ensemble-boxes route end to end "
-           "because inference takes 48 to 63 ms (the fusion alone is 44x to 52x). post_actionformer_soft_nms is a "
+           "weighted_boxes_fusion_1d instead of its NMS; the end-to-end gain is large "
+           "because inference takes tens of milliseconds while the reference fusion takes hundreds. post_actionformer_soft_nms is a "
            "different algorithm, for scale only."),
 )
 def e2e_1d(ctx: Context):

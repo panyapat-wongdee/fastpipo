@@ -194,9 +194,9 @@ def postprocess(ctx: Context):
     name="obb.e2e.dota", level="end_to_end", needs=E2E_NEEDS, params={"warmup": 1, "repeats": 7},
     smoke_params=_SMOKE,
     notes=("InferenceSlicer(overlap_filter=NONE) plus the FastPiPo adapter against InferenceSlicer with its own filter, same "
-           "callback; e2e_none is the slicer with no filter (inference plus concatenation). Dense validation images: NMS "
-           "7.7x to 37.8x, NMM 4.7x to 11.2x. Images with hundreds of tiles (189 and 363) spend most of the time in "
-           "inference: 1.5x to 2.0x. Sparse DOTA8 images: 1.0x to 1.3x. One small model, one threshold."),
+           "callback; e2e_none is the slicer with no filter (inference plus concatenation). The gain is large on dense "
+           "validation images; images with hundreds of tiles (189 and 363) spend most of the time in inference and "
+           "sparse DOTA8 tiles gain little. One small model, one threshold."),
 )
 def e2e(ctx: Context):
     import supervision as sv

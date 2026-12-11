@@ -171,7 +171,7 @@ def sliced_sahi_640(ctx: Context):
     params={"image_size": 1280, "batch_size": 1, "conf": 0.25, "warmup": 3, "repeats": 20},
     smoke_params={"images": 1},
     notes=("The context configuration of the same benchmark: imgsz 1280, batch 1, conf 0.25, on the densest image and the "
-           "2x2 mosaic. Slower inference leaves less to gain: the array-native path is 1.16x to 1.22x here."),
+           "2x2 mosaic. Slower inference leaves less to gain: the array-native path gains less here."),
 )
 def sliced_sahi_1280(ctx: Context):
     n = ctx.params.get("images", 2)
@@ -244,8 +244,8 @@ def _same_detections(ref, got):
     params={"image_size": 640, "conf": 0.1, "warmup": 3, "repeats": 20}, smoke_params={"images": 1},
     notes=("supervision's InferenceSlicer with its own overlap filter (NMS, IoU 0.5; NMM, IoS 0.5; batch 1 and 8) against the "
            "same slicer with overlap_filter=NONE followed by fastpipo.supervision.with_nms / with_nmm. The gain comes from "
-           "supervision's filter being slow Python, not from a different core: 1.5x to 4.2x on dense images (8.3x for NMS "
-           "on the 4x4 mosaic) and 1.01x to 1.47x on sparse ones. supervision runs no full-image pass and tiles slightly "
+           "supervision's filter being slow Python, not from a different core; the gain is large on dense images (most for NMS "
+           "on the 4x4 mosaic) and small on sparse ones. supervision runs no full-image pass and tiles slightly "
            "differently from SAHI, so box counts are not comparable to SAHI's."),
 )
 def inference_slicer(ctx: Context):

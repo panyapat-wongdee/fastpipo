@@ -126,7 +126,7 @@ def _threads(ctx):
     name="preprocess.kernel.synthetic", level="kernel", suites=("quick",), params=_PARAMS, quick_params=_QUICK,
     smoke_params=_SMOKE,
     notes=("The fused pack kernel (pad, channel order, normalize, NCHW in one pass) against the NumPy chain on the same "
-           "resized image: 10x to 23x for uint8 to float32. cv2.resize is not part of this level. Speed is a by-product."),
+           "resized image. cv2.resize is not part of this level. Speed is a by-product."),
 )
 def kernel(ctx: Context):
     from fastpipo import _core
@@ -166,9 +166,9 @@ def kernel(ctx: Context):
 @benchmark(
     name="preprocess.full.synthetic", level="postprocess", suites=("quick",), params=_PARAMS, quick_params=_QUICK,
     smoke_params=_SMOKE,
-    notes=("Preprocessor.__call__ against cv2.resize plus the NumPy chain: 2.6x to 7.9x, and 1.3x to 2.1x against "
+    notes=("Preprocessor.__call__ against cv2.resize plus the NumPy chain and against "
            "cv2.dnn.blobFromImages on a plain resize. full_cv2_resize_only is the floor both share; FastPiPo does not beat "
-           "OpenCV at resizing. ResizeCrop(256, 224) is about on par (0.93x to 1.05x): the crop makes the tensor small. "
+           "OpenCV at resizing. ResizeCrop(256, 224) gains least: the crop makes the tensor small. "
            "full_torchvision_pil_different_resize is a different resize algorithm, a reference point only."),
 )
 def full(ctx: Context):

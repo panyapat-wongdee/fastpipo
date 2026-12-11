@@ -2,10 +2,9 @@
 
 References: rtmlib 0.0.16 (loaded from its wheel, never installed), transformers' ``VitPoseImageProcessor`` and scipy.
 Equality with the reference is the gate of these functions (``tests/python/golden/``); speed is a by-product. The rows the
-documentation states: ``decode_simcc`` is on par with rtmlib's per-box loop (0.9x to 1.1x: it is bound by reading the
-outputs); the input path (crop and normalize) is 1.8x to 2.8x faster than rtmlib's per-box preprocess and 5x to 7x faster
-than the transformers processor; ViTPose decoding with the transformers rule is 2.0x to 2.7x faster; the RTMO NMS and decode
-are 3x to 7x faster; the Gaussian kernel is 4x faster than scipy's. Level 3 (a real pose model end to end) needs ONNX or
+documentation states: ``decode_simcc`` against rtmlib's per-box loop (bound by reading the outputs, so on par); the input
+path (crop and normalize) against rtmlib's per-box preprocess and the transformers processor; ViTPose decoding with the
+transformers rule; the RTMO NMS and decode; the Gaussian kernel against scipy's. Level 3 (a real pose model end to end) needs ONNX or
 checkpoint files and is not part of this suite.
 """
 
@@ -62,7 +61,7 @@ def _unchecked():
 @benchmark(
     name="top_down.kernel.synthetic", level="kernel", needs=NEEDS, params=_PARAMS, smoke_params=_SMOKE,
     notes=("The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, "
-           "gaussian_reflect against scipy.ndimage.gaussian_filter per map (about 4x), rtmlib_nms against rtmlib's nms."),
+           "gaussian_reflect against scipy.ndimage.gaussian_filter per map, rtmlib_nms against rtmlib's nms."),
 )
 def kernel(ctx: Context):
     from fastpipo import _core

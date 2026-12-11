@@ -24,9 +24,8 @@ processes unless stated) and are **not final**: one machine, one small set of mo
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
 counts of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
-whose p95 is more than three times its median (a noisy measurement). Ratios quoted inside a benchmark's notes (the
-sentence under its table) come from the measurements made before v0.17 and describe what the benchmark is for; the table
-is what this run measured.
+whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
+current description from the registry; the table is what this run measured.
 
 Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten minutes, no downloads) or `--suite full`
 (needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
@@ -112,8 +111,10 @@ def _benchmark_section(data: dict, smoke: bool) -> list[str]:
     lines = ["", f"### {data['benchmark']} ({data['level'].replace('_', ' ')})", ""]
     if data.get("conditions"):
         lines += _conditions(data["conditions"])
-    if data.get("notes"):
-        lines += [data["notes"], ""]
+    registered = registry.REGISTRY.get(data["benchmark"])
+    notes = registered.notes if registered is not None else data.get("notes")  # notes describe the benchmark
+    if notes:
+        lines += [notes, ""]
     if smoke:
         lines += ["| case | check |", "| --- | --- |"]
         lines += [f"| {c['name']} | {c['check']} |" for c in data["cases"]]

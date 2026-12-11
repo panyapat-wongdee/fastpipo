@@ -1,4 +1,4 @@
-"""Ultralytics-compatible tile merging against ``ultralytics.utils.ops.merge_tiles`` 8.4.222 (ported from
+"""Ultralytics-compatible tile merging against ``ultralytics.utils.ops.merge_tiles`` (8.4.231 since v0.18) (ported from
 ``bench_ultralytics_tiles.py``).
 
 Equality with the reference is the gate (``tests/python/golden/``); this suite records speed and says where it does not
@@ -8,11 +8,11 @@ matter. Levels:
 - postprocess: ``fpp.merge_tiles(semantics="ultralytics")`` on arrays and the test shim ``merge_tiles_payloads`` on torch
   payloads, each against ``ops.merge_tiles`` on the same payloads, on synthetic boxes cut by a 3840x2160 / tile 640
   layout. The reference is timed with the torch default thread count and with one thread (FastPiPo is single-threaded).
-  The merge is much cheaper in FastPiPo (30x to 65x) on these synthetic scenes where 12 to 14 % of the boxes are cut by a
-  window edge, but that only matters if you merge many such rows yourself.
+  Synthetic scenes where 12 to 14 % of the boxes are cut by a window edge; the gain matters only if you merge many such rows
+  yourself.
 - end to end: ``model.predict(image, tile=640)`` with and without the shim registered, on VisDrone mosaics of 3840x2160 and
-  5760x3240 with real detections from a VisDrone-trained model. Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s
-  ``predict``, so swapping it gives 0.97x to 1.02x end to end: NO GAIN, which is why FastPiPo ships no ``predict`` adapter.
+  5760x3240 with real detections from a VisDrone-trained model. Ultralytics' own merge is a small part of ``predict``, so
+  swapping it gives NO GAIN end to end, which is why FastPiPo ships no ``predict`` adapter.
 """
 
 from __future__ import annotations
@@ -100,9 +100,9 @@ def kernel(ctx: Context):
     name="ultralytics.postprocess.synthetic", level="postprocess", needs=_NEEDS,
     params={**_SYNTH, "sizes": (1000, 2000, 5000, 20000)}, smoke_params=_SMOKE,
     notes=("fpp.merge_tiles(semantics='ultralytics') on arrays and the shim on torch payloads against ops.merge_tiles on "
-           "the same payloads (torch default threads and one thread). 30x to 65x on synthetic scenes where 12 to 14 % of "
-           "the boxes are cut by a window edge (1.6 ms against 94 ms at 1,600 rows); synthetic only, and the merge is "
-           "0.1 to 1.3 % of a real predict call."),
+           "the same payloads (torch default threads and one thread). Synthetic scenes where 12 to 14 % of "
+           "the boxes are cut by a window edge ; synthetic only, and the merge is a small part "
+           "of a real predict call."),
 )
 def postprocess(ctx: Context):
     import torch
@@ -164,8 +164,8 @@ def densest(images_dir, count):
     params={"grids": (2, 3), "conf": 0.1, "warmup": 2, "repeats": 10}, smoke_params={"grids": (2,)},
     notes=("model.predict(mosaic, tile=640) with and without the FastPiPo shim registered, on mosaics of the densest 1920x1080 "
            "VisDrone validation images (2x2 = 3840x2160, 3x3 = 5760x3240), real detections from a VisDrone-trained model, "
-           "on --device (run it on a GPU and on the CPU). Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s predict: "
-           "the swap gives 0.97x to 1.02x end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent "
+           "on --device (run it on a GPU and on the CPU). Ultralytics' own merge is a small part of "
+           "predict, so the swap gives no gain end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent "
            "inside the merge call."),
 )
 def mosaic(ctx: Context):

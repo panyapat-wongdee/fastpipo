@@ -5,9 +5,8 @@ processes unless stated) and are **not final**: one machine, one small set of mo
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
 counts of the references are in each run header. Inputs and their licenses: [`DATA.md`](../benchmarks/DATA.md). A `†` marks a case
-whose p95 is more than three times its median (a noisy measurement). Ratios quoted inside a benchmark's notes (the
-sentence under its table) come from the measurements made before v0.17 and describe what the benchmark is for; the table
-is what this run measured.
+whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
+current description from the registry; the table is what this run measured.
 
 Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten minutes, no downloads) or `--suite full`
 (needs a GPU and the inputs of `python benchmarks/run.py fetch --all`), then `python benchmarks/run.py page <run directory>`.
@@ -27,7 +26,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 
 Load average 1.7 → 2.1; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's soft-NMS / WBF on the densest val images; slicer_none is the slicer alone and fpp_tiles_wbf is the array-native path (tile loop plus merge_tiles(method='wbf'), no Detections). 1.4x to 4.8x for soft-NMS and 2.7x to 5.3x for WBF.
+InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's soft-NMS / WBF on the densest val images; slicer_none is the slicer alone and fpp_tiles_wbf is the array-native path (tile loop plus merge_tiles(method='wbf'), no Detections).
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -84,7 +83,7 @@ InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's sof
 
 Load average 2.1 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-Three-pass test-time augmentation (original, horizontal flip, 1.25x resize) with a VisDrone-trained model on the densest val images, fused with the drop-in against ensemble-boxes; tta_infer is the inference alone and the tta_post_* rows are the fusion alone. End to end the gain is small unless boxes are many: 1.2x to 1.45x.
+Three-pass test-time augmentation (original, horizontal flip, resize by 1.25) with a VisDrone-trained model on the densest val images, fused with the drop-in against ensemble-boxes; tta_infer is the inference alone and the tta_post_* rows are the fusion alone. End to end the gain is small unless boxes are many.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -242,7 +241,7 @@ The cores of soft-NMS and NMS against the reference kernels (numba cpu_soft_nms_
 
 Load average 2.1 → 1.6; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-fastpipo.ensemble_boxes (the drop-in, bit for bit) against ensemble-boxes 1.0.11 on synthetic 3-model lists and clustered boxes split across 3 models. WBF, soft-NMS and NMS are 1.6x to 20x faster; NMW up to 680x because the reference is quadratic. NMS is included for completeness (powerboxes is the NMS baseline in the merge suite).
+fastpipo.ensemble_boxes (the drop-in, bit for bit) against ensemble-boxes 1.0.11 on synthetic 3-model lists and clustered boxes split across 3 models. NMW gains most because the reference is quadratic. NMS is included for completeness (powerboxes is the NMS baseline in the merge suite).
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -463,7 +462,7 @@ MONAI lung_nodule_ct_detection (3D RetinaNet) on LUNA16 fold-0 validation scans 
 
 Load average 3.0 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-ActionFormer on THUMOS14 (I3D features), the pre-NMS candidates (about 12,000 per video) fused with weighted_boxes_fusion_1d instead of its NMS: 7.9x to 9.4x faster than the ensemble-boxes route end to end because inference takes 48 to 63 ms (the fusion alone is 44x to 52x). post_actionformer_soft_nms is a different algorithm, for scale only.
+ActionFormer on THUMOS14 (I3D features), the pre-NMS candidates (about 12,000 per video) fused with weighted_boxes_fusion_1d instead of its NMS; the end-to-end gain is large because inference takes tens of milliseconds while the reference fusion takes hundreds. post_actionformer_soft_nms is a different algorithm, for scale only.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -541,7 +540,7 @@ The clustering of the largest label: the reference's find_matching_box / find_ma
 
 Load average 2.0 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_fusion against ensemble-boxes 1.0.11 on synthetic 3-model lists: 20x to 246x (3D) and 31x to 193x (1D) for the drop-in; the native call is 25x to 212x and 41x to 185x. The native call uses FastPiPo's tie rule and can fuse tied boxes differently.
+weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_fusion against ensemble-boxes 1.0.11 on synthetic 3-model lists. The native call uses FastPiPo's tie rule and can fuse tied boxes differently.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -568,7 +567,7 @@ weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_
 
 Load average 1.9 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path (merge_tiles(method='soft_nms'), no Detections). 1.5x to 36x; 1.5x to 2x where the slicer's own inference takes 0.9 to 1.6 s.
+InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path (merge_tiles(method='soft_nms'), no Detections). The gain is smallest where the slicer's own inference takes 0.9 to 1.6 s.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -601,7 +600,7 @@ InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's ori
 
 Load average 1.8 → 2.1; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-Three-pass test-time augmentation with yolo26n-obb on the densest DOTA-v1.0 validation images, fused as rotated boxes and as quadrangles with the drop-in against ensemble-boxes: 1.9x to 4.2x (rotated) and 3.0x to 10.5x (quadrangle) where the image has thousands of boxes; about 1.0x to 1.1x where whole-image inference finds few (276 boxes on one large image). Inference is the floor; tta_post_* rows are the fusion alone.
+Three-pass test-time augmentation with yolo26n-obb on the densest DOTA-v1.0 validation images, fused as rotated boxes and as quadrangles with the drop-in against ensemble-boxes. The gain is large where the image has thousands of boxes and close to none where whole-image inference finds few (276 boxes on one large image). Inference is the floor; tta_post_* rows are the fusion alone.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -679,7 +678,7 @@ The oriented soft-NMS core (pair search plus decay sum) against supervision's or
 
 Load average 1.4 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-fastpipo.supervision.with_soft_nms on oriented detections against Detections.with_soft_nms: 310x to 690x at 500 to 3,000 boxes (supervision builds an N x N matrix and loops over pairs in Python).
+fastpipo.supervision.with_soft_nms on oriented detections against Detections.with_soft_nms at 500 to 3,000 boxes (supervision builds an N x N matrix and loops over pairs in Python).
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -694,7 +693,7 @@ fastpipo.supervision.with_soft_nms on oriented detections against Detections.wit
 
 Load average 1.9 → 2.5; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic 3-model lists, bit for bit: rotated 9x to 36x and quadrangle 20x to 64x at 1,000 to 10,000 boxes. `breakdown` splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest.
+fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic 3-model lists, bit for bit, at 1,000 to 10,000 boxes. `breakdown` splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -732,7 +731,7 @@ Counts, not times: rows kept, people kept twice or more, people lost, for a box 
 
 Load average 2.5 → 3.1; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL (about 1.0x). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.
+sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL (no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -753,7 +752,7 @@ sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against 
 
 Load average 3.1 → 2.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): about 1.05x, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated.
+FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): little gain, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -766,7 +765,7 @@ FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with
 
 Load average 2.8 → 2.3; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path): 25x to 46x on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way.
+resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1365,7 +1364,7 @@ The whole SAHI NMSPostprocess call against FastPiPo's drop-in class; IoU 0.5, cl
 
 Load average 1.7 → 2.6; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-InferenceSlicer(overlap_filter=NONE) plus the FastPiPo adapter against InferenceSlicer with its own filter, same callback; e2e_none is the slicer with no filter (inference plus concatenation). Dense validation images: NMS 7.7x to 37.8x, NMM 4.7x to 11.2x. Images with hundreds of tiles (189 and 363) spend most of the time in inference: 1.5x to 2.0x. Sparse DOTA8 images: 1.0x to 1.3x. One small model, one threshold.
+InferenceSlicer(overlap_filter=NONE) plus the FastPiPo adapter against InferenceSlicer with its own filter, same callback; e2e_none is the slicer with no filter (inference plus concatenation). The gain is large on dense validation images; images with hundreds of tiles (189 and 363) spend most of the time in inference and sparse DOTA8 tiles gain little. One small model, one threshold.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1647,7 +1646,7 @@ fastpipo.supervision.with_nms / with_nmm against Detections.with_nms / with_nmm 
 
 Load average 1.9 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-Preprocessor.__call__ against cv2.resize plus the NumPy chain: 2.6x to 7.9x, and 1.3x to 2.1x against cv2.dnn.blobFromImages on a plain resize. full_cv2_resize_only is the floor both share; FastPiPo does not beat OpenCV at resizing. ResizeCrop(256, 224) is about on par (0.93x to 1.05x): the crop makes the tensor small. full_torchvision_pil_different_resize is a different resize algorithm, a reference point only.
+Preprocessor.__call__ against cv2.resize plus the NumPy chain and against cv2.dnn.blobFromImages on a plain resize. full_cv2_resize_only is the floor both share; FastPiPo does not beat OpenCV at resizing. ResizeCrop(256, 224) gains least: the crop makes the tensor small. full_torchvision_pil_different_resize is a different resize algorithm, a reference point only.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1722,7 +1721,7 @@ Preprocessor.__call__ against cv2.resize plus the NumPy chain: 2.6x to 7.9x, and
 
 Load average 1.9 → 2.0; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-The fused pack kernel (pad, channel order, normalize, NCHW in one pass) against the NumPy chain on the same resized image: 10x to 23x for uint8 to float32. cv2.resize is not part of this level. Speed is a by-product.
+The fused pack kernel (pad, channel order, normalize, NCHW in one pass) against the NumPy chain on the same resized image. cv2.resize is not part of this level. Speed is a by-product.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1771,7 +1770,7 @@ The fused pack kernel (pad, channel order, normalize, NCHW in one pass) against 
 
 Load average 2.0 → 1.8; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-supervision's InferenceSlicer with its own overlap filter (NMS, IoU 0.5; NMM, IoS 0.5; batch 1 and 8) against the same slicer with overlap_filter=NONE followed by fastpipo.supervision.with_nms / with_nmm. The gain comes from supervision's filter being slow Python, not from a different core: 1.5x to 4.2x on dense images (8.3x for NMS on the 4x4 mosaic) and 1.01x to 1.47x on sparse ones. supervision runs no full-image pass and tiles slightly differently from SAHI, so box counts are not comparable to SAHI's.
+supervision's InferenceSlicer with its own overlap filter (NMS, IoU 0.5; NMM, IoS 0.5; batch 1 and 8) against the same slicer with overlap_filter=NONE followed by fastpipo.supervision.with_nms / with_nmm. The gain comes from supervision's filter being slow Python, not from a different core; the gain is large on dense images (most for NMS on the 4x4 mosaic) and small on sparse ones. supervision runs no full-image pass and tiles slightly differently from SAHI, so box counts are not comparable to SAHI's.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1825,7 +1824,7 @@ supervision's InferenceSlicer with its own overlap filter (NMS, IoU 0.5; NMM, Io
 
 Load average 1.8 → 1.7; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-The context configuration of the same benchmark: imgsz 1280, batch 1, conf 0.25, on the densest image and the 2x2 mosaic. Slower inference leaves less to gain: the array-native path is 1.16x to 1.22x here.
+The context configuration of the same benchmark: imgsz 1280, batch 1, conf 0.25, on the densest image and the 2x2 mosaic. Slower inference leaves less to gain: the array-native path gains less here.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1948,7 +1947,7 @@ fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transfo
 
 Load average 1.8 → 1.7; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, gaussian_reflect against scipy.ndimage.gaussian_filter per map (about 4x), rtmlib_nms against rtmlib's nms.
+The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, gaussian_reflect against scipy.ndimage.gaussian_filter per map, rtmlib_nms against rtmlib's nms.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -1969,7 +1968,7 @@ The C++ kernels against what they replace: row_argmax against np.argmax + np.ama
 
 Load average 1.1 → 1.9; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-model.predict(mosaic, tile=640) with and without the FastPiPo shim registered, on mosaics of the densest 1920x1080 VisDrone validation images (2x2 = 3840x2160, 3x3 = 5760x3240), real detections from a VisDrone-trained model, on --device (run it on a GPU and on the CPU). Ultralytics' own merge takes 2 to 40 ms of a 0.36 to 3.5 s predict: the swap gives 0.97x to 1.02x end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent inside the merge call.
+model.predict(mosaic, tile=640) with and without the FastPiPo shim registered, on mosaics of the densest 1920x1080 VisDrone validation images (2x2 = 3840x2160, 3x3 = 5760x3240), real detections from a VisDrone-trained model, on --device (run it on a GPU and on the CPU). Ultralytics' own merge is a small part of predict, so the swap gives no gain end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent inside the merge call.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
@@ -2005,7 +2004,7 @@ The fragment test (which boxes a tile window cut) against the reference's N x T 
 
 Load average 2.1 → 2.4; GPU 0: idle processes of other programs (4, 4642 MiB).
 
-fpp.merge_tiles(semantics='ultralytics') on arrays and the shim on torch payloads against ops.merge_tiles on the same payloads (torch default threads and one thread). 30x to 65x on synthetic scenes where 12 to 14 % of the boxes are cut by a window edge (1.6 ms against 94 ms at 1,600 rows); synthetic only, and the merge is 0.1 to 1.3 % of a real predict call.
+fpp.merge_tiles(semantics='ultralytics') on arrays and the shim on torch payloads against ops.merge_tiles on the same payloads (torch default threads and one thread). Synthetic scenes where 12 to 14 % of the boxes are cut by a window edge ; synthetic only, and the merge is a small part of a real predict call.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |

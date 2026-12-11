@@ -170,7 +170,7 @@ def _timed_pair(name, config, ref_fn, got_fn, ctx, *, check, limit_note="referen
     name="fusion.hbb.postprocess.ensemble_boxes", level="postprocess", suites=("quick",), params=_SYNTH,
     quick_params=_QUICK, smoke_params=_SMOKE,
     notes=("fastpipo.ensemble_boxes (the drop-in, bit for bit) against ensemble-boxes 1.0.11 on synthetic 3-model lists and "
-           "clustered boxes split across 3 models. WBF, soft-NMS and NMS are 1.6x to 20x faster; NMW up to 680x because the "
+           "clustered boxes split across 3 models. NMW gains most because the "
            "reference is quadratic. NMS is included for completeness (powerboxes is the NMS baseline in the merge suite)."),
 )
 def postprocess_eb(ctx: Context):
@@ -258,7 +258,7 @@ def postprocess_sv(ctx: Context):
 
 
 def _tta_lists(model, image, p):
-    """Normalized boxes, scores and labels of the original, a horizontal flip and a 1.25x resize."""
+    """Normalized boxes, scores and labels of the original, a horizontal flip and a resize by 1.25."""
     import cv2
 
     h, w = image.shape[:2]
@@ -295,9 +295,9 @@ _E2E = {"imgsz": 1280, "slice_imgsz": 640, "tile": 640, "batch": 8, "conf": 0.1,
 
 @benchmark(
     name="fusion.hbb.e2e.tta", level="end_to_end", needs=E2E_NEEDS, params=_E2E, smoke_params={"top": 1},
-    notes=("Three-pass test-time augmentation (original, horizontal flip, 1.25x resize) with a VisDrone-trained model on the "
+    notes=("Three-pass test-time augmentation (original, horizontal flip, resize by 1.25) with a VisDrone-trained model on the "
            "densest val images, fused with the drop-in against ensemble-boxes; tta_infer is the inference alone and the "
-           "tta_post_* rows are the fusion alone. End to end the gain is small unless boxes are many: 1.2x to 1.45x."),
+           "tta_post_* rows are the fusion alone. End to end the gain is small unless boxes are many."),
 )
 def e2e_tta(ctx: Context):
     import cv2
@@ -352,7 +352,7 @@ def _tiles_arrays(model, image, p):
     name="fusion.hbb.e2e.slicer", level="end_to_end", needs=E2E_NEEDS, params=_E2E, smoke_params={"top": 1},
     notes=("InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's soft-NMS / WBF on the densest val "
            "images; slicer_none is the slicer alone and fpp_tiles_wbf is the array-native path (tile loop plus "
-           "merge_tiles(method='wbf'), no Detections). 1.4x to 4.8x for soft-NMS and 2.7x to 5.3x for WBF."),
+           "merge_tiles(method='wbf'), no Detections)."),
 )
 def e2e_slicer(ctx: Context):
     import cv2

@@ -2,9 +2,8 @@
 supervision's ``InferenceSlicer`` with a segmentation model.
 
 Speed is a by-product, not the pitch. The rows below are the ones the documentation states, with their limits: the
-``resize_masks(output="crop")`` window decode is 25x to 46x faster than the dense decode on small masks; the SAHI drop-in
-with masks is only about 1.05x (SAHI's polygon merge dominates); and with ``compact_masks=True`` the supervision slicer end
-to end is equal (supervision's filter takes 48 ms and the model about 520 ms). A COCO model on a street scene finds few
+``resize_masks(output="crop")`` window decode against the dense decode on small masks; the SAHI drop-in with masks (SAHI's
+polygon merge dominates); and the supervision slicer end to end with ``compact_masks=True`` (the model dominates). A COCO model on a street scene finds few
 boxes, so the end-to-end case undercounts post-processing cost.
 """
 
@@ -71,7 +70,7 @@ def detections_inputs(n, h, w, seed):
     quick_params={"cases": ((100, 160, (1080, 1920)), (300, 80, (1080, 1920))), "repeats": 10},
     smoke_params={"cases": ((10, 40, (270, 480)),)},
     notes=("resize_masks(output='crop') decodes one window per mask against the dense decode followed by "
-           "CropMasks.from_dense (the v0.8 crop path): 25x to 46x on small masks (1.6% of the pixels set). The ratio "
+           "CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio "
            "shrinks as the masks grow, because the dense decode touches the whole image either way."),
 )
 def window(ctx: Context):
@@ -103,8 +102,8 @@ def window(ctx: Context):
     name="masks.postprocess.sahi_dropin", level="postprocess", suites=("quick",),
     params={"sizes": (40, 120), "warmup": 1, "repeats": 5}, quick_params={"sizes": (40,), "repeats": 3},
     smoke_params={"sizes": (10,)},
-    notes=("FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): about "
-           "1.05x, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated."),
+    notes=("FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): little "
+           "gain, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated."),
 )
 def sahi_dropin(ctx: Context):
     import fastpipo as fpp
@@ -152,7 +151,7 @@ def sahi_dropin(ctx: Context):
            "filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on "
            "the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because "
            "supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL "
-           "(about 1.0x). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts "
+           "(no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts "
            "the post-processing cost; none with masks trained for a dense domain was available."),
 )
 def e2e(ctx: Context):

@@ -78,7 +78,7 @@ def breakdown(function, lists, kwargs):
     name="fusion.oriented.postprocess.wbf", level="postprocess", suites=("quick",), params=_SYNTH, quick_params=_QUICK,
     smoke_params=_SMOKE,
     notes=("fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated / _quadrangle against ensemble-boxes 1.0.11 on synthetic "
-           "3-model lists, bit for bit: rotated 9x to 36x and quadrangle 20x to 64x at 1,000 to 10,000 boxes. `breakdown` "
+           "3-model lists, bit for bit, at 1,000 to 10,000 boxes. `breakdown` "
            "splits the FastPiPo time into the NumPy calls that must stay in NumPy for exactness and the rest."),
 )
 def wbf(ctx: Context):
@@ -191,7 +191,7 @@ def soft_nms_kernel(ctx: Context):
 @benchmark(
     name="fusion.oriented.postprocess.soft_nms", level="postprocess", suites=("quick",), params=_SYNTH,
     quick_params=_QUICK, smoke_params=_SMOKE,
-    notes=("fastpipo.supervision.with_soft_nms on oriented detections against Detections.with_soft_nms: 310x to 690x at 500 "
+    notes=("fastpipo.supervision.with_soft_nms on oriented detections against Detections.with_soft_nms at 500 "
            "to 3,000 boxes (supervision builds an N x N matrix and loops over pairs in Python)."),
 )
 def soft_nms_post(ctx: Context):
@@ -203,7 +203,7 @@ def soft_nms_post(ctx: Context):
 
 def _tta_lists(model, image, p):
     """Rotated lists (``cx, cy, w, h`` normalized by ``max(width, height)``, angle in degrees), quadrangle lists
-    (x by width, y by height), scores and labels of the original, a horizontal flip and a 1.25x resize."""
+    (x by width, y by height), scores and labels of the original, a horizontal flip and a resize by 1.25."""
     import cv2
 
     h, w = image.shape[:2]
@@ -262,8 +262,8 @@ def _model(ctx):
 @benchmark(
     name="fusion.oriented.e2e.tta", level="end_to_end", needs=E2E_NEEDS, params=_E2E, smoke_params={"top": 1},
     notes=("Three-pass test-time augmentation with yolo26n-obb on the densest DOTA-v1.0 validation images, fused as rotated "
-           "boxes and as quadrangles with the drop-in against ensemble-boxes: 1.9x to 4.2x (rotated) and 3.0x to 10.5x "
-           "(quadrangle) where the image has thousands of boxes; about 1.0x to 1.1x where whole-image inference finds few "
+           "boxes and as quadrangles with the drop-in against ensemble-boxes. The gain is large where the image has thousands of boxes "
+           "and close to none where whole-image inference finds few "
            "(276 boxes on one large image). Inference is the floor; tta_post_* rows are the fusion alone."),
 )
 def e2e_tta(ctx: Context):
@@ -325,7 +325,7 @@ def e2e_tta(ctx: Context):
     name="fusion.oriented.e2e.slicer", level="end_to_end", needs=E2E_NEEDS, params=_E2E, smoke_params={"top": 1},
     notes=("InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest "
            "DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path "
-           "(merge_tiles(method='soft_nms'), no Detections). 1.5x to 36x; 1.5x to 2x where the slicer's own inference "
+           "(merge_tiles(method='soft_nms'), no Detections). The gain is smallest where the slicer's own inference "
            "takes 0.9 to 1.6 s."),
 )
 def e2e_slicer(ctx: Context):

@@ -144,9 +144,9 @@ def test_page_and_data_files_are_utf8_whatever_the_locale(tmp_path):
     assert page.check(tmp_path / "page.md", [tmp_path / "r1"])
 
 
-def test_page_says_that_ratios_in_notes_are_older_numbers():
+def test_page_says_where_the_sentence_under_a_heading_comes_from():
     text = page.render_page([])
-    assert "before v0.17" in text and "notes" in text.lower()
+    assert "registry" in text and "this run measured" in text
 
 
 def _with_conditions(path, name, *, busy=(), gpu=1):
@@ -199,3 +199,30 @@ def test_page_links_data_md_relative_to_where_it_is_written(tmp_path):
     out = root / "docs" / "benchmarks.md"
     out_text = page.render_page([], out=out)
     assert page.check(tmp_path / "missing.md", []) is False and isinstance(out_text, str)
+
+
+def test_page_takes_notes_from_the_registered_benchmark(tmp_path):
+    """Notes describe the benchmark, not one run: a committed run shows the current notes, so an old ratio quoted in
+    the notes of the run's JSON never sits next to a table that contradicts it."""
+    write_run(tmp_path / "r1", benchmarks={"toy.noted": {"level": "kernel", "notes": "old: 30x to 65x", "cases": []}})
+    with registry.isolated():
+
+        @benchmark(name="toy.noted", level="kernel", notes="What is measured, without a ratio.")
+        def noted(ctx):
+            return []
+
+        text = page.render_page([tmp_path / "r1"])
+    assert "What is measured, without a ratio." in text and "30x to 65x" not in text
+    assert "old: 30x to 65x" in page.render_page([tmp_path / "r1"])  # not registered: the run's own notes
+
+
+def test_registered_notes_quote_no_ratio():
+    """The ratios live in the tables of a run; a note that quotes one goes stale with the next run."""
+    import re
+
+    from benchmarks.harness import runner
+
+    runner.load_suites()
+    pattern = re.compile(r"\b\d+(\.\d+)?x\b|×|\b\d+ times\b")
+    stale = {b.name: b.notes for b in registry.REGISTRY.values() if pattern.search(b.notes or "")}
+    assert not stale, stale

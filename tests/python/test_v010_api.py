@@ -1,4 +1,4 @@
-"""v0.10 API conventions: result layout, names, defaults, validation (see .kiro/specs/v0.10-consistent-api)."""
+"""v0.10 API conventions: result layout, names, defaults, validation (see specs/v0.10-consistent-api)."""
 
 import dataclasses
 import inspect

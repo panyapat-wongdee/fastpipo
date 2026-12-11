@@ -17,7 +17,9 @@ REQUIRED_LICENSES = ("LICENSE", "LICENSES/nanobind.txt", "LICENSES/robin-map.txt
                      "LICENSES/supervision.txt", "LICENSES/ensemble-boxes.txt")
 WHEEL_REQUIRED = ("fastpipo/py.typed", "fastpipo/_core.pyi")  # the package is typed and ships the extension stub
 SDIST_REQUIRED = ("python/fastpipo/py.typed",)
-WHEEL_FORBIDDEN_PREFIXES = ("tests/", "benchmarks/", "docs/", ".kiro/", ".github/")
+WHEEL_FORBIDDEN_PREFIXES = ("tests/", "benchmarks/", "docs/", "specs/", ".github/", "AGENTS.md", "CLAUDE.md")
+# Agent instructions and specs stay in the repository: neither archive ships them.
+SDIST_FORBIDDEN_PREFIXES = ("specs/", ".github/", "AGENTS.md", "CLAUDE.md")
 # The C++ install rules (headers, static library, CMake package) belong to the CMake build, never to a wheel.
 WHEEL_FORBIDDEN_SUFFIXES = (".a", ".lib", ".hpp")
 WHEEL_FORBIDDEN_DIRS = ("include", "lib/cmake")
@@ -90,6 +92,8 @@ def main(paths):
                     f"/{d}/" in f"/{n}" for d in WHEEL_FORBIDDEN_DIRS
                 ):
                     problems.append(f"{path.name}: C++ install file in a wheel: {n}")
+        else:
+            problems.extend(f"{path.name}: unexpected file {n}" for n in names if n.startswith(SDIST_FORBIDDEN_PREFIXES))
     for p in problems:
         print("ERROR:", p, file=sys.stderr)
     return 1 if problems else 0

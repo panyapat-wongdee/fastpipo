@@ -65,6 +65,14 @@ makes `git blame` skip them.
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
 - Performance claims need numbers from the benchmark suite (`python benchmarks/run.py`, see `benchmarks/README.md`: it lists, fetches the inputs, runs and renders), with the machine stated. A new benchmark is one function in the file of its feature under `benchmarks/suites/`; run `python benchmarks/run.py run <name> --smoke` to check it and regenerate `benchmarks/DATA.md` and `benchmarks/results/README.md` (`run.py data`, `run.py page`).
 
+## Specs and coding agents
+
+Each version is planned in `specs/<version>-<name>/` (a design and a task plan) before code changes, and decisions go
+to `docs/decisions.md`, which is append-only. `AGENTS.md` holds the project rules for coding agents (and is a short
+summary of the conventions for people too); `CLAUDE.md` imports it for Claude Code. Agents that read `AGENTS.md`
+directly (Codex, Cursor, Copilot, Gemini, Kiro) need no other file. Keep `AGENTS.md` under 32 KiB and put file-level
+detail in `docs/architecture.md` ("Source layout") instead.
+
 ## Releasing
 
 Only the maintainer releases. Nothing here runs from a pull request.

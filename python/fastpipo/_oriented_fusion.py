@@ -1,6 +1,6 @@
 """Engine of `weighted_boxes_fusion_rotated` and `weighted_boxes_fusion_quadrangle` (ensemble-boxes 1.0.11).
 
-Approach A of `.kiro/specs/v0.5-oriented-fusion/design.md`: Python drives the per-box loop of each label. The C++
+Approach A of `specs/v0.5-oriented-fusion/design.md`: Python drives the per-box loop of each label. The C++
 state (`_core.EbOrientedFusion`) does the candidate search with the reference prefilter, the polygon clipping, the
 member sums and the float32 rounding of the fused rows. Every call that uses a transcendental function or `np.dot`
 (`np.radians`, `np.cos`, `np.sin`, `np.log`, `np.arctan2`, `np.hypot`) stays here, in NumPy, with the reference's own

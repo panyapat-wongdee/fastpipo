@@ -473,7 +473,10 @@ def _blur(maps: np.ndarray, rule: str, kernel: int) -> np.ndarray:
     out = np.empty_like(maps)
     flat_in, flat_out = maps.reshape(n * k, h, w), out.reshape(n * k, h, w)
     for i in range(n * k):
-        cv2.GaussianBlur(flat_in[i], (kernel, kernel), 0, dst=flat_out[i])  # writes the row in place
+        dst = flat_out[i]
+        r = cv2.GaussianBlur(flat_in[i], (kernel, kernel), 0, dst=dst)  # writes the map in place
+        if r is not dst and r.ctypes.data != dst.ctypes.data:  # a build that allocated instead
+            dst[...] = r
     return out
 
 

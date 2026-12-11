@@ -172,8 +172,9 @@ FASTPIPO_NOINLINE bool row_argmax_finite_avx2(const float* a, std::size_t rows, 
             m = v > m ? v : m;
             scalar_bad = scalar_bad || !(std::fabs(v) <= std::numeric_limits<float>::max());
         }
-        if (kCheck && (scalar_bad || !(std::fabs(m) <= std::numeric_limits<float>::max())))
-            return false;
+        if constexpr (kCheck) {
+            if (scalar_bad || !(std::fabs(m) <= std::numeric_limits<float>::max())) return false;
+        }
         const __m256 vm = _mm256_set1_ps(m);
         std::size_t at = 0;
         for (; at + 8 <= cols; at += 8) {
@@ -243,8 +244,9 @@ FASTPIPO_NOINLINE bool row_argmax_finite_avx2(const double* a, std::size_t rows,
             m = v > m ? v : m;
             scalar_bad = scalar_bad || !(std::fabs(v) <= std::numeric_limits<double>::max());
         }
-        if (kCheck && (scalar_bad || !(std::fabs(m) <= std::numeric_limits<double>::max())))
-            return false;
+        if constexpr (kCheck) {
+            if (scalar_bad || !(std::fabs(m) <= std::numeric_limits<double>::max())) return false;
+        }
         const __m256d vm = _mm256_set1_pd(m);
         std::size_t at = 0;
         for (; at + 4 <= cols; at += 4) {

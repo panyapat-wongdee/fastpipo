@@ -86,3 +86,23 @@ def test_zero_scores_take_the_stepwise_loop(kind):
     assert not of._deferrable(rows, kind == "rotated")
     rows[1, 1] = 0.3
     assert of._deferrable(rows, kind == "rotated")
+
+
+def test_overflowing_sums_warn_like_the_stepwise_loop_also_on_the_numpy_alignment_path(monkeypatch):
+    # squares 45 degrees apart (the alignment C++ leaves to NumPy) whose weighted sums overflow to inf (huge weights)
+    boxes = [np.array([[0.5, 0.5, 0.2, 0.2, 0.0]]), np.array([[0.5, 0.5, 0.2, 0.2, 45.0]])]
+    scores, labels = [np.array([0.9]), np.array([0.8])], [np.zeros(1), np.zeros(1)]
+
+    def run(deferred):
+        if not deferred:
+            monkeypatch.setattr(of, "_deferrable", lambda rows, rotated: False)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            out = fpp_eb.weighted_boxes_fusion_rotated(boxes, scores, labels, weights=[1e308, 1e308], iou_thr=0.0,
+                                                       skip_box_thr=0.0)
+        monkeypatch.undo()
+        return out, sorted(str(w.message) for w in record if issubclass(w.category, RuntimeWarning))
+
+    (a, wa), (b, wb) = run(True), run(False)
+    _same(a, b)
+    assert wb and wa == wb

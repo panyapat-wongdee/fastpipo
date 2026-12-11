@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <limits>
+#include <memory>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -1058,12 +1059,18 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     std::int64_t h, std::int64_t w) {
     const std::size_t n = offsets.shape(0);
     const masks::CropSet c = crop_set_from(data, indptr, offsets, shapes, h, w);
-    const std::size_t total = n * static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+    const std::size_t plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+    if (plane != 0 && n > std::numeric_limits<std::size_t>::max() / plane)
+        throw std::invalid_argument("crops_to_dense: n * h * w does not fit in memory");
+    const std::size_t total = n * plane;
     // calloc: a large zeroed block comes from fresh pages the OS zeroes on first touch, so only the
     // rows of the crops are written here (a dense (N, H, W) result is mostly zeros).
-    auto* buf = static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1));
-    if (buf == nullptr) throw std::bad_alloc();
+    std::unique_ptr<std::uint8_t, void (*)(void*)> owned(
+        static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1)), std::free);
+    if (!owned) throw std::bad_alloc();
+    std::uint8_t* buf = owned.get();
     nb::capsule owner(buf, [](void* p) noexcept { std::free(p); });
+    owned.release();  // the capsule frees it from here on
     {
         nb::gil_scoped_release release;
         if (total > 0) masks::crops_to_dense(c, buf, /*out_is_zero=*/true);

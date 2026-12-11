@@ -292,6 +292,8 @@ def _loop_deferred(state, rows, thr, rotated):
             bw, bh, bangle = align_to_reference(member[6], member[7], member[8], ref[6], ref[7], ref[8])
             fused = state.join_rotated(k, j, bw, bh, bangle)
             cx, cy, w, h, angle = fused[4:9].tolist()
+            if not (isfinite(cx) and isfinite(cy) and isfinite(w) and isfinite(h) and isfinite(angle)):
+                _rotated_division_warnings(state.terms(k))
             state.set_geometry(k, rotated_box_corners(cx, cy, w, h, angle), float(np.hypot(w, h) / 2.0))
         j += 1
     flush(state, rows)

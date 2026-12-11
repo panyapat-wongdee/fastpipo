@@ -113,7 +113,7 @@ private:
     std::vector<std::uint8_t> used_;     // per input row: already in a cluster
     std::vector<std::uint8_t> stale_;    // per cluster: a deferred join is not finished
     std::vector<double> cmaxside_;       // per cluster (rotated): the largest member side
-    std::vector<std::int64_t> pending_;  // cluster, row pairs of the deferred joins
+    std::vector<std::int64_t> pending_;  // clusters with outdated corners, in join order
 
     std::optional<EnvelopeIndex<double>> index_;
     bool index_ok_ = false;

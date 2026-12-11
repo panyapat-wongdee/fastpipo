@@ -53,3 +53,12 @@ def test_with_nmm_dense_masks_equal_supervision():
     want = det.with_nmm(0.3, False, sv.OverlapMetric.IOS)
     assert np.array_equal(got.xyxy, want.xyxy)
     assert got.mask.dtype == np.bool_ and np.array_equal(got.mask, want.mask)
+
+
+def test_a_result_too_large_to_address_raises():
+    from fastpipo import _core
+
+    n, side = 16, 2**30  # 16 * 2**60 bytes wraps a 64-bit size to 0
+    with pytest.raises((ValueError, MemoryError, OverflowError)):
+        _core.crops_to_dense(np.zeros(0, np.uint8), np.zeros(n + 1, np.int64), np.zeros((n, 2), np.int32),
+                             np.zeros((n, 2), np.int32), side, side)

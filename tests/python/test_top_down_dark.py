@@ -73,3 +73,21 @@ def test_dark_batch_on_many_random_batches():
         coords = _coords(n, k, h, w, seed=seed)
         want = np.stack([td._dark_row(blurred[i], coords[i]) for i in range(n)])
         assert td._dark_batch(blurred, coords).tobytes() == want.tobytes(), seed
+
+
+def test_rtmlib_blur_copies_when_opencv_returns_a_new_array(monkeypatch):
+    cv2 = pytest.importorskip("cv2")
+    maps = _maps(2, 3, 16, 12, seed=5)
+    want = td._blur(maps, "rtmlib", 11)
+    real = cv2.GaussianBlur
+
+    class Fake:
+        def __getattr__(self, name):
+            return getattr(cv2, name)
+
+        @staticmethod
+        def GaussianBlur(src, ksize, sigma, dst=None):  # an OpenCV build that ignores dst
+            return real(src, ksize, sigma)
+
+    monkeypatch.setattr(td, "_cv2", lambda: Fake())
+    assert td._blur(maps, "rtmlib", 11).tobytes() == want.tobytes()

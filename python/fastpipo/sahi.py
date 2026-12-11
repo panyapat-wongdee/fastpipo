@@ -188,7 +188,7 @@ def _fast_prediction_factory():
             d = cat.__dict__
             d["id"] = category_id
             d["name"] = category_name if category_name else str(category_id)
-            categories[category_id] = cat  # frozen: rows of one call can share it
+            categories[category_id] = cat  # frozen: every merged row of the process can share it
         obj = new(ObjectPrediction)
         obj.__dict__ = {"score": sc, "mask": None, "bbox": bb, "category": cat, "merged": None}
         return obj
@@ -205,6 +205,9 @@ def _same_prediction(a, b) -> bool:
         if hasattr(x, "__dict__") or hasattr(y, "__dict__"):
             if type(x) is not type(y) or vars(x) != vars(y) or list(vars(x)) != list(vars(y)):
                 return False
+            for u, v in zip(vars(x).values(), vars(y).values()):
+                if type(u) is not type(v) or (isinstance(u, (list, tuple)) and [type(e) for e in u] != [type(e) for e in v]):
+                    return False
         elif x != y or type(x) is not type(y):
             return False
     return True
@@ -214,11 +217,14 @@ def _same_prediction(a, b) -> bool:
 def _prediction_factory():
     """The fast factory when it builds what the installed SAHI's constructor builds (checked once on sample values),
     else the constructor."""
-    fast = _fast_prediction_factory()
     samples = [([1.5, 2.25, 30.0, 40.5], 3, "car", 0.75, (16, 32)), ([0.0, 0.0, 1.0, 1.0], 0, "", 0.5, (0, 0)),
                ([5.0, 6.0, 5.0, 6.0], 7, None, 0.1, (1, 2)), ([-0.0, 0.0, 2.0, 3.0], 1, "a", 0.2, [3.0, 4.0])]
-    if all(_same_prediction(fast(*v), _construct_prediction(*v)) for v in samples):
-        return fast
+    try:
+        fast = _fast_prediction_factory()
+        if all(_same_prediction(fast(*v), _construct_prediction(*v)) for v in samples):
+            return fast
+    except Exception:  # noqa: BLE001  # a SAHI whose classes cannot be built field by field: use its constructor
+        pass
     return _construct_prediction
 
 

@@ -74,3 +74,22 @@ def test_flat_read_equals_the_row_read():
     post(preds)
     rows = np.array([(*p.bbox.box, p.score.value, p.category.id) for p in preds], dtype=np.float64)
     assert seen["arr64"].tobytes() == rows.tobytes()
+
+
+def test_a_failing_check_falls_back_to_the_constructor(monkeypatch):
+    fs._prediction_factory.cache_clear()
+
+    def broken():
+        raise RuntimeError("a SAHI whose classes cannot be built this way")
+
+    monkeypatch.setattr(fs, "_fast_prediction_factory", broken)
+    try:
+        assert fs._prediction_factory() is fs._construct_prediction
+    finally:
+        fs._prediction_factory.cache_clear()
+
+
+def test_nested_value_types_count():
+    a = fs._construct_prediction([1.0, 2.0, 3.0, 4.0], 1, "a", 0.5, (0, 0))
+    b = fs._construct_prediction([1, 2, 3, 4], 1, "a", 0.5, (0, 0))  # equal values, int coordinates
+    assert not fs._same_prediction(a, b)

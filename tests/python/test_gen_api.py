@@ -10,6 +10,10 @@ import fastpipo
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# These tests check repository files (tools/, docs/, README.md), not the installed package. A cibuildwheel test run
+# copies only tests/ and benchmarks/ next to the wheel, so they skip there; the `test` jobs run them on the checkout.
+pytestmark = pytest.mark.skipif(not (ROOT / "tools" / "gen_api.py").is_file(), reason="needs the repository checkout")
+
 
 @pytest.fixture(scope="module")
 def gen():

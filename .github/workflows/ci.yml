@@ -291,14 +291,26 @@ jobs:
         run: python -m mypy
 
   cpp-sanitizers:
-    name: C++ tests (ASan + UBSan, ${{ matrix.build_type }})
+    name: C++ tests (${{ matrix.sanitizer }}, ${{ matrix.build_type }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Debug is the plain check; RelWithDebInfo runs the optimized code paths the wheels use.
-        build_type: [Debug, RelWithDebInfo]
+        # Debug is the plain check; RelWithDebInfo runs the optimized code paths the wheels use. TSan (v0.21) runs
+        # the thread pool and every parallel section at several thread counts.
+        include:
+          - sanitizer: ASan + UBSan
+            build_type: Debug
+            flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
+          - sanitizer: ASan + UBSan
+            build_type: RelWithDebInfo
+            flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
+          - sanitizer: TSan
+            build_type: RelWithDebInfo
+            flags: -fsanitize=thread -fno-omit-frame-pointer
+    env:
+      TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
     steps:
       - uses: actions/checkout@v7
       - name: Configure
@@ -306,7 +318,7 @@ jobs:
           cmake -S . -B build-san -G Ninja
           -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
       - name: Build
         run: cmake --build build-san
       - name: Test

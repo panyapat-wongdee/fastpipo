@@ -27,12 +27,16 @@ add_library(fastpipo STATIC
   src/core/pose.cpp
   src/core/rtmlib_nms.cpp
   src/core/tile_fragments.cpp
+  src/core/parallel.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(fastpipo PUBLIC cxx_std_17)
+# v0.21: the thread pool (include/fastpipo/detail/parallel.hpp) needs the platform's thread library.
+find_package(Threads REQUIRED)
+target_link_libraries(fastpipo PUBLIC Threads::Threads)
 # The Debug library gets a "d" postfix: on multi-config generators (MSVC) Release and Debug are installed into one
 # prefix and must not overwrite each other (the runtime libraries differ, so mixing them fails to link).
 set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON DEBUG_POSTFIX d)

@@ -49,6 +49,15 @@ points between the batch and each original image. `out=` writes into a prealloca
 of that shape and dtype, which must not share memory with an input. Nothing is written before every
 image has been checked and resized.
 
+### Preprocessor.from_dict
+
+```python
+from_dict(d: dict) -> Preprocessor
+```
+
+*Classmethod.*
+
+
 ### Preprocessor.output_shape
 
 ```python
@@ -56,6 +65,13 @@ output_shape(images: Any) -> tuple[int, ...]
 ```
 
 The shape of the batch for these images, for allocating `out=`.
+
+### Preprocessor.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ## fpp.Letterbox
 
@@ -81,6 +97,35 @@ with `int()` as rtmlib's YOLOX, RTMDet and RTMO preprocessing does (use it with 
 `(size_axis - resized_axis) % stride` (the smallest multiple of `stride` that holds the image
 when `size` is a multiple of `stride`).
 
+### Letterbox.fixed_output_shape
+
+```python
+fixed_output_shape() -> tuple[int, int] | None
+```
+
+
+### Letterbox.geometry
+
+```python
+geometry(h: int, w: int) -> Geometry
+```
+
+
+### Letterbox.resize
+
+```python
+resize(img: np.ndarray, geom: Geometry) -> np.ndarray
+```
+
+Resize `img` to `geom.resized_shape` with cv2 (imported here). Returns `img` itself when no resize is needed.
+
+### Letterbox.to_dict
+
+```python
+to_dict() -> dict
+```
+
+
 ## fpp.Resize
 
 ```python
@@ -88,6 +133,35 @@ Resize(size: int | Sequence[int], *, interpolation: str | None = None)
 ```
 
 Stretch to `size` (an int, or `(h, w)`).
+
+### Resize.fixed_output_shape
+
+```python
+fixed_output_shape() -> tuple[int, int] | None
+```
+
+
+### Resize.geometry
+
+```python
+geometry(h: int, w: int) -> Geometry
+```
+
+
+### Resize.resize
+
+```python
+resize(img: np.ndarray, geom: Geometry) -> np.ndarray
+```
+
+Resize `img` to `geom.resized_shape` with cv2 (imported here). Returns `img` itself when no resize is needed.
+
+### Resize.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ## fpp.ResizeShorter
 
@@ -106,6 +180,36 @@ Resize the shorter side to `short`, capping the longer side at `max_size` (Detec
 
 No padding for one image; `stride` and `pad_value` apply to batch padding.
 
+### ResizeShorter.fixed_output_shape
+
+```python
+fixed_output_shape() -> tuple[int, int] | None
+```
+
+Output `(h, w)` when it does not depend on the image, else None.
+
+### ResizeShorter.geometry
+
+```python
+geometry(h: int, w: int) -> Geometry
+```
+
+
+### ResizeShorter.resize
+
+```python
+resize(img: np.ndarray, geom: Geometry) -> np.ndarray
+```
+
+Resize `img` to `geom.resized_shape` with cv2 (imported here). Returns `img` itself when no resize is needed.
+
+### ResizeShorter.to_dict
+
+```python
+to_dict() -> dict
+```
+
+
 ## fpp.ResizeCrop
 
 ```python
@@ -114,6 +218,35 @@ ResizeCrop(short: int, crop: int | Sequence[int], *, interpolation: str | None =
 
 Resize the shorter side to `short`, then center-crop `crop` (torchvision `Resize` + `CenterCrop`).
 
+### ResizeCrop.fixed_output_shape
+
+```python
+fixed_output_shape() -> tuple[int, int] | None
+```
+
+
+### ResizeCrop.geometry
+
+```python
+geometry(h: int, w: int) -> Geometry
+```
+
+
+### ResizeCrop.resize
+
+```python
+resize(img: np.ndarray, geom: Geometry) -> np.ndarray
+```
+
+Resize `img` to `geom.resized_shape` with cv2 (imported here). Returns `img` itself when no resize is needed.
+
+### ResizeCrop.to_dict
+
+```python
+to_dict() -> dict
+```
+
+
 ## fpp.NoResize
 
 ```python
@@ -121,6 +254,35 @@ NoResize(*, stride: int = 1, pad_value: float | str = 0)
 ```
 
 Keep the size. Images of different sizes are padded when batched, using `stride` and `pad_value`.
+
+### NoResize.fixed_output_shape
+
+```python
+fixed_output_shape() -> tuple[int, int] | None
+```
+
+Output `(h, w)` when it does not depend on the image, else None.
+
+### NoResize.geometry
+
+```python
+geometry(h: int, w: int) -> Geometry
+```
+
+
+### NoResize.resize
+
+```python
+resize(img: np.ndarray, geom: Geometry) -> np.ndarray
+```
+
+
+### NoResize.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ## fpp.Normalize
 
@@ -134,6 +296,11 @@ Use `preset` for named value sets and `per_image` for statistics of each image.
 `arithmetic="float32"` (the default) computes in float32. `arithmetic="float64"` computes in float64 and rounds
 once to float32, which is what rtmlib does with its float64 constants; it needs uint8 input, float32 output and no
 quantization (the Preprocessor raises `ValueError` otherwise).
+
+### Normalize.arithmetic
+
+*Property.*
+
 
 ### Normalize.constants
 
@@ -151,6 +318,15 @@ constants64(out_channels: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]
 
 (divisor, mean, std) as float64 arrays of shape `(out_channels,)`, for `arithmetic="float64"`.
 
+### Normalize.from_dict
+
+```python
+from_dict(d: dict) -> Normalize
+```
+
+*Classmethod.*
+
+
 ### Normalize.image_constants
 
 ```python
@@ -158,6 +334,36 @@ image_constants(valid: np.ndarray) -> tuple[np.ndarray, np.ndarray]
 ```
 
 (mean, std) float32 `(C,)` of an `(h, w, C)` array of valid pixels (float64 statistics, ddof 0).
+
+### Normalize.is_per_image
+
+*Property.*
+
+
+### Normalize.per_image
+
+```python
+per_image(*, per_channel: bool = True, eps: float = 1e-06) -> Normalize
+```
+
+*Classmethod.*
+
+
+### Normalize.preset
+
+```python
+preset(name: str, output_order: str) -> Normalize
+```
+
+*Classmethod.*
+
+
+### Normalize.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ### Normalize.transformers
 
@@ -184,6 +390,22 @@ Quantize(scale: float, zero_point: int)
 ```
 
 Affine quantization of the normalized value: `q = clip(round_half_even(y / scale) + zero_point)`.
+
+### Quantize.from_dict
+
+```python
+from_dict(d: dict) -> Quantize
+```
+
+*Classmethod.*
+
+
+### Quantize.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ## fpp.ImageMeta
 
@@ -215,6 +437,15 @@ Where one image went. All values are in pixels.
 | `batch_pad` | `tuple[int, int]` |  |
 | `output_shape` | `tuple[int, int]` |  |
 
+### ImageMeta.from_dict
+
+```python
+from_dict(d: dict) -> ImageMeta
+```
+
+*Classmethod.*
+
+
 ### ImageMeta.points_to_input
 
 ```python
@@ -235,6 +466,13 @@ The first two columns (x, y) move with the offsets and scales of `to_original`; 
 (a keypoint score, a visibility) are copied. `clip=True` clamps x to `[0, w]` and y to `[0, h]` of
 `orig_shape`, as Ultralytics' `clip_coords` does for keypoints. float32 and float64 keep their dtype,
 others become float32.
+
+### ImageMeta.to_dict
+
+```python
+to_dict() -> dict
+```
+
 
 ### ImageMeta.to_input
 
@@ -260,6 +498,42 @@ BatchMeta(images: Sequence[ImageMeta])
 
 One `ImageMeta` per image of a batch.
 
+### BatchMeta.count
+
+```python
+count(value)
+```
+
+S.count(value) -> integer -- return number of occurrences of value
+
+### BatchMeta.from_dict
+
+```python
+from_dict(d: dict) -> BatchMeta
+```
+
+*Classmethod.*
+
+
+### BatchMeta.index
+
+```python
+index(value, start=0, stop=None)
+```
+
+S.index(value, [start, [stop]]) -> integer -- return first index of value.
+Raises ValueError if the value is not present.
+
+Supporting start and stop arguments is optional, but
+recommended.
+
+### BatchMeta.points_to_input
+
+```python
+points_to_input(points: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None) -> np.ndarray
+```
+
+
 ### BatchMeta.points_to_original
 
 ```python
@@ -273,3 +547,28 @@ points_to_original(
 
 `ImageMeta.points_to_original` for a batch: `points` `(N, ..., D)` with `image_index` `(N,)` (one
 image per leading row, required unless the batch has one image).
+
+### BatchMeta.to_dict
+
+```python
+to_dict() -> dict
+```
+
+
+### BatchMeta.to_input
+
+```python
+to_input(boxes: npt.ArrayLike, *, image_index: int | None = None) -> np.ndarray
+```
+
+
+### BatchMeta.to_original
+
+```python
+to_original(
+    boxes: npt.ArrayLike,
+    *,
+    image_index: int | None = None,
+    clip: bool = False,
+) -> np.ndarray
+```

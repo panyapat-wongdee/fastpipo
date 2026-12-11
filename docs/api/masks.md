@@ -203,6 +203,22 @@ crop(i: int) -> np.ndarray
 
 The `(h, w)` bool crop of mask `i` (a view).
 
+### CropMasks.from_dense
+
+```python
+from_dense(masks: npt.ArrayLike) -> CropMasks
+```
+
+*Classmethod.*
+
+
+### CropMasks.select
+
+```python
+select(indices: npt.ArrayLike) -> CropMasks
+```
+
+
 ### CropMasks.tight_boxes
 
 ```python
@@ -210,3 +226,9 @@ tight_boxes() -> np.ndarray
 ```
 
 Crop rectangles as `(N, 4)` float64 `x, y, x + w, y + h` (exclusive maximum).
+
+### CropMasks.to_dense
+
+```python
+to_dense() -> np.ndarray
+```

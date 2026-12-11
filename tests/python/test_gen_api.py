@@ -96,3 +96,12 @@ def test_committed_pages_are_current(gen, pages):
     out = ROOT / "docs" / "api"
     committed = {p.name: p.read_text(encoding="utf-8") for p in out.glob("*.md")}
     assert committed == pages, "run `python tools/gen_api.py`"
+
+
+def test_public_methods_without_docstring_are_listed(pages):
+    """A public method is part of the API even without a docstring: its signature is on the page."""
+    pre = pages["preprocess.md"]
+    assert "### BatchMeta.to_original" in pre and "### ImageMeta.to_dict" in pre
+    masks = pages["masks.md"]
+    for name in ("from_dense", "to_dense", "select"):
+        assert f"### CropMasks.{name}" in masks

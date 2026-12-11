@@ -52,6 +52,13 @@ new `ObjectPrediction` objects. With masks, FastPiPo finds the groups and SAHI's
 `merge_object_prediction_pair` merges them (SAHI's polygon union), so the result equals SAHI's. Use
 `register` to plug it into `get_sliced_prediction`.
 
+### FastGreedyNMMPostprocess(...)
+
+```python
+fastGreedyNMMPostprocess(object_predictions)
+```
+
+
 ## fastpipo.sahi.FastNMMPostprocess
 
 ```python
@@ -71,6 +78,13 @@ keeper box and drops it on no match; SAHI 0.14.2 (PR #1524) merges every member.
 forces one behavior. With masks, SAHI's own `merge_object_prediction_pair` merges the groups
 FastPiPo finds, as for `FastGreedyNMMPostprocess`.
 
+### FastNMMPostprocess(...)
+
+```python
+fastNMMPostprocess(object_predictions)
+```
+
+
 ## fastpipo.sahi.FastNMSPostprocess
 
 ```python
@@ -85,6 +99,13 @@ Drop-in replacement for SAHI's `NMSPostprocess`.
 
 Returns the kept input objects in SAHI's output order (score descending); masks do not take part
 (SAHI's NMS decides on boxes).
+
+### FastNMSPostprocess(...)
+
+```python
+fastNMSPostprocess(object_predictions)
+```
+
 
 ## fastpipo.sahi.greedy_nmm
 

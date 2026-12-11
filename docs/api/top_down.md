@@ -81,6 +81,15 @@ may differ from a caller's own conversion). Centers and scales are computed in t
 does in the references. A box with zero width and height, or with a negative width or height, raises
 `ValueError`.
 
+### TopDownMeta.from_dict
+
+```python
+from_dict(d: dict) -> TopDownMeta
+```
+
+*Classmethod.*
+
+
 ### TopDownMeta.points_to_original
 
 ```python

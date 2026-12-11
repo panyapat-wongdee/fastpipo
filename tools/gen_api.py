@@ -237,15 +237,19 @@ def render_docstring(doc: str, fields: dict[str, str] | None = None) -> tuple[li
 
 
 def _methods(cls) -> list[tuple[str, object]]:
-    members = []
-    for name, value in vars(cls).items():
-        if name.startswith("_") and name != "__call__":
+    """Public methods and properties of ``cls``, also those inherited from its own (non-builtin) bases, with or
+    without a docstring: a method without one is still API, its signature is listed."""
+    members: dict[str, object] = {}
+    for klass in cls.__mro__:
+        if klass is object or klass.__module__ in ("builtins", "abc", "typing"):
             continue
-        target = value.__func__ if isinstance(value, (classmethod, staticmethod)) else value
-        if isinstance(value, property) or inspect.isfunction(target):
-            if (value if isinstance(value, property) else target).__doc__:  # its own, not an inherited one
-                members.append((name, value))
-    return sorted(members)
+        for name, value in vars(klass).items():
+            if name in members or (name.startswith("_") and name != "__call__"):
+                continue
+            target = value.__func__ if isinstance(value, (classmethod, staticmethod)) else value
+            if isinstance(value, property) or inspect.isfunction(target):
+                members[name] = value
+    return sorted(members.items())
 
 
 def render_name(qualified: str) -> list[str]:

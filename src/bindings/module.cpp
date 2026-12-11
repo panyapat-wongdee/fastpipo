@@ -1364,6 +1364,32 @@ NB_MODULE(_core, m) {
             "result",
             [](const EbOrientedFusion& self, int width) { return oriented_result_py(self, width); },
             nb::arg("width"))
+        .def_ro_static("FLUSH", &EbOrientedFusion::kFlush)
+        .def("step_deferred", &EbOrientedFusion::step_deferred, nb::arg("j"), nb::arg("thr"))
+        .def_ro_static("ALIGN", &EbOrientedFusion::kAlign)
+        .def("first", &EbOrientedFusion::first, nb::arg("k"))
+        .def("pending",
+             [](const EbOrientedFusion& self) {
+                 std::vector<std::int64_t> p = self.pending();
+                 const std::size_t b = p.size();
+                 return wrap(std::move(p), {b});
+             })
+        .def("pending_rows",
+             [](const EbOrientedFusion& self) {
+                 const std::size_t b = self.pending_count();
+                 std::vector<double> out(self.width() * b);
+                 self.pending_rows(out.data());
+                 return wrap(std::move(out), {b, self.width()});
+             })
+        .def(
+            "finish_geometry",
+            [](EbOrientedFusion& self, DCorners corners, std::optional<Vec<double>> radius) {
+                const std::size_t b = self.pending_count();
+                if (corners.shape(0) != b || (radius && radius->shape(0) != b))
+                    throw std::invalid_argument("one geometry per pending join");
+                self.finish_geometry(corners.data(), radius ? radius->data() : nullptr);
+            },
+            nb::arg("corners"), nb::arg("radius").none())
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
     m.def("version", [] { return "0.19.0"; });

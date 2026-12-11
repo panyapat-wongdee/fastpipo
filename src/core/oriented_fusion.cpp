@@ -74,6 +74,50 @@ constexpr double kRadiusAbs = 1e-12;
 
 }  // namespace
 
+// `order_quadrangle` of the reference when C++'s atan2 decides it: the vertices sorted by the angle
+// around their mean (offsets from `((p0 + p1) + p2) + p3) * 0.25`), then rotated to start at the
+// lowest y (lowest x on ties, the first such vertex). Only the permutation depends on atan2, and
+// atan2 differs from NumPy's by an ulp or two, so two angles closer than a wide margin (or any
+// non-finite value) leave the order to NumPy (returns false). The output values are input values.
+bool eb_order_quadrangle(const double* pts, double* out) {
+    double cx = ((pts[0] + pts[2]) + pts[4]) + pts[6];
+    double cy = ((pts[1] + pts[3]) + pts[5]) + pts[7];
+    cx *= 0.25;
+    cy *= 0.25;
+    double ang[4];
+    for (int v = 0; v < 4; ++v) {
+        ang[v] = std::atan2(pts[2 * v + 1] - cy, pts[2 * v] - cx);
+        if (!std::isfinite(ang[v]) || !std::isfinite(pts[2 * v]) || !std::isfinite(pts[2 * v + 1]))
+            return false;
+    }
+    for (int a = 0; a < 4; ++a)
+        for (int b = a + 1; b < 4; ++b)
+            if (!(std::fabs(ang[a] - ang[b]) >
+                  1e-12 * (1.0 + std::fabs(ang[a]) + std::fabs(ang[b]))))
+                return false;
+    int idx[4] = {0, 1, 2, 3};
+    for (int a = 1; a < 4; ++a)  // insertion sort (the angles are distinct)
+        for (int b = a; b > 0 && ang[idx[b]] < ang[idx[b - 1]]; --b) std::swap(idx[b], idx[b - 1]);
+    double p[8];
+    for (int v = 0; v < 4; ++v) {
+        p[2 * v] = pts[2 * idx[v]];
+        p[2 * v + 1] = pts[2 * idx[v] + 1];
+    }
+    int start = 0;
+    if (!(p[1] < p[3] && p[1] < p[5] && p[1] < p[7])) {
+        // np.lexsort(pts.T)[0]: the smallest (y, x), the first one on ties
+        for (int v = 1; v < 4; ++v)
+            if (p[2 * v + 1] < p[2 * start + 1] ||
+                (p[2 * v + 1] == p[2 * start + 1] && p[2 * v] < p[2 * start]))
+                start = v;
+    }
+    for (int v = 0; v < 4; ++v) {
+        out[2 * v] = p[2 * ((v + start) & 3)];
+        out[2 * v + 1] = p[2 * ((v + start) & 3) + 1];
+    }
+    return true;
+}
+
 EbOrientedFusion::EbOrientedFusion(EbShape shape, const double* rows, std::size_t n,
                                    const double* corners, const double* radius, bool conf_max,
                                    bool f32_division, PairSearch search)
@@ -176,6 +220,7 @@ std::size_t EbOrientedFusion::open(std::size_t j) {
             acc32_.push_back(f32(static_cast<double>(0.0f) + b1 * row[4 + c]));
     }
     first_.push_back(static_cast<std::int64_t>(j));
+    stale_.push_back(0);
     head_.push_back(static_cast<std::int64_t>(j));
     tail_.push_back(static_cast<std::int64_t>(j));
     count_.push_back(1);
@@ -230,6 +275,88 @@ std::int64_t EbOrientedFusion::step(std::size_t j, double thr) {
     }
     if (best_k >= 0) return best_k;
     return ~static_cast<std::int64_t>(open(j));
+}
+
+std::int64_t EbOrientedFusion::step_deferred(std::size_t j, double thr) {
+    if (j >= n_) throw std::out_of_range("row index out of range");
+    if (used_[j]) throw std::invalid_argument("row is already in a cluster");
+    if (!(rows_[width_ * j + 1] > 0.0))
+        throw std::invalid_argument("deferred joins need positive weighted scores");
+    if (index_ && index_ok_) {
+        cand_.clear();
+        index_->for_each_candidate(&env_[4 * j], [&](std::size_t k) { cand_.push_back(k); });
+        std::sort(cand_.begin(), cand_.end());
+    } else {
+        cand_.resize(count_.size());
+        for (std::size_t k = 0; k < count_.size(); ++k) cand_[k] = k;
+    }
+    // A cluster with outdated corners that might match: its corners are needed first.
+    for (std::size_t k : cand_)
+        if (stale_[k] && prefilter(k, j) && crow_[width_ * k] == rows_[width_ * j]) return kFlush;
+    double best = thr;
+    std::int64_t best_k = -1;
+    for (std::size_t k : cand_) {
+        if (!prefilter(k, j)) continue;
+        if (crow_[width_ * k] != rows_[width_ * j]) continue;
+        const double v = iou(k, j);
+        if (v > best) {
+            best = v;
+            best_k = static_cast<std::int64_t>(k);
+        }
+    }
+    if (best_k < 0) return ~static_cast<std::int64_t>(open(j));
+    const auto k = static_cast<std::size_t>(best_k);
+    if (shape_ == EbShape::Quadrangle) {
+        double fused[12], ordered[8];
+        join_quad(k, j, fused);
+        if (eb_order_quadrangle(fused + 4, ordered)) {
+            set_geometry(k, ordered, 0.0);
+            return best_k;
+        }
+        aabb_of(fused + 4, &caabb_[4 * k]);  // the corner order does not change the box
+    } else {
+        // align_to_reference: (w, h, ref_angle + d_same) unless the swapped cost is smaller.
+        const double* m = &rows_[9 * j];
+        const double* ref = &rows_[9 * static_cast<std::size_t>(first_[k])];
+        const double d_same = wrap_angle(m[8] - ref[8]);
+        const double d_swap = wrap_angle(m[8] + 90.0 - ref[8]);
+        constexpr double kRad = 3.14159265358979323846 / 180.0;
+        const double same = std::fabs(std::log(m[6] / ref[6])) +
+                            std::fabs(std::log(m[7] / ref[7])) + std::fabs(d_same * kRad);
+        const double swap = std::fabs(std::log(m[7] / ref[6])) +
+                            std::fabs(std::log(m[6] / ref[7])) + std::fabs(d_swap * kRad);
+        // libm and NumPy logs differ by an ulp or two: a margin of 1e-12 relative to the sums is
+        // far beyond that, and far below any real difference between the two parametrizations.
+        if (!(std::fabs(swap - same) > 1e-12 * (1.0 + same + swap))) return kAlign;
+        double fused[9];
+        if (swap < same)
+            join_rotated(k, j, m[7], m[6], ref[8] + d_swap, fused);
+        else
+            join_rotated(k, j, m[6], m[7], ref[8] + d_same, fused);
+        // np.hypot may differ from std::hypot in the last bit: a margin keeps the prefilter a
+        // superset while the corners are outdated (finish_geometry stores NumPy's value).
+        cradius_[k] = std::hypot(fused[6], fused[7]) / 2.0 * (1.0 + 1e-9) + 1e-12;
+    }
+    stale_[k] = 1;
+    pending_.push_back(best_k);
+    update_envelope(k, false);
+    return best_k;
+}
+
+void EbOrientedFusion::pending_rows(double* fused) const {
+    for (std::size_t i = 0; i < pending_.size(); ++i) {
+        const auto k = static_cast<std::size_t>(pending_[i]);
+        std::copy(&crow_[width_ * k], &crow_[width_ * k] + width_, fused + width_ * i);
+    }
+}
+
+void EbOrientedFusion::finish_geometry(const double* corners, const double* radius) {
+    for (std::size_t i = 0; i < pending_.size(); ++i) {
+        const auto k = static_cast<std::size_t>(pending_[i]);
+        stale_[k] = 0;
+        set_geometry(k, corners + 8 * i, radius ? radius[i] : 0.0);
+    }
+    pending_.clear();
 }
 
 void EbOrientedFusion::link(std::size_t k, std::size_t j) {

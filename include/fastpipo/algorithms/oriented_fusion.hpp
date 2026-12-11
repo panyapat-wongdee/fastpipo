@@ -9,6 +9,7 @@
 // float32 rounding of the fused rows. Nothing here calls a transcendental function except `fmod`
 // (exact).
 
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -27,6 +28,11 @@ struct EbOrientedResult {
     std::vector<std::int64_t> indptr;   // K + 1
     std::vector<std::int64_t> indices;  // members (row indices of the visit order) in join order
 };
+
+// The reference's `order_quadrangle` of 4 points (8 values) when libm's atan2 decides it the same
+// way as NumPy's: false (and `out` unspecified) when two angles are too close to call or a value is
+// not finite. The output values are the input values, permuted.
+bool eb_order_quadrangle(const double* pts, double* out);
 
 class EbOrientedFusion {
 public:
@@ -61,6 +67,31 @@ public:
     // values).
     std::vector<double> terms(std::size_t k) const;
 
+    // Deferred geometry (v0.20). The NumPy calls of a join are the cost of the loop. The
+    // alignment's only NumPy-dependent part is a choice between two parametrizations by comparing
+    // two sums of logs; when C++'s logs put the two sums further apart than any rounding
+    // difference, the choice is the reference's, so the join runs here. The fused corners (np.cos,
+    // np.sin, a BLAS product, or np.arctan2 for quadrangles) are only needed when a later step can
+    // match the cluster: its centre and radius (rotated, with a margin) or its box (quadrangle) are
+    // known here, so a step that might match a cluster with outdated corners returns kFlush and
+    // does nothing; the caller computes the corners of every pending cluster in one batch
+    // (`pending_rows`, `finish_geometry`) and repeats the step. A step whose alignment is too close
+    // to call returns kAlign and does nothing; the caller finishes the pending corners and runs
+    // that step with `step` and the NumPy alignment. Results equal the stepwise loop. Needs
+    // positive weighted scores and finite positive sizes (the caller checks).
+    static constexpr std::int64_t kFlush = INT64_MIN;
+    static constexpr std::int64_t kAlign = INT64_MIN + 1;
+    std::int64_t step_deferred(std::size_t j, double thr);
+    // The clusters with outdated corners, in join order.
+    std::vector<std::int64_t> pending() const { return pending_; }
+    std::size_t pending_count() const { return pending_.size(); }
+    // The first row of cluster `k`.
+    std::int64_t first(std::size_t k) const { return first_.at(k); }
+    // The fused rows of the pending clusters (`width` values each).
+    void pending_rows(double* fused) const;
+    // The corners (8 values) and radii (rotated) of every pending cluster; clears the queue.
+    void finish_geometry(const double* corners, const double* radius);
+
     std::size_t clusters() const { return count_.size(); }
     std::size_t width() const { return width_; }
     EbOrientedResult result() const;
@@ -79,7 +110,10 @@ private:
     std::vector<double> crow_, ccorners_, cradius_, carea_, caabb_, conf_, wsum_, best_, acc_;
     std::vector<float> acc32_;
     std::vector<std::int64_t> first_, head_, tail_, count_;
-    std::vector<std::uint8_t> used_;  // per input row: already in a cluster
+    std::vector<std::uint8_t> used_;     // per input row: already in a cluster
+    std::vector<std::uint8_t> stale_;    // per cluster: a deferred join is not finished
+    std::vector<double> cmaxside_;       // per cluster (rotated): the largest member side
+    std::vector<std::int64_t> pending_;  // cluster, row pairs of the deferred joins
 
     std::optional<EnvelopeIndex<double>> index_;
     bool index_ok_ = false;

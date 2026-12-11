@@ -92,10 +92,21 @@ Exactness rests on three measured facts ([`benchmarks/results/v0.4_step0/`](http
 | Oriented soft-NMS: pair list with `ObbGeometry::metric_sv` in float64 (`sv_obb_overlap_pairs`, the earlier-ranked box is the clipping subject), decay sum in float64 (`sv_decay_sum<double>`); `exp` in NumPy | `src/core/soft_nms.cpp`, `_soft_nms.py` (`_sv_decayed_obb`) |
 | ensemble-boxes polygon rule: determinant-form Sutherland-Hodgman, shoelace area, rotated and quadrangle IoU (not `ObbGeometry`: another arithmetic) | `include/fastpipo/geometry/eb_polygon.hpp` |
 | Stepwise fusion state: reference prefilter, candidate search (`EnvelopeIndex` over circle or box envelopes), IoU, member sums, float32 rounding of fused rows, cyclic shift of quadrangles | `include/fastpipo/algorithms/oriented_fusion.hpp`, `src/core/oriented_fusion.cpp` |
-| The per-box loop and every NumPy call between the C++ steps (alignment, `rotated_box_corners`, `order_quadrangle`, `np.hypot`), batched per-input precompute with a first-use equality check | `python/fastpipo/_oriented_fusion.py` |
+| The per-box loop (stepwise, or with deferred corners since v0.20) and every NumPy call between the C++ steps (alignment, `rotated_box_corners`, `order_quadrangle`, `np.hypot`), batched per-input precompute with a first-use equality check | `python/fastpipo/_oriented_fusion.py` |
 | Prefilters (clamp, normalize, zero-area skip, warnings), weights, public functions | `python/fastpipo/ensemble_boxes.py` |
 
 The fusion state is driven one row at a time (`step`, `join_rotated` or `join_quad`, `set_geometry`) because the reference's `np.cos`, `np.sin`, `np.log`, `np.arctan2` and a BLAS `dot` sit between the steps and differ from libm and from fused multiply-adds in the last bits. Measured ([`benchmarks/results/v0.5/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.5/)): about half of the FastPiPo time at 10,000 boxes is these NumPy calls.
+
+Since v0.20 the loop defers that NumPy work (`step_deferred`, used when every weighted score is positive and every row
+finite). The alignment only chooses between two parametrizations by comparing two sums of logs, so C++ makes the
+choice with libm's `log` when the sums differ by more than `1e-12` relative (far beyond an ulp of either log) and
+leaves closer calls to NumPy. The fused corners are needed only when a later step could match the cluster: its centre
+(and, during the wait, its radius with a `1e-9` margin) or its box (quadrangles) is known exactly in C++, so a step that
+might match a cluster with outdated corners stops, Python computes the corners of every waiting cluster in one batched
+call (`rotated_corners_batched`, `order_quadrangle_batched`, both checked against the per-box calls at first use), and
+the step runs again. Quadrangle orders are decided in C++ with `atan2` unless two vertex angles are within `1e-12`
+relative (the output values are the input values, only their order depends on `atan2`). The result equals the stepwise
+loop (`tests/python/test_oriented_deferred.py`, `tests/cpp/test_oriented_fusion.cpp`).
 
 Exactness rests on probes ([`benchmarks/results/v0.5_step0/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.5_step0/), also run in CI): batched `np.matmul` equals the reference's `dot`; `np.sum` of 8 values adds `((a0+a1)+(a2+a3))+((a4+a5)+(a6+a7))`; Python's `%` is floored with a `+0.0` zero remainder; supervision's oriented IoU matrix takes the earlier-ranked box as subject.
 
@@ -319,7 +330,7 @@ fastpipo/
 │   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
-│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel), oks_nms.hpp (v0.14: OKS, OKS NMS and soft OKS NMS, mmpose rules), rtmlib_nms.hpp (v0.15: rtmlib's `+ 1` NMS), tile_fragments.hpp (v0.16: the fragment and lone-fragment tests of the Ultralytics tile merge)
+│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state, deferred corners since v0.20), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel), oks_nms.hpp (v0.14: OKS, OKS NMS and soft OKS NMS, mmpose rules), rtmlib_nms.hpp (v0.15: rtmlib's `+ 1` NMS), tile_fragments.hpp (v0.16: the fragment and lone-fragment tests of the Ultralytics tile merge)
 │   ├── decode/pose.hpp         # v0.15: row_argmax (SimCC axes, flattened heatmaps), gaussian_reflect (scipy's reflect-mode Gaussian blur, bit-exact)
 │   ├── decode/heatmaps.hpp     # v0.14: heatmap_argmax (torch's bicubic upsampling fused with the argmax, std::fma at the fused steps)
 │   ├── decode/scores.hpp       # v0.13: scan_channel_major (YOLO score scan), scan_topk (activation + threshold + top-k) and all_finite (NaN/inf check of raw inputs)

@@ -183,3 +183,216 @@ TEST_CASE(
     REQUIRE(terms.size() == 6);
     REQUIRE(terms.back() == 0.0 + 0.9 + 0.8);
 }
+
+// ---- deferred geometry (v0.20) ----
+
+namespace {
+
+void corners_of(const double* row, double* out) {
+    const double a = row[8] * kPi / 180.0, c = std::cos(a), s = std::sin(a);
+    const double lx[4] = {-row[6] / 2, row[6] / 2, row[6] / 2, -row[6] / 2};
+    const double ly[4] = {-row[7] / 2, -row[7] / 2, row[7] / 2, row[7] / 2};
+    for (int v = 0; v < 4; ++v) {
+        out[2 * v] = row[4] + lx[v] * c - ly[v] * s;
+        out[2 * v + 1] = row[5] + lx[v] * s + ly[v] * c;
+    }
+}
+
+// Python's floored `%` wrap, as the reference.
+double wrap(double a) {
+    double m = std::fmod(a + 90.0, 180.0);
+    if (m == 0.0)
+        m = 0.0;
+    else if (m < 0.0)
+        m += 180.0;
+    return m - 90.0;
+}
+
+// align_to_reference with libm logs (what the deferred step decides with, away from near-ties).
+void align(const double* m, const double* ref, double& bw, double& bh, double& ba) {
+    const double ds = wrap(m[8] - ref[8]), dw = wrap(m[8] + 90.0 - ref[8]);
+    const double same = std::fabs(std::log(m[6] / ref[6])) + std::fabs(std::log(m[7] / ref[7])) +
+                        std::fabs(ds * kPi / 180.0);
+    const double swap = std::fabs(std::log(m[7] / ref[6])) + std::fabs(std::log(m[6] / ref[7])) +
+                        std::fabs(dw * kPi / 180.0);
+    if (swap < same) {
+        bw = m[7], bh = m[6], ba = ref[8] + dw;
+    } else {
+        bw = m[6], bh = m[7], ba = ref[8] + ds;
+    }
+}
+
+void join_step(EbOrientedFusion& state, const Rotated& r, std::size_t j, std::int64_t k,
+               const std::vector<std::int64_t>& first) {
+    double fused[9], corners[8], bw, bh, ba;
+    align(&r.rows[9 * j], &r.rows[9 * static_cast<std::size_t>(first[static_cast<std::size_t>(k)])],
+          bw, bh, ba);
+    state.join_rotated(static_cast<std::size_t>(k), j, bw, bh, ba, fused);
+    corners_of(fused, corners);
+    state.set_geometry(static_cast<std::size_t>(k), corners, std::hypot(fused[6], fused[7]) / 2.0);
+}
+
+EbOrientedResult stepwise(const Rotated& r, std::size_t n, double thr, PairSearch search) {
+    EbOrientedFusion state(EbShape::Rotated, r.rows.data(), n, r.corners.data(), r.radius.data(),
+                           false, false, search);
+    std::vector<std::int64_t> first;
+    for (std::size_t j = 0; j < n; ++j) {
+        const std::int64_t k = state.step(j, thr);
+        if (k < 0)
+            first.push_back(static_cast<std::int64_t>(j));
+        else
+            join_step(state, r, j, k, first);
+    }
+    return state.result();
+}
+
+EbOrientedResult deferred(const Rotated& r, std::size_t n, double thr, PairSearch search,
+                          std::size_t& flushes, std::size_t& aligns) {
+    EbOrientedFusion state(EbShape::Rotated, r.rows.data(), n, r.corners.data(), r.radius.data(),
+                           false, false, search);
+    std::vector<std::int64_t> first;
+    auto flush = [&] {
+        const std::size_t b = state.pending_count();
+        if (b == 0) return;
+        ++flushes;
+        std::vector<double> fused(9 * b), corners(8 * b), radius(b);
+        state.pending_rows(fused.data());
+        for (std::size_t i = 0; i < b; ++i) {
+            corners_of(&fused[9 * i], &corners[8 * i]);
+            radius[i] = std::hypot(fused[9 * i + 6], fused[9 * i + 7]) / 2.0;
+        }
+        state.finish_geometry(corners.data(), radius.data());
+    };
+    for (std::size_t j = 0; j < n;) {
+        const std::int64_t k = state.step_deferred(j, thr);
+        if (k == EbOrientedFusion::kFlush) {
+            flush();
+            continue;
+        }
+        if (k == EbOrientedFusion::kAlign) {
+            ++aligns;
+            flush();
+            const std::int64_t kk = state.step(j, thr);
+            REQUIRE(kk >= 0);
+            join_step(state, r, j, kk, first);
+        } else if (k < 0) {
+            first.push_back(static_cast<std::int64_t>(j));
+        }
+        ++j;
+    }
+    flush();
+    return state.result();
+}
+
+}  // namespace
+
+TEST_CASE("deferred geometry gives the stepwise result (rotated, index and scan)",
+          "[oriented_fusion]") {
+    for (unsigned seed : {1u, 2u, 3u}) {
+        const std::size_t n = 600;
+        Rotated r = make_rotated(n, seed);
+        // near-ties of the alignment: members that are the first box turned by 90 degrees
+        for (std::size_t j = 1; j < n; j += 50) {
+            r.rows[9 * j + 4] = r.rows[4];
+            r.rows[9 * j + 5] = r.rows[5];
+            r.rows[9 * j + 6] = r.rows[7];
+            r.rows[9 * j + 7] = r.rows[6];
+            r.rows[9 * j + 8] = r.rows[8] + 90.0;
+            std::copy(&r.corners[0], &r.corners[8], &r.corners[8 * j]);
+            r.radius[j] = r.radius[0];
+        }
+        for (PairSearch search : {PairSearch::Grid, PairSearch::BruteForce}) {
+            for (double thr : {0.1, 0.55}) {
+                const EbOrientedResult want = stepwise(r, n, thr, search);
+                std::size_t flushes = 0, aligns = 0;
+                const EbOrientedResult got = deferred(r, n, thr, search, flushes, aligns);
+                REQUIRE(got.rows == want.rows);
+                REQUIRE(got.indptr == want.indptr);
+                REQUIRE(got.indices == want.indices);
+                CHECK(flushes > 0);
+            }
+        }
+    }
+}
+
+TEST_CASE("deferred geometry gives the stepwise result (quadrangle)", "[oriented_fusion]") {
+    const std::size_t n = 500;
+    const Rotated r = make_rotated(n, 7);
+    std::vector<double> rows(12 * n);
+    for (std::size_t j = 0; j < n; ++j) {
+        std::copy(&r.rows[9 * j], &r.rows[9 * j] + 4, &rows[12 * j]);
+        std::copy(&r.corners[8 * j], &r.corners[8 * j] + 8, &rows[12 * j + 4]);
+    }
+    for (double thr : {0.1, 0.55}) {
+        EbOrientedFusion a(EbShape::Quadrangle, rows.data(), n, r.corners.data(), nullptr, false,
+                           false, PairSearch::Grid);
+        double fused[12];
+        for (std::size_t j = 0; j < n; ++j) {
+            const std::int64_t k = a.step(j, thr);
+            if (k < 0) continue;
+            a.join_quad(static_cast<std::size_t>(k), j, fused);
+            double ordered[8];
+            // the reference's order where C++ can decide it, else the points as they are (the
+            // deferred loop below uses the same stand-in for the orders it leaves to NumPy)
+            if (!eb_order_quadrangle(fused + 4, ordered)) std::copy(fused + 4, fused + 12, ordered);
+            a.set_geometry(static_cast<std::size_t>(k), ordered, 0.0);
+        }
+        EbOrientedFusion b(EbShape::Quadrangle, rows.data(), n, r.corners.data(), nullptr, false,
+                           false, PairSearch::Grid);
+        auto flush = [&] {
+            const std::size_t m = b.pending_count();
+            if (m == 0) return;
+            std::vector<double> f(12 * m), corners(8 * m);
+            b.pending_rows(f.data());
+            for (std::size_t i = 0; i < m; ++i)
+                std::copy(&f[12 * i + 4], &f[12 * i + 12], &corners[8 * i]);
+            b.finish_geometry(corners.data(), nullptr);
+        };
+        for (std::size_t j = 0; j < n;) {
+            if (b.step_deferred(j, thr) == EbOrientedFusion::kFlush) {
+                flush();
+                continue;
+            }
+            ++j;
+        }
+        flush();
+        const EbOrientedResult want = a.result(), got = b.result();
+        REQUIRE(got.rows == want.rows);
+        REQUIRE(got.indices == want.indices);
+        REQUIRE(got.indptr == want.indptr);
+    }
+}
+
+TEST_CASE("an alignment too close to call is left to the caller", "[oriented_fusion]") {
+    // two squares on the same centre, 45 degrees apart: both parametrizations cost the same
+    std::vector<double> rows = {0, 0.9, 1, 0, 0.5, 0.5, 0.1, 0.1, 0.0,
+                                0, 0.8, 1, 1, 0.5, 0.5, 0.1, 0.1, 45.0};
+    std::vector<double> corners(16), radius(2);
+    for (std::size_t j = 0; j < 2; ++j) {
+        corners_of(&rows[9 * j], &corners[8 * j]);
+        radius[j] = std::hypot(0.1, 0.1) / 2.0;
+    }
+    EbOrientedFusion state(EbShape::Rotated, rows.data(), 2, corners.data(), radius.data(), false,
+                           false, PairSearch::BruteForce);
+    REQUIRE(state.step_deferred(0, 0.1) < 0);
+    REQUIRE(state.step_deferred(1, 0.1) == EbOrientedFusion::kAlign);
+    REQUIRE(state.pending_count() == 0);
+    REQUIRE(state.step(1, 0.1) == 0);  // nothing changed: the plain step still matches
+}
+
+TEST_CASE("eb_order_quadrangle: counter-clockwise from the lowest y, undecided on near-ties",
+          "[oriented_fusion]") {
+    // a square given in a scrambled order: sorted by angle around the centre, starting at the
+    // lowest y (the lowest x on ties)
+    const double pts[8] = {1, 1, 0, 0, 0, 1, 1, 0};
+    double out[8];
+    REQUIRE(eb_order_quadrangle(pts, out));
+    const double want[8] = {0, 0, 1, 0, 1, 1, 0, 1};
+    for (int i = 0; i < 8; ++i) CHECK(out[i] == want[i]);
+    // two vertices on the same ray from the centre: their angles tie
+    const double tie[8] = {0, 0, 1, 1,
+                           4, 0, 0, 4};  // (0, 0) and (1, 1) on one ray from (1.25, 1.25)
+    REQUIRE_FALSE(eb_order_quadrangle(tie, out));
+    const double nan[8] = {0, 0, 1, 0, 1, std::nan(""), 0, 1};
+    REQUIRE_FALSE(eb_order_quadrangle(nan, out));
+}

@@ -4,7 +4,9 @@ Approach A of `specs/v0.5-oriented-fusion/design.md`: Python drives the per-box 
 state (`_core.EbOrientedFusion`) does the candidate search with the reference prefilter, the polygon clipping, the
 member sums and the float32 rounding of the fused rows. Every call that uses a transcendental function or `np.dot`
 (`np.radians`, `np.cos`, `np.sin`, `np.log`, `np.arctan2`, `np.hypot`) stays here, in NumPy, with the reference's own
-call shapes where the batched form is not provably identical (docs/semantics.md, "v0.5 reference rules").
+call shapes where the batched form is not provably identical (docs/semantics.md, "v0.5 reference rules"). Since v0.20
+the loop defers the fused corners to batched calls and lets C++ decide alignments and quadrangle orders that are not
+near ties (`_loop_deferred`; docs/architecture.md, "Oriented soft-NMS and fusion").
 
 The helper functions that mirror the reference (`rotated_box_corners`, `order_quadrangle`, `polygon_area`,
 `align_to_reference`, `wrap_angle`) follow ensemble-boxes 1.0.11 (https://github.com/ZFTurbo/Weighted-Boxes-Fusion),
@@ -99,13 +101,22 @@ def rotated_corners_batched(cx, cy, w, h, angle_deg):
     theta = np.radians(angle_deg)
     cos_t = np.cos(theta)
     sin_t = np.sin(theta)
+    n = theta.shape[0]
     dx = w / 2.0
     dy = h / 2.0
-    local = np.stack(
-        [np.stack([-dx, -dy], 1), np.stack([dx, -dy], 1), np.stack([dx, dy], 1), np.stack([-dx, dy], 1)], 1
-    )
-    rot = np.stack([np.stack([cos_t, -sin_t], 1), np.stack([sin_t, cos_t], 1)], 1)
-    return np.matmul(local, np.transpose(rot, (0, 2, 1))) + np.stack([cx, cy], 1)[:, None, :]
+    ndx, ndy = -dx, -dy
+    # the arrays np.stack would build, filled in place (the same values and layout, fewer calls)
+    local = np.empty((n, 4, 2))
+    local[:, 0, 0], local[:, 0, 1] = ndx, ndy
+    local[:, 1, 0], local[:, 1, 1] = dx, ndy
+    local[:, 2, 0], local[:, 2, 1] = dx, dy
+    local[:, 3, 0], local[:, 3, 1] = ndx, dy
+    rot = np.empty((n, 2, 2))
+    rot[:, 0, 0], rot[:, 0, 1] = cos_t, -sin_t
+    rot[:, 1, 0], rot[:, 1, 1] = sin_t, cos_t
+    centre = np.empty((n, 1, 2))
+    centre[:, 0, 0], centre[:, 0, 1] = cx, cy
+    return np.matmul(local, np.transpose(rot, (0, 2, 1))) + centre
 
 
 def order_quadrangle_batched(pts):
@@ -228,6 +239,73 @@ def _loop_quadrangle(state, rows, thr):
         state.set_geometry(k, order_quadrangle(fused[4:12]), 0.0)
 
 
+@functools.lru_cache(maxsize=None)
+def _deferred_forms_match():
+    """The batched corners, quadrangle order and `np.hypot` equal the per-join calls on this build of NumPy
+    (`_batched_forms_match` and a check here); otherwise the stepwise loop runs."""
+    rng = np.random.default_rng(20261211)
+    w, h = rng.random(2048) * 0.5 + 1e-3, rng.random(2048) * 0.5 + 1e-3
+    hyp = (np.hypot(w, h) / 2.0).tolist()
+    hyp_ok = all(float(np.hypot(x, y) / 2.0) == v for x, y, v in zip(w.tolist(), h.tolist(), hyp))
+    return bool(hyp_ok and all(_batched_forms_match()))
+
+
+def _flush_rotated(state, rows):
+    fused = state.pending_rows()
+    if not len(fused):
+        return
+    for i in np.flatnonzero(~np.isfinite(fused[:, 4:9]).all(axis=1)):  # overflowing sums only
+        _rotated_division_warnings(state.terms(int(state.pending()[i])))
+    corners = rotated_corners_batched(fused[:, 4], fused[:, 5], fused[:, 6], fused[:, 7], fused[:, 8])
+    state.finish_geometry(np.ascontiguousarray(corners), np.hypot(fused[:, 6], fused[:, 7]) / 2.0)
+
+
+def _flush_quadrangle(state, rows):
+    fused = state.pending_rows()
+    if not len(fused):
+        return
+    bad = ~np.isfinite(fused[:, 4:12]).all(axis=1)
+    for k in state.pending()[bad]:  # overflowing sums only
+        _quadrangle_division_warnings(state.terms(int(k)))
+    state.finish_geometry(np.ascontiguousarray(order_quadrangle_batched(fused[:, 4:12].reshape(-1, 4, 2))), None)
+
+
+def _loop_deferred(state, rows, thr, rotated):
+    """The clustering loop with deferred corners (`EbOrientedFusion.step_deferred`): equal to `_loop_rotated` /
+    `_loop_quadrangle` when every weighted score is positive and finite and every row is finite (`_deferrable`).
+    A step whose alignment is too close to call in C++ (ALIGN) runs as in `_loop_rotated`."""
+    flush = _flush_rotated if rotated else _flush_quadrangle
+    flush_code, align_code = _core.EbOrientedFusion.FLUSH, _core.EbOrientedFusion.ALIGN
+    n = len(rows)
+    step = state.step_deferred
+    values = rows.tolist() if rotated else None
+    j = 0
+    while j < n:
+        k = step(j, thr)
+        if k == flush_code:
+            flush(state, rows)
+            continue
+        if k == align_code:
+            flush(state, rows)
+            k = state.step(j, thr)
+            member, ref = values[j], values[int(state.first(k))]
+            bw, bh, bangle = align_to_reference(member[6], member[7], member[8], ref[6], ref[7], ref[8])
+            fused = state.join_rotated(k, j, bw, bh, bangle)
+            cx, cy, w, h, angle = fused[4:9].tolist()
+            state.set_geometry(k, rotated_box_corners(cx, cy, w, h, angle), float(np.hypot(w, h) / 2.0))
+        j += 1
+    flush(state, rows)
+
+
+def _deferrable(rows, rotated):
+    """Positive finite weighted scores, finite rows and (rotated) positive sizes, and the batched forms match."""
+    if not len(rows) or not (np.isfinite(rows).all() and (rows[:, 1] > 0).all()):
+        return False
+    if rotated and not ((rows[:, 6] > 0).all() and (rows[:, 7] > 0).all()):
+        return False
+    return _deferred_forms_match()
+
+
 def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_search=0, reference_order=False):
     """Cluster, rescale and sort prefiltered rows.
 
@@ -269,7 +347,10 @@ def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_sea
             0 if rotated else 1, local, corners[lo:hi], None if radius is None else radius[lo:hi],
             conf_type == "max", _F32_DIVISION, pair_search,
         )
-        (_loop_rotated if rotated else _loop_quadrangle)(state, local, thr)
+        if _deferrable(local, rotated):
+            _loop_deferred(state, local, thr, rotated)
+        else:
+            (_loop_rotated if rotated else _loop_quadrangle)(state, local, thr)
         out_rows, indptr, indices = state.result(width)
         ids = local[:, 3].astype(np.int64)
         out_rows[:, 1] = _eb_rescale(

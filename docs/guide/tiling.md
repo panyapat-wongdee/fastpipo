@@ -74,7 +74,7 @@ tiles = fpp.tile_grid(image.shape[:2], (512, 384), overlap_px=(100, 80), order="
 Call `with_full_image()` only for more than one tile: SAHI skips its full-image pass when there is a
 single slice, and `InferenceSlicer` has no full-image pass at all. Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
 HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's automatic resolution. Tile cutting
-takes about 0.1 to 0.3 ms per image; it is not where the time goes ([`benchmarks/results/v0.2/`](https://github.com/panyapat-wongdee/fastpipo/tree/4feadc5/benchmarks/results/v0.2/)).
+takes 0.13 to 0.42 ms per image from 1080p to 8K; it is not where the time goes ([benchmark page](../benchmarks.md), `tiling.tile_grid_crop.synthetic`).
 
 ## SAHI drop-in classes
 

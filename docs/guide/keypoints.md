@@ -1,7 +1,7 @@
 # Keypoints and pose
 
 OKS NMS and soft OKS NMS equal to mmpose 1.3.2 (`oks_nms`, `soft_oks_nms`), keypoints carried through the merge functions, and
-the decoders of pose models. Speed is a by-product ([`benchmarks/results/v0.14/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.14/README.md)); the gate is equality with the reference.
+the decoders of pose models. Speed is a by-product and is not part of the benchmark suite; the gate is equality with the reference.
 
 ```python
 import fastpipo as fpp
@@ -40,7 +40,7 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
   the reference), the threshold compares as float32, and tied scores are processed in descending index order (mmpose's own order with
   ties depends on the NumPy build).
 - A person cut by a tile border has a partial skeleton whose OKS against the full one can stay under the threshold, so both
-  survive; the seam measurement in [`benchmarks/results/v0.14/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.14/README.md) counts how often on synthetic skeletons.
+  survive; the seam measurement (`keypoints.seam.synthetic` on the [benchmark page](../benchmarks.md)) counts how often on synthetic skeletons.
 - Equality: OKS NMS `keep` equals mmpose's (cases with an OKS within 1e-6 of the threshold are counted as ambiguous; none occurred
   in the goldens); soft OKS kept scores agreed within 6.25 float32 ulp in the goldens (bound 8; NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore); YOLO-pose keypoints equal
   `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the

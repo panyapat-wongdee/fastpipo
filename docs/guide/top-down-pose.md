@@ -1,7 +1,7 @@
 # Top-down pose and RTMO
 
 Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose (SimCC), ViTPose and RTMO, each equal to its
-reference (rtmlib 0.0.16, transformers 5.26). Speed is a by-product ([`benchmarks/results/v0.15/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.15/README.md)); the gate is equality.
+reference (rtmlib 0.0.16, transformers 5.26). Speed is a by-product ([benchmark page](../benchmarks.md)); the gate is equality.
 The crop pixels come from `cv2.warpAffine`: install `opencv-python` or `opencv-python-headless` (FastPiPo does not depend on it). rtmlib's
 `model_input_size` is `(w, h)`; FastPiPo's `input_size` is `(h, w)`.
 
@@ -27,8 +27,9 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout of `fpp.oks_nms(visibility_threshold=)`.
 - Joints at location -1 (score <= 0) are decoded inside each box, so a result never depends on the other boxes of the call; transformers
   called with several boxes differs for those joints only (`docs/semantics.md`). `decode_rtmo` returns no rows where rtmlib returns one zero row.
-- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop; the input path, the transformers ViTPose rule and RTMO are faster
-  ([`benchmarks/results/v0.15/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.15/README.md), level 3 not measured).
+- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d / RTMW3D). `decode_simcc` is on par with rtmlib's loop (0.91× to 1.11×); the input path (crop and normalize 1.8× to 3.1× faster than
+  rtmlib's, 5.4× to 8.8× than transformers' processor), the transformers ViTPose rule (2.0× to 2.75×) and RTMO (4.4× to 8.0×) are
+  faster ([benchmark page](../benchmarks.md), `top_down.*`; level 3 not measured).
 
 ## Notebook
 

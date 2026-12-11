@@ -25,6 +25,20 @@ Documentation and one full measurement. No library API changes.
 
 - The README is a front page: install, a table of tasks with their guide and notebook, performance and correctness.
 - `Preprocessor.__call__` has a docstring (the API page showed `object.__call__`'s).
+- Every current speed number (README, `docs/`, the product description) comes from one full run of the benchmark suite on
+  the final reference versions, committed as `benchmarks/results/v0.19/` and rendered as `docs/benchmarks.md` (one shared
+  Xeon Gold 5218 and Quadro RTX 8000). Headlines: the array path of tiled detection is 1.72× (densest VisDrone image) and
+  1.53× (2×2 mosaic) faster end to end than SAHI 0.14.2 with numba on a GPU (1.12× to 1.43× on the other images, 1.17× to
+  1.22× at imgsz 1280 batch 1); the SAHI drop-in 1.06× to 1.35×; `InferenceSlicer(NONE)` + `fastpipo.supervision` 1.45× to
+  6× on dense images. Numbers that moved: supervision 0.33's WBF (13× to 57×, was 34× to 86×), the slicer with WBF (1.7×
+  to 2.9×, was 2.7× to 5.3×) and the Ultralytics merge on arrays (2.4× to 3.9×, was 30× to 65×: Ultralytics 8.4.231's own
+  merge is faster). `benchmarks/README.md` lists every claim with its old and new number.
+
+### Fixed
+
+- `ultralytics.postprocess.synthetic` compared `merge_tiles` at its default `max_det` (1000 since 0.18) with the
+  reference at 300; it passes 300 to both now.
+- The benchmark page links `DATA.md` relative to where it is written.
 
 ## 0.18.0 - unreleased
 

@@ -114,9 +114,10 @@ tests/python/reference/   the probes of reference behavior the bit-exact impleme
 
 Before v0.17 the benchmarks were separate scripts (`benchmarks/python/`) with their results under `benchmarks/results/<version>/`.
 v0.17 rebuilt the suite by feature and removed the old results and scripts; they are in the git history at commit `4feadc5`
-(`git show 4feadc5:benchmarks/results/v0.3/README.md`). The numbers in the project README and in `docs/` come from those
-runs (the versions of the references were SAHI 0.14.1, supervision 0.32.3, ensemble-boxes 1.0.11, Ultralytics 8.4.222, one
-Xeon Gold 5218 machine with a Quadro RTX 8000) and are measured again on the final reference versions in v0.19.
+(`git show 4feadc5:benchmarks/results/v0.3/README.md`). Those runs used SAHI 0.14.1, supervision 0.32.3, ensemble-boxes
+1.0.11 and Ultralytics 8.4.222 on one Xeon Gold 5218 machine with a Quadro RTX 8000. Since v0.19 every current number in
+the README, `docs/` and the product description comes from the committed full run `benchmarks/results/v0.19/` (page:
+`docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records.
 Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module layout: `supervision.detection.overlap`), Ultralytics 8.4.231 and transformers 5.27.0, with torch 2.11.0 and torchvision 0.26.0 kept for the measuring machine's driver (the goldens run on torch 2.15.0; no benchmark compares a FastPiPo result with torch). The two supervision soft-NMS kernel benchmarks compare FastPiPo's re-selecting loop with supervision 0.33's `_soft_nms_decay_from_iou_matrix`.
 
 ## The port compared with the old measurements (9 Dec 2026)
@@ -209,7 +210,44 @@ not a gate. 62 of 65 ratios are within 25%; 3 are not.
 
 Every speed number the README, `CHANGELOG.md` or the product description state, the benchmark that reproduces it, and the
 limit rows that bound it. Line numbers refer to commit `4feadc5`. A claim without a benchmark is a gap to close, not a
-number to delete.
+number to delete. The column "Old result" is the pre-v0.17 source; the v0.19 number of each claim is in the next table.
+
+### v0.19 numbers (run `benchmarks/results/v0.19/`, 10 and 11 Dec 2026)
+
+| # | Old number | v0.19 number | Benchmark |
+| --- | --- | --- | --- |
+| 1 | 5.5×–16.5× | 5.3×–18× (1,000 to 20,000 boxes; 3.95× on the 210-box real set) | `merge.greedy_nmm_postprocess.synthetic`, `merge.greedy_nmm_postprocess.real` |
+| 2 | 1.66×, 1.51×, 1.11–1.18× | 1.72×, 1.53×, 1.12×–1.43× | `tiling.sliced_sahi.imgsz640_bs8` |
+| 3 | 1.16–1.22× | 1.17×–1.22× | `tiling.sliced_sahi.imgsz1280_bs1` |
+| 4 | 1.06–1.31× | 1.06×–1.35× | both `tiling.sliced_sahi.*` |
+| 5 | (vs auto) | array path 1.18×–1.90× vs SAHI auto | both `tiling.sliced_sahi.*` |
+| 6 | 1.5–4.2×, 8.3×, 1.01–1.47× | 1.45×–6× dense, NMS on the 4×4 mosaic 7.9×–18×, 1.02×–1.52× sparse | `tiling.inference_slicer.supervision` |
+| 7 | 1.3×–6× vs powerboxes from 1,000 | 1.2×–6.3× from 1,000 boxes; powerboxes faster below (0.43×–0.92× on 210 to 611 boxes); powerboxes vs SAHI numba 1.3×–34× | `merge.nms_kernel.synthetic`, `merge.nms_kernel.real` |
+| 8 | 0.1–0.3 ms | 0.13–0.42 ms (1080p to 8K) | `tiling.tile_grid_crop.synthetic` |
+| 9 | 0.07–0.5 ms, 2–4% | not restated (history: CHANGELOG 0.1.0) | `merge.greedy_nmm_postprocess.real` |
+| 10 | ≤ 1.5% | not measured; kept with its date (step 0, 30 Nov 2026) | not ported |
+| 11 | 27×–1,720× | 2.9×–1,800× (1 to 2,989 boxes; 2.9× is NMM on the one-box tile) | `obb.kernel.dota` |
+| 12 | NMS 247×–1,261×, NMM 16×–41× | NMS 416×–1,132×, NMM 28×–42× on the six val images (1,374 to 2,989 boxes); 1× to 389× on sparse tiles | `obb.postprocess.dota` |
+| 13 | 7.7×–37.8× / 4.7×–11.2×; 1.5×–2.0×; 1.0×–1.3× | NMS 8.3×–43×, NMM 5.1×–12×; 1.5×–2.2×; 1.0×–1.35× (one 295-box tile 7.1× / 3.0×) | `obb.e2e.dota` |
+| 14 | WBF 5–20×, soft-NMS 8.5–19×, NMS 1.6–4×, NMW 11–680×, exp. 1.6–10× | 4.7×–20×, 8.4×–19×, 1.4×–3.8×, 11×–790×, 1.6×–10.5× | `fusion.hbb.postprocess.ensemble_boxes` |
+| 15 | soft-NMS 10–131×, WBF 34–86× | soft-NMS 16×–143× (supervision 0.33 rule; 20,000 boxes skipped, reference over 60 s), WBF 13×–57× | `fusion.hbb.postprocess.supervision` |
+| 16 | 1.2–1.45× | 1.21×–1.39× | `fusion.hbb.e2e.tta` |
+| 17 | 1.4–4.8×, 2.7–5.3× | soft-NMS 2.0×–6.9×, WBF 1.7×–2.9× | `fusion.hbb.e2e.slicer` |
+| 18 | 9–36×, 20–64× | 9.3×–36×, 20×–63× | `fusion.oriented.postprocess.wbf` |
+| 19 | 310–690× | 244×–548× (postprocess; kernel 492×–842×) | `fusion.oriented.postprocess.soft_nms`, `fusion.oriented.kernel.soft_nms` |
+| 20 | 1.9–4.2×, 3.0–10.5×; 1.0/1.1× | 1.9×–4.4×, 3.2×–10.8×; 1.04×/1.12× | `fusion.oriented.e2e.tta` |
+| 21 | 1.5–36× | 1.6×–42× | `fusion.oriented.e2e.slicer` |
+| 22 | 20–246× / 31–193×; native 25–212× / 41–185× | 21×–263× / 31×–211×; native 26×–230× / 41×–201× | `fusion.nd.postprocess.wbf` |
+| 23 | 7.9–9.4× | 7.7×–10× | `fusion.nd.e2e.thumos14` |
+| 24 | no gain; 358–442 ms | 0.99×–1.04×, fusion 5–23 ms of 8–34 s; dense: reference 394–461 ms, 1.01×–1.06× | `fusion.nd.e2e.luna16` |
+| 25 | kernel 10–23×, full 2.6–7.9×, blob 1.3–2.1× | kernel 10×–20×, full 2.5×–10.8×, vs `blobFromImages` 1.39×–1.95× | `preprocess.kernel.synthetic`, `preprocess.full.synthetic` |
+| 26 | 25–46× | 32×–49× | `masks.window.synthetic` |
+| 27 | 1.05×; equal | 1.03×–1.04×; compact slicer 0.98×–1.03× (1.25× without compact masks) | `masks.postprocess.sahi_dropin`, `masks.e2e.inference_slicer` |
+| 28 | 0.9–1.1×, 2.0–2.7×, 3–7×, 1.8–2.8× / 5–7× | 0.91×–1.11×, 2.0×–2.75×, 4.4×–8.0×, 1.8×–3.1× / 5.4×–8.8× | `top_down.full.synthetic` |
+| 29 | 4× | 4.2×–4.3× | `top_down.kernel.synthetic` |
+| 30 | 2–40 ms of 0.36–3.5 s, 0.97–1.02× | 2–3 ms of 0.35–0.84 s (GPU), 0.98×–0.99× | `ultralytics.e2e.mosaic` |
+| 31 | 30–65× (1.6 vs 94 ms) | 2.4×–3.9× (1.8 vs 4.9 ms at 1,625 rows): Ultralytics 8.4.231's merge is faster than 8.4.222's | `ultralytics.postprocess.synthetic` |
+| 32 | counts | counts, unchecked by design | `keypoints.seam.synthetic` |
 
 ## Merge and tiling
 

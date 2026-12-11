@@ -62,100 +62,39 @@ Input rules shared by every function (dtypes, empty input, NaN, errors, result c
 
 ## Performance
 
-> **These numbers were measured before v0.17** with the benchmark scripts of that time. The result pages they cite
-> (`benchmarks/results/<version>/README.md`) were removed when the suite was rebuilt (v0.17); read them with
-> `git show 4feadc5:benchmarks/results/<version>/README.md`. The suite is now `python benchmarks/run.py` (see
-> [benchmarks/README.md](benchmarks/README.md): run the CPU `quick` suite on your own machine in about ten minutes, and see
-> which benchmark reproduces each number below). Every number is measured again on the final reference versions in v0.19.
+Every number below comes from one full run of the benchmark suite on the final reference versions (10 and 11 Dec 2026),
+committed in `benchmarks/results/v0.19/` and rendered on the [benchmark page](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/benchmarks.md) with every case,
+median and p95. One shared machine: Xeon Gold 5218 (64 logical CPUs), Quadro RTX 8000, torch 2.11.0, SAHI 0.14.2 with its
+numba backend as the baseline, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231; FastPiPo single-threaded.
+These are single-machine numbers, not final ones; synthetic sets are not evidence about real data.
 
-Measured on one shared machine (Xeon Gold 5218, single-threaded, GPU0 for the model), against
-SAHI 0.14.1 with its numba backend and supervision 0.32.3. Details, setup and caveats: [`benchmarks/results/spike_day2/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/spike_day2/README.md)
-and [`benchmarks/results/v0.1/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.1/README.md).
-
-| Measurement | Result |
-| --- | --- |
-| Greedy NMM postprocess call, drop-in class vs SAHI numba, N ≥ 1,000 | 5.5× to 16.5× |
-| End to end, `get_sliced_prediction` replaced by the array path, densest VisDrone image, GPU, imgsz 640, batch 8 | 1.66× |
-| Same, 2×2 mosaic (3,161 raw boxes) | 1.51× |
-| Same, median-density and 1920×1080 images | 1.11× to 1.18× |
-| Same, imgsz 1280, batch 1 | 1.16× to 1.22× |
-| SAHI drop-in classes only (no array path), end to end | 1.06× to 1.31× |
-| supervision `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision`, vs its own filter, dense images (1,097 to 8,279 boxes), imgsz 640, batch 1 and 8 | 1.5× to 4.2× (8.3× for NMS on a 4×4 mosaic) |
-| Same, sparse images (148 and 457 boxes) | 1.01× to 1.47× |
-
-Oriented boxes (v0.3), against supervision 0.32.3's oriented-box filters, `yolo26n-obb` on DOTA
-images, imgsz 640, batch 8, threshold 0.5, IoU ([`benchmarks/results/v0.3/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.3/README.md)):
-
-| Measurement | Result |
-| --- | --- |
-| Core grouping vs supervision's, 6 to 2,989 raw boxes | 27× to 1,720× |
-| `with_nms` / `with_nmm` call, 249 to 2,989 raw boxes | NMS 247× to 1,261×, NMM 16× to 41× (the corner merge runs in NumPy) |
-| End to end, `InferenceSlicer(overlap_filter=NONE)` + adapter vs its own filter, 4 dense DOTA-v1.0 val images (1,385 to 2,989 boxes, 9 to 78 tiles) | NMS 7.7× to 37.8×, NMM 4.7× to 11.2× (one of the four, `val_P0262`, contains tied confidences, so its NMM output differs from supervision's by tie order) |
-| Same, 2 dense val images with 189 and 363 tiles (about 1,400 boxes) | 1.5× to 2.0× |
-| Same, sparse DOTA8 images (1 to 37 boxes) | 1.0× to 1.3× |
-
-DOTA images are for academic use only (https://captain-whu.github.io/DOTA/dataset.html); they are used
-for benchmarks and not redistributed. Dataset: Xia et al., "DOTA: A Large-Scale Dataset for Object
-Detection in Aerial Images", CVPR 2018. One dense image contains tied confidences, where supervision's
-unstable sort and FastPiPo's deterministic rule give different NMM output; with the tie broken the
-output is bit-identical. These numbers were measured on torch 2.11.0, the newest that runs on the
-benchmark machine's driver (see [`benchmarks/results/v0.3/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.3/README.md)).
-
-Soft-NMS and weighted box fusion (v0.4), against ensemble-boxes 1.0.11 and supervision 0.32.3
-([`benchmarks/results/v0.4/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.4/README.md); synthetic boxes for the first two rows, 3 models, 500 to
-20,000 boxes; the last three rows use `visdrone-yolo26n` on the 8 densest VisDrone val images):
-
-| Measurement | Result |
-| --- | --- |
-| `fastpipo.ensemble_boxes` vs `ensemble_boxes`: WBF / soft-NMS / NMS | 5× to 20× / 8.5× to 19× / 1.6× to 4× |
-| Same: NMW, experimental WBF (up to 5,000 boxes) | 11× to 680× (the reference is quadratic), 1.6× to 10× |
-| `fastpipo.supervision` vs supervision: soft-NMS / WBF array functions | 10× to 131× / 34× to 86× (supervision's soft-NMS builds an N×N matrix: several minutes at 20,000 boxes) |
-| TTA end to end (original, flip, 1.25× resize), 786 to 1,521 boxes, fusion step 13 to 25 ms vs 1.6 to 2.3 ms | 1.2× to 1.45× |
-| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 630 to 1,683 raw boxes | 1.4× to 4.8× |
-| Same with WBF vs `box_weighted_box_fusion` | 2.7× to 5.3× |
-
-These are single-machine numbers with one small model and 765×1360 images; the end-to-end gain
-depends on the box count and on how slow inference is. The speedup is in the post-processing step; it
-does not make the model faster.
-
-Rotated and quadrangle fusion and oriented soft-NMS (v0.5), against ensemble-boxes 1.0.11 and
-supervision 0.32.3 ([`benchmarks/results/v0.5/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.5/README.md); synthetic boxes for the first three rows,
-3 models; the last three rows use `yolo26n-obb` on the 6 densest DOTA-v1.0 val images):
-
-| Measurement | Result |
-| --- | --- |
-| `fastpipo.ensemble_boxes.weighted_boxes_fusion_rotated` / `_quadrangle` vs `ensemble_boxes`, 1,000 to 10,000 boxes | 9× to 36× / 20× to 64× |
-| `fastpipo.supervision.with_soft_nms` on oriented boxes vs `Detections.with_soft_nms`, 500 to 3,000 boxes | 310× to 690× (supervision builds an N×N matrix and loops over pairs in Python) |
-| TTA end to end (original, flip, 1.25× resize), five dense images with 1,880 to 4,181 boxes | rotated 1.9× to 4.2×, quadrangle 3.0× to 10.5× (the fusion alone is 6× to 38× faster; inference is the floor) |
-| Same, one large image where whole-image inference finds 276 boxes | 1.0× (rotated), 1.1× (quadrangle) |
-| `InferenceSlicer(overlap_filter=NONE)` + `with_soft_nms` vs `Detections.with_soft_nms`, 1,374 to 2,989 raw boxes | 1.5× to 36× (1.5× to 2× where the slicer's own inference takes 0.9 to 1.6 s) |
-
-About half of FastPiPo's fusion time is NumPy (`np.cos`, `np.arctan2` and a BLAS call per join), kept in
-NumPy so that the results match the reference bit for bit.
-
-3D and 1D fusion (v0.6), against ensemble-boxes 1.0.11 ([`benchmarks/results/v0.6/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.6/README.md); synthetic boxes for the
-first two rows, 3 models; the last rows use public models):
-
-| Measurement | Result |
-| --- | --- |
-| `weighted_boxes_fusion_3d` / `_1d` (drop-in) vs `ensemble_boxes`, 1,000 to 10,000 boxes | 20× to 246× / 31× to 193×; the native `fpp.weighted_boxes_fusion` 25× to 212× / 41× to 185× |
-| 1D end to end: ActionFormer on THUMOS14, 12,000 candidates per video, fused instead of its NMS | 7.9× to 9.4× faster than the ensemble-boxes route (fusion alone 44× to 52×; the model takes 48 to 63 ms) |
-| 3D end to end: MONAI lung nodule detection on LUNA16, flip TTA, bundle setting (112 to 292 boxes) | no measurable gain (fusion 5 to 21 ms of 8 to 34 s of inference) |
-| Same with a dense setting (1,200 boxes per scan) | the reference's fusion is 358 to 442 ms, 1.0% to 5.4% of the end-to-end time, and FastPiPo's 4.5 to 5 ms; a gain of at most a few percent |
-
-Model scores tie (the 3D detector's fp16 scores do). The drop-in orders equal scores with the reference's own `argsort`
-calls and matches it exactly anyway; the native call uses FastPiPo's tie rule and can fuse tied boxes differently, so
-the benchmark checks it on a copy with the ties broken where needed (`docs/semantics.md`).
+| Task | Measurement | Result |
+| --- | --- | --- |
+| Tiled detection, SAHI | `get_sliced_prediction` replaced by the array path, VisDrone (fine-tuned YOLO26n), GPU, imgsz 640, batch 8: densest image / 2×2 mosaic / other images | 1.72× / 1.53× / 1.12× to 1.43× |
+| | Same, imgsz 1280, batch 1 | 1.17× to 1.22× |
+| | SAHI drop-in classes only (`fastpipo.sahi.register()`), end to end | 1.06× to 1.35× |
+| | Greedy NMM postprocess call, drop-in class vs SAHI numba, 1,000 to 20,000 boxes | 5.3× to 18× |
+| Tiled detection, supervision | `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` vs the slicer's own filter, 1,097 to 8,279 boxes, batch 1 and 8 | 1.45× to 6× (NMS on the 4×4 mosaic 7.9× to 18×) |
+| | Same, sparse images (148 and 457 boxes) | 1.02× to 1.52× |
+| Oriented boxes | `InferenceSlicer(NONE)` + adapter vs supervision's oriented filter, `yolo26n-obb`, four dense DOTA val images (1,385 to 2,989 boxes) | NMS 8.3× to 43×, NMM 5.1× to 12× |
+| | Same, two images with 189 and 363 tiles / sparse tiles (1 to 37 boxes) | 1.5× to 2.2× / 1.0× to 1.35× |
+| Fusion and TTA | `fastpipo.ensemble_boxes` vs ensemble-boxes, 500 to 20,000 boxes: WBF / soft-NMS / NMS / NMW | 4.7× to 20× / 8.4× to 19× / 1.4× to 3.8× / 11× to 790× |
+| | Three-pass TTA end to end on dense VisDrone images (WBF) | 1.21× to 1.39× |
+| | Rotated / quadrangle WBF, 1,000 to 10,000 boxes; TTA end to end on dense DOTA images | 9.3× to 36× / 20× to 63×; 1.9× to 4.4× / 3.2× to 11× |
+| | 1D fusion end to end, ActionFormer on THUMOS14 (12,000 candidates per video) / 3D, MONAI lung nodules with flip TTA | 7.7× to 10× / no measurable gain (1.0× to 1.06×) |
+| Ultralytics tiling | `model.predict(tile=...)` with FastPiPo's merge swapped in, VisDrone mosaics | 0.98× to 0.99× (no gain: use it for the layout and merge on your own runtime) |
 
 Limits, stated plainly:
 
-- The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with
-  fast inference. With slow inference or sparse images it is a few percent.
-- On CPU, post-processing is at most 1.5% of the total time, so there is little to gain. FastPiPo is
-  not an edge-device accelerator.
-- NMS is included for completeness. powerboxes is faster below about 500 boxes; FastPiPo is
-  1.3× to 6× faster than powerboxes' `rtree_nms` from 1,000 boxes on these test sets.
-- All numbers are single-machine measurements; synthetic sets are not evidence about real data.
+- The end-to-end gain is large only for dense images (about 1,000 or more raw boxes per image) with fast inference. With
+  slow inference or sparse images it is a few percent; with the 3D detector (8 to 34 s of inference) it is nothing.
+- On CPU, post-processing is at most 1.5% of the total time (measured on 30 Nov 2026 in the spike, step 0; there is no
+  benchmark of it in the current suite), so there is little to gain. FastPiPo is not an edge-device accelerator.
+- NMS is included for completeness. powerboxes' `rtree_nms` is faster below about 1,000 boxes; from 1,000 boxes FastPiPo
+  is 1.2× to 6.3× faster than it on these sets.
+- Preprocessing, masks, decoding and pose are measured too (see the page); there speed is a by-product, and two
+  references are not beaten: `decode_simcc` is on par with rtmlib (0.91× to 1.11×) and the SAHI drop-in with masks is
+  1.03× to 1.04× (SAHI's polygon merge dominates).
 
 ## Correctness
 

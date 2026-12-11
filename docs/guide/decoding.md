@@ -4,8 +4,8 @@ A deployed detector (ONNX Runtime, TensorRT, OpenVINO, a torch model exported wi
 tensors. These functions turn them into detections with the result of the training library's own post-processing, from NumPy
 arrays and without importing it. Every decoder takes batched arrays (one image is `x[None]`) and returns one
 `fpp.DetectionResult` per image: `boxes`, `scores`, `class_ids`, `index` (the source row: anchor, query or proposal) and
-`extra` (the extra channels of a YOLO row, such as mask coefficients or pose values). Speed is a by-product
-([`benchmarks/results/v0.13/README.md`](https://github.com/panyapat-wongdee/fastpipo/blob/4feadc5/benchmarks/results/v0.13/README.md)); the gate is equality with the reference.
+`extra` (the extra channels of a YOLO row, such as mask coefficients or pose values). Speed is a by-product and is not part of the
+benchmark suite; the gate is equality with the reference.
 
 ```python
 import fastpipo as fpp

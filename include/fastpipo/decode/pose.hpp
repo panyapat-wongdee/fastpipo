@@ -15,6 +15,28 @@ void row_argmax(const float* a, std::size_t rows, std::size_t cols, std::int64_t
 void row_argmax(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
                 double* value);
 
+// row_argmax and the NaN / inf check of the same values in one pass (v0.20): returns false when any
+// value is NaN or infinite (`index` and `value` are then unspecified), else true with the first
+// maximum of each row as numpy.argmax gives it. `value[r]` is the element at `index[r]`, bit for
+// bit.
+bool row_argmax_finite(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                       float* value);
+bool row_argmax_finite(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                       double* value);
+
+namespace detail {
+// The portable loop row_argmax_finite dispatches to without AVX2 (for the tests that compare the
+// two).
+bool row_argmax_finite_baseline(const float* a, std::size_t rows, std::size_t cols,
+                                std::int64_t* index, float* value);
+bool row_argmax_finite_baseline(const double* a, std::size_t rows, std::size_t cols,
+                                std::int64_t* index, double* value);
+void row_argmax_baseline(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                         float* value);
+void row_argmax_baseline(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                         double* value);
+}  // namespace detail
+
 // scipy.ndimage.gaussian_filter(sigma, radius=(r, r), axes=(0, 1)) on `maps` float32 maps of
 // `h x w` (mode "reflect": d c b a | a b c d | d c b a, periodic for sides shorter than the
 // radius). `weights[j]` is the symmetric kernel weight at distance j, j = 0..radius (the caller

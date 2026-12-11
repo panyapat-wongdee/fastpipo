@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -134,6 +136,108 @@ TEST_CASE("row_argmax equals the plain scan on every length, with ties across la
                 REQUIRE(idx[r] == static_cast<std::int64_t>(at));
                 REQUIRE(val[r] == a[r * cols + at]);
             }
+        }
+    }
+}
+
+// ---- row_argmax_finite (v0.20): one pass, first maximum, NaN / inf check ----
+
+namespace {
+
+template <typename T>
+std::vector<T> hashed_rows(std::size_t rows, std::size_t cols, int mode) {
+    std::vector<T> a(rows * cols);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const unsigned h = static_cast<unsigned>(i * 2654435761u) >> 7;
+        a[i] = mode == 0   ? static_cast<T>(h % 1000) / T(7) - T(50)
+               : mode == 1 ? static_cast<T>(h % 3)          // many ties
+               : mode == 2 ? -static_cast<T>(h % 5) - T(1)  // all negative
+                           : (h % 2 ? T(0) : -T(0));        // zeros of both signs
+    }
+    return a;
+}
+
+// Both entry points (the dispatched one and the baseline loop) against the plain scan.
+template <typename T>
+void check_fused(const std::vector<T>& a, std::size_t rows, std::size_t cols) {
+    std::vector<std::int64_t> idx(rows), idx_base(rows);
+    std::vector<T> val(rows), val_base(rows);
+    REQUIRE(row_argmax_finite(a.data(), rows, cols, idx.data(), val.data()));
+    REQUIRE(
+        detail::row_argmax_finite_baseline(a.data(), rows, cols, idx_base.data(), val_base.data()));
+    for (std::size_t r = 0; r < rows; ++r) {
+        std::size_t at = 0;
+        for (std::size_t c = 1; c < cols; ++c)
+            if (a[r * cols + c] > a[r * cols + at]) at = c;
+        REQUIRE(idx[r] == static_cast<std::int64_t>(at));
+        REQUIRE(idx_base[r] == static_cast<std::int64_t>(at));
+        // the value is the element at the index, bit for bit (the sign of a zero included)
+        REQUIRE(std::memcmp(&val[r], &a[r * cols + at], sizeof(T)) == 0);
+        REQUIRE(std::memcmp(&val_base[r], &a[r * cols + at], sizeof(T)) == 0);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("row_argmax_finite equals the plain scan on every length, ties and signed zeros",
+          "[pose]") {
+    for (std::size_t cols : {1u, 2u, 7u, 8u, 9u, 15u, 16u, 17u, 31u, 33u, 384u, 513u}) {
+        for (int mode = 0; mode < 4; ++mode) {
+            check_fused(hashed_rows<float>(5, cols, mode), 5, cols);
+            check_fused(hashed_rows<double>(5, cols, mode), 5, cols);
+        }
+    }
+    // the first maximum sits in a later lane than an equal maximum of an earlier lane's later chunk
+    std::vector<float> a(64, 0.f);
+    a[37] = 5.f;  // lane 5 of chunk 2
+    a[18] = 5.f;  // lane 2 of chunk 1: first
+    check_fused(a, 1, 64);
+}
+
+TEST_CASE("row_argmax_finite rejects NaN and both infinities at any position", "[pose]") {
+    const std::size_t rows = 3, cols = 37;
+    for (const std::size_t pos : {std::size_t{0}, std::size_t{55}, rows * cols - 1}) {
+        for (const float bad :
+             {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+              -std::numeric_limits<float>::infinity()}) {
+            std::vector<float> a = hashed_rows<float>(rows, cols, 0);
+            a[pos] = bad;
+            std::vector<std::int64_t> idx(rows);
+            std::vector<float> val(rows);
+            REQUIRE_FALSE(row_argmax_finite(a.data(), rows, cols, idx.data(), val.data()));
+            REQUIRE_FALSE(
+                detail::row_argmax_finite_baseline(a.data(), rows, cols, idx.data(), val.data()));
+            std::vector<double> d(a.begin(), a.end());
+            std::vector<double> dval(rows);
+            REQUIRE_FALSE(row_argmax_finite(d.data(), rows, cols, idx.data(), dval.data()));
+        }
+    }
+    std::int64_t idx = 5;
+    float val = 5.f;
+    REQUIRE(row_argmax_finite(static_cast<const float*>(nullptr), 0, 3, &idx, &val));
+    CHECK(idx == 5);
+}
+
+TEST_CASE("row_argmax: the AVX2 path and the baseline loop agree, infinities included", "[pose]") {
+    for (std::size_t cols : {1u, 3u, 8u, 31u, 32u, 33u, 384u, 1000u}) {
+        for (int mode = 0; mode < 4; ++mode) {
+            std::vector<float> a = hashed_rows<float>(4, cols, mode);
+            if (mode == 0 && cols > 2) {
+                a[1] = std::numeric_limits<float>::infinity();
+                a[cols + 2] = -std::numeric_limits<float>::infinity();
+            }
+            std::vector<std::int64_t> i1(4), i2(4);
+            std::vector<float> v1(4), v2(4);
+            row_argmax(a.data(), 4, cols, i1.data(), v1.data());
+            detail::row_argmax_baseline(a.data(), 4, cols, i2.data(), v2.data());
+            REQUIRE(i1 == i2);
+            REQUIRE(v1 == v2);
+            std::vector<double> d(a.begin(), a.end());
+            std::vector<double> w1(4), w2(4);
+            row_argmax(d.data(), 4, cols, i1.data(), w1.data());
+            detail::row_argmax_baseline(d.data(), 4, cols, i2.data(), w2.data());
+            REQUIRE(i1 == i2);
+            REQUIRE(w1 == w2);
         }
     }
 }

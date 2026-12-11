@@ -349,8 +349,11 @@ def _all_finite(arr: np.ndarray) -> bool:
     return bool(np.all(np.isfinite(arr)))
 
 
-def _prepare_simcc(a: Any, name: str) -> np.ndarray:
-    """`(N, K, W)` float32 or float64 C-contiguous, finite. An empty list or a `(0,)` array is N = 0."""
+def _prepare_simcc(a: Any, name: str, check_finite: bool = True) -> np.ndarray:
+    """`(N, K, W)` float32 or float64 C-contiguous, finite. An empty list or a `(0,)` array is N = 0.
+
+    ``check_finite=False`` leaves the NaN / inf check to the caller (`decode_simcc` fuses it into the argmax).
+    """
     arr = _as_numeric(a, name)
     if arr.shape == (0,):
         arr = arr.reshape(0, 0, 1)
@@ -364,7 +367,7 @@ def _prepare_simcc(a: Any, name: str) -> np.ndarray:
     if not arr.flags.c_contiguous:
         _log.debug("%s: copying non-contiguous input to a contiguous array", name)
         arr = np.ascontiguousarray(arr)
-    if not _all_finite(arr):
+    if check_finite and not _all_finite(arr):
         raise ValueError(f"{name} contains NaN or inf")
     return arr
 
@@ -382,6 +385,12 @@ def _row_argmax(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return kernel(a)
 
 
+def _row_argmax_finite(a: np.ndarray, name: str) -> tuple[np.ndarray, np.ndarray]:
+    """`_row_argmax` and the NaN / inf check in one read of `a` (``ValueError`` naming the input)."""
+    kernel = _core.row_argmax_finite_f32 if a.dtype == np.float32 else _core.row_argmax_finite_f64
+    return kernel(a, name)
+
+
 def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMeta, *, split_ratio: float = 2.0) -> PoseResult:
     """Decode SimCC outputs (RTMPose, RTMW, DWPose) to image coordinates, as rtmlib 0.0.16 does.
 
@@ -396,7 +405,7 @@ def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMe
     ratio = check_real_type(split_ratio, "split_ratio")
     if not math.isfinite(ratio) or ratio <= 0:
         raise ValueError(f"split_ratio must be a positive finite number, got {split_ratio!r}")
-    x, y = _prepare_simcc(simcc_x, "simcc_x"), _prepare_simcc(simcc_y, "simcc_y")
+    x, y = _prepare_simcc(simcc_x, "simcc_x", False), _prepare_simcc(simcc_y, "simcc_y", False)
     if x.dtype != y.dtype:
         raise ValueError(f"simcc_x ({x.dtype}) and simcc_y ({y.dtype}) must have the same dtype")
     if x.shape[:2] != y.shape[:2]:
@@ -406,8 +415,8 @@ def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMe
         raise ValueError(f"simcc has {n} rows but the meta has {len(meta)} boxes")
     if n == 0:
         return PoseResult(np.empty((0, k, 2), np.float64), np.empty((0, k), x.dtype))
-    ix, mx = _row_argmax(x.reshape(n * k, -1))
-    iy, my = _row_argmax(y.reshape(n * k, -1))
+    ix, mx = _row_argmax_finite(x.reshape(n * k, -1), "simcc_x")
+    iy, my = _row_argmax_finite(y.reshape(n * k, -1), "simcc_y")
     locs = np.stack((ix, iy), axis=-1).astype(np.float32)
     vals = 0.5 * (mx + my)
     locs[vals <= 0.0] = -1

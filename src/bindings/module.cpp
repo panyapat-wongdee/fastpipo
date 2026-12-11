@@ -1,6 +1,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/optional.h>
+#include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include <algorithm>
@@ -693,6 +694,24 @@ nb::tuple row_argmax_py(nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::devi
         nb::gil_scoped_release release;
         row_argmax(a.data(), rows, cols, index.data(), value.data());
     }
+    return nb::make_tuple(wrap(std::move(index), {rows}), wrap(std::move(value), {rows}));
+}
+
+// First maximum of each row and the NaN / inf check in one pass; `name` names the input in the
+// ValueError (v0.20).
+template <typename T>
+nb::tuple row_argmax_finite_py(nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu> a,
+                               const std::string& name) {
+    const std::size_t rows = a.shape(0), cols = a.shape(1);
+    if (cols == 0) throw std::invalid_argument("row_argmax needs at least one column");
+    std::vector<std::int64_t> index(rows);
+    std::vector<T> value(rows);
+    bool ok;
+    {
+        nb::gil_scoped_release release;
+        ok = row_argmax_finite(a.data(), rows, cols, index.data(), value.data());
+    }
+    if (!ok) throw std::invalid_argument(name + " contains NaN or inf");
     return nb::make_tuple(wrap(std::move(index), {rows}), wrap(std::move(value), {rows}));
 }
 
@@ -1418,6 +1437,8 @@ NB_MODULE(_core, m) {
           nb::arg("threshold"));
     m.def("rtmlib_nms_f64", &rtmlib_nms_py<double>, nb::arg("boxes"), nb::arg("order"),
           nb::arg("threshold"));
+    m.def("row_argmax_finite_f32", &row_argmax_finite_py<float>, nb::arg("a"), nb::arg("name"));
+    m.def("row_argmax_finite_f64", &row_argmax_finite_py<double>, nb::arg("a"), nb::arg("name"));
     m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));
     m.def("row_argmax_f64", &row_argmax_py<double>, nb::arg("a"));
     m.def("gaussian_reflect_f32", &gaussian_reflect_py, nb::arg("maps"), nb::arg("weights"));

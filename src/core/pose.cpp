@@ -1,5 +1,9 @@
 #include "fastpipo/decode/pose.hpp"
 
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <type_traits>
 #include <vector>
 
 #include "fastpipo/detail/cpu.hpp"
@@ -49,27 +53,239 @@ FASTPIPO_POSE_INLINE void row_argmax_impl(const T* a, std::size_t rows, std::siz
     }
 }
 
-#ifdef FASTPIPO_POSE_AVX2
-// The same code compiled for AVX2 (comparisons only, so the result is the same); chosen at run
-// time.
+// row_argmax_finite: per row, the maximum and the NaN / inf check in one read (independent lane
+// maxima; a value is bad when |v| > max or v is NaN), then the first column equal to the maximum,
+// searched in the row that pass 1 just brought into L1. Equal to the plain `>` scan: the maximum is
+// a value, and the first column equal to it (`-0.0 == 0.0`) is the first maximum. The value
+// written is the element at that column.
 template <typename T, std::size_t kLanes>
+bool row_argmax_finite_impl(const T* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                            T* value) {
+    constexpr T kMax = std::numeric_limits<T>::max();
+    const std::size_t full = cols / kLanes * kLanes;
+    for (std::size_t r = 0; r < rows; ++r) {
+        const T* row = a + r * cols;
+        T m = row[0];
+        bool bad = false;
+        if (full > 0) {
+            T lane[kLanes];
+            bool lane_bad[kLanes];
+            for (std::size_t l = 0; l < kLanes; ++l) {
+                lane[l] = row[l];
+                lane_bad[l] = !(std::fabs(row[l]) <= kMax);
+            }
+            for (std::size_t c = kLanes; c < full; c += kLanes)
+                for (std::size_t l = 0; l < kLanes; ++l) {
+                    const T v = row[c + l];
+                    lane[l] = v > lane[l] ? v : lane[l];
+                    lane_bad[l] = lane_bad[l] | !(std::fabs(v) <= kMax);
+                }
+            m = lane[0];
+            for (std::size_t l = 0; l < kLanes; ++l) {
+                m = lane[l] > m ? lane[l] : m;
+                bad = bad || lane_bad[l];
+            }
+        }
+        for (std::size_t c = full; c < cols; ++c) {
+            const T v = row[c];
+            m = v > m ? v : m;
+            bad = bad || !(std::fabs(v) <= kMax);
+        }
+        if (bad || !(std::fabs(m) <= kMax)) return false;
+        std::size_t c = 0;
+        for (; c < full; c += kLanes) {
+            int hit = 0;
+            for (std::size_t l = 0; l < kLanes; ++l) hit |= row[c + l] == m;
+            if (hit) break;
+        }
+        while (row[c] != m) ++c;  // the maximum exists in the row, so this stops
+        index[r] = static_cast<std::int64_t>(c);
+        value[r] = row[c];
+    }
+    return true;
+}
+
+#ifdef FASTPIPO_X86_DISPATCH
+inline unsigned first_bit(unsigned mask) {
+#if defined(_MSC_VER) && !defined(__clang__)
+    unsigned long at;
+    _BitScanForward(&at, mask);
+    return static_cast<unsigned>(at);
+#else
+    return static_cast<unsigned>(__builtin_ctz(mask));
+#endif
+}
+
+// AVX2 intrinsics of the same two steps (comparisons and max only, so the result is the
+// baseline's). Four accumulators hide the latency of vmaxps; `_CMP_NLE_UQ` is true for NaN and
+// for |v| > max, which is the bad test of the baseline.
+template <bool kCheck>
 FASTPIPO_TARGET("avx2")
-void row_argmax_avx2(const T* a, std::size_t rows, std::size_t cols, std::int64_t* index,
-                     T* value) {
-    row_argmax_impl<T, kLanes>(a, rows, cols, index, value);
+FASTPIPO_NOINLINE bool row_argmax_finite_avx2(const float* a, std::size_t rows, std::size_t cols,
+                                              std::int64_t* index, float* value) {
+    const __m256 absmask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
+    const __m256 vmax = _mm256_set1_ps(std::numeric_limits<float>::max());
+    for (std::size_t r = 0; r < rows; ++r) {
+        const float* row = a + r * cols;
+        float m = row[0];
+        __m256 bad = _mm256_setzero_ps();
+        std::size_t c = 0;
+        if (cols >= 32) {
+            __m256 m0 = _mm256_loadu_ps(row), m1 = _mm256_loadu_ps(row + 8);
+            __m256 m2 = _mm256_loadu_ps(row + 16), m3 = _mm256_loadu_ps(row + 24);
+            bad = _mm256_or_ps(
+                _mm256_or_ps(_mm256_cmp_ps(_mm256_and_ps(m0, absmask), vmax, _CMP_NLE_UQ),
+                             _mm256_cmp_ps(_mm256_and_ps(m1, absmask), vmax, _CMP_NLE_UQ)),
+                _mm256_or_ps(_mm256_cmp_ps(_mm256_and_ps(m2, absmask), vmax, _CMP_NLE_UQ),
+                             _mm256_cmp_ps(_mm256_and_ps(m3, absmask), vmax, _CMP_NLE_UQ)));
+            for (c = 32; c + 32 <= cols; c += 32) {
+                const __m256 x0 = _mm256_loadu_ps(row + c), x1 = _mm256_loadu_ps(row + c + 8);
+                const __m256 x2 = _mm256_loadu_ps(row + c + 16), x3 = _mm256_loadu_ps(row + c + 24);
+                m0 = _mm256_max_ps(m0, x0);
+                m1 = _mm256_max_ps(m1, x1);
+                m2 = _mm256_max_ps(m2, x2);
+                m3 = _mm256_max_ps(m3, x3);
+                bad = _mm256_or_ps(
+                    bad,
+                    _mm256_or_ps(
+                        _mm256_or_ps(_mm256_cmp_ps(_mm256_and_ps(x0, absmask), vmax, _CMP_NLE_UQ),
+                                     _mm256_cmp_ps(_mm256_and_ps(x1, absmask), vmax, _CMP_NLE_UQ)),
+                        _mm256_or_ps(
+                            _mm256_cmp_ps(_mm256_and_ps(x2, absmask), vmax, _CMP_NLE_UQ),
+                            _mm256_cmp_ps(_mm256_and_ps(x3, absmask), vmax, _CMP_NLE_UQ))));
+            }
+            for (; c + 8 <= cols; c += 8) {
+                const __m256 x = _mm256_loadu_ps(row + c);
+                m0 = _mm256_max_ps(m0, x);
+                bad =
+                    _mm256_or_ps(bad, _mm256_cmp_ps(_mm256_and_ps(x, absmask), vmax, _CMP_NLE_UQ));
+            }
+            const __m256 mm = _mm256_max_ps(_mm256_max_ps(m0, m1), _mm256_max_ps(m2, m3));
+            __m128 h = _mm_max_ps(_mm256_castps256_ps128(mm), _mm256_extractf128_ps(mm, 1));
+            h = _mm_max_ps(h, _mm_movehl_ps(h, h));
+            h = _mm_max_ss(h, _mm_shuffle_ps(h, h, 1));
+            m = _mm_cvtss_f32(h);
+        }
+        bool scalar_bad = _mm256_movemask_ps(bad) != 0;
+        for (; c < cols; ++c) {
+            const float v = row[c];
+            m = v > m ? v : m;
+            scalar_bad = scalar_bad || !(std::fabs(v) <= std::numeric_limits<float>::max());
+        }
+        if (kCheck && (scalar_bad || !(std::fabs(m) <= std::numeric_limits<float>::max())))
+            return false;
+        const __m256 vm = _mm256_set1_ps(m);
+        std::size_t at = 0;
+        for (; at + 8 <= cols; at += 8) {
+            const unsigned mask = static_cast<unsigned>(
+                _mm256_movemask_ps(_mm256_cmp_ps(_mm256_loadu_ps(row + at), vm, _CMP_EQ_OQ)));
+            if (mask) {
+                at += first_bit(mask);
+                break;
+            }
+        }
+        while (row[at] != m) ++at;  // the maximum exists in the row, so this stops
+        index[r] = static_cast<std::int64_t>(at);
+        value[r] = row[at];
+    }
+    return true;
+}
+
+template <bool kCheck>
+FASTPIPO_TARGET("avx2")
+FASTPIPO_NOINLINE bool row_argmax_finite_avx2(const double* a, std::size_t rows, std::size_t cols,
+                                              std::int64_t* index, double* value) {
+    const __m256d absmask = _mm256_castsi256_pd(_mm256_set1_epi64x(0x7fffffffffffffffLL));
+    const __m256d vmax = _mm256_set1_pd(std::numeric_limits<double>::max());
+    for (std::size_t r = 0; r < rows; ++r) {
+        const double* row = a + r * cols;
+        double m = row[0];
+        __m256d bad = _mm256_setzero_pd();
+        std::size_t c = 0;
+        if (cols >= 16) {
+            __m256d m0 = _mm256_loadu_pd(row), m1 = _mm256_loadu_pd(row + 4);
+            __m256d m2 = _mm256_loadu_pd(row + 8), m3 = _mm256_loadu_pd(row + 12);
+            bad = _mm256_or_pd(
+                _mm256_or_pd(_mm256_cmp_pd(_mm256_and_pd(m0, absmask), vmax, _CMP_NLE_UQ),
+                             _mm256_cmp_pd(_mm256_and_pd(m1, absmask), vmax, _CMP_NLE_UQ)),
+                _mm256_or_pd(_mm256_cmp_pd(_mm256_and_pd(m2, absmask), vmax, _CMP_NLE_UQ),
+                             _mm256_cmp_pd(_mm256_and_pd(m3, absmask), vmax, _CMP_NLE_UQ)));
+            for (c = 16; c + 16 <= cols; c += 16) {
+                const __m256d x0 = _mm256_loadu_pd(row + c), x1 = _mm256_loadu_pd(row + c + 4);
+                const __m256d x2 = _mm256_loadu_pd(row + c + 8), x3 = _mm256_loadu_pd(row + c + 12);
+                m0 = _mm256_max_pd(m0, x0);
+                m1 = _mm256_max_pd(m1, x1);
+                m2 = _mm256_max_pd(m2, x2);
+                m3 = _mm256_max_pd(m3, x3);
+                bad = _mm256_or_pd(
+                    bad,
+                    _mm256_or_pd(
+                        _mm256_or_pd(_mm256_cmp_pd(_mm256_and_pd(x0, absmask), vmax, _CMP_NLE_UQ),
+                                     _mm256_cmp_pd(_mm256_and_pd(x1, absmask), vmax, _CMP_NLE_UQ)),
+                        _mm256_or_pd(
+                            _mm256_cmp_pd(_mm256_and_pd(x2, absmask), vmax, _CMP_NLE_UQ),
+                            _mm256_cmp_pd(_mm256_and_pd(x3, absmask), vmax, _CMP_NLE_UQ))));
+            }
+            for (; c + 4 <= cols; c += 4) {
+                const __m256d x = _mm256_loadu_pd(row + c);
+                m0 = _mm256_max_pd(m0, x);
+                bad =
+                    _mm256_or_pd(bad, _mm256_cmp_pd(_mm256_and_pd(x, absmask), vmax, _CMP_NLE_UQ));
+            }
+            const __m256d mm = _mm256_max_pd(_mm256_max_pd(m0, m1), _mm256_max_pd(m2, m3));
+            __m128d h = _mm_max_pd(_mm256_castpd256_pd128(mm), _mm256_extractf128_pd(mm, 1));
+            h = _mm_max_sd(h, _mm_unpackhi_pd(h, h));
+            m = _mm_cvtsd_f64(h);
+        }
+        bool scalar_bad = _mm256_movemask_pd(bad) != 0;
+        for (; c < cols; ++c) {
+            const double v = row[c];
+            m = v > m ? v : m;
+            scalar_bad = scalar_bad || !(std::fabs(v) <= std::numeric_limits<double>::max());
+        }
+        if (kCheck && (scalar_bad || !(std::fabs(m) <= std::numeric_limits<double>::max())))
+            return false;
+        const __m256d vm = _mm256_set1_pd(m);
+        std::size_t at = 0;
+        for (; at + 4 <= cols; at += 4) {
+            const unsigned mask = static_cast<unsigned>(
+                _mm256_movemask_pd(_mm256_cmp_pd(_mm256_loadu_pd(row + at), vm, _CMP_EQ_OQ)));
+            if (mask) {
+                at += first_bit(mask);
+                break;
+            }
+        }
+        while (row[at] != m) ++at;  // the maximum exists in the row, so this stops
+        index[r] = static_cast<std::int64_t>(at);
+        value[r] = row[at];
+    }
+    return true;
 }
 #endif
 
+// row_argmax: the AVX2 kernel above without the check (inf is allowed there, NaN is excluded by the
+// callers), else the portable two-pass loop.
 template <typename T, std::size_t kLanes>
-void row_argmax_dispatch(const T* a, std::size_t rows, std::size_t cols, std::int64_t* index,
-                         T* value) {
-#ifdef FASTPIPO_POSE_AVX2
-    if (detail::cpu_features().avx2) {
-        row_argmax_avx2<T, kLanes>(a, rows, cols, index, value);
+void row_argmax_fast_dispatch(const T* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                              T* value) {
+#ifdef FASTPIPO_X86_DISPATCH
+    if (cols > 0 && detail::cpu_features().avx2) {
+        row_argmax_finite_avx2<false>(a, rows, cols, index, value);
         return;
     }
 #endif
     row_argmax_impl<T, kLanes>(a, rows, cols, index, value);
+}
+
+template <typename T, std::size_t kLanes>
+bool row_argmax_finite_dispatch(const T* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                                T* value) {
+    if (cols == 0) return true;
+#ifdef FASTPIPO_X86_DISPATCH
+    if (detail::cpu_features().avx2)
+        return row_argmax_finite_avx2<true>(a, rows, cols, index, value);
+#endif
+    return row_argmax_finite_impl<T, kLanes>(a, rows, cols, index, value);
 }
 
 // Index of position `i` (any integer) in a line of n samples extended by scipy's "reflect" mode.
@@ -180,14 +396,45 @@ void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t
     gaussian_impl(in, out, maps, h, w, weights, radius);
 }
 
+bool row_argmax_finite(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                       float* value) {
+    return row_argmax_finite_dispatch<float, 16>(a, rows, cols, index, value);
+}
+
+bool row_argmax_finite(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                       double* value) {
+    return row_argmax_finite_dispatch<double, 8>(a, rows, cols, index, value);
+}
+
+namespace detail {
+bool row_argmax_finite_baseline(const float* a, std::size_t rows, std::size_t cols,
+                                std::int64_t* index, float* value) {
+    return cols == 0 || row_argmax_finite_impl<float, 16>(a, rows, cols, index, value);
+}
+
+bool row_argmax_finite_baseline(const double* a, std::size_t rows, std::size_t cols,
+                                std::int64_t* index, double* value) {
+    return cols == 0 || row_argmax_finite_impl<double, 8>(a, rows, cols, index, value);
+}
+void row_argmax_baseline(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                         float* value) {
+    row_argmax_impl<float, 16>(a, rows, cols, index, value);
+}
+
+void row_argmax_baseline(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
+                         double* value) {
+    row_argmax_impl<double, 8>(a, rows, cols, index, value);
+}
+}  // namespace detail
+
 void row_argmax(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,
                 float* value) {
-    row_argmax_dispatch<float, 16>(a, rows, cols, index, value);
+    row_argmax_fast_dispatch<float, 16>(a, rows, cols, index, value);
 }
 
 void row_argmax(const double* a, std::size_t rows, std::size_t cols, std::int64_t* index,
                 double* value) {
-    row_argmax_dispatch<double, 8>(a, rows, cols, index, value);
+    row_argmax_fast_dispatch<double, 8>(a, rows, cols, index, value);
 }
 
 }  // namespace fastpipo

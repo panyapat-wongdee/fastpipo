@@ -63,6 +63,8 @@ def site_link(page_repo_path: str, target: str, version: str) -> str:
         page_site, target_site = site_path(page_repo_path), site_path(path)
         if page_site is not None and target_site is not None:
             return posixpath.relpath(target_site, posixpath.dirname(page_site) or ".") + sep + anchor
+        if (ROOT / path).exists():  # a file the site does not hold: the released version of it
+            return f"{REPO_URL}/blob/v{version}/{path}{sep}{anchor}"
         return target
     if not target or target.startswith("#") or _SCHEME.match(target) or target.startswith("//"):
         return target
@@ -148,14 +150,29 @@ def on_page_markdown(markdown, page, config, files):
 
 
 _NB_LINK = re.compile(r'href="([A-Za-z0-9_.-]+)\.ipynb(#[^"]*)?"')
+_NB_REPO_LINK = re.compile(r'href="' + re.escape(_MAIN_BLOB) + r'([^"#]+)(#[^"]*)?"')
 
 
-def notebook_html_links(html: str) -> str:
-    """Links between notebooks (``x.ipynb``) as the pages mkdocs-jupyter makes of them (``../x/``)."""
-    return _NB_LINK.sub(lambda m: f'href="../{m.group(1)}/{m.group(2) or ""}"', html)
+def notebook_html_links(html: str, version: str) -> str:
+    """Links of a notebook page (mkdocs-jupyter leaves them as written). A sibling notebook (``x.ipynb``) becomes its
+    page (``../x/``); a GitHub URL of ``main`` becomes the site page of a file under ``docs/`` (the page lives at
+    ``examples/<name>/``), or the file at the release tag."""
+    html = _NB_LINK.sub(lambda m: f'href="../{m.group(1)}/{m.group(2) or ""}"', html)
+
+    def repo(m):
+        path, anchor = m.group(1), m.group(2) or ""
+        if path.startswith("docs/") and path.endswith(".md"):
+            page = path[len("docs/"):-len(".md")]
+            page = page[: -len("index")] if page.endswith("index") else page + "/"
+            return f'href="../../{page}{anchor}"'
+        if (ROOT / path).exists():
+            return f'href="{REPO_URL}/blob/v{version}/{path}{anchor}"'
+        return m.group(0)
+
+    return _NB_REPO_LINK.sub(repo, html)
 
 
 def on_page_content(html, page, config, files):
     if page.file.src_uri.endswith(".ipynb"):
-        return notebook_html_links(html)
+        return notebook_html_links(html, project_version())
     return html

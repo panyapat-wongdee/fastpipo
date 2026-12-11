@@ -79,7 +79,6 @@ def test_site_link_absolute_repo_url_of_a_site_file(hook):
     assert hook.site_link("README.md", base + "docs/guide/tiling.md#sahi", "0.19.0") == "guide/tiling.md#sahi"
     assert hook.site_link("README.md", base + "CHANGELOG.md", "0.19.0") == "changelog.md"
     assert hook.site_link("docs/guide/x.md", base + "docs/semantics.md", "0.19.0") == "../semantics.md"
-    assert hook.site_link("README.md", base + "LICENSE", "0.19.0") == base + "LICENSE"
     tree = "https://github.com/panyapat-wongdee/fastpipo/tree/main/docs/examples/"
     assert hook.site_link("README.md", tree, "0.19.0") == tree
 
@@ -87,5 +86,21 @@ def test_site_link_absolute_repo_url_of_a_site_file(hook):
 def test_notebook_links_become_site_pages(hook):
     """mkdocs-jupyter leaves links of a notebook as written; a link to a sibling notebook becomes its page."""
     html = '<a href="tiled-detection.ipynb">t</a> <a href="decoding.ipynb#raw">d</a> <a href="https://x.org/a.ipynb">e</a>'
-    out = hook.notebook_html_links(html)
+    out = hook.notebook_html_links(html, "0.19.0")
     assert 'href="../tiled-detection/"' in out and 'href="../decoding/#raw"' in out and 'href="https://x.org/a.ipynb"' in out
+
+
+def test_main_url_of_a_file_outside_the_site_moves_to_the_release_tag(hook):
+    base = "https://github.com/panyapat-wongdee/fastpipo/blob/main/"
+    assert hook.site_link("README.md", base + "LICENSE", "0.19.0") == GH + "LICENSE"
+    assert hook.site_link("README.md", base + "CITATION.cff", "0.19.0") == GH + "CITATION.cff"
+    assert hook.site_link("README.md", base + "no/such/file.md", "0.19.0") == base + "no/such/file.md"
+
+
+def test_notebook_links_to_repository_docs_become_site_pages(hook):
+    base = "https://github.com/panyapat-wongdee/fastpipo/blob/main/"
+    html = (f'<a href="{base}docs/guide/tiling.md">g</a> <a href="{base}docs/benchmarks.md#x">b</a> '
+            f'<a href="{base}LICENSE">l</a>')
+    out = hook.notebook_html_links(html, "0.19.0")
+    assert 'href="../../guide/tiling/"' in out and 'href="../../benchmarks/#x"' in out
+    assert f'href="{GH}LICENSE"' in out

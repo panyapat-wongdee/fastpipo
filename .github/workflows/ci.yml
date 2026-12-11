@@ -77,7 +77,7 @@ jobs:
           python benchmarks/run.py page "$RUNNER_TEMP/bench-smoke" --out "$RUNNER_TEMP/bench-smoke.md"
           python benchmarks/run.py data --check
           python benchmarks/run.py page --check
-          python benchmarks/run.py page --check --out docs/benchmarks.md benchmarks/results/v0.19
+          python benchmarks/run.py page --check --out docs/benchmarks.md benchmarks/results/v0.20 benchmarks/results/v0.19
       - name: API reference up to date (docs/api/ from the docstrings)
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         run: python tools/gen_api.py --check

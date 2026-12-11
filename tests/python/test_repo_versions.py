@@ -1,7 +1,6 @@
 """Version strings that must move together on a version bump (repository files, not the installed package)."""
 
 import re
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -13,7 +12,9 @@ pytestmark = pytest.mark.skipif(not (ROOT / "pyproject.toml").is_file(), reason=
 
 
 def _version():
-    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    # tomllib is Python 3.11+, and the test matrix starts at 3.10: read the one top-level `version =` line.
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    return re.search(r'(?m)^version\s*=\s*"([^"]+)"', text).group(1)
 
 
 def test_cmake_consumer_requests_the_current_minor_version():

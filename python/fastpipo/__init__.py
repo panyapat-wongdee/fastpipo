@@ -30,6 +30,7 @@ from ._soft_nms import soft_nms
 from ._tiles import merge_tiles
 from ._ultra_tiles import merge_tile_maps
 from ._tiling import Tiles, crop_tiles, tile_grid
+from ._threads import get_num_threads, set_num_threads
 
 __version__ = "0.20.0"
 
@@ -89,6 +90,8 @@ __all__ = [
     "weighted_boxes_fusion",
     "merge_tile_maps",
     "merge_tiles",
+    "get_num_threads",
+    "set_num_threads",
     "ensemble_boxes",
     "sahi",
     "supervision",

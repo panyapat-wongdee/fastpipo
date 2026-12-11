@@ -29,6 +29,7 @@
 #include "fastpipo/decode/heatmaps.hpp"
 #include "fastpipo/decode/pose.hpp"
 #include "fastpipo/decode/scores.hpp"
+#include "fastpipo/detail/parallel.hpp"
 #include "fastpipo/geometry/eb_polygon.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/masks/bilinear.hpp"
@@ -1410,6 +1411,21 @@ NB_MODULE(_core, m) {
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
     m.def("version", [] { return "0.20.0"; });
+    // v0.21 thread pool settings (python/fastpipo/_threads.py). The provider is captureless: it
+    // holds no Python object, so nothing is released after the interpreter has finalized.
+    m.def("available_physical_cores", [] { return fastpipo::detail::available_physical_cores(); });
+    m.def(
+        "set_num_threads", [](std::size_t n) { fastpipo::detail::set_num_threads(n); },
+        nb::arg("n"));
+    m.def("reset_num_threads", [] { fastpipo::detail::reset_num_threads(); });
+    m.def("get_num_threads", [] { return fastpipo::detail::get_num_threads(); });
+    m.def("set_default_provider", [] {
+        fastpipo::detail::set_default_provider([]() -> std::size_t {
+            const nb::gil_scoped_acquire gil;
+            const nb::object resolve = nb::module_::import_("fastpipo._threads").attr("_default");
+            return nb::cast<std::size_t>(resolve());
+        });
+    });
     m.def("sv_pairs_f32", &sv_pairs_py<float>, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("pair_search") = 0);
     m.def("sv_pairs_f64", &sv_pairs_py<double>, nb::arg("boxes"), nb::arg("class_ids").none(),

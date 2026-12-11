@@ -88,6 +88,7 @@ nav:
       - api/decode.md
       - api/keypoints.md
       - api/top_down.md
+      - api/threads.md
       - api/sahi.md
       - api/supervision.md
       - api/ensemble_boxes.md

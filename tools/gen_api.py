@@ -48,6 +48,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         "oks_nms", "soft_oks_nms", "decode_keypoint_rcnn", "decode_rtmo"))),
     "top_down.md": ("Top-down pose", tuple(f"fastpipo.{n}" for n in (
         "top_down_crop", "TopDownMeta", "decode_simcc", "decode_vitpose", "PoseResult"))),
+    "threads.md": ("Threads", tuple(f"fastpipo.{n}" for n in ("set_num_threads", "get_num_threads"))),
     "sahi.md": ("SAHI adapter (fastpipo.sahi)", tuple(_SAHI + n for n in (
         "register", "unregister", "FastGreedyNMMPostprocess", "FastNMMPostprocess", "FastNMSPostprocess",
         "greedy_nmm", "nmm", "nms", "installed_nmm_recheck_match"))),

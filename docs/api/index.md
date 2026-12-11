@@ -35,6 +35,10 @@ shared by every function (dtypes, empty input, NaN, errors) are in the
 
 `fpp.top_down_crop`, `fpp.TopDownMeta`, `fpp.decode_simcc`, `fpp.decode_vitpose`, `fpp.PoseResult`
 
+## [Threads](threads.md)
+
+`fpp.set_num_threads`, `fpp.get_num_threads`
+
 ## [SAHI adapter (fastpipo.sahi)](sahi.md)
 
 `fastpipo.sahi.register`, `fastpipo.sahi.unregister`, `fastpipo.sahi.FastGreedyNMMPostprocess`, `fastpipo.sahi.FastNMMPostprocess`, `fastpipo.sahi.FastNMSPostprocess`, `fastpipo.sahi.greedy_nmm`, `fastpipo.sahi.nmm`, `fastpipo.sahi.nms`, `fastpipo.sahi.installed_nmm_recheck_match`

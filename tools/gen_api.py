@@ -125,9 +125,14 @@ def _annotation(ann) -> str:
 
 
 def _default(value) -> str:
+    """A default as the page shows it: the repr, except for an object whose repr holds a memory address or a path
+    (it differs between runs and machines), which shows its type name."""
+    import os
+
     text = repr(value)
-    if _ADDRESS.search(text):  # an object default: its type is stable, its address is not
-        text = f"<{type(value).__name__}>"
+    if _ADDRESS.search(text) or isinstance(value, os.PathLike):
+        base = type(value).__name__
+        text = "<Path>" if isinstance(value, os.PathLike) else f"<{base}>"
     return text
 
 
@@ -325,7 +330,7 @@ def render() -> dict[str, str]:
         index += [f"## [{title}]({file})", "", ", ".join(f"`{display_name(q)}`" for q in names), ""]
     pages["index.md"] = "\n".join(index).rstrip("\n") + "\n"
     for file, text in pages.items():
-        if _ADDRESS.search(text) or "/home/" in text or "\\Users\\" in text:
+        if _ADDRESS.search(text) or any(home in text for home in ("/home/", "/Users/", "\\Users\\")):
             raise ValueError(f"{file}: unstable text (a memory address or a home path) in the rendered page")
     return pages
 

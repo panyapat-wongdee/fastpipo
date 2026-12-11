@@ -105,3 +105,21 @@ def test_public_methods_without_docstring_are_listed(pages):
     masks = pages["masks.md"]
     for name in ("from_dense", "to_dense", "select"):
         assert f"### CropMasks.{name}" in masks
+
+
+def test_unstable_defaults_render_stably(gen):
+    from pathlib import Path as _P
+
+    def f(a=object(), b=_P("/home/someone/cache"), c=_P("relative/dir"), d=3):
+        pass
+
+    sig = gen.format_signature("f", f)
+    assert " at 0x" not in sig and "a=<object>" in sig
+    assert "/home/" not in sig and "b=<Path>" in sig and "c=<Path>" in sig and "d=3" in sig
+
+
+def test_render_refuses_a_macos_home_path(gen, monkeypatch):
+    real = gen.render_name
+    monkeypatch.setattr(gen, "render_name", lambda q: real(q) + ["see /Users/someone/x"])
+    with pytest.raises(ValueError, match="unstable"):
+        gen.render()

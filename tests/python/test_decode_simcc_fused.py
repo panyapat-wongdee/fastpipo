@@ -14,6 +14,7 @@ IN_HW = (256, 192)
 
 
 def _meta(n, seed=0):
+    pytest.importorskip("cv2")  # TopDownMeta builds the rtmlib matrices with cv2; the kernel tests need no cv2
     rng = np.random.default_rng(seed)
     x1, y1 = rng.uniform(0, 400, n), rng.uniform(0, 250, n)
     boxes = np.stack([x1, y1, x1 + rng.uniform(40, 200, n), y1 + rng.uniform(80, 220, n)], axis=1)

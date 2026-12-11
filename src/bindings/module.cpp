@@ -10,7 +10,6 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <limits>
-#include <memory>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -1065,12 +1064,15 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     const std::size_t total = n * plane;
     // calloc: a large zeroed block comes from fresh pages the OS zeroes on first touch, so only the
     // rows of the crops are written here (a dense (N, H, W) result is mostly zeros).
-    std::unique_ptr<std::uint8_t, void (*)(void*)> owned(
-        static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1)), std::free);
-    if (!owned) throw std::bad_alloc();
-    std::uint8_t* buf = owned.get();
-    nb::capsule owner(buf, [](void* p) noexcept { std::free(p); });
-    owned.release();  // the capsule frees it from here on
+    auto* buf = static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1));
+    if (buf == nullptr) throw std::bad_alloc();
+    nb::capsule owner;
+    try {
+        owner = nb::capsule(buf, [](void* p) noexcept { std::free(p); });  // frees it from here on
+    } catch (...) {
+        std::free(buf);
+        throw;
+    }
     {
         nb::gil_scoped_release release;
         if (total > 0) masks::crops_to_dense(c, buf, /*out_is_zero=*/true);

@@ -312,10 +312,12 @@ NOTES = {
     "greedy_nmm_postprocess": ("The whole SAHI GreedyNMMPostprocess call on ObjectPrediction lists against FastPiPo's drop-in "
                                "class and its array function; IoS 0.5, class-aware. sahi_auto_full is 'vs auto' "
                                "(torchvision on a GPU machine), a separate labeled number. Synthetic sets are not "
-                               "evidence about real data."),
+                               "evidence about real data. The drop-in's time above the array function is the Python "
+                               "object traffic of SAHI's list API: three attribute reads per input prediction and the "
+                               "new ObjectPrediction objects of the merged boxes."),
     "nms_kernel": ("NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and "
                    "powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference "
-                   "point only. powerboxes is faster below about 500 boxes."),
+                   "point only. powerboxes is faster on the smallest sets."),
     "nms_postprocess": "The whole SAHI NMSPostprocess call against FastPiPo's drop-in class; IoU 0.5, class-aware.",
 }
 

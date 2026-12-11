@@ -2,7 +2,7 @@
 
 References: rtmlib 0.0.16 (loaded from its wheel, never installed), transformers' ``VitPoseImageProcessor`` and scipy.
 Equality with the reference is the gate of these functions (``tests/python/golden/``); speed is a by-product. The rows the
-documentation states: ``decode_simcc`` against rtmlib's per-box loop (bound by reading the outputs, so on par); the input
+documentation states: ``decode_simcc`` against rtmlib's per-box loop (one read of each SimCC row since v0.20); the input
 path (crop and normalize) against rtmlib's per-box preprocess and the transformers processor; ViTPose decoding with the
 transformers rule; the RTMO NMS and decode; the Gaussian kernel against scipy's. Level 3 (a real pose model end to end) needs ONNX or
 checkpoint files and is not part of this suite.
@@ -105,8 +105,10 @@ def kernel(ctx: Context):
 @benchmark(
     name="top_down.full.synthetic", level="postprocess", needs=NEEDS, params=_PARAMS, smoke_params=_SMOKE,
     notes=("fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transformers' VitPoseImageProcessor; "
-           "decode_simcc against rtmlib's per-box RTMPose.postprocess (on par); decode_vitpose (both rules) against "
-           "ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess."),
+           "decode_simcc against rtmlib's per-box RTMPose.postprocess; decode_vitpose (both rules) against "
+           "ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess. The rtmlib rule "
+           "of decode_vitpose calls cv2.GaussianBlur once per map, as rtmlib does, and that blur is most of its time; at "
+           "one box the fixed cost of a call is the rest, so the one-box rows gain least."),
 )
 def full(ctx: Context):
     import fastpipo as fpp

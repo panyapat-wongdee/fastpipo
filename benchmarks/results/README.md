@@ -44,6 +44,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 | `obb.e2e.dota` | end to end | full | gpu, dota-captures, dota8, dota-v1, yolo26n-obb |
 | `obb.kernel.dota` | kernel | full | gpu, dota-captures |
 | `obb.postprocess.dota` | postprocess | full | gpu, dota-captures |
+| `overhead.call.synthetic` | postprocess | full | cpu |
 | `preprocess.full.synthetic` | postprocess | quick, full | cpu |
 | `preprocess.kernel.synthetic` | kernel | quick, full | cpu |
 | `tiling.inference_slicer.supervision` | end to end | full | gpu, visdrone-det-val, visdrone-yolo26n, visdrone-mosaic-2x2, visdrone-mosaic-4x4 |

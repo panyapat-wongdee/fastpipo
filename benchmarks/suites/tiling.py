@@ -40,7 +40,8 @@ def _image(ctx: Context, entry):
     quick_params={"shapes": ("1080x1920", "2160x3840"), "warmup": 3, "repeats": 50},
     smoke_params={"shapes": ("540x960",)},
     notes=("Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes "
-           "about 0.1 to 0.3 ms per image: it is not where the time goes. Single-threaded, random uint8 images."),
+           "about 0.1 to 0.3 ms per image: it is not where the time goes. What is left is the Python loop of the layout and one "
+           "slice per tile. Single-threaded, random uint8 images."),
 )
 def tile_grid_crop(ctx: Context):
     import fastpipo as fpp

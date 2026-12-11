@@ -46,6 +46,23 @@ TEST_CASE("dense_to_crops gives tight crops and crops_to_dense restores the inpu
     CHECK(back == m);
 }
 
+TEST_CASE("crops_to_dense into a zeroed buffer writes only the crops (v0.20)") {
+    const int h = 6, w = 9;
+    std::vector<std::uint8_t> m(2 * h * w, 0);
+    for (int y = 2; y <= 4; ++y) m[1 * h * w + y * w + 5] = 1;
+    m[3 * w + 1] = 1;
+    OwnedCrops oc = dense_to_crops(m.data(), 2, h, w);
+    CropSet c = oc.view(h, w);
+    std::vector<std::uint8_t> zeroed(m.size(), 0);
+    crops_to_dense(c, zeroed.data(), /*out_is_zero=*/true);
+    CHECK(zeroed == m);
+    // outside the crops nothing is written: a marker there survives
+    std::vector<std::uint8_t> marked(m.size(), 0);
+    marked[0] = 7;
+    crops_to_dense(c, marked.data(), true);
+    CHECK(marked[0] == 7);
+}
+
 #include "fastpipo/masks/bilinear.hpp"
 
 TEST_CASE("bilinear_axis follows the torch float32 formula") {

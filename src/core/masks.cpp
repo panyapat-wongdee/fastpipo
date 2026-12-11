@@ -102,10 +102,10 @@ OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t
     return out;
 }
 
-void crops_to_dense(const CropSet& c, std::uint8_t* out) {
+void crops_to_dense(const CropSet& c, std::uint8_t* out, bool out_is_zero) {
     const std::size_t plane =
         static_cast<std::size_t>(c.image_h) * static_cast<std::size_t>(c.image_w);
-    std::memset(out, 0, c.n * plane);
+    if (!out_is_zero) std::memset(out, 0, c.n * plane);
     for (std::size_t i = 0; i < c.n; ++i) {
         const std::int32_t x = c.offsets[2 * i], y = c.offsets[2 * i + 1];
         const std::int32_t ch = c.shapes[2 * i], cw = c.shapes[2 * i + 1];

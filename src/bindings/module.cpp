@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <initializer_list>
 #include <limits>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1056,12 +1058,18 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     std::int64_t h, std::int64_t w) {
     const std::size_t n = offsets.shape(0);
     const masks::CropSet c = crop_set_from(data, indptr, offsets, shapes, h, w);
-    std::vector<std::uint8_t> out(n * static_cast<std::size_t>(h) * static_cast<std::size_t>(w));
+    const std::size_t total = n * static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
+    // calloc: a large zeroed block comes from fresh pages the OS zeroes on first touch, so only the
+    // rows of the crops are written here (a dense (N, H, W) result is mostly zeros).
+    auto* buf = static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1));
+    if (buf == nullptr) throw std::bad_alloc();
+    nb::capsule owner(buf, [](void* p) noexcept { std::free(p); });
     {
         nb::gil_scoped_release release;
-        if (!out.empty()) masks::crops_to_dense(c, out.data());
+        if (total > 0) masks::crops_to_dense(c, buf, /*out_is_zero=*/true);
     }
-    return wrap(std::move(out), {n, static_cast<std::size_t>(h), static_cast<std::size_t>(w)});
+    const std::size_t shape[3] = {n, static_cast<std::size_t>(h), static_cast<std::size_t>(w)};
+    return nb::ndarray<nb::numpy, std::uint8_t>(buf, 3, shape, owner);
 }
 
 nb::ndarray<nb::numpy, float> bilinear_f32_py(

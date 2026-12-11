@@ -67,6 +67,45 @@ inline std::size_t chunk_begin(std::size_t n, std::size_t chunks, std::size_t c)
 
 }  // namespace parallel_detail
 
+// The thread count a section over n items with this min_items would ask for: 1 when it would run
+// inline (small, nested, or one thread), else get_num_threads(). A busy pool can still make it run
+// inline; callers use this only to pick between equivalent code paths.
+inline std::size_t planned_threads(std::size_t n, std::size_t min_items) {
+    if (min_items == 0) min_items = 1;
+    if (n / 2 < min_items || in_parallel_section()) return 1;
+    return get_num_threads();
+}
+
+// Like parallel_for, but the caller learns the chunk count first and each chunk its index:
+// prepare(chunks) runs on the calling thread before any chunk, then body(c, begin, end) runs once
+// for every chunk c in [0, chunks). An inline run is one chunk. When the pool turns out busy, the
+// chunks run one after another on the calling thread, so per-chunk storage is always filled the
+// same way.
+template <class Prepare, class F>
+void parallel_chunks(std::size_t n, std::size_t min_items, Prepare&& prepare, F&& body) {
+    if (n == 0) {
+        prepare(std::size_t{0});
+        return;
+    }
+    if (min_items == 0) min_items = 1;
+    const std::size_t threads = planned_threads(n, min_items);
+    if (threads <= 1) {
+        prepare(std::size_t{1});
+        body(std::size_t{0}, std::size_t{0}, n);
+        return;
+    }
+    const std::size_t chunks = parallel_detail::chunk_count(n, min_items, threads);
+    prepare(chunks);
+    auto run = [&](std::size_t c) {
+        body(c, parallel_detail::chunk_begin(n, chunks, c),
+             parallel_detail::chunk_begin(n, chunks, c + 1));
+    };
+    using Run = decltype(run);
+    const auto trampoline = [](void* ctx, std::size_t c) { (*static_cast<Run*>(ctx))(c); };
+    if (!parallel_detail::run_chunks(chunks, threads, trampoline, &run))
+        for (std::size_t c = 0; c < chunks; ++c) run(c);
+}
+
 template <class F>
 void parallel_for(std::size_t n, std::size_t min_items, F&& body) {
     if (n == 0) return;

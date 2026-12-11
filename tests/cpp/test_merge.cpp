@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "fastpipo/detail/parallel.hpp"
 #include "fastpipo/merge.hpp"
 
 using namespace fastpipo;
@@ -308,5 +309,93 @@ TEST_CASE("OBB grid and brute force agree on clustered boxes", "[merge][obb]") {
             REQUIRE(g.indices == b.indices);
             REQUIRE(g.keep.size() < 500);  // something was suppressed
         }
+    }
+}
+
+namespace {
+
+// Seam-like boxes: clusters of about eight overlapping copies, five classes.
+struct Scene {
+    std::vector<float> boxes, scores;
+    std::vector<std::int64_t> classes;
+};
+
+Scene seam_scene(std::size_t n, unsigned seed) {
+    std::uint64_t state = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+    auto next = [&] {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<double>(state >> 11) * (1.0 / 9007199254740992.0);
+    };
+    Scene s;
+    const std::size_t clusters = n / 8;
+    std::vector<double> cx(clusters), cy(clusters);
+    for (std::size_t c = 0; c < clusters; ++c) {
+        cx[c] = next() * 6000.0;
+        cy[c] = next() * 6000.0;
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::size_t c = static_cast<std::size_t>(next() * static_cast<double>(clusters));
+        const double x = cx[c] + next() * 8.0, y = cy[c] + next() * 8.0;
+        const double w = 12.0 + next() * 48.0, h = 12.0 + next() * 48.0;
+        s.boxes.insert(s.boxes.end(), {static_cast<float>(x), static_cast<float>(y),
+                                       static_cast<float>(x + w), static_cast<float>(y + h)});
+        s.scores.push_back(static_cast<float>(0.05 + 0.95 * next()));
+        s.classes.push_back(static_cast<std::int64_t>(next() * 5.0));
+    }
+    return s;
+}
+
+template <typename T>
+void require_same(const MergeResult<T>& a, const MergeResult<T>& b) {
+    CHECK(a.boxes == b.boxes);
+    CHECK(a.scores == b.scores);
+    CHECK(a.class_ids == b.class_ids);
+    CHECK(a.keep == b.keep);
+    CHECK(a.indptr == b.indptr);
+    CHECK(a.indices == b.indices);
+    CHECK(a.merged == b.merged);
+    CHECK(a.boxes64 == b.boxes64);
+    CHECK(a.scores64 == b.scores64);
+}
+
+}  // namespace
+
+TEST_CASE("merge returns the same result at 1 and 7 threads on 50,000 seam boxes",
+          "[merge][threads]") {
+    const Scene s = seam_scene(50000, 3);
+    struct Config {
+        Method method;
+        Semantics semantics;
+        Metric metric;
+        bool agnostic;
+    };
+    const Config configs[] = {
+        {Method::GreedyNmm, Semantics::Sahi, Metric::IoS, false},
+        {Method::GreedyNmm, Semantics::Sahi, Metric::IoU, true},
+        {Method::GreedyNmm, Semantics::Supervision, Metric::IoU, false},
+        {Method::Nmm, Semantics::Sahi, Metric::IoU, false},
+        {Method::Nmm, Semantics::Sahi, Metric::IoS, true},
+        {Method::Nms, Semantics::Sahi, Metric::IoU, false},
+        {Method::Nms, Semantics::Supervision, Metric::IoU, true},
+    };
+    for (const Config& c : configs) {
+        MergeOptions opt;
+        opt.method = c.method;
+        opt.semantics = c.semantics;
+        opt.metric = c.metric;
+        opt.threshold = 0.4;
+        opt.class_agnostic = c.agnostic;
+        auto at = [&](std::size_t threads) {
+            fastpipo::detail::set_num_threads(threads);
+            auto r = merge<HbbGeometry<float>, float>(s.boxes.data(), s.scores.data(),
+                                                      s.classes.data(), s.scores.size(), opt);
+            fastpipo::detail::reset_num_threads();
+            return r;
+        };
+        const auto one = at(1);
+        INFO("method " << static_cast<int>(c.method) << " semantics "
+                       << static_cast<int>(c.semantics) << " agnostic " << c.agnostic);
+        require_same(one, at(7));
+        require_same(one, at(64));
     }
 }

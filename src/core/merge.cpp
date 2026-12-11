@@ -10,10 +10,58 @@
 #include "checks.hpp"
 #include "fastpipo/algorithms/greedy_nmm.hpp"
 #include "fastpipo/algorithms/nmm.hpp"
+#include "fastpipo/detail/parallel.hpp"
 #include "fastpipo/spatial/grid.hpp"
+#include "parallel_sort.hpp"
 
 namespace fastpipo {
 namespace {
+
+// v0.21 parallel sections of the driver, measured on the benchmark machine (2 x Xeon Gold 5218):
+// - Class buckets run several at once when the call has at least kParallelBuckets boxes. Below
+//   that, the boxes a bucket reads end up in other cores' caches and the serial grid search pays
+//   more to read them back than the threads save (the 4 x 4 VisDrone mosaic, 8,457 boxes in ten
+//   classes, was 0.72x at 8 threads).
+// - Inside one bucket only the rank sort and the phase 2 rows run in parallel, from
+//   kParallelBucket boxes. Phase 1 (the keeper sweep and its candidate search) stays serial: match
+//   lists built ahead of the sweep on other threads gained at most 15% at 8 threads and lost up to
+//   30% at 2 (each list costs about 0.2 us, too little to hand to another core).
+constexpr std::size_t kParallelBuckets = 12000;
+constexpr std::size_t kParallelBucket = 16384;
+constexpr std::size_t kChunk = 512;
+constexpr std::size_t kRowChunk = 4096;
+
+// Keepers per chunk of the phase 2 rows of a bucket of m boxes: rows are parallel only in a bucket
+// of at least kParallelBucket boxes (a huge chunk keeps a smaller one inline).
+inline std::size_t row_chunk(std::size_t m) {
+    return m >= kParallelBucket ? kRowChunk : static_cast<std::size_t>(-1) / 4;
+}
+
+// Rows of one bucket in `out`: phase 2 sizes every output array first and then writes keeper k's
+// row at k0 + k and its members at i0 + mptr[k], so keepers can be written in any order.
+struct Slots {
+    std::size_t k0 = 0, i0 = 0;
+};
+
+template <typename T>
+Slots grow_rows(MergeResult<T>& out, const Phase1& ph, std::size_t stride, bool exact) {
+    Slots s{out.keep.size(), out.indices.size()};
+    const std::size_t k = ph.keepers.size(), total = s.k0 + k;
+    out.boxes.resize(total * stride);
+    out.scores.resize(total);
+    out.class_ids.resize(total);
+    out.keep.resize(total);
+    out.indices.resize(s.i0 + ph.members.size());
+    out.merged.resize(s.i0 + ph.members.size());
+    if (exact) {
+        out.boxes64.resize(total * 4);
+        out.scores64.resize(total);
+    }
+    out.indptr.reserve(total + 1);
+    for (std::size_t r = 0; r < k; ++r)
+        out.indptr.push_back(static_cast<std::int64_t>(s.i0 + ph.mptr[r + 1]));
+    return s;
+}
 
 // sahi phase 2 (greedy NMM and NMM): float64, each member re-checked against the grown box unless
 // recheck_members is false. With phase 2 inputs the float64 values come from them, else from T.
@@ -34,41 +82,47 @@ void sahi_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T
     auto score64 = [&](std::size_t q) {
         return exact ? p2.scores[static_cast<std::size_t>(order[q])] : static_cast<double>(rs[q]);
     };
-    for (std::size_t k = 0; k < ph.keepers.size(); ++k) {
-        const std::size_t p = ph.keepers[k];
-        std::array<double, 4> grown;
-        box64(p, grown);
-        T score = rs[p];
-        double score_d = score64(p);
-        std::int64_t cls = rc[p];
-        for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
-            const std::size_t q = ph.members[i];
-            std::array<double, 4> bq;
-            box64(q, bq);
-            const bool match =
-                !opt.recheck_members ||
-                Geometry::metric64(grown.data(), bq.data(), opt.metric) >= opt.threshold;
-            if (match) {
-                // SAHI: the class of the strictly higher score, else the member's (float64 scores).
-                const double sq = score64(q);
-                cls = (score_d > sq) ? cls : rc[q];
-                Geometry::unite(grown.data(), bq.data());
-                score = std::max(score, rs[q]);
-                score_d = std::max(score_d, sq);
+    const Slots slot = grow_rows(out, ph, 4, exact);
+    detail::parallel_for(
+        ph.keepers.size(), row_chunk(rb.size() / S), [&](std::size_t k_lo, std::size_t k_hi) {
+            for (std::size_t k = k_lo; k < k_hi; ++k) {
+                const std::size_t p = ph.keepers[k];
+                std::array<double, 4> grown;
+                box64(p, grown);
+                T score = rs[p];
+                double score_d = score64(p);
+                std::int64_t cls = rc[p];
+                std::size_t w = slot.i0 + ph.mptr[k];
+                for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
+                    const std::size_t q = ph.members[i];
+                    std::array<double, 4> bq;
+                    box64(q, bq);
+                    const bool match =
+                        !opt.recheck_members ||
+                        Geometry::metric64(grown.data(), bq.data(), opt.metric) >= opt.threshold;
+                    if (match) {
+                        // SAHI: the class of the strictly higher score, else the member's (float64
+                        // scores).
+                        const double sq = score64(q);
+                        cls = (score_d > sq) ? cls : rc[q];
+                        Geometry::unite(grown.data(), bq.data());
+                        score = std::max(score, rs[q]);
+                        score_d = std::max(score_d, sq);
+                    }
+                    out.indices[w] = order[q];
+                    out.merged[w++] = match ? 1 : 0;
+                }
+                const std::size_t r = slot.k0 + k;
+                for (std::size_t c = 0; c < 4; ++c) out.boxes[4 * r + c] = static_cast<T>(grown[c]);
+                out.scores[r] = score;
+                if (exact) {
+                    for (std::size_t c = 0; c < 4; ++c) out.boxes64[4 * r + c] = grown[c];
+                    out.scores64[r] = score_d;
+                }
+                out.class_ids[r] = cls;
+                out.keep[r] = order[p];
             }
-            out.indices.push_back(order[q]);
-            out.merged.push_back(match ? 1 : 0);
-        }
-        for (std::size_t c = 0; c < 4; ++c) out.boxes.push_back(static_cast<T>(grown[c]));
-        out.scores.push_back(score);
-        if (exact) {
-            out.boxes64.insert(out.boxes64.end(), grown.begin(), grown.end());
-            out.scores64.push_back(score_d);
-        }
-        out.class_ids.push_back(cls);
-        out.keep.push_back(order[p]);
-        out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-    }
+        });
 }
 
 // supervision phase 2 for greedy NMM: every member merges (no re-check). The box is the union in T,
@@ -83,33 +137,38 @@ void supervision_phase2(const Phase1& ph, const std::vector<T>& rb, const std::v
         return std::max(0.0, static_cast<double>(b[2]) - static_cast<double>(b[0])) *
                std::max(0.0, static_cast<double>(b[3]) - static_cast<double>(b[1]));
     };
-    for (std::size_t k = 0; k < ph.keepers.size(); ++k) {
-        const std::size_t p = ph.keepers[k];
-        std::array<T, 4> box{rb[S * p], rb[S * p + 1], rb[S * p + 2], rb[S * p + 3]};
-        T score = rs[p];
-        if (ph.mptr[k] != ph.mptr[k + 1]) {
-            double total = area(p);
-            double dot = total * static_cast<double>(rs[p]);
-            for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
-                const std::size_t q = ph.members[i];
-                box[0] = std::min(box[0], rb[S * q]);
-                box[1] = std::min(box[1], rb[S * q + 1]);
-                box[2] = std::max(box[2], rb[S * q + 2]);
-                box[3] = std::max(box[3], rb[S * q + 3]);
-                const double a = area(q);
-                total += a;
-                dot += a * static_cast<double>(rs[q]);
-                out.indices.push_back(order[q]);
-                out.merged.push_back(1);
+    const Slots slot = grow_rows(out, ph, 4, false);
+    detail::parallel_for(
+        ph.keepers.size(), row_chunk(rb.size() / S), [&](std::size_t k_lo, std::size_t k_hi) {
+            for (std::size_t k = k_lo; k < k_hi; ++k) {
+                const std::size_t p = ph.keepers[k];
+                std::array<T, 4> box{rb[S * p], rb[S * p + 1], rb[S * p + 2], rb[S * p + 3]};
+                T score = rs[p];
+                if (ph.mptr[k] != ph.mptr[k + 1]) {
+                    double total = area(p);
+                    double dot = total * static_cast<double>(rs[p]);
+                    std::size_t w = slot.i0 + ph.mptr[k];
+                    for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
+                        const std::size_t q = ph.members[i];
+                        box[0] = std::min(box[0], rb[S * q]);
+                        box[1] = std::min(box[1], rb[S * q + 1]);
+                        box[2] = std::max(box[2], rb[S * q + 2]);
+                        box[3] = std::max(box[3], rb[S * q + 3]);
+                        const double a = area(q);
+                        total += a;
+                        dot += a * static_cast<double>(rs[q]);
+                        out.indices[w] = order[q];
+                        out.merged[w++] = 1;
+                    }
+                    if (total > 0.0) score = static_cast<T>(static_cast<float>(dot / total));
+                }
+                const std::size_t r = slot.k0 + k;
+                for (std::size_t c = 0; c < 4; ++c) out.boxes[4 * r + c] = box[c];
+                out.scores[r] = score;
+                out.class_ids[r] = rc[p];
+                out.keep[r] = order[p];
             }
-            if (total > 0.0) score = static_cast<T>(static_cast<float>(dot / total));
-        }
-        for (std::size_t c = 0; c < 4; ++c) out.boxes.push_back(box[c]);
-        out.scores.push_back(score);
-        out.class_ids.push_back(rc[p]);
-        out.keep.push_back(order[p]);
-        out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-    }
+        });
 }
 
 // OBB greedy NMM output: the keeper's own corners and score, members flagged merged. Merged
@@ -120,18 +179,23 @@ void oriented_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vect
                      const std::vector<std::int64_t>& rc, const std::vector<std::int64_t>& order,
                      MergeResult<T>& out) {
     constexpr std::size_t S = Geometry::kStride;
-    for (std::size_t k = 0; k < ph.keepers.size(); ++k) {
-        const std::size_t p = ph.keepers[k];
-        for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
-            out.indices.push_back(order[ph.members[i]]);
-            out.merged.push_back(1);
-        }
-        for (std::size_t c = 0; c < S; ++c) out.boxes.push_back(rb[S * p + c]);
-        out.scores.push_back(rs[p]);
-        out.class_ids.push_back(rc[p]);
-        out.keep.push_back(order[p]);
-        out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-    }
+    const Slots slot = grow_rows(out, ph, S, false);
+    detail::parallel_for(ph.keepers.size(), row_chunk(rb.size() / S),
+                         [&](std::size_t k_lo, std::size_t k_hi) {
+                             for (std::size_t k = k_lo; k < k_hi; ++k) {
+                                 const std::size_t p = ph.keepers[k];
+                                 for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
+                                     out.indices[slot.i0 + i] = order[ph.members[i]];
+                                     out.merged[slot.i0 + i] = 1;
+                                 }
+                                 const std::size_t r = slot.k0 + k;
+                                 for (std::size_t c = 0; c < S; ++c)
+                                     out.boxes[S * r + c] = rb[S * p + c];
+                                 out.scores[r] = rs[p];
+                                 out.class_ids[r] = rc[p];
+                                 out.keep[r] = order[p];
+                             }
+                         });
 }
 
 // NMS output: the kept rows unchanged; members are the boxes the keeper suppressed.
@@ -140,23 +204,30 @@ void nms_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>
                 const std::vector<std::int64_t>& rc, const std::vector<std::int64_t>& order,
                 const Phase2Input& p2, MergeResult<T>& out) {
     constexpr std::size_t S = Geometry::kStride;
-    for (std::size_t k = 0; k < ph.keepers.size(); ++k) {
-        const std::size_t p = ph.keepers[k];
-        for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
-            out.indices.push_back(order[ph.members[i]]);
-            out.merged.push_back(0);
-        }
-        for (std::size_t c = 0; c < S; ++c) out.boxes.push_back(rb[S * p + c]);
-        out.scores.push_back(rs[p]);
-        if (p2.boxes) {
-            const std::size_t src = static_cast<std::size_t>(order[p]);
-            out.boxes64.insert(out.boxes64.end(), p2.boxes + 4 * src, p2.boxes + 4 * src + 4);
-            out.scores64.push_back(p2.scores[src]);
-        }
-        out.class_ids.push_back(rc[p]);
-        out.keep.push_back(order[p]);
-        out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-    }
+    const bool exact = p2.boxes != nullptr;
+    const Slots slot = grow_rows(out, ph, S, exact);
+    detail::parallel_for(ph.keepers.size(), row_chunk(rb.size() / S),
+                         [&](std::size_t k_lo, std::size_t k_hi) {
+                             for (std::size_t k = k_lo; k < k_hi; ++k) {
+                                 const std::size_t p = ph.keepers[k];
+                                 for (std::size_t i = ph.mptr[k]; i < ph.mptr[k + 1]; ++i) {
+                                     out.indices[slot.i0 + i] = order[ph.members[i]];
+                                     out.merged[slot.i0 + i] = 0;
+                                 }
+                                 const std::size_t r = slot.k0 + k;
+                                 for (std::size_t c = 0; c < S; ++c)
+                                     out.boxes[S * r + c] = rb[S * p + c];
+                                 out.scores[r] = rs[p];
+                                 if (exact) {
+                                     const std::size_t src = static_cast<std::size_t>(order[p]);
+                                     for (std::size_t c = 0; c < 4; ++c)
+                                         out.boxes64[4 * r + c] = p2.boxes[4 * src + c];
+                                     out.scores64[r] = p2.scores[src];
+                                 }
+                                 out.class_ids[r] = rc[p];
+                                 out.keep[r] = order[p];
+                             }
+                         });
 }
 
 // Processes one class bucket: `order` holds input indices of the bucket's boxes.
@@ -168,7 +239,10 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
 
     // Rank: score desc, then the geometry's tie key (x1, y1, x2, y2 for HBB, the envelope for OBB)
     // asc, then input index asc.
-    std::sort(order.begin(), order.end(), [&](std::int64_t a, std::int64_t b) {
+    // The order is total (input index last), so the parallel sort returns std::sort's order.
+    const std::size_t m = order.size();
+    const bool parallel = m >= kParallelBucket && detail::planned_threads(m, kChunk) > 1;
+    const auto rank = [&](std::int64_t a, std::int64_t b) {
         const T sa = scores[a], sb = scores[b];
         if (sa != sb) return sa > sb;
         T ka[4], kb[4];
@@ -177,11 +251,16 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
         for (std::size_t k = 0; k < 4; ++k)
             if (ka[k] != kb[k]) return ka[k] < kb[k];
         return a < b;
-    });
+    };
+    if (parallel)
+        detail::parallel_sort_total(order, rank, kChunk);
+    else
+        std::sort(order.begin(), order.end(), rank);
 
-    const std::size_t m = order.size();
     std::vector<T> rb(m * S), rs(m);
     std::vector<std::int64_t> rc(m, 0);
+    // Serial on purpose: the copy is cheap, and the grid build that follows reads rb from this
+    // thread's cache (written by other threads, it was slower to build than the copy saves).
     for (std::size_t p = 0; p < m; ++p) {
         const std::size_t src = static_cast<std::size_t>(order[p]);
         std::copy(boxes + S * src, boxes + S * (src + 1),
@@ -371,6 +450,22 @@ void reorder_rows(MergeResult<T>& r, const std::vector<std::size_t>& perm, std::
     r = std::move(o);
 }
 
+// Appends the rows of one bucket's result (its indptr starts at 0) to `out`.
+template <typename T>
+void append_rows(MergeResult<T>& out, const MergeResult<T>& part) {
+    const auto base = static_cast<std::int64_t>(out.indices.size());
+    out.boxes.insert(out.boxes.end(), part.boxes.begin(), part.boxes.end());
+    out.scores.insert(out.scores.end(), part.scores.begin(), part.scores.end());
+    out.class_ids.insert(out.class_ids.end(), part.class_ids.begin(), part.class_ids.end());
+    out.keep.insert(out.keep.end(), part.keep.begin(), part.keep.end());
+    out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
+    out.merged.insert(out.merged.end(), part.merged.begin(), part.merged.end());
+    out.boxes64.insert(out.boxes64.end(), part.boxes64.begin(), part.boxes64.end());
+    out.scores64.insert(out.scores64.end(), part.scores64.begin(), part.scores64.end());
+    for (std::size_t r = 1; r < part.indptr.size(); ++r)
+        out.indptr.push_back(base + part.indptr[r]);
+}
+
 }  // namespace
 
 template <class Geometry, typename T>
@@ -417,17 +512,59 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
         });
     }
 
-    std::size_t start = 0;
-    while (start < n) {
+    // Class buckets, in ascending class order.
+    std::vector<std::size_t> bounds{0};
+    for (std::size_t start = 0; start < n;) {
         std::size_t end = n;
         if (by_class) {
             end = start + 1;
             while (end < n && class_ids[idx[end]] == class_ids[idx[start]]) ++end;
         }
-        std::vector<std::int64_t> order(idx.begin() + static_cast<std::ptrdiff_t>(start),
-                                        idx.begin() + static_cast<std::ptrdiff_t>(end));
-        process_bucket<Geometry, T>(boxes, scores, class_ids, order, options, phase2, out);
+        bounds.push_back(end);
         start = end;
+    }
+    const std::size_t buckets = bounds.size() - 1;
+    auto bucket_order = [&](std::size_t b) {
+        return std::vector<std::int64_t>(idx.begin() + static_cast<std::ptrdiff_t>(bounds[b]),
+                                         idx.begin() + static_cast<std::ptrdiff_t>(bounds[b + 1]));
+    };
+    const std::size_t threads =
+        buckets > 1 && n >= kParallelBuckets ? detail::planned_threads(n, kChunk) : 1;
+    if (threads <= 1) {
+        for (std::size_t b = 0; b < buckets; ++b) {
+            std::vector<std::int64_t> order = bucket_order(b);
+            process_bucket<Geometry, T>(boxes, scores, class_ids, order, options, phase2, out);
+        }
+    } else {
+        // v0.21: a bucket holding at least half of the boxes runs alone with its own parallel
+        // sections (the others could not keep the threads busy next to it); the other buckets run
+        // whole, several at once, largest first, each on one thread (nested sections run inline).
+        // Each bucket fills its own result; they are appended in class order, so the output does
+        // not depend on which thread ran which bucket.
+        const std::size_t big = std::max(kParallelBucket, (n + 1) / 2);
+        std::vector<MergeResult<T>> parts(buckets);
+        std::vector<std::size_t> small;
+        for (std::size_t b = 0; b < buckets; ++b) {
+            parts[b].indptr.push_back(0);
+            if (bounds[b + 1] - bounds[b] >= big) {
+                std::vector<std::int64_t> order = bucket_order(b);
+                process_bucket<Geometry, T>(boxes, scores, class_ids, order, options, phase2,
+                                            parts[b]);
+            } else {
+                small.push_back(b);
+            }
+        }
+        std::stable_sort(small.begin(), small.end(), [&](std::size_t a, std::size_t b) {
+            return bounds[a + 1] - bounds[a] > bounds[b + 1] - bounds[b];
+        });
+        detail::parallel_for(small.size(), 1, [&](std::size_t lo, std::size_t hi) {
+            for (std::size_t i = lo; i < hi; ++i) {
+                std::vector<std::int64_t> order = bucket_order(small[i]);
+                process_bucket<Geometry, T>(boxes, scores, class_ids, order, options, phase2,
+                                            parts[small[i]]);
+            }
+        });
+        for (const MergeResult<T>& part : parts) append_rows(out, part);
     }
 
     if (options.method == Method::Nms) {

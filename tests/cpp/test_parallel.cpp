@@ -246,3 +246,35 @@ TEST_CASE("a forked child can use the pool the parent started") {
     CHECK(WEXITSTATUS(status) == 0);
 }
 #endif
+
+TEST_CASE("parallel_chunks announces the chunk count and passes each chunk its index") {
+    for (const std::size_t threads : {1, 7}) {
+        const ThreadsGuard guard(threads);
+        std::size_t announced = 0;
+        std::vector<std::pair<std::size_t, std::size_t>> seen;
+        std::vector<std::size_t> index_of_begin;
+        fd::parallel_chunks(
+            10000, 10,
+            [&](std::size_t chunks) {
+                announced = chunks;
+                seen.assign(chunks, {0, 0});
+            },
+            [&](std::size_t c, std::size_t b, std::size_t e) { seen[c] = {b, e}; });
+        INFO("threads " << threads);
+        REQUIRE(announced ==
+                (threads == 1 ? 1 : fd::parallel_detail::chunk_count(10000, 10, threads)));
+        CHECK(seen.front().first == 0);
+        CHECK(seen.back().second == 10000);
+        for (std::size_t c = 1; c < seen.size(); ++c) CHECK(seen[c].first == seen[c - 1].second);
+    }
+}
+
+TEST_CASE("planned_threads reports what a section of that size would use") {
+    const ThreadsGuard guard(6);
+    CHECK(fd::planned_threads(10, 100) == 1);
+    CHECK(fd::planned_threads(1000, 100) == 6);
+    std::atomic<std::size_t> nested{0};
+    fd::parallel_for(64, 1,
+                     [&](std::size_t, std::size_t) { nested.store(fd::planned_threads(1000, 1)); });
+    CHECK(nested.load() == 1);
+}

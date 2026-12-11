@@ -89,7 +89,6 @@ def test_an_invalid_fastpipo_num_threads_raises_at_first_use(value):
     assert repr(value) in done.stdout
 
 
-@pytest.mark.xfail(strict=True, reason="greedy_nmm has no parallel section until v0.21 task 4")
 def test_an_invalid_fastpipo_num_threads_also_raises_from_a_kernel_call():
     done = _run("""
         import numpy as np

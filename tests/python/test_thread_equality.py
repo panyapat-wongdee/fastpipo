@@ -140,6 +140,15 @@ for _n in (20000,):
             case(f"nms-hbb-{_sem}-agnostic{_agn}")(_nms)
 
 
+for _method in ("greedy_nmm", "nmm", "nms"):
+    def _one_bucket(method=_method):
+        # One bucket above the in-bucket threshold of the driver (parallel rank sort and rows).
+        b, s, _ = _clustered(40000, seed=2, extent=8000)
+        return getattr(fpp, method)(b, s, threshold=0.3)
+
+    case(f"{_method}-hbb-one-bucket-40000")(_one_bucket)
+
+
 @case("greedy_nmm-hbb-float64-ios")
 def _greedy_f64():
     b, s, c = _clustered(20000, dtype=np.float64)

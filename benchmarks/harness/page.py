@@ -153,8 +153,10 @@ _ROOT = Path(__file__).resolve().parents[2]
 
 def _data_link(out) -> str:
     """The link to benchmarks/DATA.md from the page written at ``out`` (default: benchmarks/results/README.md)."""
-    out = Path(out) if out is not None else _ROOT / "benchmarks" / "results" / "README.md"
-    return os.path.relpath(_ROOT / "benchmarks" / "DATA.md", out.resolve().parent).replace(os.sep, "/")
+    out = (Path(out) if out is not None else _ROOT / "benchmarks" / "results" / "README.md").resolve()
+    if not out.is_relative_to(_ROOT.resolve()):  # a page outside the checkout (or on another Windows drive)
+        return "https://github.com/panyapat-wongdee/fastpipo/blob/main/benchmarks/DATA.md"
+    return os.path.relpath(_ROOT / "benchmarks" / "DATA.md", out.parent).replace(os.sep, "/")
 
 
 def render_page(run_dirs, out=None) -> str:

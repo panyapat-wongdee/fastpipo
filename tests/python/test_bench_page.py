@@ -237,3 +237,10 @@ def test_page_says_when_the_gpu_state_is_unknown(tmp_path):
     (tmp_path / "r1" / "merge.toy.kernel.json").write_text(json.dumps(data))
     text = page.render_page([tmp_path / "r1"])
     assert "GPU: unknown (no nvidia-smi record or an unmapped device)" in text and "alone" not in text
+
+
+def test_a_page_written_outside_the_repository_links_data_md_on_github(tmp_path):
+    """A relative link from outside the checkout means nothing, and on Windows a temporary directory on another drive
+    has no relative path to it at all (os.path.relpath raises)."""
+    text = page.render_page([], out=tmp_path / "page.md")
+    assert "[`DATA.md`](https://github.com/panyapat-wongdee/fastpipo/blob/main/benchmarks/DATA.md)" in text

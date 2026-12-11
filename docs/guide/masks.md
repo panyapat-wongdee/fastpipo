@@ -63,7 +63,8 @@ Known differences from the references:
 
 Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
 not faster (the SAHI drop-in with masks is 1.03× to 1.04×, because SAHI's polygon merge dominates; with `compact_masks=True` the
-slicer end to end is 0.98× to 1.03×, without it 1.25×): the [benchmark page](../benchmarks.md), `masks.*`.
+slicer end to end is 0.98× to 1.0×, without it 1.19×, where `with_nmm` alone is 9.6× faster than supervision's): the
+[benchmark page](../benchmarks.md), `masks.*`.
 
 ## Notebook
 

@@ -2,6 +2,45 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.20.0 - unreleased
+
+Speed where FastPiPo was about as fast as the library it replaces, and in its own share of the end-to-end pipelines, with
+every result bit for bit as before; and project instructions any coding agent reads. No API changes. Numbers: the rerun
+`benchmarks/results/v0.20/` (11 Dec 2026, the benchmarks this version changed; `docs/benchmarks.md` renders it with the
+v0.19 run).
+
+### Changed
+
+- `fpp.decode_simcc` reads each SimCC row once: the first maximum and the NaN/inf check in one AVX2 pass (a portable loop
+  elsewhere, tested against it). 2.0× to 2.6× faster than rtmlib from 8 boxes (was 0.91× to 1.11×); 1.07× for one box.
+  A non-finite value is now reported after the dtype, shape and meta checks of both inputs.
+- `fpp.decode_vitpose` refines all boxes in one pass and reads only the seven pixels per joint the DARK step needs. With
+  rtmlib's rule 2.1× to 2.3× faster than rtmlib from 8 boxes (was 0.93× to 1.12×), 1.2× for one box (OpenCV's blur,
+  which rtmlib calls too, is most of the time); transformers' rule 2.5× to 4.4×.
+- `weighted_boxes_fusion_rotated` and `_quadrangle` (`fastpipo.ensemble_boxes`) compute the fused corners in batches,
+  only when a later box could match the cluster, and decide clear alignments and vertex orders in C++ (NumPy decides the
+  near ties). Fusion alone on the densest DOTA TTA lists: 51 → 22 ms (rotated), 55 → 15 ms (quadrangle); 15× to 64× and
+  71× to 208× faster than ensemble-boxes at 1,000 to 10,000 boxes (was 9.3× to 36× and 20× to 63×).
+- `fastpipo.supervision.with_nmm` and `CropMasks.to_dense` on dense masks write only the crop rows into a zeroed buffer:
+  the merge on 100 slicer masks of 2160 × 1620 takes 62 ms instead of 199 ms (supervision 594 ms).
+- `fpp.sahi.nms`, `greedy_nmm` and `nmm` on float SAHI arrays make one core call that reads the columns and applies the
+  input rules; `nms`, `greedy_nmm` and `nmm` check NaN/inf in C++ and get their groups keeper-first from the core;
+  `tile_grid` skips re-validating its own result. Class-agnostic NMS on the 210-box real set: 0.38 → 0.18 ms (SAHI numba
+  0.25 ms).
+- The SAHI drop-in classes read predictions into one flat list and build merged predictions field by field (checked
+  once against the installed SAHI's constructor). Their time above the array path is 60% to 74% of v0.19's (3.9 ms of
+  a 5.1 ms call on the 2×2 mosaic); the rest is reading every input `ObjectPrediction` and building the merged ones.
+- Project instructions for coding agents: one `AGENTS.md` (Claude Code reads it through `CLAUDE.md`; Codex, Cursor,
+  Copilot, Gemini and Kiro read it directly), specs in `specs/`, the per-file map in `docs/architecture.md`
+  ("Source layout"); `.kiro/` is removed. Neither the wheel nor the sdist ships them.
+
+### Added
+
+- Benchmark `overhead.call.synthetic`: the fixed cost of one call at N = 10 for every public function that takes boxes,
+  maps or images.
+- C++: `row_argmax_finite`, `all_finite` for doubles, `EbOrientedFusion::step_deferred` with `pending_rows` and
+  `finish_geometry`, `eb_order_quadrangle`, and `crops_to_dense(..., out_is_zero)`.
+
 ## 0.19.0 - unreleased
 
 Documentation and one full measurement. No library API changes.

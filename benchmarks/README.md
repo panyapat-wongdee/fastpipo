@@ -120,7 +120,8 @@ v0.17 rebuilt the suite by feature and removed the old results and scripts; they
 (`git show 4feadc5:benchmarks/results/v0.3/README.md`). Those runs used SAHI 0.14.1, supervision 0.32.3, ensemble-boxes
 1.0.11 and Ultralytics 8.4.222 on one Xeon Gold 5218 machine with a Quadro RTX 8000. Since v0.19 every current number in
 the README, `docs/` and the product description comes from the committed full run `benchmarks/results/v0.19/` (page:
-`docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records.
+`docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records. v0.20 reran the
+benchmarks whose code it changed into `benchmarks/results/v0.20/`; the page renders that run and v0.19 together.
 Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module layout: `supervision.detection.overlap`), Ultralytics 8.4.231 and transformers 5.27.0, with torch 2.11.0 and torchvision 0.26.0 kept for the measuring machine's driver (the goldens run on torch 2.15.0; no benchmark compares a FastPiPo result with torch). The two supervision soft-NMS kernel benchmarks compare FastPiPo's re-selecting loop with supervision 0.33's `_soft_nms_decay_from_iou_matrix`.
 
 ## The port compared with the old measurements (9 Dec 2026)
@@ -251,6 +252,27 @@ number to delete. The column "Old result" is the pre-v0.17 source; the v0.19 num
 | 30 | 2–40 ms of 0.36–3.5 s, 0.97–1.02× | 2–3 ms of 0.35–0.84 s (GPU), 0.98×–0.99× | `ultralytics.e2e.mosaic` |
 | 31 | 30–65× (1.6 vs 94 ms) | 2.4×–3.9× (1.8 vs 4.9 ms at 1,625 rows): Ultralytics 8.4.231's merge is faster than 8.4.222's | `ultralytics.postprocess.synthetic` |
 | 32 | counts | counts, unchecked by design | `keypoints.seam.synthetic` |
+
+### v0.20 numbers (run `benchmarks/results/v0.20/`, 11 Dec 2026)
+
+v0.20 reran the benchmarks whose code it changed (the other claims keep their v0.19 number above). The page renders both
+runs.
+
+| # | v0.19 number | v0.20 number | Benchmark |
+| --- | --- | --- | --- |
+| 1 | 5.3×–18× (3.95× on the 210-box real set) | synthetic not rerun; real sets 5.9×–13× (210 to 8,457 boxes) | `merge.greedy_nmm_postprocess.real` |
+| 2 | 1.72×, 1.53×, 1.12×–1.43× | 1.68×, 1.54×, 1.11×–1.41× | `tiling.sliced_sahi.imgsz640_bs8` |
+| 3 | 1.17×–1.22× | 1.16×–1.21× | `tiling.sliced_sahi.imgsz1280_bs1` |
+| 4 | 1.06×–1.35× | 1.06×–1.32× | both `tiling.sliced_sahi.*` |
+| 5 | array path 1.18×–1.90× vs SAHI auto | 1.18×–1.83× | both `tiling.sliced_sahi.*` |
+| 7 | powerboxes faster below 1,000 boxes (0.43×–0.92× on 210 to 611) | powerboxes faster on the 210-box set only (0.93×); FastPiPo 1.6×–2.8× from 611 real boxes; class-agnostic vs SAHI numba 1.38× at 210 (was 0.68×) | `merge.nms_kernel.real` |
+| 8 | 0.13–0.42 ms | 0.10–0.37 ms (SAHI layout 1.3×–2.0× vs `slice_image`) | `tiling.tile_grid_crop.synthetic` |
+| 18 | 9.3×–36×, 20×–63× | 15×–64×, 71×–208× | `fusion.oriented.postprocess.wbf` |
+| 20 | 1.9×–4.4×, 3.2×–10.8×; 1.04×/1.12× | 1.9×–4.8×, 3.2×–12.4×; 1.04×/1.14×; fusion alone on P0897 51 → 22 ms (rotated), 55 → 15 ms (quadrangle) | `fusion.oriented.e2e.tta` |
+| 27 | compact slicer 0.98×–1.03× (1.25× without compact masks) | 0.98×–1.0× (1.19× without; `with_nmm` alone 9.6×, 199 → 62 ms) | `masks.e2e.inference_slicer` (busy at the end: the load came from the run itself, see `docs/decisions.md`) |
+| 28 | `decode_simcc` 0.91×–1.11×, transformers ViTPose 2.0×–2.75×, RTMO 4.4×–8.0×, input path 1.8×–3.1× / 5.4×–8.8× | `decode_simcc` 2.0×–2.6× from 8 boxes (1.07× at one), rtmlib ViTPose 2.1×–2.3× from 8 boxes (1.2× at one), transformers ViTPose 2.5×–4.4×, RTMO 5.1×–9.9×, input path 1.8×–2.9× / 7.0×–11× | `top_down.full.synthetic` |
+| 29 | `gaussian_reflect` 4.2×–4.3× | the same; `row_argmax` 1.5×–2.4× vs NumPy (was 1.4×) | `top_down.kernel.synthetic` |
+| new | | the fixed cost of a call at N = 10: `fpp.sahi.nms` 0.24 → 0.10 ms, `fpp.nms` 0.18 → 0.12 ms | `overhead.call.synthetic` |
 
 ## Merge and tiling
 

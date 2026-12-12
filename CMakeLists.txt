@@ -49,6 +49,11 @@ set_target_properties(fastpipo PROPERTIES POSITION_INDEPENDENT_CODE ON DEBUG_POS
 if(MSVC)
   target_compile_options(fastpipo PUBLIC /fp:precise)
   target_compile_options(fastpipo PRIVATE /W4)
+  # v0.21: the pool's std::mutex objects. VS 2022 17.10 made the mutex constructor constexpr, and
+  # such a mutex crashes in lock() when an older msvcp140.dll is already loaded in the process (a
+  # common case in Python, where another package may load it first). The macro keeps the old
+  # constructor.
+  target_compile_definitions(fastpipo PRIVATE _DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 else()
   target_compile_options(fastpipo PUBLIC -ffp-contract=off)
   target_compile_options(fastpipo PRIVATE -Wall -Wextra)

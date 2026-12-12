@@ -4,7 +4,8 @@ The count is process-wide. ``set_num_threads`` sets it explicitly; otherwise the
 process (again in a forked child) by ``_default``, which the C++ core calls through the provider the bindings
 install at import:
 
-1. ``FASTPIPO_NUM_THREADS``, when set, is the count (strict: an invalid value raises ``ValueError``).
+1. ``FASTPIPO_NUM_THREADS``, when set, is the count (strict: an invalid value raises ``ValueError`` when FastPiPo is
+   imported).
 2. Otherwise the physical cores available to the process, at most 8.
 3. ``OMP_NUM_THREADS`` can only lower that (its first element; a value that does not parse is ignored).
 4. When torch is already imported, at most ``torch.get_num_threads()`` (1 in a DataLoader worker). FastPiPo never
@@ -25,6 +26,7 @@ __all__ = ["get_num_threads", "set_num_threads"]
 _log = logging.getLogger("fastpipo")
 
 _CAP = 8
+_MAX = 1024  # fastpipo::detail::kMaxThreads
 
 
 def _parse_strict(raw: str) -> int:
@@ -33,8 +35,8 @@ def _parse_strict(raw: str) -> int:
         value = int(text, 10)
     except ValueError:
         value = 0
-    if value < 1:
-        raise ValueError(f"FASTPIPO_NUM_THREADS must be an integer >= 1, got {raw!r}")
+    if not 1 <= value <= _MAX:
+        raise ValueError(f"FASTPIPO_NUM_THREADS must be an integer between 1 and {_MAX}, got {raw!r}")
     return value
 
 
@@ -81,13 +83,16 @@ def set_num_threads(n: int) -> None:
     own thread, and so does every input too small to gain from threads.
 
     Args:
-        n: threads, at least 1. ``1`` runs every kernel on the calling thread.
+        n: threads, 1 to 1024. ``1`` runs every kernel on the calling thread.
 
     Raises:
         TypeError: ``n`` is not an integer (a bool is not).
-        ValueError: ``n`` is below 1.
+        ValueError: ``n`` is below 1 or above 1024.
     """
-    _core.set_num_threads(check_int(n, "n", minimum=1))
+    n = check_int(n, "n", minimum=1)
+    if n > _MAX:
+        raise ValueError(f"n must be an integer <= {_MAX}, got {n!r}")
+    _core.set_num_threads(n)
 
 
 def get_num_threads() -> int:
@@ -97,10 +102,19 @@ def get_num_threads() -> int:
     default (the physical cores available to the process, at most 8, at most ``OMP_NUM_THREADS`` and, when torch
     is imported, at most ``torch.get_num_threads()``), resolved once per process.
 
-    Raises:
-        ValueError: ``FASTPIPO_NUM_THREADS`` is set to something other than an integer >= 1.
+    ``FASTPIPO_NUM_THREADS`` set to something other than an integer >= 1 makes ``import fastpipo`` raise
+    ``ValueError``.
     """
     return int(_core.get_num_threads())
 
 
+def _check_environment() -> None:
+    """``FASTPIPO_NUM_THREADS`` is checked when FastPiPo is imported, so a bad value fails every program the same way
+    (a check at the first parallel section would pass for small inputs and fail on large ones)."""
+    explicit = os.environ.get("FASTPIPO_NUM_THREADS")
+    if explicit is not None and explicit.strip() != "":
+        _parse_strict(explicit)
+
+
+_check_environment()
 _core.set_default_provider()

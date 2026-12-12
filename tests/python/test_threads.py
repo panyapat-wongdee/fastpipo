@@ -73,11 +73,10 @@ def test_fastpipo_num_threads_sets_the_count_and_may_exceed_the_cap(value, expec
 
 
 @pytest.mark.parametrize("value", ["0", "-2", "abc", "2,1", "1.5"])
-def test_an_invalid_fastpipo_num_threads_raises_at_first_use(value):
+def test_an_invalid_fastpipo_num_threads_raises_at_import(value):
     done = _run("""
-        import fastpipo as fpp
         try:
-            fpp.get_num_threads()
+            import fastpipo
         except ValueError as err:
             print("ValueError:", err)
         else:
@@ -89,20 +88,29 @@ def test_an_invalid_fastpipo_num_threads_raises_at_first_use(value):
     assert repr(value) in done.stdout
 
 
-def test_an_invalid_fastpipo_num_threads_also_raises_from_a_kernel_call():
-    done = _run("""
-        import numpy as np
-        import fastpipo as fpp
-        rng = np.random.default_rng(0)
-        xy = rng.uniform(0, 2000, size=(50000, 2))
-        boxes = np.concatenate([xy, xy + 20], axis=1).astype(np.float32)
+@pytest.mark.parametrize("call", ["greedy_nmm", "nms", "box_iou", "soft_nms", "decode_yolo"])
+def test_an_invalid_fastpipo_num_threads_fails_before_any_call(call):
+    """Small inputs never reach a parallel section, so the variable is checked at import, not per call."""
+    done = _run(f"""
         try:
-            fpp.greedy_nmm(boxes, rng.uniform(size=50000).astype(np.float32))
+            import numpy as np
+            import fastpipo as fpp
+            boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11], [50, 50, 60, 60]], np.float32)
+            scores = np.array([0.9, 0.8, 0.7], np.float32)
+            call = "{call}"
+            if call == "box_iou":
+                fpp.box_iou(boxes, boxes)
+            elif call == "decode_yolo":
+                fpp.decode_yolo(np.ones((1, 6, 4), np.float32))
+            else:
+                getattr(fpp, call)(boxes, scores)
         except ValueError as err:
             print("ValueError:", err)
-    """, FASTPIPO_NUM_THREADS="many")
+        else:
+            print("no error")
+    """, FASTPIPO_NUM_THREADS="eight")
     assert done.returncode == 0, done.stderr
-    assert "FASTPIPO_NUM_THREADS" in done.stdout
+    assert done.stdout.startswith("ValueError:") and "FASTPIPO_NUM_THREADS" in done.stdout, done.stdout
 
 
 def test_omp_num_threads_lowers_the_default():
@@ -176,6 +184,19 @@ def test_set_num_threads_rejects_a_non_integer(value, restore_threads):
 def test_set_num_threads_rejects_a_count_below_one(value, restore_threads):
     with pytest.raises(ValueError, match="n must be an integer >= 1"):
         fpp.set_num_threads(value)
+
+
+def test_set_num_threads_rejects_a_count_above_1024(restore_threads):
+    fpp.set_num_threads(1024)
+    with pytest.raises(ValueError, match="n must be an integer <= 1024"):
+        fpp.set_num_threads(1025)
+    assert fpp.get_num_threads() == 1024
+
+
+def test_fastpipo_num_threads_above_1024_raises_at_import():
+    done = _run("import fastpipo", FASTPIPO_NUM_THREADS="100000")
+    assert done.returncode != 0
+    assert "FASTPIPO_NUM_THREADS must be an integer between 1 and 1024" in done.stderr
 
 
 def test_set_num_threads_changes_get_num_threads(restore_threads):

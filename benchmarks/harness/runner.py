@@ -192,24 +192,41 @@ def _fastpipo():
 
 
 def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
-    """Every variant at 1 FastPiPo thread (``stats``, the rows earlier runs have), then the FastPiPo variants again at
-    the run's default thread count (``stats_default_threads``) when that is above 1 (v0.21). References do not use
-    FastPiPo's threads, so they are timed once."""
+    """Every variant with FastPiPo at 1 thread (``stats``, the rows earlier runs have) and every FastPiPo variant again at
+    the run's default thread count (``stats_default_threads``) when that is above 1 (v0.21), all in one interleaved
+    rotation, so load drift on a shared machine reaches every row alike. The thread count is set in the untimed setup
+    of each call. References do not use FastPiPo's threads, so they are timed once."""
     fpp = _fastpipo()
-    sync = cuda_sync if case.sync_names else None
+    ours = [n for n in case.variants if page_is_fastpipo(n)] if default_threads > 1 else []
+    default_key = "{}\x00default"
+    variants, setups, sync_names = {}, {}, []
 
-    def timed(names, threads):
-        fpp.set_num_threads(threads)
-        variants = {n: case.variants[n] for n in names}
-        setups = {n: f for n, f in (case.setups or {}).items() if n in variants} or None
-        samples = interleaved(variants, warmup, repeats, setups=setups,
-                              sync_names=tuple(n for n in case.sync_names if n in variants), sync=sync)
-        return {variant: summarize(s) for variant, s in samples.items()}
+    def with_threads(n, setup):
+        def run_setup():
+            fpp.set_num_threads(n)
+            return setup() if setup is not None else ()
 
-    out = {"stats": timed(list(case.variants), 1), "fastpipo_threads": {"default": default_threads}}
-    ours = [n for n in case.variants if page_is_fastpipo(n)]
-    if ours and default_threads > 1:
-        out["stats_default_threads"] = timed(ours, default_threads)
+        return run_setup
+
+    for name, fn in case.variants.items():
+        variants[name] = fn
+        setups[name] = with_threads(1, (case.setups or {}).get(name))
+        if name in case.sync_names:
+            sync_names.append(name)
+    for name in ours:
+        key = default_key.format(name)
+        variants[key] = case.variants[name]
+        setups[key] = with_threads(default_threads, (case.setups or {}).get(name))
+        if name in case.sync_names:
+            sync_names.append(key)
+    try:
+        samples = interleaved(variants, warmup, repeats, setups=setups, sync_names=tuple(sync_names),
+                              sync=cuda_sync if sync_names else None)
+    finally:
+        fpp.set_num_threads(default_threads)
+    out = {"stats": {n: summarize(samples[n]) for n in case.variants}, "fastpipo_threads": {"default": default_threads}}
+    if ours:
+        out["stats_default_threads"] = {n: summarize(samples[default_key.format(n)]) for n in ours}
     return out
 
 

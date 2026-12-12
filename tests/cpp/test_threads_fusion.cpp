@@ -14,6 +14,7 @@
 #include "fastpipo/algorithms/fusion_nd.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/detail/parallel.hpp"
+#include "fastpipo/spatial/grid.hpp"
 #include "parallel_buckets.hpp"
 
 using namespace fastpipo;
@@ -262,4 +263,15 @@ TEST_CASE("soft_select rejects a pair across classes", "[threads][soft_nms]") {
     const std::vector<double> w = {0.5};
     CHECK_THROWS_AS(soft_select<double>(scores.data(), cls.data(), 2, pairs, w.data()),
                     std::invalid_argument);
+}
+
+TEST_CASE("a large pair search does not keep its per-thread scratch", "[threads][soft_nms]") {
+    // One bucket of more boxes than the scratch keeps: the chunked, shared-grid path.
+    const Scene s = scene(2 * kGridStampsKept, 1, 21);
+    const std::size_t n = s.scores.size();
+    detail::set_num_threads(1);  // every chunk on this thread, so its scratch is the one checked
+    const auto pairs = eb_overlap_pairs<double>(s.boxes.data(), s.classes.data(), n);
+    detail::reset_num_threads();
+    REQUIRE(pairs.i.size() > n);
+    CHECK(thread_grid_stamps().seen.capacity() <= kGridStampsKept);
 }

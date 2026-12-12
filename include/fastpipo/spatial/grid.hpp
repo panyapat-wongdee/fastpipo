@@ -21,6 +21,16 @@ inline GridStamps& thread_grid_stamps() {
     return stamps;
 }
 
+// Stamps a thread keeps between queries; a caller that queried a larger grid calls
+// release_grid_stamps() when done, so a pool worker does not hold 8 bytes per box of the largest
+// call for the rest of the process.
+constexpr std::size_t kGridStampsKept = std::size_t{1} << 16;
+
+inline void release_grid_stamps() {
+    GridStamps& st = thread_grid_stamps();
+    if (st.seen.capacity() > kGridStampsKept) std::vector<std::uint64_t>().swap(st.seen);
+}
+
 // Multi-level uniform grid over HBB boxes (N x 4, xyxy), indexed by position 0..m-1.
 //
 // Level l has cells of size s0 * 4^l on a shared origin. A box is stored at the finest level where

@@ -20,12 +20,12 @@ own thread, and so does every input too small to gain from threads.
 
 **Args**
 
-- `n`: threads, at least 1. `1` runs every kernel on the calling thread.
+- `n`: threads, 1 to 1024. `1` runs every kernel on the calling thread.
 
 **Raises**
 
 - `TypeError`: `n` is not an integer (a bool is not).
-- `ValueError`: `n` is below 1.
+- `ValueError`: `n` is below 1 or above 1024.
 
 ## fpp.get_num_threads
 
@@ -39,6 +39,5 @@ The value of `set_num_threads` when it was called; otherwise `FASTPIPO_NUM_THREA
 default (the physical cores available to the process, at most 8, at most `OMP_NUM_THREADS` and, when torch
 is imported, at most `torch.get_num_threads()`), resolved once per process.
 
-**Raises**
-
-- `ValueError`: `FASTPIPO_NUM_THREADS` is set to something other than an integer >= 1.
+`FASTPIPO_NUM_THREADS` set to something other than an integer >= 1 makes `import fastpipo` raise
+`ValueError`.

@@ -603,3 +603,30 @@ def test_fastpipo_variants_are_timed_at_one_thread_and_at_the_default(reg, tmp_p
     env = json.loads((out / "run.json").read_text())["environment"]
     assert env["fastpipo_threads_default"] == default
     assert env["available_physical_cores"] >= 1
+
+
+def test_both_thread_counts_are_interleaved_with_the_references(reg, tmp_path):
+    """Load drift on a shared machine must hit every row of a case alike: the default-thread rows are timed in the
+    same rotation as the 1-thread rows and the references, not in a block afterwards."""
+    import fastpipo as fpp
+
+    calls = []
+
+    @benchmark(name="toy.interleave", level="kernel", params={"repeats": 4, "warmup": 0})
+    def t(ctx):
+        return [Case("c", {}, {"fastpipo": lambda: calls.append(("fpp", fpp.get_num_threads())),
+                               "reference": lambda: calls.append(("ref", fpp.get_num_threads()))},
+                     check=lambda: "equal")]
+
+    fpp.set_num_threads(3)
+    try:
+        assert runner.run_benchmarks([reg["toy.interleave"]], out_dir=tmp_path / "run", mode="full", device="cpu",
+                                     cli_params={}) == 0
+    finally:
+        from fastpipo import _core
+
+        _core.reset_num_threads()
+    first_default = calls.index(("fpp", 3))
+    last_one = max(i for i, c in enumerate(calls) if c == ("fpp", 1))
+    assert first_default < last_one, calls
+    assert {c for c in calls if c[0] == "ref"} == {("ref", 1)}

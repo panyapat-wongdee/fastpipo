@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
+#include <cfenv>
 #include <cstddef>
 #include <mutex>
 #include <stdexcept>
@@ -278,3 +279,73 @@ TEST_CASE("planned_threads reports what a section of that size would use") {
                      [&](std::size_t, std::size_t) { nested.store(fd::planned_threads(1000, 1)); });
     CHECK(nested.load() == 1);
 }
+
+TEST_CASE("chunks run in the floating-point environment of the caller", "[threads]") {
+    const ThreadsGuard guard(4);
+    std::vector<float> warm(10000);
+    fd::parallel_for(warm.size(), 1, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) warm[i] = static_cast<float>(i);
+    });  // the workers exist now, created in round-to-nearest
+    const int saved = std::fegetround();
+    REQUIRE(std::fesetround(FE_UPWARD) == 0);
+    std::vector<float> got(10000), want(10000);
+    volatile float three = 3.0f;
+    fd::parallel_for(got.size(), 1, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) got[i] = static_cast<float>(i + 1) / three;
+    });
+    for (std::size_t i = 0; i < want.size(); ++i) want[i] = static_cast<float>(i + 1) / three;
+    std::fesetround(saved);
+    std::size_t differ = 0;
+    for (std::size_t i = 0; i < got.size(); ++i) differ += got[i] != want[i] ? 1 : 0;
+    CHECK(differ == 0);
+}
+
+TEST_CASE("set_num_threads rejects counts above the hard limit", "[threads]") {
+    CHECK_THROWS_AS(fd::set_num_threads(fd::kMaxThreads + 1), std::invalid_argument);
+    const ThreadsGuard guard(fd::kMaxThreads);
+    CHECK(fd::get_num_threads() == fd::kMaxThreads);
+}
+
+#if !defined(_WIN32) && !defined(FASTPIPO_TEST_TSAN)
+TEST_CASE("fork while another thread resolves the default does not hang the child", "[threads]") {
+    std::atomic<bool> stop{false};
+    std::thread busy([&] {
+        while (!stop.load()) {
+            fd::set_default_provider([] { return std::size_t{3}; });
+            (void)fd::get_num_threads();
+        }
+    });
+    int hung = 0;
+    for (int round = 0; round < 200 && hung == 0; ++round) {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            fd::reset_num_threads();
+            fd::set_default_provider([] { return std::size_t{2}; });
+            _exit(fd::get_num_threads() == 2 ? 0 : 1);
+        }
+        int status = -1;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        pid_t done = 0;
+        while ((done = waitpid(pid, &status, WNOHANG)) == 0 &&
+               std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (done == 0) {
+            const std::string cmd =
+                "gdb -p " + std::to_string(pid) +
+                " -batch -ex 'thread apply all bt' 2>&1 | grep -E '^#' | head -30";
+            if (std::system(cmd.c_str()) != 0) std::printf("gdb failed\n");
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+            ++hung;
+        } else {
+            CHECK(WIFEXITED(status));
+            CHECK(WEXITSTATUS(status) == 0);
+        }
+    }
+    stop.store(true);
+    busy.join();
+    fd::set_default_provider(nullptr);
+    fd::reset_num_threads();
+    CHECK(hung == 0);
+}
+#endif

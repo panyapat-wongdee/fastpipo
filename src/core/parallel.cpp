@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cfenv>
 #include <condition_variable>
 #include <cstddef>
 #include <exception>
@@ -25,6 +26,7 @@
 #endif
 #include <windows.h>
 #else
+#include <pthread.h>
 #include <unistd.h>
 #endif
 
@@ -34,6 +36,12 @@
 #include <fstream>
 #include <set>
 #include <string>
+#include <tuple>
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <xmmintrin.h>
+#define FASTPIPO_HAS_MXCSR 1
 #endif
 
 #if defined(__APPLE__)
@@ -67,7 +75,9 @@ std::size_t linux_affinity_cores(std::size_t& logical) {
     CPU_ZERO(&set);
     logical = 0;
     if (sched_getaffinity(0, sizeof(set), &set) != 0) return 0;
-    std::set<std::pair<long, long>> cores;
+    // (package, die, core): core_id repeats across the dies of one package on some CPUs; die_id
+    // exists from Linux 5.4 (0 when absent).
+    std::set<std::tuple<long, long, long>> cores;
     bool readable = true;
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
         if (!CPU_ISSET(cpu, &set)) continue;
@@ -76,13 +86,16 @@ std::size_t linux_affinity_cores(std::size_t& logical) {
         const std::string dir = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/topology/";
         long package = -1;
         long core = -1;
+        long die = 0;
         std::ifstream p(dir + "physical_package_id");
         std::ifstream c(dir + "core_id");
         if (!(p >> package) || !(c >> core)) {
             readable = false;
             continue;
         }
-        cores.emplace(package, core);
+        std::ifstream d(dir + "die_id");
+        if (!(d >> die)) die = 0;
+        cores.emplace(package, die, core);
     }
     return readable ? cores.size() : 0;
 }
@@ -102,19 +115,31 @@ std::size_t linux_cgroup_cpus() {
         while (std::getline(self, line))
             if (line.rfind("0::", 0) == 0) path = line.substr(3);
     }
-    for (const std::string& dir : {"/sys/fs/cgroup" + path, std::string("/sys/fs/cgroup")}) {
-        std::ifstream f(dir + "/cpu.max");
+    // The smallest quota on the way from the process's cgroup up to the root: a parent's limit
+    // binds its children too.
+    std::size_t best = 0;
+    bool found_v2 = false;
+    for (std::string dir = path;;) {
+        std::ifstream f("/sys/fs/cgroup" + dir + "/cpu.max");
         std::string quota;
         long long period = 0;
         if (f >> quota >> period) {
-            if (quota == "max") return 0;
-            try {
-                return ceil_div(std::stoll(quota), period);
-            } catch (const std::exception&) {
-                return 0;
+            found_v2 = true;
+            if (quota != "max") {
+                std::size_t cpus = 0;
+                try {
+                    cpus = ceil_div(std::stoll(quota), period);
+                } catch (const std::exception&) {
+                    cpus = 0;
+                }
+                if (cpus > 0 && (best == 0 || cpus < best)) best = cpus;
             }
         }
+        if (dir.empty() || dir == "/") break;
+        const std::size_t slash = dir.find_last_of('/');
+        dir = slash == std::string::npos || slash == 0 ? std::string() : dir.substr(0, slash);
     }
+    if (found_v2) return best;
     // cgroup v1.
     std::ifstream q("/sys/fs/cgroup/cpu/cpu.cfs_quota_us");
     std::ifstream p("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
@@ -168,18 +193,44 @@ std::size_t detect_physical_cores() noexcept {
 
 // ---- settings: atomics only, so a fork while another thread changes them cannot deadlock ----
 
+// A spin lock the fork handler can release: a std::mutex held by a thread of the parent at fork()
+// would stay locked in the child forever.
+class SpinLock {
+public:
+    constexpr SpinLock() noexcept = default;
+    void lock() noexcept {
+        while (flag_.exchange(true, std::memory_order_acquire)) std::this_thread::yield();
+    }
+    void unlock() noexcept { flag_.store(false, std::memory_order_release); }
+    void reset_after_fork() noexcept { flag_.store(false, std::memory_order_relaxed); }
+
+private:
+    std::atomic<bool> flag_{false};
+};
+
 struct Settings {
     std::atomic<std::size_t> explicit_threads{0};
     std::atomic<std::size_t> default_threads{0};  // 0: not resolved
     std::atomic<unsigned long> default_pid{0};
-    std::mutex provider_mutex;  // held only while copying the pointer, never while calling it
+    SpinLock provider_lock;  // held only while copying the pointer, never while calling it
     std::shared_ptr<const std::function<std::size_t()>> provider;
 };
 
-// Leaked on purpose: nothing is destroyed at exit while a worker or a late call might use it.
-Settings& settings() {
-    static Settings* s = new Settings();
-    return *s;
+void register_fork_handler() noexcept;
+
+// Constant-initialized when the library is loaded (no function-local static: a fork() during its
+// first initialization on another thread would leave the child waiting on the guard forever), and
+// never destroyed (a late call at exit may still read it).
+union SettingsStorage {
+    Settings value;
+    constexpr SettingsStorage() noexcept : value() {}
+    ~SettingsStorage() {}
+};
+SettingsStorage g_settings;
+
+Settings& settings() noexcept {
+    register_fork_handler();
+    return g_settings.value;
 }
 
 thread_local bool t_in_section = false;
@@ -192,6 +243,30 @@ struct SectionFlag {
 };
 
 using ChunkFn = void (*)(void*, std::size_t);
+
+// The caller's floating-point environment (rounding mode, and on x86 the whole MXCSR, so
+// flush-to-zero and denormals-are-zero too): workers run every chunk in it, because a thread keeps
+// the environment it was created with and results must not depend on which thread ran a chunk.
+struct FpEnv {
+    std::fenv_t env{};
+#ifdef FASTPIPO_HAS_MXCSR
+    unsigned int csr = 0;
+#endif
+    static FpEnv current() noexcept {
+        FpEnv e;
+        std::fegetenv(&e.env);
+#ifdef FASTPIPO_HAS_MXCSR
+        e.csr = _mm_getcsr();
+#endif
+        return e;
+    }
+    void apply() const noexcept {
+        std::fesetenv(&env);
+#ifdef FASTPIPO_HAS_MXCSR
+        _mm_setcsr(csr);
+#endif
+    }
+};
 
 void drain(std::atomic<std::size_t>& next, ChunkFn fn, void* ctx, std::size_t chunks,
            std::exception_ptr* errors) noexcept {
@@ -227,6 +302,7 @@ public:
             fn_ = fn;
             ctx_ = ctx;
             chunks_ = chunks;
+            env_ = FpEnv::current();
             errors_ = errors.data();
             needed_ = workers;
             finished_ = 0;
@@ -274,6 +350,7 @@ private:
             void* ctx = nullptr;
             std::size_t chunks = 0;
             std::exception_ptr* errors = nullptr;
+            FpEnv env;
             {
                 std::unique_lock<std::mutex> lock(m_);
                 wake_.wait(lock, [&] { return generation_ != seen; });
@@ -283,8 +360,12 @@ private:
                 ctx = ctx_;
                 chunks = chunks_;
                 errors = errors_;
+                env = env_;
             }
+            const FpEnv own = FpEnv::current();
+            env.apply();
             drain(next_, fn, ctx, chunks, errors);
+            own.apply();
             {
                 const std::lock_guard<std::mutex> lock(m_);
                 if (++finished_ == needed_) done_.notify_one();
@@ -304,6 +385,7 @@ private:
     void* ctx_ = nullptr;
     std::size_t chunks_ = 0;
     std::exception_ptr* errors_ = nullptr;
+    FpEnv env_;
     std::size_t needed_ = 0;
     std::size_t finished_ = 0;
     std::atomic<std::size_t> next_{0};
@@ -326,15 +408,43 @@ Pool& current_pool() {
     return *p;
 }
 
+// In a forked child (POSIX): release the provider lock a thread of the parent may have held, drop
+// the parent's pool (its workers do not exist here; the object is leaked, never touched) and forget
+// the resolved default. The pid checks do the same lazily; this also covers a reused pid.
+void on_fork_child() noexcept {
+    Settings& s = settings();
+    s.provider_lock.reset_after_fork();
+    s.default_threads.store(0, std::memory_order_relaxed);
+    g_pool.store(nullptr, std::memory_order_relaxed);
+}
+
+std::atomic<bool> g_fork_handler{false};
+
+void register_fork_handler() noexcept {
+#if !defined(_WIN32)
+    if (!g_fork_handler.load(std::memory_order_acquire) &&
+        !g_fork_handler.exchange(true, std::memory_order_acq_rel))
+        pthread_atfork(nullptr, nullptr, &on_fork_child);
+#endif
+}
+
 }  // namespace
 
 std::size_t available_physical_cores() noexcept {
-    static const std::size_t cores = detect_physical_cores();
-    return cores;
+    // An atomic cache, not a function-local static: see SettingsStorage. Two threads may both
+    // detect; they get the same value.
+    static std::atomic<std::size_t> cores{0};
+    std::size_t c = cores.load(std::memory_order_acquire);
+    if (c == 0) {
+        c = detect_physical_cores();
+        cores.store(c, std::memory_order_release);
+    }
+    return c;
 }
 
 void set_num_threads(std::size_t n) {
     if (n == 0) throw std::invalid_argument("the thread count must be at least 1");
+    if (n > kMaxThreads) throw std::invalid_argument("the thread count must be at most 1024");
     settings().explicit_threads.store(n, std::memory_order_release);
 }
 
@@ -353,12 +463,12 @@ std::size_t get_num_threads() {
         return d;
     std::shared_ptr<const std::function<std::size_t()>> provider;
     {
-        const std::lock_guard<std::mutex> lock(s.provider_mutex);
+        const std::lock_guard<SpinLock> lock(s.provider_lock);
         provider = s.provider;
     }
     std::size_t value =
         provider ? (*provider)() : std::min(available_physical_cores(), kDefaultCap);
-    value = std::max<std::size_t>(1, value);
+    value = std::min(std::max<std::size_t>(1, value), kMaxThreads);
     s.default_pid.store(pid, std::memory_order_release);
     s.default_threads.store(value, std::memory_order_release);
     return value;
@@ -367,7 +477,7 @@ std::size_t get_num_threads() {
 void set_default_provider(std::function<std::size_t()> provider) {
     Settings& s = settings();
     {
-        const std::lock_guard<std::mutex> lock(s.provider_mutex);
+        const std::lock_guard<SpinLock> lock(s.provider_lock);
         if (provider)
             s.provider = std::make_shared<const std::function<std::size_t()>>(std::move(provider));
         else

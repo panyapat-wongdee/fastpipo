@@ -29,8 +29,12 @@ namespace fastpipo::detail {
 // count, at least 1.
 std::size_t available_physical_cores() noexcept;
 
-// An explicit process-wide thread count (n >= 1; 0 throws std::invalid_argument). It may exceed
-// the default's cap.
+// The largest thread count FastPiPo accepts (workers are never released, so a typo such as 100000
+// must not start that many threads).
+constexpr std::size_t kMaxThreads = 1024;
+
+// An explicit process-wide thread count, 1 to kMaxThreads (outside throws std::invalid_argument).
+// It may exceed the default's cap.
 void set_num_threads(std::size_t n);
 // Back to the default.
 void reset_num_threads();

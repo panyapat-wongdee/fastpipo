@@ -590,6 +590,45 @@ for _workers in (1, 4):
         case(f"Preprocessor-workers{_workers}-{_dtype}")(_pre)
 
 
+# ---- cases above the 12,000-box thresholds of the soft-NMS, fusion and OBB paths (v0.21 review) ----
+
+
+@case("soft_nms-hbb-14000")
+def _soft_large():
+    b, s, c = _clustered(14000, extent=12000)
+    return fpp.soft_nms(b, s, c, sigma=0.5, score_threshold=0.01)
+
+
+@case("soft_nms-ensemble_boxes-14000")
+def _soft_eb_large():
+    b, s, c = _clustered(14000, extent=12000)
+    return fpp.soft_nms(b / 12100, s, c, sigma=0.5, score_threshold=0.01, semantics="ensemble_boxes")
+
+
+@case("non_maximum_weighted-14000")
+def _nmw_large():
+    b, s, c = _clustered(14000, extent=12000)
+    return fpp.non_maximum_weighted(b / 12100, s, c, threshold=0.4)
+
+
+@case("nms-obb-14000")
+def _nms_obb_large():
+    b, s, c = _clustered(14000, extent=12000)
+    return fpp.nms(_corners(b), s, c, threshold=0.3)
+
+
+@case("greedy_nmm-obb-20000-agnostic")
+def _greedy_obb_large():
+    b, s, c = _clustered(20000, extent=12000)
+    return fpp.greedy_nmm(_corners(b), s, c, threshold=0.3, class_agnostic=True)
+
+
+@case("soft_nms-obb-14000")
+def _soft_obb_large():
+    b, s, c = _clustered(14000, extent=12000)
+    return fpp.soft_nms(_corners(b), s, c, sigma=0.5, score_threshold=0.01)
+
+
 # ---- the test ----
 
 
@@ -626,3 +665,4 @@ def test_a_raising_call_leaves_out_untouched(threads):
     with pytest.raises(ValueError):
         _at(threads, lambda: fpp.box_iou(b, bad, out=out))
     assert np.all(out == 7.0)
+

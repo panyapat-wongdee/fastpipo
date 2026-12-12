@@ -59,6 +59,7 @@ std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSea
                 for (std::size_t q : cand) emit(out, p, q);
             }
             parts[c] = std::move(out);
+            release_grid_stamps();
         });
     return parts;
 }

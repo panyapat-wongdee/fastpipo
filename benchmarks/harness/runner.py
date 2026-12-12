@@ -197,7 +197,8 @@ def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
     rotation, so load drift on a shared machine reaches every row alike. The thread count is set in the untimed setup
     of each call. References do not use FastPiPo's threads, so they are timed once."""
     fpp = _fastpipo()
-    ours = [n for n in case.variants if page_is_fastpipo(n)] if default_threads > 1 else []
+    # FastPiPo variants: the names the page recognizes and every key of `pairs` (a variant with a reference).
+    ours = [n for n in case.variants if page_is_fastpipo(n) or n in (case.pairs or {})] if default_threads > 1 else []
     default_key = "{}\x00default"
     variants, setups, sync_names = {}, {}, []
 

@@ -257,3 +257,14 @@ def test_page_shows_one_thread_and_default_thread_rows(tmp_path):
     assert "| `fpp_array` (8 threads) | 2 (2.2) | 5.0× vs `sahi_numba` |" in text
     assert "FastPiPo is single-threaded" not in text
     assert "1 thread and at its default thread count" in text
+
+
+def test_page_labels_a_paired_variant_with_its_thread_count(tmp_path):
+    bench = {"tiling.toy": {"level": "end_to_end", "cases": [
+        {"name": "img", "check": "equal", "stats": {"sahi_numba": stats(10.0), "array_native": stats(5.0)},
+         "pairs": {"array_native": "sahi_numba"}, "fastpipo_threads": {"default": 8},
+         "stats_default_threads": {"array_native": stats(4.0)}},
+    ]}}
+    write_run(tmp_path / "r", benchmarks=bench)
+    text = page.render_page([tmp_path / "r"])
+    assert "| `array_native` (8 threads) | 4 (4.4) | 2.5× vs `sahi_numba` |" in text

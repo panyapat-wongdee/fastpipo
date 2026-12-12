@@ -630,3 +630,23 @@ def test_both_thread_counts_are_interleaved_with_the_references(reg, tmp_path):
     last_one = max(i for i, c in enumerate(calls) if c == ("fpp", 1))
     assert first_default < last_one, calls
     assert {c for c in calls if c[0] == "ref"} == {("ref", 1)}
+
+
+def test_a_paired_variant_is_timed_at_both_thread_counts_whatever_its_name(reg, tmp_path):
+    """The keys of ``pairs`` are FastPiPo variants (each has a reference); names such as ``array_native`` count."""
+    import fastpipo as fpp
+
+    @benchmark(name="toy.pairs", level="end_to_end", params={"repeats": 2, "warmup": 0})
+    def t(ctx):
+        return [Case("c", {}, {"array_native": lambda: None, "sahi_numba": lambda: None},
+                     check=lambda: "equal", pairs={"array_native": "sahi_numba"})]
+
+    fpp.set_num_threads(3)
+    try:
+        runner.run_benchmarks([reg["toy.pairs"]], out_dir=tmp_path / "run", mode="full", device="cpu", cli_params={})
+    finally:
+        from fastpipo import _core
+
+        _core.reset_num_threads()
+    case = json.loads((tmp_path / "run" / "toy.pairs.json").read_text())["cases"][0]
+    assert set(case["stats_default_threads"]) == {"array_native"}

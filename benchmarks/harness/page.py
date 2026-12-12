@@ -136,7 +136,7 @@ def _benchmark_section(data: dict, smoke: bool) -> list[str]:
         more = case.get("stats_default_threads") or {}
         rows = []
         for variant, s in stats.items():
-            if threads and is_fastpipo(variant):
+            if threads and (is_fastpipo(variant) or variant in more):
                 rows.append((variant, f"`{variant}` (1 thread)", s))
                 if variant in more:
                     n = threads["default"]

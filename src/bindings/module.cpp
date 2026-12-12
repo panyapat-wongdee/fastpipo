@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <limits>
+#include <memory>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -51,6 +52,28 @@ std::int32_t checked_i32(std::int64_t v, const char* name) {
         throw std::invalid_argument(std::string(name) + " exceeds 2**31 - 1");
     return static_cast<std::int32_t>(v);
 }
+
+// An allocator whose resize leaves new elements uninitialized (v0.21): for outputs a kernel fully
+// writes on the pool, so the zero fill does not run first on one thread.
+template <typename T>
+struct UninitAllocator : std::allocator<T> {
+    template <typename U>
+    struct rebind {
+        using other = UninitAllocator<U>;
+    };
+    UninitAllocator() noexcept = default;
+    template <typename U>
+    explicit UninitAllocator(const UninitAllocator<U>&) noexcept {}
+    template <typename U>
+    void construct(U* p) noexcept {
+        ::new (static_cast<void*>(p)) U;  // default-initialization: no value is written
+    }
+    template <typename U, typename... Args>
+    void construct(U* p, Args&&... args) {
+        ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+    }
+};
+using Bytes = std::vector<std::uint8_t, UninitAllocator<std::uint8_t>>;
 
 // Moves a vector to the heap and returns a NumPy array that owns it (no copy).
 template <typename V>
@@ -1192,7 +1215,7 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     const std::size_t n = static_cast<std::size_t>(i1 - i0);
     const std::size_t ch = static_cast<std::size_t>(g.cvs_h()),
                       cw = static_cast<std::size_t>(g.cvs_w());
-    std::vector<std::uint8_t> out(n * ch * cw);
+    Bytes out(n * ch * cw);  // decode_threshold writes every byte
     {
         nb::gil_scoped_release release;
         masks::decode_threshold(maps.data(), ci0, ci1, g, masks::float_threshold(threshold),
@@ -1242,7 +1265,7 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
     const std::int32_t cH = checked_i32(H, "H"), cW = checked_i32(W, "W");
     const std::size_t cnt = static_cast<std::size_t>(i1 - i0);
-    std::vector<std::uint8_t> out(cnt * static_cast<std::size_t>(H) * static_cast<std::size_t>(W));
+    Bytes out(cnt * static_cast<std::size_t>(H) * static_cast<std::size_t>(W));  // fully written
     {
         nb::gil_scoped_release release;
         masks::paste_threshold(padded.data(), psize, boxes.data(), ci0, ci1, cH, cW,

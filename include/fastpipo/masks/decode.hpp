@@ -35,7 +35,8 @@ struct DecodeGeometry {
 void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out,
                    std::int32_t fill = 0);
 
-// Writes `value > threshold` (0 or 1) for maps [i0, i1), `out` (i1 - i0, canvas_h, canvas_w) uint8.
+// Writes `value > threshold` (0 or 1) for maps [i0, i1), `out` (i1 - i0, canvas_h, canvas_w) uint8,
+// every byte of it (the bindings pass uninitialized memory).
 // Canvas pixels outside the placed result are `fill` (0 or 1). `bounds` (nullable, 4 ints per map
 // indexed from 0: c0, r0, c1, r1, canvas coordinates already clipped to the canvas) limits map i to
 // columns [c0, c1) and rows [r0, r1); everything else is 0 (also where `fill` is 1) and is not

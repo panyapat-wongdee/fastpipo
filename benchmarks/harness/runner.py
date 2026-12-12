@@ -194,7 +194,9 @@ def _fastpipo():
 def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
     """Every variant with FastPiPo at 1 thread (``stats``, the rows earlier runs have) and every FastPiPo variant again at
     the run's default thread count (``stats_default_threads``) when that is above 1 (v0.21), all in one interleaved
-    rotation, so load drift on a shared machine reaches every row alike. The thread count is set in the untimed setup
+    rotation, so load drift on a shared machine reaches every row alike; the two counts of a variant run back to back,
+    their order swapped every repeat, so both follow the same calls (a slow reference just before a short call leaves
+    caches and threads behind that change its time). The thread count is set in the untimed setup
     of each call. References do not use FastPiPo's threads, so they are timed once."""
     fpp = _fastpipo()
     # FastPiPo variants: the names the page recognizes and every key of `pairs` (a variant with a reference).
@@ -222,7 +224,8 @@ def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
             sync_names.append(key)
     try:
         samples = interleaved(variants, warmup, repeats, setups=setups, sync_names=tuple(sync_names),
-                              sync=cuda_sync if sync_names else None)
+                              sync=cuda_sync if sync_names else None,
+                              twins={n: default_key.format(n) for n in ours})
     finally:
         fpp.set_num_threads(default_threads)
     out = {"stats": {n: summarize(samples[n]) for n in case.variants}, "fastpipo_threads": {"default": default_threads}}

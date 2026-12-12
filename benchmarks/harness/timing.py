@@ -13,7 +13,7 @@ def cuda_sync():
 
 
 
-def interleaved(variants, warmup, repeats, setups=None, sync_names=(), sync=None):
+def interleaved(variants, warmup, repeats, setups=None, sync_names=(), sync=None, twins=None):
     """Time several callables in alternating order and return samples in ms per variant.
 
     ``variants`` maps name -> callable. ``setups`` maps name -> callable returning the
@@ -21,10 +21,15 @@ def interleaved(variants, warmup, repeats, setups=None, sync_names=(), sync=None
     Variants in ``sync_names`` are bracketed by ``sync()`` (for GPU work). The order rotates
     each repeat (A B C, B C A, ...) to spread machine drift evenly. Garbage collection is
     disabled inside each timed call and run just before it.
+
+    ``twins`` maps a name of ``variants`` to the name of a second entry of ``variants`` (v0.21: the
+    same call at another FastPiPo thread count). A twin is not rotated on its own: it runs right
+    next to its variant, first or second so that both follow every other variant equally often.
     """
     import time
 
-    names = list(variants)
+    twins = twins or {}
+    names = [n for n in variants if n not in set(twins.values())]
     setups = setups or {}
 
     import gc
@@ -49,14 +54,31 @@ def interleaved(variants, warmup, repeats, setups=None, sync_names=(), sync=None
             gc.enable()
         return dt if timed else None
 
+    # The member of a pair that the call just before has preceded less often goes first, so both members follow every
+    # variant equally often (to within one) whatever the rotation.
+    led = {}
+    last = [None]
+
+    def turn(name):
+        if name not in twins:
+            order = [name]
+        else:
+            a, b = name, twins[name]
+            order = [a, b] if led.get((a, last[0]), 0) <= led.get((b, last[0]), 0) else [b, a]
+            led[(order[0], last[0])] = led.get((order[0], last[0]), 0) + 1
+        last[0] = order[-1]
+        return order
+
     for _ in range(warmup):
         for name in names:
-            one(name, False)
-    samples = {name: [] for name in names}
+            for n in turn(name):
+                one(n, False)
+    samples = {name: [] for name in variants}
     for i in range(repeats):
         k = i % len(names)
         for name in names[k:] + names[:k]:
-            samples[name].append(one(name, True))
+            for n in turn(name):
+                samples[n].append(one(n, True))
     return samples
 
 

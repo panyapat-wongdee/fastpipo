@@ -650,3 +650,34 @@ def test_a_paired_variant_is_timed_at_both_thread_counts_whatever_its_name(reg, 
         _core.reset_num_threads()
     case = json.loads((tmp_path / "run" / "toy.pairs.json").read_text())["cases"][0]
     assert set(case["stats_default_threads"]) == {"array_native"}
+
+
+def test_the_two_thread_counts_of_a_variant_have_the_same_neighbours(reg, tmp_path):
+    """The previous call (its cache contents, threads it left) changes a short call's time, so the 1-thread and the
+    default-thread call of a variant must follow the same variants equally often: they sit next to each other in the
+    rotation, in the order that keeps both members' predecessors balanced."""
+    import collections
+
+    import fastpipo as fpp
+
+    calls = []
+
+    @benchmark(name="toy.neighbours", level="kernel", params={"repeats": 12, "warmup": 0})
+    def t(ctx):
+        return [Case("c", {}, {"fastpipo": lambda: calls.append(f"fpp@{fpp.get_num_threads()}"),
+                               "reference": lambda: calls.append("ref")}, check=lambda: "equal")]
+
+    fpp.set_num_threads(3)
+    try:
+        runner.run_benchmarks([reg["toy.neighbours"]], out_dir=tmp_path / "run", mode="full", device="cpu",
+                              cli_params={})
+    finally:
+        from fastpipo import _core
+
+        _core.reset_num_threads()
+    before = {name: collections.Counter() for name in ("fpp@1", "fpp@3")}
+    for prev, cur in zip(calls, calls[1:]):
+        if cur in before:
+            before[cur][prev] += 1
+    assert abs(before["fpp@1"]["ref"] - before["fpp@3"]["ref"]) <= 1, before
+    assert before["fpp@1"]["ref"] + before["fpp@3"]["ref"] == 6, before  # the pair follows the reference in half the repeats

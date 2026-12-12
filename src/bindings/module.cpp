@@ -23,6 +23,7 @@
 #include "fastpipo/algorithms/fusion_nd.hpp"
 #include "fastpipo/algorithms/oks_nms.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
+#include "fastpipo/algorithms/pairwise.hpp"
 #include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tile_fragments.hpp"
@@ -291,14 +292,7 @@ void box_iou_py(Mat<T> a, Mat<T> b, int metric, Mat2<float> out) {
         throw std::invalid_argument("out must have shape (N, M)");
     const Metric mt = metric_from_code(metric);
     nb::gil_scoped_release release;
-    // One geometry over the rows of a followed by the rows of b.
-    std::vector<T> all(4 * (n + m));
-    std::copy(a.data(), a.data() + 4 * n, all.begin());
-    std::copy(b.data(), b.data() + 4 * m, all.begin() + 4 * n);
-    const HbbGeometry<T> g(all.data(), n + m);
-    float* o = out.data();
-    for (std::size_t i = 0; i < n; ++i)
-        for (std::size_t j = 0; j < m; ++j) o[i * m + j] = g.metric_sv(i, n + j, mt);
+    box_iou_matrix<T>(a.data(), n, b.data(), m, mt, out.data());
 }
 
 // Full (N, M) supervision `oriented_box_iou_batch` matrix, float64, into `out`. `same` is the case
@@ -561,6 +555,38 @@ nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
     }
     const std::size_t k = keep.size();
     return nb::make_tuple(wrap(std::move(keep), {k}), wrap(std::move(by), {n}));
+}
+
+// tv_nms on the images of a batch (v0.21): lists of (n_b, 4) boxes and (n_b,) scores; returns the
+// kept indices of each image.
+template <typename T>
+std::vector<nb::ndarray<nb::numpy, std::int64_t>> tv_nms_many_py(std::vector<Mat<T>> boxes,
+                                                                 std::vector<Vec<T>> scores,
+                                                                 double threshold) {
+    const std::size_t count = boxes.size();
+    if (scores.size() != count)
+        throw std::invalid_argument("boxes and scores must have the same number of images");
+    std::vector<const T*> bp(count), sp(count);
+    std::vector<std::size_t> n(count);
+    for (std::size_t b = 0; b < count; ++b) {
+        n[b] = boxes[b].shape(0);
+        if (scores[b].shape(0) != n[b])
+            throw std::invalid_argument("boxes and scores must have the same length");
+        bp[b] = boxes[b].data();
+        sp[b] = scores[b].data();
+    }
+    std::vector<std::vector<std::int64_t>> keep;
+    {
+        nb::gil_scoped_release release;
+        keep = tv_nms_many<T>(bp.data(), sp.data(), n.data(), count, threshold);
+    }
+    std::vector<nb::ndarray<nb::numpy, std::int64_t>> out;
+    out.reserve(count);
+    for (auto& k : keep) {
+        const std::size_t len = k.size();
+        out.push_back(wrap(std::move(k), {len}));
+    }
+    return out;
 }
 
 // A NumPy bool array that owns a byte vector holding 0 or 1.
@@ -1496,6 +1522,8 @@ NB_MODULE(_core, m) {
     m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("threshold"));
+    m.def("tv_nms_many_f32", &tv_nms_many_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
     m.def("tile_fragments", &tile_fragments_py, nb::arg("extents"), nb::arg("window_of_row"),
           nb::arg("windows"), nb::arg("width"), nb::arg("height"));

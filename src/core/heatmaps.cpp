@@ -4,6 +4,8 @@
 #include <cmath>
 #include <vector>
 
+#include "fastpipo/detail/parallel.hpp"
+
 namespace fastpipo {
 namespace {
 
@@ -60,40 +62,49 @@ void heatmap_argmax(const float* maps, std::int64_t nk, std::int64_t h, std::int
                     std::int64_t out_h, std::int64_t out_w, std::int64_t* pos, float* value) {
     const Axis ay = make_axis(h, out_h);
     const Axis ax = make_axis(w, out_w);
-    std::vector<float> wide(static_cast<std::size_t>(h) * static_cast<std::size_t>(out_w));
-    for (std::int64_t k = 0; k < nk; ++k) {
-        const float* map = maps + static_cast<std::size_t>(k) * static_cast<std::size_t>(h * w);
-        for (std::int64_t y = 0; y < h; ++y) {  // width pass
-            const float* row = map + y * w;
-            float* dst = &wide[static_cast<std::size_t>(y * out_w)];
-            for (std::int64_t x = 0; x < out_w; ++x) {
-                const std::int64_t* t = &ax.taps[static_cast<std::size_t>(x) * 4];
-                dst[x] = four_taps(row[t[0]], row[t[1]], row[t[2]], row[t[3]],
-                                   &ax.weights[static_cast<std::size_t>(x) * 4]);
-            }
-        }
-        std::int64_t best_pos = 0;
-        float best = 0.0f;
-        bool first = true;
-        for (std::int64_t y = 0; y < out_h; ++y) {  // height pass fused with the argmax
-            const std::int64_t* t = &ay.taps[static_cast<std::size_t>(y) * 4];
-            const float* w4 = &ay.weights[static_cast<std::size_t>(y) * 4];
-            const float* r0 = &wide[static_cast<std::size_t>(t[0] * out_w)];
-            const float* r1 = &wide[static_cast<std::size_t>(t[1] * out_w)];
-            const float* r2 = &wide[static_cast<std::size_t>(t[2] * out_w)];
-            const float* r3 = &wide[static_cast<std::size_t>(t[3] * out_w)];
-            for (std::int64_t x = 0; x < out_w; ++x) {
-                const float v = four_taps(r0[x], r1[x], r2[x], r3[x], w4);
-                if (first || v > best) {
-                    best = v;
-                    best_pos = y * out_w + x;
-                    first = false;
+    // v0.21: maps are independent; each chunk keeps its own width-pass buffer.
+    const std::size_t px = static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w);
+    const std::size_t maps_per_chunk =
+        std::max<std::size_t>(1, (std::size_t{1} << 18) / std::max<std::size_t>(1, px));
+    detail::parallel_for(
+        static_cast<std::size_t>(nk), maps_per_chunk, [&](std::size_t k_lo, std::size_t k_hi) {
+            std::vector<float> wide(static_cast<std::size_t>(h) * static_cast<std::size_t>(out_w));
+            for (auto k = static_cast<std::int64_t>(k_lo); k < static_cast<std::int64_t>(k_hi);
+                 ++k) {
+                const float* map =
+                    maps + static_cast<std::size_t>(k) * static_cast<std::size_t>(h * w);
+                for (std::int64_t y = 0; y < h; ++y) {  // width pass
+                    const float* row = map + y * w;
+                    float* dst = &wide[static_cast<std::size_t>(y * out_w)];
+                    for (std::int64_t x = 0; x < out_w; ++x) {
+                        const std::int64_t* t = &ax.taps[static_cast<std::size_t>(x) * 4];
+                        dst[x] = four_taps(row[t[0]], row[t[1]], row[t[2]], row[t[3]],
+                                           &ax.weights[static_cast<std::size_t>(x) * 4]);
+                    }
                 }
+                std::int64_t best_pos = 0;
+                float best = 0.0f;
+                bool first = true;
+                for (std::int64_t y = 0; y < out_h; ++y) {  // height pass fused with the argmax
+                    const std::int64_t* t = &ay.taps[static_cast<std::size_t>(y) * 4];
+                    const float* w4 = &ay.weights[static_cast<std::size_t>(y) * 4];
+                    const float* r0 = &wide[static_cast<std::size_t>(t[0] * out_w)];
+                    const float* r1 = &wide[static_cast<std::size_t>(t[1] * out_w)];
+                    const float* r2 = &wide[static_cast<std::size_t>(t[2] * out_w)];
+                    const float* r3 = &wide[static_cast<std::size_t>(t[3] * out_w)];
+                    for (std::int64_t x = 0; x < out_w; ++x) {
+                        const float v = four_taps(r0[x], r1[x], r2[x], r3[x], w4);
+                        if (first || v > best) {
+                            best = v;
+                            best_pos = y * out_w + x;
+                            first = false;
+                        }
+                    }
+                }
+                pos[k] = best_pos;
+                value[k] = best;
             }
-        }
-        pos[k] = best_pos;
-        value[k] = best;
-    }
+        });
 }
 
 }  // namespace fastpipo

@@ -28,6 +28,7 @@ add_library(fastpipo STATIC
   src/core/rtmlib_nms.cpp
   src/core/tile_fragments.cpp
   src/core/parallel.cpp
+  src/core/pairwise.cpp
 )
 add_library(fastpipo::fastpipo ALIAS fastpipo)
 target_include_directories(fastpipo PUBLIC

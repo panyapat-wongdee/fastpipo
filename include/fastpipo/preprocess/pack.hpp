@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "fastpipo/detail/parallel.hpp"
+
 // Runtime dispatch to an AVX2 build of the float loops on x86-64 (GCC, clang and MSVC; see
 // detail/cpu.hpp). The arithmetic is division and subtraction only, which IEEE 754 defines exactly,
 // so the AVX2 and the baseline loop give the same bits. No ifunc is used (it does not exist on
@@ -303,6 +305,14 @@ inline void chunk(const In* sp, std::ptrdiff_t s_col, int n, Out* dp, std::ptrdi
 #pragma warning(pop)
 #endif
 
+// Rows per chunk of the pack loops (v0.21): about 2^20 output values per chunk, so a 640 x 640
+// image stays on one thread.
+inline std::size_t pack_rows(int w, int channels) {
+    const std::size_t per_row = static_cast<std::size_t>(w > 0 ? w : 1) *
+                                static_cast<std::size_t>(channels > 0 ? channels : 1);
+    return std::max<std::size_t>(1, (std::size_t{1} << 20) / per_row);
+}
+
 }  // namespace detail
 
 // Writes the h x w image `src` (any element strides) into the out_h x out_w output `dst` at
@@ -354,34 +364,46 @@ void pack(const In* src, std::ptrdiff_t s_row, std::ptrdiff_t s_col, std::ptrdif
                     quant);
         }
         // Rows outermost, so one source row stays in cache while every output channel reads it.
-        for (int y = 0; y < h; ++y) {
-            const In* srow = src + static_cast<std::ptrdiff_t>(y) * s_row;
-            Out* drow = dst + static_cast<std::ptrdiff_t>(y + off_y) * row_step + off_x * px_step;
-            for (int k = 0; k < C; ++k) {
-                const In* sp = srow + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
-                Out* dp = (p.nchw ? drow + k * plane : drow + k);
-                const Out* t = table[k];
-                for (int x = 0; x < w; ++x)
-                    dp[static_cast<std::ptrdiff_t>(x) * px_step] =
-                        t[sp[static_cast<std::ptrdiff_t>(x) * s_col]];
-            }
-        }
-    } else {
-        float buf[detail::kChunk];
-        for (int y = 0; y < h; ++y) {
-            const In* srow = src + static_cast<std::ptrdiff_t>(y) * s_row;
-            Out* drow = dst + static_cast<std::ptrdiff_t>(y + off_y) * row_step + off_x * px_step;
-            for (int k = 0; k < C; ++k) {
-                const In* sp = srow + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
-                Out* dp = (p.nchw ? drow + k * plane : drow + k);
-                for (int x0 = 0; x0 < w; x0 += detail::kChunk) {
-                    const int n = std::min(detail::kChunk, w - x0);
-                    detail::chunk<In, Out>(sp + static_cast<std::ptrdiff_t>(x0) * s_col, s_col, n,
-                                           dp + static_cast<std::ptrdiff_t>(x0) * px_step, px_step,
-                                           p.divisor[k], p.mean[k], p.stdv[k], quant, buf);
+        // v0.21: rows are independent and run on the pool in chunks of rows.
+        fastpipo::detail::parallel_for(
+            static_cast<std::size_t>(h), detail::pack_rows(w, C),
+            [&](std::size_t y_lo, std::size_t y_hi) {
+                for (int y = static_cast<int>(y_lo); y < static_cast<int>(y_hi); ++y) {
+                    const In* srow = src + static_cast<std::ptrdiff_t>(y) * s_row;
+                    Out* drow =
+                        dst + static_cast<std::ptrdiff_t>(y + off_y) * row_step + off_x * px_step;
+                    for (int k = 0; k < C; ++k) {
+                        const In* sp = srow + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
+                        Out* dp = (p.nchw ? drow + k * plane : drow + k);
+                        const Out* t = table[k];
+                        for (int x = 0; x < w; ++x)
+                            dp[static_cast<std::ptrdiff_t>(x) * px_step] =
+                                t[sp[static_cast<std::ptrdiff_t>(x) * s_col]];
+                    }
                 }
-            }
-        }
+            });
+    } else {
+        fastpipo::detail::parallel_for(
+            static_cast<std::size_t>(h), detail::pack_rows(w, C),
+            [&](std::size_t y_lo, std::size_t y_hi) {
+                float buf[detail::kChunk];
+                for (int y = static_cast<int>(y_lo); y < static_cast<int>(y_hi); ++y) {
+                    const In* srow = src + static_cast<std::ptrdiff_t>(y) * s_row;
+                    Out* drow =
+                        dst + static_cast<std::ptrdiff_t>(y + off_y) * row_step + off_x * px_step;
+                    for (int k = 0; k < C; ++k) {
+                        const In* sp = srow + static_cast<std::ptrdiff_t>(p.src_channel[k]) * s_ch;
+                        Out* dp = (p.nchw ? drow + k * plane : drow + k);
+                        for (int x0 = 0; x0 < w; x0 += detail::kChunk) {
+                            const int n = std::min(detail::kChunk, w - x0);
+                            detail::chunk<In, Out>(
+                                sp + static_cast<std::ptrdiff_t>(x0) * s_col, s_col, n,
+                                dp + static_cast<std::ptrdiff_t>(x0) * px_step, px_step,
+                                p.divisor[k], p.mean[k], p.stdv[k], quant, buf);
+                        }
+                    }
+                }
+            });
     }
 }
 

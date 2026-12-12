@@ -5,6 +5,8 @@
 #include <limits>
 #include <numeric>
 
+#include "fastpipo/detail/parallel.hpp"
+
 namespace fastpipo {
 namespace {
 
@@ -35,6 +37,9 @@ double pairwise_sum(const double* a, std::size_t n) {
 }
 
 constexpr double kSpacing1 = std::numeric_limits<double>::epsilon();  // np.spacing(1)
+// v0.21: the OKS of the head against every queued instance is independent; a queue of at least
+// 2 * kOksChunk instances computes them on the pool, then the queue is filtered in order.
+constexpr std::size_t kOksChunk = 256;
 
 }  // namespace
 
@@ -85,15 +90,22 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
     std::vector<std::int64_t> queue(order, order + n), next;
     const float thr = static_cast<float>(threshold);
     const std::size_t stride = p.k * p.d;
-    std::vector<double> terms(p.k);
+    std::vector<float> value(n);
     while (!queue.empty()) {
         const std::size_t i = static_cast<std::size_t>(queue[0]);
         keep.push_back(queue[0]);
         next.clear();
+        detail::parallel_for(queue.size() - 1, kOksChunk, [&](std::size_t lo, std::size_t hi) {
+            std::vector<double> terms(p.k);
+            for (std::size_t q = lo + 1; q < hi + 1; ++q) {
+                const std::size_t j = static_cast<std::size_t>(queue[q]);
+                value[q] = static_cast<float>(oks_scratch<T>(kpts + i * stride, kpts + j * stride,
+                                                             areas[i], areas[j], p, terms.data()));
+            }
+        });
         for (std::size_t q = 1; q < queue.size(); ++q) {
             const std::size_t j = static_cast<std::size_t>(queue[q]);
-            const float v = static_cast<float>(oks_scratch<T>(kpts + i * stride, kpts + j * stride,
-                                                              areas[i], areas[j], p, terms.data()));
+            const float v = value[q];
             if (v <= thr)
                 next.push_back(queue[q]);
             else if (suppressed_by)
@@ -117,7 +129,6 @@ std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
     for (std::size_t q = 0; q < n; ++q) sc[q] = scores[queue[q]];
     const float sig = static_cast<float>(sigma);
     const std::size_t stride = p.k * p.d;
-    std::vector<double> terms(p.k);
     std::vector<std::size_t> idx;
     std::vector<std::int64_t> next_queue;
     std::vector<double> next_scores, rescored;
@@ -127,14 +138,17 @@ std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
         if (kept_scores) kept_scores->push_back(sc[0]);
         const std::size_t m = queue.size() - 1;
         rescored.resize(m);
-        for (std::size_t q = 0; q < m; ++q) {
-            const std::size_t j = static_cast<std::size_t>(queue[q + 1]);
-            const float ov = static_cast<float>(oks_scratch<T>(
-                kpts + i * stride, kpts + j * stride, areas[i], areas[j], p, terms.data()));
-            const float w = std::exp(-(ov * ov) / sig);
-            rescored[q] = score_f32 ? static_cast<double>(static_cast<float>(sc[q + 1]) * w)
-                                    : sc[q + 1] * static_cast<double>(w);
-        }
+        detail::parallel_for(m, kOksChunk, [&](std::size_t lo, std::size_t hi) {
+            std::vector<double> terms(p.k);
+            for (std::size_t q = lo; q < hi; ++q) {
+                const std::size_t j = static_cast<std::size_t>(queue[q + 1]);
+                const float ov = static_cast<float>(oks_scratch<T>(
+                    kpts + i * stride, kpts + j * stride, areas[i], areas[j], p, terms.data()));
+                const float w = std::exp(-(ov * ov) / sig);
+                rescored[q] = score_f32 ? static_cast<double>(static_cast<float>(sc[q + 1]) * w)
+                                        : sc[q + 1] * static_cast<double>(w);
+            }
+        });
         idx.resize(m);
         std::iota(idx.begin(), idx.end(), std::size_t{0});
         // descending score, NaN first (NumPy sorts NaN last ascending), ties by descending

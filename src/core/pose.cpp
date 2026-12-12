@@ -1,5 +1,6 @@
 #include "fastpipo/decode/pose.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include "fastpipo/detail/cpu.hpp"
+#include "fastpipo/detail/parallel.hpp"
 
 namespace fastpipo {
 namespace {
@@ -389,13 +391,25 @@ void gaussian_avx2(const float* in, float* out, std::size_t maps, std::size_t h,
 
 void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t h, std::size_t w,
                       const double* weights, std::size_t radius) {
+    // v0.21: maps are independent; chunks of maps run on the pool, the CPU dispatch is decided
+    // once before.
 #ifdef FASTPIPO_POSE_AVX2
-    if (detail::cpu_features().avx2) {
-        gaussian_avx2(in, out, maps, h, w, weights, radius);
-        return;
-    }
+    const bool avx2 = detail::cpu_features().avx2;
 #endif
-    gaussian_impl(in, out, maps, h, w, weights, radius);
+    const std::size_t plane = h * w;
+    const std::size_t per_chunk =
+        std::max<std::size_t>(1, (std::size_t{1} << 15) / std::max<std::size_t>(1, plane));
+    detail::parallel_for(maps, per_chunk, [&](std::size_t lo, std::size_t hi) {
+        const float* src = in + lo * plane;
+        float* dst = out + lo * plane;
+#ifdef FASTPIPO_POSE_AVX2
+        if (avx2) {
+            gaussian_avx2(src, dst, hi - lo, h, w, weights, radius);
+            return;
+        }
+#endif
+        gaussian_impl(src, dst, hi - lo, h, w, weights, radius);
+    });
 }
 
 bool row_argmax_finite(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,

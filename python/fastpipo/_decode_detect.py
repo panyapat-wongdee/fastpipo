@@ -304,7 +304,8 @@ def decode_yolo(
     two = np.float32(2)
     offset_scale = np.float32(0 if class_agnostic else max_wh)
 
-    results = []
+    results: list = []
+    pending: list = []  # axis-aligned images waiting for their NMS
     for img in pred:
         anchor, cls, score = _core.scan_channel_major(img, score_threshold, nc, multi_label)
         if class_filter is not None:
@@ -336,18 +337,21 @@ def decode_yolo(
         xyxy = np.empty_like(xywh)
         xyxy[:, :2] = xy - half
         xyxy[:, 2:] = xy + half
-        shifted = xyxy + (cls.astype(np.float32) * offset_scale)[:, None]
-        kept = _core.tv_nms_f32(np.ascontiguousarray(shifted), score, iou_threshold)[0][:max_det]
-        anchor = anchor[kept]
-        results.append(
-            DetectionResult(
+        shifted = np.ascontiguousarray(xyxy + (cls.astype(np.float32) * offset_scale)[:, None])
+        results.append(None)  # filled after the NMS of every image (v0.21: images on the thread pool)
+        pending.append((len(results) - 1, img, xyxy, shifted, score, cls, anchor))
+    if pending:
+        kept_all = _core.tv_nms_many_f32([p[3] for p in pending], [p[4] for p in pending], iou_threshold)
+        for (slot, img, xyxy, _, score, cls, anchor), kept in zip(pending, kept_all):
+            kept = kept[:max_det]
+            anchor = anchor[kept]
+            results[slot] = DetectionResult(
                 boxes=np.ascontiguousarray(xyxy[kept]),
                 scores=np.ascontiguousarray(score[kept]),
                 class_ids=cls[kept],
                 index=anchor,
                 extra=np.ascontiguousarray(img[4 + nc :, anchor].T) if extra_cols else None,
             )
-        )
     return _map_boxes(_split_keypoints(results, keypoint_shape), meta, rotated)
 
 

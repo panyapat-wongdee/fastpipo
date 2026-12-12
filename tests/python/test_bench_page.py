@@ -244,3 +244,16 @@ def test_a_page_written_outside_the_repository_links_data_md_on_github(tmp_path)
     has no relative path to it at all (os.path.relpath raises)."""
     text = page.render_page([], out=tmp_path / "page.md")
     assert "[`DATA.md`](https://github.com/panyapat-wongdee/fastpipo/blob/main/benchmarks/DATA.md)" in text
+
+
+def test_page_shows_one_thread_and_default_thread_rows(tmp_path):
+    bench = {"merge.toy.threads": {"level": "kernel", "cases": [
+        {"name": "n_20000", "check": "equal", "stats": {"sahi_numba": stats(10.0), "fpp_array": stats(4.0)},
+         "fastpipo_threads": {"default": 8}, "stats_default_threads": {"fpp_array": stats(2.0)}},
+    ]}}
+    write_run(tmp_path / "r", benchmarks=bench)
+    text = page.render_page([tmp_path / "r"])
+    assert "| `fpp_array` (1 thread) | 4 (4.4) | 2.5× vs `sahi_numba` |" in text
+    assert "| `fpp_array` (8 threads) | 2 (2.2) | 5.0× vs `sahi_numba` |" in text
+    assert "FastPiPo is single-threaded" not in text
+    assert "1 thread and at its default thread count" in text

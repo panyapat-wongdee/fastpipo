@@ -2,8 +2,9 @@
 
 Ported from ``bench_postprocess.py`` (the spike day 2 and v0.1 benchmarks). Baseline: SAHI 0.14.2 with the numba backend,
 warmed up; the numpy backend and "vs auto" (torchvision on a GPU machine) are separate labeled variants. powerboxes is the
-NMS baseline; torchvision ``batched_nms`` is a different algorithm and only a reference point. FastPiPo and SAHI numba are
-single-threaded. Every FastPiPo result is compared with SAHI before it is timed.
+NMS baseline; torchvision ``batched_nms`` is a different algorithm and only a reference point. SAHI numba is
+single-threaded; FastPiPo is timed at 1 thread and at its default thread count (v0.21). Every FastPiPo result is
+compared with SAHI before it is timed.
 
 Levels: the kernel benchmarks time the grouping step only; the postprocess benchmarks time the whole call SAHI makes
 (``GreedyNMMPostprocess`` / ``NMSPostprocess`` on a list of ``ObjectPrediction``) against FastPiPo's drop-in and its array

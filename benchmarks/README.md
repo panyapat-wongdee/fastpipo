@@ -48,6 +48,12 @@ original scripts: variants of a case are interleaved (the order rotates each rep
 timed call, SAHI's numba backend is warmed up and selected explicitly as the baseline ("vs auto" is a separate labeled number),
 and a reference call slower than 60 s is skipped with a note.
 
+Thread counts (v0.21): every variant of a case is first timed with FastPiPo at 1 thread (`stats`, the rows earlier runs
+have), then every FastPiPo variant again at the run's default thread count (`stats_default_threads`, with
+`fastpipo_threads.default`), which is `fpp.get_num_threads()` when the run starts: `FASTPIPO_NUM_THREADS` or the default
+(physical cores, at most 8). References do not use FastPiPo's threads and are timed once. The page labels each FastPiPo
+row `(1 thread)` or `(N threads)`, and `run.json` records the default and the physical cores available.
+
 Every benchmark also records the machine's conditions at its start and end: the 1-minute load average and, per GPU,
 `nvidia-smi` utilization and the other processes on it (this run excluded). The page prints them under the benchmark's
 heading and marks a benchmark **busy** when the load average exceeded 4, or when another program's process on its GPU

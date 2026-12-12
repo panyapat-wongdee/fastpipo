@@ -185,6 +185,40 @@ def _settle(device: str) -> None:
     time.sleep(SETTLE_SECONDS)
 
 
+def _fastpipo():
+    import fastpipo
+
+    return fastpipo
+
+
+def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
+    """Every variant at 1 FastPiPo thread (``stats``, the rows earlier runs have), then the FastPiPo variants again at
+    the run's default thread count (``stats_default_threads``) when that is above 1 (v0.21). References do not use
+    FastPiPo's threads, so they are timed once."""
+    fpp = _fastpipo()
+    sync = cuda_sync if case.sync_names else None
+
+    def timed(names, threads):
+        fpp.set_num_threads(threads)
+        variants = {n: case.variants[n] for n in names}
+        setups = {n: f for n, f in (case.setups or {}).items() if n in variants} or None
+        samples = interleaved(variants, warmup, repeats, setups=setups,
+                              sync_names=tuple(n for n in case.sync_names if n in variants), sync=sync)
+        return {variant: summarize(s) for variant, s in samples.items()}
+
+    out = {"stats": timed(list(case.variants), 1), "fastpipo_threads": {"default": default_threads}}
+    ours = [n for n in case.variants if page_is_fastpipo(n)]
+    if ours and default_threads > 1:
+        out["stats_default_threads"] = timed(ours, default_threads)
+    return out
+
+
+def page_is_fastpipo(name: str) -> bool:
+    from .page import is_fastpipo
+
+    return is_fastpipo(name)
+
+
 def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[bool, dict]:
     """Run every case of ``bench``. Returns (ok, summary)."""
     ok = True
@@ -210,9 +244,7 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
             gc.collect()
             continue
         if case.variants:  # a case with no variants records only its check (a skipped reference)
-            samples = interleaved(case.variants, warmup, repeats, setups=case.setups or None,
-                                  sync_names=case.sync_names, sync=cuda_sync if case.sync_names else None)
-            entry["stats"] = {variant: summarize(s) for variant, s in samples.items()}
+            entry.update(_time_case(case, warmup, repeats, ctx.threads))
         if case.extra:
             entry["extra"] = case.extra()
         cases_out.append(entry)
@@ -268,6 +300,8 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
         except FileExistsError:  # another run made it between the check and here
             raise SystemExit(f"{out_dir} exists; choose another --out") from None
     inputs.DEVICE = device
+    fpp = _fastpipo()
+    default_threads = fpp.get_num_threads()  # FASTPIPO_NUM_THREADS, an explicit setting, or the default
     code = 0
     ran, skipped, errors, used = [], [], [], []
     started = time.time()
@@ -281,7 +315,8 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
             skipped.append({"name": bench.name, "missing": missing})
             continue
         params = effective_params(bench, mode, cli_params)
-        ctx = Context(params=params, device=device, smoke=(mode == "smoke"), data=inputs.path)
+        ctx = Context(params=params, device=device, smoke=(mode == "smoke"), data=inputs.path,
+                      threads=default_threads)
         print(f"run  {bench.name} ({bench.level}, {mode})")
         try:
             ok, summary = _run_one(bench, ctx, mode, out_dir)
@@ -295,8 +330,11 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
         used.extend(n for n in bench.needs if n not in ("cpu", "gpu") and n not in used)
         if not ok:
             code = 1
+    fpp.set_num_threads(default_threads)  # leave the count as the run found it
     env = env_info()
     env["loadavg_end"] = loadavg()
+    env["fastpipo_threads_default"] = default_threads
+    env["available_physical_cores"] = int(fpp._core.available_physical_cores())
     if previous is None:
         write_json({"mode": mode, "device": device, "cli_params": cli_params, "environment": env,
                     "started": started, "finished": time.time(), "benchmarks": ran, "skipped": skipped,

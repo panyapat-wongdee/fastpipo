@@ -22,8 +22,9 @@ HEADER = """# Benchmark results
 All numbers on this page come from **a single machine** per run (named in each run's header, shared with other users'
 processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
-*postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
-counts of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
+*postprocess* is the whole post-processing call, *end to end* includes model inference. Runs from v0.21 time every FastPiPo
+variant at 1 thread and at its default thread count (each row says which; earlier runs are single-threaded); thread counts
+of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
 whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
 current description from the registry; the table is what this run measured.
 
@@ -64,7 +65,10 @@ def _machine(run: dict) -> list[str]:
         f"- FastPiPo {env.get('fastpipo_version')} (commit {env.get('git_commit')}"
         + (", working tree dirty" if env.get("git_dirty") else "") + f"); mode `{run['mode']}`, device `{run.get('device')}`",
         f"- libraries: {libs}",
-        f"- threads: numba {env.get('numba_threads')}, torch {env.get('torch_threads')}"
+        "- threads: "
+        + (f"FastPiPo 1 and {env['fastpipo_threads_default']} (default; {env.get('available_physical_cores')} physical "
+           "cores available), " if env.get("fastpipo_threads_default") else "")
+        + f"numba {env.get('numba_threads')}, torch {env.get('torch_threads')}"
         + (f"; load average {load[0]:.1f} at the start, {load_end[0]:.1f} at the end" if load and load_end else ""),
     ]
     inputs = run.get("inputs") or []
@@ -128,12 +132,23 @@ def _benchmark_section(data: dict, smoke: bool) -> list[str]:
             lines.append(f"| {case['name']} | {case['check']} | | | |")
             continue
         pairs = _pairs(case)
-        for i, (variant, s) in enumerate(stats.items()):
+        threads = case.get("fastpipo_threads")  # v0.21 runs: FastPiPo rows at 1 thread and at the default
+        more = case.get("stats_default_threads") or {}
+        rows = []
+        for variant, s in stats.items():
+            if threads and is_fastpipo(variant):
+                rows.append((variant, f"`{variant}` (1 thread)", s))
+                if variant in more:
+                    n = threads["default"]
+                    rows.append((variant, f"`{variant}` ({n} thread{'s' if n != 1 else ''})", more[variant]))
+            else:
+                rows.append((variant, f"`{variant}`", s))
+        for i, (variant, label, s) in enumerate(rows):
             refs = pairs.get(variant, [])
             refs = [refs] if isinstance(refs, str) else refs
             ratio = "; ".join(f"{stats[r]['median_ms'] / s['median_ms']:.1f}× vs `{r}`"
                               for r in refs if r in stats and s["median_ms"] > 0)
-            lines.append(f"| {case['name'] if i == 0 else ''} | {case['check'] if i == 0 else ''} | `{variant}` | "
+            lines.append(f"| {case['name'] if i == 0 else ''} | {case['check'] if i == 0 else ''} | {label} | "
                          f"{_fmt(s)} | {ratio} |")
         if case.get("extra"):
             lines.append(f"| | | extra | `{json.dumps(case['extra'], sort_keys=True)[:300]}` | |")

@@ -3,8 +3,9 @@
 All numbers on this page come from **a single machine** per run (named in each run's header, shared with other users'
 processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
-*postprocess* is the whole post-processing call, *end to end* includes model inference. FastPiPo is single-threaded; thread
-counts of the references are in each run header. Inputs and their licenses: [`DATA.md`](../benchmarks/DATA.md). A `†` marks a case
+*postprocess* is the whole post-processing call, *end to end* includes model inference. Runs from v0.21 time every FastPiPo
+variant at 1 thread and at its default thread count (each row says which; earlier runs are single-threaded); thread counts
+of the references are in each run header. Inputs and their licenses: [`DATA.md`](../benchmarks/DATA.md). A `†` marks a case
 whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
 current description from the registry; the table is what this run measured.
 

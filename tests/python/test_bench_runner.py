@@ -571,3 +571,35 @@ def test_update_records_library_versions(reg, tmp_path, monkeypatch):
     runner.run_benchmarks([reg["toy.u1"]], out_dir=out, mode="smoke", device="cpu", cli_params={}, update=True)
     upd = json.loads((out / "run.json").read_text())["updates"][0]
     assert upd["libs"]["numpy"] and upd["python"]
+
+
+def test_fastpipo_variants_are_timed_at_one_thread_and_at_the_default(reg, tmp_path):
+    import fastpipo as fpp
+
+    seen = {"fastpipo": [], "reference": []}
+
+    @benchmark(name="toy.threads", level="kernel", params={"repeats": 2, "warmup": 0})
+    def t(ctx):
+        return [Case("c", {}, {"fastpipo": lambda: seen["fastpipo"].append(fpp.get_num_threads()),
+                               "reference": lambda: seen["reference"].append(fpp.get_num_threads())},
+                     check=lambda: "equal")]
+
+    out = tmp_path / "run"
+    fpp.set_num_threads(3)  # the run's default is the count in force when it starts
+    try:
+        assert runner.run_benchmarks([reg["toy.threads"]], out_dir=out, mode="full", device="cpu", cli_params={}) == 0
+        assert fpp.get_num_threads() == 3  # restored afterwards
+    finally:
+        from fastpipo import _core
+
+        _core.reset_num_threads()
+    case = json.loads((out / "toy.threads.json").read_text())["cases"][0]
+    default = 3
+    assert case["fastpipo_threads"] == {"default": default}
+    assert set(case["stats"]) == {"fastpipo", "reference"}  # the existing keys are the 1-thread rows
+    assert set(case["stats_default_threads"]) == {"fastpipo"}  # references are timed once
+    assert set(seen["reference"]) == {1}
+    assert seen["fastpipo"].count(1) == 2 and seen["fastpipo"].count(default) >= 2
+    env = json.loads((out / "run.json").read_text())["environment"]
+    assert env["fastpipo_threads_default"] == default
+    assert env["available_physical_cores"] >= 1

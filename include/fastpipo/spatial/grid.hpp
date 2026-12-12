@@ -9,6 +9,18 @@
 
 namespace fastpipo {
 
+// Per-thread scratch of UniformGrid::for_each_candidate_shared: every query takes a new key, so
+// stamps left by earlier queries or other grids never match.
+struct GridStamps {
+    std::vector<std::uint64_t> seen;
+    std::uint64_t epoch = 0;
+};
+
+inline GridStamps& thread_grid_stamps() {
+    thread_local GridStamps stamps;
+    return stamps;
+}
+
 // Multi-level uniform grid over HBB boxes (N x 4, xyxy), indexed by position 0..m-1.
 //
 // Level l has cells of size s0 * 4^l on a shared origin. A box is stored at the finest level where
@@ -174,6 +186,41 @@ public:
                     const std::size_t c = static_cast<std::size_t>(cy * lv.cols + cx);
                     visit(lv.items.begin() + lv.start[c], lv.items.begin() + lv.start[c + 1], pi,
                           f);
+                }
+            }
+        }
+    }
+
+    // Thread-safe form of the query above (v0.21): the grid is only read, and duplicates are found
+    // with the calling thread's own stamps (thread_grid_stamps), so several threads may query one
+    // grid at once. Visits the same candidates in the same order.
+    template <typename F>
+    void for_each_candidate_shared(std::size_t p, F&& f) const {
+        if (level_[p] == kIneligible) return;
+        GridStamps& st = thread_grid_stamps();
+        if (st.seen.size() < level_.size()) st.seen.resize(level_.size(), 0);
+        const std::uint64_t key = ++st.epoch;
+        std::uint64_t* seen = st.seen.data();
+        const std::int64_t pi = static_cast<std::int64_t>(p);
+        for (const Level& lv : levels_) {
+            if (lv.items.empty()) continue;
+            std::int32_t tmp[4];
+            const std::int32_t* r = tmp;
+            if (&lv == &levels_[level_[p]])
+                r = &range_[4 * p];
+            else
+                range(p, lv, tmp);
+            for (std::int32_t cy = r[1]; cy <= r[3]; ++cy) {
+                for (std::int32_t cx = r[0]; cx <= r[2]; ++cx) {
+                    const std::size_t c = static_cast<std::size_t>(cy * lv.cols + cx);
+                    const auto last = lv.items.begin() + lv.start[c + 1];
+                    for (auto it = std::upper_bound(lv.items.begin() + lv.start[c], last, pi);
+                         it != last; ++it) {
+                        const std::size_t q = static_cast<std::size_t>(*it);
+                        if (seen[q] == key) continue;
+                        seen[q] = key;
+                        f(q);
+                    }
                 }
             }
         }

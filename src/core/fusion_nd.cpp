@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "fastpipo/spatial/envelope_index.hpp"
+#include "parallel_buckets.hpp"
 
 namespace fastpipo {
 namespace {
@@ -12,6 +13,32 @@ namespace {
 constexpr std::size_t kIndexMinBucket = 64;
 
 // np.max of a float64 list: NaN propagates.
+// v0.21: runs (class buckets) of a call run several at once from kParallelTotal items; the
+// clustering of one run stays serial.
+constexpr std::size_t kParallelTotal = 12000;
+
+// The parts of the runs in output order; a part's replay_cluster counts its own clusters.
+EbFusionNd join_parts(const std::vector<EbFusionNd>& parts) {
+    EbFusionNd out;
+    out.indptr.push_back(0);
+    for (const EbFusionNd& part : parts) {
+        const auto base = static_cast<std::int64_t>(out.indices.size());
+        const auto clusters = static_cast<std::int64_t>(out.class_ids.size());
+        out.boxes.insert(out.boxes.end(), part.boxes.begin(), part.boxes.end());
+        out.scores.insert(out.scores.end(), part.scores.begin(), part.scores.end());
+        out.weights.insert(out.weights.end(), part.weights.begin(), part.weights.end());
+        out.joined.insert(out.joined.end(), part.joined.begin(), part.joined.end());
+        for (const std::int64_t c : part.replay_cluster) out.replay_cluster.push_back(clusters + c);
+        out.replay_size.insert(out.replay_size.end(), part.replay_size.begin(),
+                               part.replay_size.end());
+        out.class_ids.insert(out.class_ids.end(), part.class_ids.begin(), part.class_ids.end());
+        out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
+        for (std::size_t r = 1; r < part.indptr.size(); ++r)
+            out.indptr.push_back(base + part.indptr[r]);
+    }
+    return out;
+}
+
 inline double max_nan(double a, double b) {
     if (std::isnan(a) || std::isnan(b)) return std::numeric_limits<double>::quiet_NaN();
     return a > b ? a : b;
@@ -79,164 +106,171 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
                       const std::int64_t* class_ids, const std::int64_t* order, std::size_t n,
                       double thr, bool conf_max, bool f32_division, PairSearch search,
                       bool float32_labels) {
-    EbFusionNd out;
-    out.indptr.push_back(0);
-    std::size_t start = 0;
-    std::vector<Row1> rows;
-    // members of a cluster as a linked list through `next` (no allocation per cluster)
-    std::vector<std::int64_t> head, tail, count, next(n, -1);
-    std::vector<Acc<1>> accs;
-    while (start < n) {
-        std::size_t end = start + 1;
-        const std::int64_t cls = class_ids[order[start]];
-        while (end < n && class_ids[order[end]] == cls) ++end;
-        const std::size_t m = end - start;
-        const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
-
-        // The index works on [x1, 0, x2, 1] boxes: a segment pair has IoU > 0 iff the intervals
-        // overlap.
-        bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
-                                        (search == PairSearch::Auto && m >= kIndexMinBucket));
-        std::vector<double> local;
-        if (use_index) {
-            local.resize(4 * m);
-            for (std::size_t k = 0; k < m; ++k) {
-                const double* b = boxes + 2 * static_cast<std::size_t>(order[start + k]);
-                if (!(b[1] > b[0]))
-                    use_index = false;  // zero or negative length: NaN IoUs are possible
-                local[4 * k] = b[0];
-                local[4 * k + 1] = 0.0;
-                local[4 * k + 2] = b[1];
-                local[4 * k + 3] = 1.0;
-            }
+    // `next` is indexed by input index, which a single run owns; everything else is per run.
+    std::vector<std::int64_t> next(n, -1);
+    std::vector<std::size_t> run_start{0}, sizes;
+    for (std::size_t k = 1; k <= n; ++k)
+        if (k == n || class_ids[order[k]] != class_ids[order[k - 1]]) {
+            sizes.push_back(k - run_start.back());
+            run_start.push_back(k);
         }
-        EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
-        bool brute = !use_index;
+    if (n == 0) sizes.clear();
+    std::vector<EbFusionNd> parts;
+    detail::for_each_bucket(
+        sizes, kParallelTotal, [&](std::size_t count_runs) { parts.resize(count_runs); },
+        [&](std::size_t run) {
+            EbFusionNd& out = parts[run];
+            out.indptr.push_back(0);
+            std::vector<Row1> rows;
+            std::vector<std::int64_t> head, tail, count;
+            std::vector<Acc<1>> accs;
+            const std::size_t start = run_start[run], end = run_start[run + 1];
+            const std::int64_t cls = class_ids[order[start]];
+            const std::size_t m = end - start;
+            const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 
-        rows.clear();
-        head.clear();
-        tail.clear();
-        count.clear();
-        accs.clear();
+            // The index works on [x1, 0, x2, 1] boxes: a segment pair has IoU > 0 iff the intervals
+            // overlap.
+            bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
+                                            (search == PairSearch::Auto && m >= kIndexMinBucket));
+            std::vector<double> local;
+            if (use_index) {
+                local.resize(4 * m);
+                for (std::size_t k = 0; k < m; ++k) {
+                    const double* b = boxes + 2 * static_cast<std::size_t>(order[start + k]);
+                    if (!(b[1] > b[0]))
+                        use_index = false;  // zero or negative length: NaN IoUs are possible
+                    local[4 * k] = b[0];
+                    local[4 * k + 1] = 0.0;
+                    local[4 * k + 2] = b[1];
+                    local[4 * k + 3] = 1.0;
+                }
+            }
+            EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
+            bool brute = !use_index;
 
-        auto acc_add = [&](Acc<1>& a, std::int64_t b) {
-            const double score = scores[b];
-            const double* bx = boxes + 2 * static_cast<std::size_t>(b);
-            for (int k = 0; k < 2; ++k)
-                a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
-            a.conf += score;
-            a.best = max_nan(a.best, score);
-            a.w += weights[b];
-        };
-        auto joined_row = [&](const Acc<1>& a, std::size_t size, Row1& row) {
-            row.score = static_cast<double>(
-                static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
-            row.weight = static_cast<double>(static_cast<float>(a.w));
-            for (int k = 0; k < 2; ++k)
-                row.x[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
-            row.joined = true;
-            row.label_ok = label_ok_after_join;
-        };
+            rows.clear();
+            head.clear();
+            tail.clear();
+            count.clear();
+            accs.clear();
 
-        for (std::size_t v = start; v < end; ++v) {
-            const std::int64_t bi = order[v];
-            const double* box = boxes + 2 * static_cast<std::size_t>(bi);
-            std::int64_t join = -1;
-            if (!rows.empty()) {
-                if (brute) {
-                    // argmax of the IoU column: the first maximum wins, a NaN wins at its first
-                    // index
-                    double best_v = -std::numeric_limits<double>::infinity();
-                    std::int64_t best = 0;
-                    bool nan_hit = false;
-                    for (std::size_t c = 0; c < rows.size(); ++c) {
-                        const double val = rows[c].label_ok ? iou_1d(rows[c].x, box) : -1.0;
-                        if (std::isnan(val)) {
-                            best = static_cast<std::int64_t>(c);
-                            nan_hit = true;
-                            break;
+            auto acc_add = [&](Acc<1>& a, std::int64_t b) {
+                const double score = scores[b];
+                const double* bx = boxes + 2 * static_cast<std::size_t>(b);
+                for (int k = 0; k < 2; ++k)
+                    a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
+                a.conf += score;
+                a.best = max_nan(a.best, score);
+                a.w += weights[b];
+            };
+            auto joined_row = [&](const Acc<1>& a, std::size_t size, Row1& row) {
+                row.score = static_cast<double>(
+                    static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
+                row.weight = static_cast<double>(static_cast<float>(a.w));
+                for (int k = 0; k < 2; ++k)
+                    row.x[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
+                row.joined = true;
+                row.label_ok = label_ok_after_join;
+            };
+
+            for (std::size_t v = start; v < end; ++v) {
+                const std::int64_t bi = order[v];
+                const double* box = boxes + 2 * static_cast<std::size_t>(bi);
+                std::int64_t join = -1;
+                if (!rows.empty()) {
+                    if (brute) {
+                        // argmax of the IoU column: the first maximum wins, a NaN wins at its first
+                        // index
+                        double best_v = -std::numeric_limits<double>::infinity();
+                        std::int64_t best = 0;
+                        bool nan_hit = false;
+                        for (std::size_t c = 0; c < rows.size(); ++c) {
+                            const double val = rows[c].label_ok ? iou_1d(rows[c].x, box) : -1.0;
+                            if (std::isnan(val)) {
+                                best = static_cast<std::int64_t>(c);
+                                nan_hit = true;
+                                break;
+                            }
+                            if (val > best_v) {
+                                best_v = val;
+                                best = static_cast<std::int64_t>(c);
+                            }
                         }
-                        if (val > best_v) {
-                            best_v = val;
-                            best = static_cast<std::int64_t>(c);
+                        if (nan_hit || !(best_v <= thr)) join = best;
+                    } else {
+                        double best_v = -std::numeric_limits<double>::infinity();
+                        std::int64_t best = -1;
+                        const double q[4] = {box[0], 0.0, box[1], 1.0};
+                        index.for_each_candidate(q, [&](std::size_t c) {
+                            const double val = rows[c].label_ok ? iou_1d(rows[c].x, box) : -1.0;
+                            if (val > best_v ||
+                                (val == best_v && static_cast<std::int64_t>(c) < best)) {
+                                best_v = val;
+                                best = static_cast<std::int64_t>(c);
+                            }
+                        });
+                        if (best >= 0 && best_v > thr) join = best;
+                    }
+                }
+                if (join >= 0) {
+                    const std::size_t c = static_cast<std::size_t>(join);
+                    next[static_cast<std::size_t>(tail[c])] = bi;
+                    tail[c] = bi;
+                    ++count[c];
+                    acc_add(accs[c], bi);
+                    joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
+                    {
+                        bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) ||
+                                   !std::isfinite(rows[c].score) || !std::isfinite(rows[c].weight);
+                        for (int k = 0; k < 2; ++k)
+                            odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) ||
+                                  !std::isfinite(rows[c].x[k]);
+                        if (odd) {
+                            out.replay_cluster.push_back(static_cast<std::int64_t>(c));
+                            out.replay_size.push_back(count[c]);
                         }
                     }
-                    if (nan_hit || !(best_v <= thr)) join = best;
+                    if (!brute) {
+                        if (!(std::isfinite(rows[c].x[0]) && std::isfinite(rows[c].x[1]) &&
+                              rows[c].x[0] <= rows[c].x[1]))
+                            brute = true;  // NaN, inf or an inverted fused row: the plain scan
+                        else {
+                            const double e[4] = {rows[c].x[0], 0.0, rows[c].x[1], 1.0};
+                            index.grow(c, e);
+                        }
+                    }
                 } else {
-                    double best_v = -std::numeric_limits<double>::infinity();
-                    std::int64_t best = -1;
-                    const double q[4] = {box[0], 0.0, box[1], 1.0};
-                    index.for_each_candidate(q, [&](std::size_t c) {
-                        const double val = rows[c].label_ok ? iou_1d(rows[c].x, box) : -1.0;
-                        if (val > best_v ||
-                            (val == best_v && static_cast<std::int64_t>(c) < best)) {
-                            best_v = val;
-                            best = static_cast<std::int64_t>(c);
-                        }
-                    });
-                    if (best >= 0 && best_v > thr) join = best;
-                }
-            }
-            if (join >= 0) {
-                const std::size_t c = static_cast<std::size_t>(join);
-                next[static_cast<std::size_t>(tail[c])] = bi;
-                tail[c] = bi;
-                ++count[c];
-                acc_add(accs[c], bi);
-                joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
-                {
-                    bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) ||
-                               !std::isfinite(rows[c].score) || !std::isfinite(rows[c].weight);
-                    for (int k = 0; k < 2; ++k)
-                        odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) ||
-                              !std::isfinite(rows[c].x[k]);
-                    if (odd) {
-                        out.replay_cluster.push_back(
-                            static_cast<std::int64_t>(out.class_ids.size() + c));
-                        out.replay_size.push_back(count[c]);
+                    Row1 row;
+                    row.x[0] = box[0];
+                    row.x[1] = box[1];
+                    row.score = scores[bi];
+                    row.weight = weights[bi];
+                    rows.push_back(row);
+                    head.push_back(bi);
+                    tail.push_back(bi);
+                    count.push_back(1);
+                    accs.emplace_back();
+                    acc_add(accs.back(), bi);
+                    if (!brute) {
+                        const double e[4] = {box[0], 0.0, box[1], 1.0};
+                        index.insert(rows.size() - 1, e);
                     }
                 }
-                if (!brute) {
-                    if (!(std::isfinite(rows[c].x[0]) && std::isfinite(rows[c].x[1]) &&
-                          rows[c].x[0] <= rows[c].x[1]))
-                        brute = true;  // NaN, inf or an inverted fused row: the plain scan
-                    else {
-                        const double e[4] = {rows[c].x[0], 0.0, rows[c].x[1], 1.0};
-                        index.grow(c, e);
-                    }
-                }
-            } else {
-                Row1 row;
-                row.x[0] = box[0];
-                row.x[1] = box[1];
-                row.score = scores[bi];
-                row.weight = weights[bi];
-                rows.push_back(row);
-                head.push_back(bi);
-                tail.push_back(bi);
-                count.push_back(1);
-                accs.emplace_back();
-                acc_add(accs.back(), bi);
-                if (!brute) {
-                    const double e[4] = {box[0], 0.0, box[1], 1.0};
-                    index.insert(rows.size() - 1, e);
-                }
             }
-        }
 
-        for (std::size_t c = 0; c < rows.size(); ++c) {
-            out.boxes.insert(out.boxes.end(), rows[c].x, rows[c].x + 2);
-            out.scores.push_back(rows[c].score);
-            out.weights.push_back(rows[c].weight);
-            out.joined.push_back(rows[c].joined ? 1 : 0);
-            out.class_ids.push_back(cls);
-            for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)])
-                out.indices.push_back(i);
-            out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-        }
-        start = end;
-    }
-    return out;
+            for (std::size_t c = 0; c < rows.size(); ++c) {
+                out.boxes.insert(out.boxes.end(), rows[c].x, rows[c].x + 2);
+                out.scores.push_back(rows[c].score);
+                out.weights.push_back(rows[c].weight);
+                out.joined.push_back(rows[c].joined ? 1 : 0);
+                out.class_ids.push_back(cls);
+                for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)])
+                    out.indices.push_back(i);
+                out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
+            }
+        });
+    return join_parts(parts);
 }
 
 // ---- 3D
@@ -302,144 +336,152 @@ inline void xy_envelope(const double* b, double* e) {
 EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int64_t* class_ids,
                       const std::int64_t* order, std::size_t n, double thr, bool conf_max,
                       bool f32_division, PairSearch search, bool float32_labels) {
-    EbFusionNd out;
-    out.indptr.push_back(0);
-    std::size_t start = 0;
-    std::vector<Row3> rows;
-    std::vector<std::int64_t> head, tail, count, next(n, -1);
-    std::vector<Acc<3>> accs;
-    while (start < n) {
-        std::size_t end = start + 1;
-        const std::int64_t cls = class_ids[order[start]];
-        while (end < n && class_ids[order[end]] == cls) ++end;
-        const std::size_t m = end - start;
-        const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
-
-        bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
-                                        (search == PairSearch::Auto && m >= kIndexMinBucket));
-        std::vector<double> local;
-        if (use_index) {
-            local.resize(4 * m);
-            for (std::size_t k = 0; k < m; ++k) {
-                const double* b = boxes + 6 * static_cast<std::size_t>(order[start + k]);
-                if (!(b[3] > b[0] && b[4] > b[1])) use_index = false;  // no positive x-y extent
-                xy_envelope(b, &local[4 * k]);
-            }
+    // `next` is indexed by input index, which a single run owns; everything else is per run.
+    std::vector<std::int64_t> next(n, -1);
+    std::vector<std::size_t> run_start{0}, sizes;
+    for (std::size_t k = 1; k <= n; ++k)
+        if (k == n || class_ids[order[k]] != class_ids[order[k - 1]]) {
+            sizes.push_back(k - run_start.back());
+            run_start.push_back(k);
         }
-        EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
-        bool brute = !use_index;
+    if (n == 0) sizes.clear();
+    std::vector<EbFusionNd> parts;
+    detail::for_each_bucket(
+        sizes, kParallelTotal, [&](std::size_t count_runs) { parts.resize(count_runs); },
+        [&](std::size_t run) {
+            EbFusionNd& out = parts[run];
+            out.indptr.push_back(0);
+            std::vector<Row3> rows;
+            std::vector<std::int64_t> head, tail, count;
+            std::vector<Acc<3>> accs;
+            const std::size_t start = run_start[run], end = run_start[run + 1];
+            const std::int64_t cls = class_ids[order[start]];
+            const std::size_t m = end - start;
+            const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 
-        rows.clear();
-        head.clear();
-        tail.clear();
-        count.clear();
-        accs.clear();
-
-        auto acc_add = [&](Acc<3>& a, std::int64_t b) {
-            const double score = scores[b];
-            const double* bx = boxes + 6 * static_cast<std::size_t>(b);
-            for (int k = 0; k < 6; ++k)
-                a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
-            a.conf += score;
-            a.best = max_nan(a.best, score);
-        };
-        auto joined_row = [&](const Acc<3>& a, std::size_t size, Row3& row) {
-            row.score = static_cast<double>(
-                static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
-            for (int k = 0; k < 6; ++k)
-                row.x[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
-            row.joined = true;
-            row.label_ok = label_ok_after_join;
-        };
-
-        for (std::size_t v = start; v < end; ++v) {
-            const std::int64_t bi = order[v];
-            const double* box = boxes + 6 * static_cast<std::size_t>(bi);
-            std::int64_t join = -1;
-            double best_v = thr;
-            if (brute) {
-                for (std::size_t c = 0; c < rows.size(); ++c) {
-                    if (!rows[c].label_ok) continue;
-                    const double val = iou_3d(rows[c].x, box, rows[c].joined);
-                    if (val > best_v) {  // strictly greater: a NaN never wins
-                        best_v = val;
-                        join = static_cast<std::int64_t>(c);
-                    }
+            bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
+                                            (search == PairSearch::Auto && m >= kIndexMinBucket));
+            std::vector<double> local;
+            if (use_index) {
+                local.resize(4 * m);
+                for (std::size_t k = 0; k < m; ++k) {
+                    const double* b = boxes + 6 * static_cast<std::size_t>(order[start + k]);
+                    if (!(b[3] > b[0] && b[4] > b[1])) use_index = false;  // no positive x-y extent
+                    xy_envelope(b, &local[4 * k]);
                 }
-            } else {
-                double q[4];
-                xy_envelope(box, q);
-                index.for_each_candidate(q, [&](std::size_t c) {
-                    if (!rows[c].label_ok) return;
-                    const double val = iou_3d(rows[c].x, box, rows[c].joined);
-                    if (val > best_v ||
-                        (val == best_v && join >= 0 && static_cast<std::int64_t>(c) < join)) {
-                        best_v = val;
-                        join = static_cast<std::int64_t>(c);
-                    }
-                });
             }
-            if (join >= 0) {
-                const std::size_t c = static_cast<std::size_t>(join);
-                next[static_cast<std::size_t>(tail[c])] = bi;
-                tail[c] = bi;
-                ++count[c];
-                acc_add(accs[c], bi);
-                joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
-                {
-                    bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) ||
-                               !std::isfinite(rows[c].score);
-                    for (int k = 0; k < 6; ++k)
-                        odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) ||
-                              !std::isfinite(rows[c].x[k]);
-                    if (odd) {
-                        out.replay_cluster.push_back(
-                            static_cast<std::int64_t>(out.class_ids.size() + c));
-                        out.replay_size.push_back(count[c]);
+            EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
+            bool brute = !use_index;
+
+            rows.clear();
+            head.clear();
+            tail.clear();
+            count.clear();
+            accs.clear();
+
+            auto acc_add = [&](Acc<3>& a, std::int64_t b) {
+                const double score = scores[b];
+                const double* bx = boxes + 6 * static_cast<std::size_t>(b);
+                for (int k = 0; k < 6; ++k)
+                    a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
+                a.conf += score;
+                a.best = max_nan(a.best, score);
+            };
+            auto joined_row = [&](const Acc<3>& a, std::size_t size, Row3& row) {
+                row.score = static_cast<double>(
+                    static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
+                for (int k = 0; k < 6; ++k)
+                    row.x[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
+                row.joined = true;
+                row.label_ok = label_ok_after_join;
+            };
+
+            for (std::size_t v = start; v < end; ++v) {
+                const std::int64_t bi = order[v];
+                const double* box = boxes + 6 * static_cast<std::size_t>(bi);
+                std::int64_t join = -1;
+                double best_v = thr;
+                if (brute) {
+                    for (std::size_t c = 0; c < rows.size(); ++c) {
+                        if (!rows[c].label_ok) continue;
+                        const double val = iou_3d(rows[c].x, box, rows[c].joined);
+                        if (val > best_v) {  // strictly greater: a NaN never wins
+                            best_v = val;
+                            join = static_cast<std::int64_t>(c);
+                        }
                     }
+                } else {
+                    double q[4];
+                    xy_envelope(box, q);
+                    index.for_each_candidate(q, [&](std::size_t c) {
+                        if (!rows[c].label_ok) return;
+                        const double val = iou_3d(rows[c].x, box, rows[c].joined);
+                        if (val > best_v ||
+                            (val == best_v && join >= 0 && static_cast<std::int64_t>(c) < join)) {
+                            best_v = val;
+                            join = static_cast<std::int64_t>(c);
+                        }
+                    });
                 }
-                if (!brute) {
-                    bool finite = true;
-                    for (int k = 0; k < 6; ++k) finite = finite && std::isfinite(rows[c].x[k]);
-                    if (!finite) {
-                        brute = true;  // NaN or inf in a fused row: the plain scan
-                    } else {
+                if (join >= 0) {
+                    const std::size_t c = static_cast<std::size_t>(join);
+                    next[static_cast<std::size_t>(tail[c])] = bi;
+                    tail[c] = bi;
+                    ++count[c];
+                    acc_add(accs[c], bi);
+                    joined_row(accs[c], static_cast<std::size_t>(count[c]), rows[c]);
+                    {
+                        bool odd = accs[c].conf == 0.0 || !std::isfinite(accs[c].conf) ||
+                                   !std::isfinite(rows[c].score);
+                        for (int k = 0; k < 6; ++k)
+                            odd = odd || !std::isfinite(static_cast<double>(accs[c].c[k])) ||
+                                  !std::isfinite(rows[c].x[k]);
+                        if (odd) {
+                            out.replay_cluster.push_back(static_cast<std::int64_t>(c));
+                            out.replay_size.push_back(count[c]);
+                        }
+                    }
+                    if (!brute) {
+                        bool finite = true;
+                        for (int k = 0; k < 6; ++k) finite = finite && std::isfinite(rows[c].x[k]);
+                        if (!finite) {
+                            brute = true;  // NaN or inf in a fused row: the plain scan
+                        } else {
+                            double e[4];
+                            xy_envelope(rows[c].x, e);
+                            index.grow(c, e);
+                        }
+                    }
+                } else {
+                    Row3 row;
+                    std::copy(box, box + 6, row.x);
+                    row.score = scores[bi];
+                    rows.push_back(row);
+                    head.push_back(bi);
+                    tail.push_back(bi);
+                    count.push_back(1);
+                    accs.emplace_back();
+                    acc_add(accs.back(), bi);
+                    if (!brute) {
                         double e[4];
-                        xy_envelope(rows[c].x, e);
-                        index.grow(c, e);
+                        xy_envelope(box, e);
+                        index.insert(rows.size() - 1, e);
                     }
                 }
-            } else {
-                Row3 row;
-                std::copy(box, box + 6, row.x);
-                row.score = scores[bi];
-                rows.push_back(row);
-                head.push_back(bi);
-                tail.push_back(bi);
-                count.push_back(1);
-                accs.emplace_back();
-                acc_add(accs.back(), bi);
-                if (!brute) {
-                    double e[4];
-                    xy_envelope(box, e);
-                    index.insert(rows.size() - 1, e);
-                }
             }
-        }
 
-        for (std::size_t c = 0; c < rows.size(); ++c) {
-            out.boxes.insert(out.boxes.end(), rows[c].x, rows[c].x + 6);
-            out.scores.push_back(rows[c].score);
-            out.weights.push_back(0.0);
-            out.joined.push_back(rows[c].joined ? 1 : 0);
-            out.class_ids.push_back(cls);
-            for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)])
-                out.indices.push_back(i);
-            out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-        }
-        start = end;
-    }
-    return out;
+            for (std::size_t c = 0; c < rows.size(); ++c) {
+                out.boxes.insert(out.boxes.end(), rows[c].x, rows[c].x + 6);
+                out.scores.push_back(rows[c].score);
+                out.weights.push_back(0.0);
+                out.joined.push_back(rows[c].joined ? 1 : 0);
+                out.class_ids.push_back(cls);
+                for (std::int64_t i = head[c]; i >= 0; i = next[static_cast<std::size_t>(i)])
+                    out.indices.push_back(i);
+                out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
+            }
+        });
+    return join_parts(parts);
 }
 
 }  // namespace fastpipo

@@ -8,11 +8,15 @@
 #include "checks.hpp"
 #include "fastpipo/spatial/envelope_index.hpp"
 #include "fastpipo/spatial/grid.hpp"
+#include "parallel_buckets.hpp"
 
 namespace fastpipo {
 namespace {
 
 constexpr std::size_t kIndexMinBucket = 64;
+// v0.21: class buckets run several at once from kParallelTotal boxes per call. The clustering of
+// one bucket stays serial: every box is compared with the clusters the earlier boxes formed.
+constexpr std::size_t kParallelTotal = 12000;
 
 // supervision `_box_overlap_float64` for one pair (fused box first): float64, areas unclamped,
 // 0 where the denominator is not positive.
@@ -47,114 +51,136 @@ SvFusion sv_wbf(const double* boxes, const double* scores, const std::int64_t* c
                 std::size_t n, Metric metric, double thr, PairSearch search) {
     detail::require_in_range(thr, 0.0, 1.0, "threshold");
     detail::require_finite(scores, n, "scores");
-    SvFusion out;
-    out.indptr.push_back(0);
     const detail::Buckets bk = detail::make_buckets(class_ids, n);
-    std::vector<std::int64_t> order;
-    std::vector<std::int64_t> cluster_of;
-    std::vector<Cluster> clusters;
-    for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
-        const std::size_t m = bk.start[b + 1] - bk.start[b];
-        if (m == 0) continue;
-        // argsort(-scores, kind="stable"): descending score, input order on ties.
-        order.assign(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
-                     bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
-        std::stable_sort(order.begin(), order.end(),
-                         [&](std::int64_t x, std::int64_t y) { return scores[x] > scores[y]; });
+    std::vector<std::size_t> sizes;
+    for (std::size_t b = 0; b + 1 < bk.start.size(); ++b)
+        sizes.push_back(bk.start[b + 1] - bk.start[b]);
+    std::vector<SvFusion> parts;
+    detail::for_each_bucket(
+        sizes, kParallelTotal, [&](std::size_t count) { parts.resize(count); },
+        [&](std::size_t b) {
+            SvFusion& out = parts[b];
+            out.indptr.push_back(0);
+            std::vector<std::int64_t> order;
+            std::vector<std::int64_t> cluster_of;
+            std::vector<Cluster> clusters;
+            const std::size_t m = bk.start[b + 1] - bk.start[b];
+            if (m == 0) return;
+            // argsort(-scores, kind="stable"): descending score, input order on ties.
+            order.assign(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
+                         bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
+            std::stable_sort(order.begin(), order.end(),
+                             [&](std::int64_t x, std::int64_t y) { return scores[x] > scores[y]; });
 
-        const bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
-                                              (search == PairSearch::Auto && m >= kIndexMinBucket));
-        std::vector<double> local;
-        if (use_index) {
-            local.resize(4 * m);
-            for (std::size_t k = 0; k < m; ++k)
-                for (std::size_t c = 0; c < 4; ++c)
-                    local[4 * k + c] =
-                        boxes[4 * static_cast<std::size_t>(bk.idx[bk.start[b] + k]) + c];
-        }
-        EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
-
-        clusters.clear();
-        cluster_of.assign(m, 0);
-        for (std::size_t v = 0; v < m; ++v) {
-            const std::size_t bi = static_cast<std::size_t>(order[v]);
-            const double* box = boxes + 4 * bi;
-            const double score = scores[bi];
-
-            std::int64_t best = -1;
-            double best_v = -std::numeric_limits<double>::infinity();
+            const bool use_index =
+                thr >= 0.0 && (search == PairSearch::Grid ||
+                               (search == PairSearch::Auto && m >= kIndexMinBucket));
+            std::vector<double> local;
             if (use_index) {
-                index.for_each_candidate(box, [&](std::size_t c) {
-                    const double o = sv_overlap(clusters[c].fused, box, metric);
-                    if (o > best_v || (o == best_v && static_cast<std::int64_t>(c) < best)) {
-                        best_v = o;
-                        best = static_cast<std::int64_t>(c);
-                    }
-                });
-            } else {
-                for (std::size_t c = 0; c < clusters.size(); ++c) {
-                    const double o = sv_overlap(clusters[c].fused, box, metric);
-                    if (o > best_v) {
-                        best_v = o;
-                        best = static_cast<std::int64_t>(c);
+                local.resize(4 * m);
+                for (std::size_t k = 0; k < m; ++k)
+                    for (std::size_t c = 0; c < 4; ++c)
+                        local[4 * k + c] =
+                            boxes[4 * static_cast<std::size_t>(bk.idx[bk.start[b] + k]) + c];
+            }
+            EnvelopeIndex<double> index(use_index ? local.data() : nullptr, use_index ? m : 0);
+
+            clusters.clear();
+            cluster_of.assign(m, 0);
+            for (std::size_t v = 0; v < m; ++v) {
+                const std::size_t bi = static_cast<std::size_t>(order[v]);
+                const double* box = boxes + 4 * bi;
+                const double score = scores[bi];
+
+                std::int64_t best = -1;
+                double best_v = -std::numeric_limits<double>::infinity();
+                if (use_index) {
+                    index.for_each_candidate(box, [&](std::size_t c) {
+                        const double o = sv_overlap(clusters[c].fused, box, metric);
+                        if (o > best_v || (o == best_v && static_cast<std::int64_t>(c) < best)) {
+                            best_v = o;
+                            best = static_cast<std::int64_t>(c);
+                        }
+                    });
+                } else {
+                    for (std::size_t c = 0; c < clusters.size(); ++c) {
+                        const double o = sv_overlap(clusters[c].fused, box, metric);
+                        if (o > best_v) {
+                            best_v = o;
+                            best = static_cast<std::int64_t>(c);
+                        }
                     }
                 }
+                std::size_t c;
+                const bool join = best >= 0 && best_v > thr;
+                if (join) {
+                    c = static_cast<std::size_t>(best);
+                } else {
+                    c = clusters.size();
+                    clusters.emplace_back();
+                    Cluster& nc = clusters.back();
+                    for (int k = 0; k < 4; ++k) nc.fused[k] = nc.origin[k] = box[k];
+                    int e = 0;
+                    std::frexp(score, &e);
+                    nc.exponent = e;
+                    if (use_index) index.insert(c, box);
+                }
+                Cluster& cl = clusters[c];
+                cluster_of[v] = static_cast<std::int64_t>(c);
+                const double weight = std::ldexp(score, -cl.exponent);
+                cl.weight_sum += weight;
+                cl.size += 1;
+                double offset[4];
+                for (int k = 0; k < 4; ++k) {
+                    offset[k] = box[k] - cl.origin[k];
+                    cl.weighted_offsets[k] += weight * offset[k];
+                    cl.offsets[k] += offset[k];
+                }
+                if (cl.size == 1) continue;
+                for (int k = 0; k < 4; ++k) {
+                    const double mean = cl.weight_sum > 0.0
+                                            ? cl.weighted_offsets[k] / cl.weight_sum
+                                            : cl.offsets[k] / static_cast<double>(cl.size);
+                    cl.fused[k] = cl.origin[k] + mean;
+                }
+                if (use_index) index.grow(c, cl.fused);
             }
-            std::size_t c;
-            const bool join = best >= 0 && best_v > thr;
-            if (join) {
-                c = static_cast<std::size_t>(best);
-            } else {
-                c = clusters.size();
-                clusters.emplace_back();
-                Cluster& nc = clusters.back();
-                for (int k = 0; k < 4; ++k) nc.fused[k] = nc.origin[k] = box[k];
-                int e = 0;
-                std::frexp(score, &e);
-                nc.exponent = e;
-                if (use_index) index.insert(c, box);
-            }
-            Cluster& cl = clusters[c];
-            cluster_of[v] = static_cast<std::int64_t>(c);
-            const double weight = std::ldexp(score, -cl.exponent);
-            cl.weight_sum += weight;
-            cl.size += 1;
-            double offset[4];
-            for (int k = 0; k < 4; ++k) {
-                offset[k] = box[k] - cl.origin[k];
-                cl.weighted_offsets[k] += weight * offset[k];
-                cl.offsets[k] += offset[k];
-            }
-            if (cl.size == 1) continue;
-            for (int k = 0; k < 4; ++k) {
-                const double mean = cl.weight_sum > 0.0
-                                        ? cl.weighted_offsets[k] / cl.weight_sum
-                                        : cl.offsets[k] / static_cast<double>(cl.size);
-                cl.fused[k] = cl.origin[k] + mean;
-            }
-            if (use_index) index.grow(c, cl.fused);
-        }
 
-        // Emit the bucket's clusters in creation order, members in visit order.
-        for (const Cluster& cl : clusters) {
-            out.boxes.insert(out.boxes.end(), cl.fused, cl.fused + 4);
-            out.weight_sums.push_back(cl.weight_sum);
-            out.sizes.push_back(cl.size);
-            out.exponents.push_back(cl.exponent);
-            out.class_ids.push_back(class_ids != nullptr ? class_ids[order[0]] : 0);
-        }
-        std::vector<std::int64_t> fill(clusters.size(), 0);
-        const std::size_t base = out.indices.size();
-        std::int64_t running = static_cast<std::int64_t>(base);
-        for (std::size_t c = 0; c < clusters.size(); ++c) {
-            fill[c] = running;
-            running += clusters[c].size;
-            out.indptr.push_back(running);
-        }
-        out.indices.resize(static_cast<std::size_t>(running));
-        for (std::size_t v = 0; v < m; ++v)
-            out.indices[static_cast<std::size_t>(fill[static_cast<std::size_t>(cluster_of[v])]++)] =
-                order[v];
+            // Emit the bucket's clusters in creation order, members in visit order.
+            for (const Cluster& cl : clusters) {
+                out.boxes.insert(out.boxes.end(), cl.fused, cl.fused + 4);
+                out.weight_sums.push_back(cl.weight_sum);
+                out.sizes.push_back(cl.size);
+                out.exponents.push_back(cl.exponent);
+                out.class_ids.push_back(class_ids != nullptr ? class_ids[order[0]] : 0);
+            }
+            std::vector<std::int64_t> fill(clusters.size(), 0);
+            const std::size_t base = out.indices.size();
+            std::int64_t running = static_cast<std::int64_t>(base);
+            for (std::size_t c = 0; c < clusters.size(); ++c) {
+                fill[c] = running;
+                running += clusters[c].size;
+                out.indptr.push_back(running);
+            }
+            out.indices.resize(static_cast<std::size_t>(running));
+            for (std::size_t v = 0; v < m; ++v)
+                out.indices[static_cast<std::size_t>(
+                    fill[static_cast<std::size_t>(cluster_of[v])]++)] = order[v];
+        });
+    SvFusion out;
+    out.indptr.push_back(0);
+    for (const SvFusion& part : parts) {
+        if (part.indptr.empty()) continue;
+        const auto base = static_cast<std::int64_t>(out.indices.size());
+        out.boxes.insert(out.boxes.end(), part.boxes.begin(), part.boxes.end());
+        out.weight_sums.insert(out.weight_sums.end(), part.weight_sums.begin(),
+                               part.weight_sums.end());
+        out.sizes.insert(out.sizes.end(), part.sizes.begin(), part.sizes.end());
+        out.exponents.insert(out.exponents.end(), part.exponents.begin(), part.exponents.end());
+        out.class_ids.insert(out.class_ids.end(), part.class_ids.begin(), part.class_ids.end());
+        out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
+        for (std::size_t r = 1; r < part.indptr.size(); ++r)
+            out.indptr.push_back(base + part.indptr[r]);
     }
     return out;
 }
@@ -227,203 +253,228 @@ EbFusion eb_fuse(const double* boxes, const double* scores, const double* weight
                  bool float32_labels) {
     detail::require_not_nan(thr, "threshold");
     detail::require_permutation(order, n, "order");
-    EbFusion out;
-    out.indptr.push_back(0);
-    std::size_t start = 0;
-    std::vector<EbRow> rows;
-    std::vector<std::vector<std::int64_t>> members;
-    std::vector<double> local;
-    while (start < n) {
-        std::size_t end = start + 1;
-        // null class ids: one class, like the sibling entry points
-        const auto class_of = [&](std::size_t k) -> std::int64_t {
-            return class_ids ? class_ids[order[k]] : 0;
-        };
-        const std::int64_t cls = class_of(start);
-        while (end < n && class_of(end) == cls) ++end;
-        const std::size_t m = end - start;
-        const bool label_ok_after_join =
-            !float32_labels || static_cast<double>(static_cast<float>(static_cast<double>(cls))) ==
-                                   static_cast<double>(cls);
-
-        bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
-                                        (search == PairSearch::Auto && m >= kIndexMinBucket));
-        std::vector<double> local_boxes;
-        if (use_index) {
-            local_boxes.resize(4 * m);
-            for (std::size_t k = 0; k < m; ++k)
-                for (std::size_t c = 0; c < 4; ++c)
-                    local_boxes[4 * k + c] =
-                        boxes[4 * static_cast<std::size_t>(order[start + k]) + c];
-            // A box without positive width and height has IoU 0/0 = NaN against everything,
-            // including boxes the index would never return; only the brute-force scan reproduces
-            // that. The NMW overlap is 0 for such boxes, never NaN, so only WBF needs the scan.
-            for (std::size_t k = 0; k < m && use_index && mode == EbMode::Wbf; ++k) {
-                const double* b = &local_boxes[4 * k];
-                if (!(b[2] > b[0] && b[3] > b[1])) use_index = false;
-            }
-            if (!use_index) local_boxes.clear();
+    // null class ids: one class, like the sibling entry points
+    const auto class_of = [&](std::size_t k) -> std::int64_t {
+        return class_ids ? class_ids[order[k]] : 0;
+    };
+    // Runs of equal class in `order` (the buckets, in output order); each fills its own part.
+    std::vector<std::size_t> run_start{0}, sizes;
+    for (std::size_t k = 1; k <= n; ++k)
+        if (k == n || class_of(k) != class_of(k - 1)) {
+            sizes.push_back(k - run_start.back());
+            run_start.push_back(k);
         }
-        EnvelopeIndex<double> index(use_index ? local_boxes.data() : nullptr, use_index ? m : 0);
-        bool brute = !use_index;
+    if (n == 0) sizes.clear();
+    std::vector<EbFusion> parts;
+    detail::for_each_bucket(
+        sizes, kParallelTotal, [&](std::size_t count) { parts.resize(count); },
+        [&](std::size_t run) {
+            EbFusion& out = parts[run];
+            out.indptr.push_back(0);
+            std::vector<EbRow> rows;
+            std::vector<std::vector<std::int64_t>> members;
+            const std::size_t start = run_start[run], end = run_start[run + 1];
+            const std::int64_t cls = class_of(start);
+            const std::size_t m = end - start;
+            const bool label_ok_after_join =
+                !float32_labels ||
+                static_cast<double>(static_cast<float>(static_cast<double>(cls))) ==
+                    static_cast<double>(cls);
 
-        rows.clear();
-        members.clear();
+            bool use_index = thr >= 0.0 && (search == PairSearch::Grid ||
+                                            (search == PairSearch::Auto && m >= kIndexMinBucket));
+            std::vector<double> local_boxes;
+            if (use_index) {
+                local_boxes.resize(4 * m);
+                for (std::size_t k = 0; k < m; ++k)
+                    for (std::size_t c = 0; c < 4; ++c)
+                        local_boxes[4 * k + c] =
+                            boxes[4 * static_cast<std::size_t>(order[start + k]) + c];
+                // A box without positive width and height has IoU 0/0 = NaN against everything,
+                // including boxes the index would never return; only the brute-force scan
+                // reproduces that. The NMW overlap is 0 for such boxes, never NaN, so only WBF
+                // needs the scan.
+                for (std::size_t k = 0; k < m && use_index && mode == EbMode::Wbf; ++k) {
+                    const double* b = &local_boxes[4 * k];
+                    if (!(b[2] > b[0] && b[3] > b[1])) use_index = false;
+                }
+                if (!use_index) local_boxes.clear();
+            }
+            EnvelopeIndex<double> index(use_index ? local_boxes.data() : nullptr,
+                                        use_index ? m : 0);
+            bool brute = !use_index;
 
-        // The arithmetic of `get_weighted_box`, which the reference redoes from all members after
-        // every join. It adds members in join order, so keeping the running sums and adding only
-        // the new member performs the same operations in the same order (bit-identical, linear in
-        // the members).
-        struct Acc {
-            float c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            double conf = 0.0;
-            double w = 0.0;
-            double best = -std::numeric_limits<double>::infinity();
-        };
-        std::vector<Acc> accs;
-        auto acc_add = [&](Acc& a, std::int64_t b) {
-            const double score = scores[b];
-            const double* bx = boxes + 4 * static_cast<std::size_t>(b);
-            for (int k = 0; k < 4; ++k)
-                a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
-            a.conf += score;
-            a.best = max_nan(a.best, score);
-            a.w += weights[b];
-        };
-        auto wbf_row = [&](const Acc& a, std::size_t size, EbRow& row) {
-            row.score = static_cast<double>(
-                static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
-            row.weight = static_cast<double>(static_cast<float>(a.w));
-            for (int k = 0; k < 4; ++k)
-                row.box[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
-        };
+            rows.clear();
+            members.clear();
 
-        for (std::size_t v = start; v < end; ++v) {
-            const std::int64_t bi = order[v];
-            const double* box = boxes + 4 * static_cast<std::size_t>(bi);
-            std::int64_t join = -1;
-            if (mode == EbMode::Wbf) {
-                const double new_area = (box[2] - box[0]) * (box[3] - box[1]);
-                if (!rows.empty()) {
-                    if (brute) {
-                        double best_v = -std::numeric_limits<double>::infinity();
-                        std::int64_t best = 0;
-                        bool nan_hit = false;
-                        for (std::size_t c = 0; c < rows.size(); ++c) {
-                            const double val =
-                                rows[c].label_ok ? eb_wbf_iou(rows[c].box, box, new_area) : -1.0;
-                            if (std::isnan(val)) {
-                                best = static_cast<std::int64_t>(c);
-                                nan_hit = true;
-                                break;
+            // The arithmetic of `get_weighted_box`, which the reference redoes from all members
+            // after every join. It adds members in join order, so keeping the running sums and
+            // adding only the new member performs the same operations in the same order
+            // (bit-identical, linear in the members).
+            struct Acc {
+                float c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                double conf = 0.0;
+                double w = 0.0;
+                double best = -std::numeric_limits<double>::infinity();
+            };
+            std::vector<Acc> accs;
+            auto acc_add = [&](Acc& a, std::int64_t b) {
+                const double score = scores[b];
+                const double* bx = boxes + 4 * static_cast<std::size_t>(b);
+                for (int k = 0; k < 4; ++k)
+                    a.c[k] = static_cast<float>(static_cast<double>(a.c[k]) + score * bx[k]);
+                a.conf += score;
+                a.best = max_nan(a.best, score);
+                a.w += weights[b];
+            };
+            auto wbf_row = [&](const Acc& a, std::size_t size, EbRow& row) {
+                row.score = static_cast<double>(
+                    static_cast<float>(conf_max ? a.best : a.conf / static_cast<double>(size)));
+                row.weight = static_cast<double>(static_cast<float>(a.w));
+                for (int k = 0; k < 4; ++k)
+                    row.box[k] = static_cast<double>(divide_f32(a.c[k], a.conf, f32_division));
+            };
+
+            for (std::size_t v = start; v < end; ++v) {
+                const std::int64_t bi = order[v];
+                const double* box = boxes + 4 * static_cast<std::size_t>(bi);
+                std::int64_t join = -1;
+                if (mode == EbMode::Wbf) {
+                    const double new_area = (box[2] - box[0]) * (box[3] - box[1]);
+                    if (!rows.empty()) {
+                        if (brute) {
+                            double best_v = -std::numeric_limits<double>::infinity();
+                            std::int64_t best = 0;
+                            bool nan_hit = false;
+                            for (std::size_t c = 0; c < rows.size(); ++c) {
+                                const double val = rows[c].label_ok
+                                                       ? eb_wbf_iou(rows[c].box, box, new_area)
+                                                       : -1.0;
+                                if (std::isnan(val)) {
+                                    best = static_cast<std::int64_t>(c);
+                                    nan_hit = true;
+                                    break;
+                                }
+                                if (val > best_v) {
+                                    best_v = val;
+                                    best = static_cast<std::int64_t>(c);
+                                }
                             }
+                            if (nan_hit || !(best_v <= thr)) join = best;
+                        } else {
+                            double best_v = -std::numeric_limits<double>::infinity();
+                            std::int64_t best = -1;
+                            index.for_each_candidate(box, [&](std::size_t c) {
+                                const double val = rows[c].label_ok
+                                                       ? eb_wbf_iou(rows[c].box, box, new_area)
+                                                       : -1.0;
+                                if (val > best_v ||
+                                    (val == best_v && static_cast<std::int64_t>(c) < best)) {
+                                    best_v = val;
+                                    best = static_cast<std::int64_t>(c);
+                                }
+                            });
+                            if (best >= 0 && best_v > thr) join = best;
+                        }
+                    }
+                    if (join >= 0) {
+                        const std::size_t c = static_cast<std::size_t>(join);
+                        members[c].push_back(bi);
+                        acc_add(accs[c], bi);
+                        wbf_row(accs[c], members[c].size(), rows[c]);
+                        rows[c].label_ok = label_ok_after_join;
+                        if (!brute) {
+                            if (!all_finite4(rows[c].box))
+                                brute = true;  // NaN/inf IoUs need the plain scan
+                            else
+                                index.grow(c, rows[c].box);
+                        }
+                    } else {
+                        EbRow row;
+                        std::copy(box, box + 4, row.box);
+                        row.score = scores[bi];
+                        row.weight = weights[bi];
+                        rows.push_back(row);
+                        members.push_back({bi});
+                        accs.emplace_back();
+                        acc_add(accs.back(), bi);
+                        if (!brute) index.insert(rows.size() - 1, box);
+                    }
+                } else {
+                    // NMW: compare with the first box of every cluster, strictly greater than thr.
+                    double best_v = thr;
+                    std::int64_t best = -1;
+                    if (brute) {
+                        for (std::size_t c = 0; c < rows.size(); ++c) {
+                            const double val = eb_nmw_iou(rows[c].box, box);
                             if (val > best_v) {
                                 best_v = val;
                                 best = static_cast<std::int64_t>(c);
                             }
                         }
-                        if (nan_hit || !(best_v <= thr)) join = best;
                     } else {
-                        double best_v = -std::numeric_limits<double>::infinity();
-                        std::int64_t best = -1;
                         index.for_each_candidate(box, [&](std::size_t c) {
-                            const double val =
-                                rows[c].label_ok ? eb_wbf_iou(rows[c].box, box, new_area) : -1.0;
-                            if (val > best_v ||
-                                (val == best_v && static_cast<std::int64_t>(c) < best)) {
+                            const double val = eb_nmw_iou(rows[c].box, box);
+                            if (val > best_v || (val == best_v && best >= 0 &&
+                                                 static_cast<std::int64_t>(c) < best)) {
                                 best_v = val;
                                 best = static_cast<std::int64_t>(c);
                             }
                         });
-                        if (best >= 0 && best_v > thr) join = best;
                     }
-                }
-                if (join >= 0) {
-                    const std::size_t c = static_cast<std::size_t>(join);
-                    members[c].push_back(bi);
-                    acc_add(accs[c], bi);
-                    wbf_row(accs[c], members[c].size(), rows[c]);
-                    rows[c].label_ok = label_ok_after_join;
-                    if (!brute) {
-                        if (!all_finite4(rows[c].box))
-                            brute = true;  // NaN/inf IoUs need the plain scan
-                        else
-                            index.grow(c, rows[c].box);
+                    if (best >= 0) {
+                        members[static_cast<std::size_t>(best)].push_back(bi);
+                    } else {
+                        EbRow row;
+                        std::copy(box, box + 4, row.box);
+                        row.score = scores[bi];
+                        row.weight = 0.0;
+                        rows.push_back(row);
+                        members.push_back({bi});
+                        if (!brute) index.insert(rows.size() - 1, box);
                     }
-                } else {
-                    EbRow row;
-                    std::copy(box, box + 4, row.box);
-                    row.score = scores[bi];
-                    row.weight = weights[bi];
-                    rows.push_back(row);
-                    members.push_back({bi});
-                    accs.emplace_back();
-                    acc_add(accs.back(), bi);
-                    if (!brute) index.insert(rows.size() - 1, box);
-                }
-            } else {
-                // NMW: compare with the first box of every cluster, strictly greater than thr.
-                double best_v = thr;
-                std::int64_t best = -1;
-                if (brute) {
-                    for (std::size_t c = 0; c < rows.size(); ++c) {
-                        const double val = eb_nmw_iou(rows[c].box, box);
-                        if (val > best_v) {
-                            best_v = val;
-                            best = static_cast<std::int64_t>(c);
-                        }
-                    }
-                } else {
-                    index.for_each_candidate(box, [&](std::size_t c) {
-                        const double val = eb_nmw_iou(rows[c].box, box);
-                        if (val > best_v ||
-                            (val == best_v && best >= 0 && static_cast<std::int64_t>(c) < best)) {
-                            best_v = val;
-                            best = static_cast<std::int64_t>(c);
-                        }
-                    });
-                }
-                if (best >= 0) {
-                    members[static_cast<std::size_t>(best)].push_back(bi);
-                } else {
-                    EbRow row;
-                    std::copy(box, box + 4, row.box);
-                    row.score = scores[bi];
-                    row.weight = 0.0;
-                    rows.push_back(row);
-                    members.push_back({bi});
-                    if (!brute) index.insert(rows.size() - 1, box);
                 }
             }
-        }
 
-        for (std::size_t c = 0; c < rows.size(); ++c) {
-            EbRow row = rows[c];
-            if (mode == EbMode::Nmw) {
-                // get_weighted_box of NMW: members weighted by score * IoU with the first box.
-                const double* first = boxes + 4 * static_cast<std::size_t>(members[c][0]);
-                float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                double conf = 0.0;
-                for (std::int64_t b : members[c]) {
-                    const double* bx = boxes + 4 * static_cast<std::size_t>(b);
-                    const double weight = scores[b] * eb_nmw_iou(bx, first);
+            for (std::size_t c = 0; c < rows.size(); ++c) {
+                EbRow row = rows[c];
+                if (mode == EbMode::Nmw) {
+                    // get_weighted_box of NMW: members weighted by score * IoU with the first box.
+                    const double* first = boxes + 4 * static_cast<std::size_t>(members[c][0]);
+                    float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                    double conf = 0.0;
+                    for (std::int64_t b : members[c]) {
+                        const double* bx = boxes + 4 * static_cast<std::size_t>(b);
+                        const double weight = scores[b] * eb_nmw_iou(bx, first);
+                        for (int k = 0; k < 4; ++k)
+                            acc[k] =
+                                static_cast<float>(static_cast<double>(acc[k]) + weight * bx[k]);
+                        conf += weight;
+                    }
+                    row.score = static_cast<double>(static_cast<float>(scores[members[c][0]]));
+                    row.weight = 0.0;
                     for (int k = 0; k < 4; ++k)
-                        acc[k] = static_cast<float>(static_cast<double>(acc[k]) + weight * bx[k]);
-                    conf += weight;
+                        row.box[k] = static_cast<double>(divide_f32(acc[k], conf, f32_division));
                 }
-                row.score = static_cast<double>(static_cast<float>(scores[members[c][0]]));
-                row.weight = 0.0;
-                for (int k = 0; k < 4; ++k)
-                    row.box[k] = static_cast<double>(divide_f32(acc[k], conf, f32_division));
+                out.boxes.insert(out.boxes.end(), row.box, row.box + 4);
+                out.scores.push_back(row.score);
+                out.weights.push_back(row.weight);
+                out.class_ids.push_back(cls);
+                out.indices.insert(out.indices.end(), members[c].begin(), members[c].end());
+                out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
             }
-            out.boxes.insert(out.boxes.end(), row.box, row.box + 4);
-            out.scores.push_back(row.score);
-            out.weights.push_back(row.weight);
-            out.class_ids.push_back(cls);
-            out.indices.insert(out.indices.end(), members[c].begin(), members[c].end());
-            out.indptr.push_back(static_cast<std::int64_t>(out.indices.size()));
-        }
-        start = end;
+        });
+    EbFusion out;
+    out.indptr.push_back(0);
+    for (const EbFusion& part : parts) {
+        const auto base = static_cast<std::int64_t>(out.indices.size());
+        out.boxes.insert(out.boxes.end(), part.boxes.begin(), part.boxes.end());
+        out.scores.insert(out.scores.end(), part.scores.begin(), part.scores.end());
+        out.weights.insert(out.weights.end(), part.weights.begin(), part.weights.end());
+        out.class_ids.insert(out.class_ids.end(), part.class_ids.begin(), part.class_ids.end());
+        out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
+        for (std::size_t r = 1; r < part.indptr.size(); ++r)
+            out.indptr.push_back(base + part.indptr[r]);
     }
     return out;
 }
@@ -446,37 +497,44 @@ Csr seed_neighbors(const double* boxes, const std::int64_t* class_ids, std::size
         const double area_q = (q[2] - q[0]) * (q[3] - q[1]);
         return inter / ((area_q + area_p) - inter);
     };
-    for (std::size_t b = 0; b + 1 < bk.start.size(); ++b) {
-        const std::size_t m = bk.start[b + 1] - bk.start[b];
-        const std::int64_t* ids = bk.idx.data() + bk.start[b];
-        const bool grid = thr >= 0.0 && (search == PairSearch::Grid ||
-                                         (search == PairSearch::Auto && m >= kIndexMinBucket));
-        if (!grid) {
-            for (std::size_t p = 0; p < m; ++p)
-                for (std::size_t q = 0; q < m; ++q)
-                    if (iou(ids[p], ids[q]) > thr)
+    // Every row belongs to one bucket, so buckets fill their rows at once (v0.21).
+    std::vector<std::size_t> sizes;
+    for (std::size_t b = 0; b + 1 < bk.start.size(); ++b)
+        sizes.push_back(bk.start[b + 1] - bk.start[b]);
+    detail::for_each_bucket(
+        sizes, kParallelTotal, [](std::size_t) {},
+        [&](std::size_t b) {
+            const std::size_t m = bk.start[b + 1] - bk.start[b];
+            const std::int64_t* ids = bk.idx.data() + bk.start[b];
+            const bool grid = thr >= 0.0 && (search == PairSearch::Grid ||
+                                             (search == PairSearch::Auto && m >= kIndexMinBucket));
+            if (!grid) {
+                for (std::size_t p = 0; p < m; ++p)
+                    for (std::size_t q = 0; q < m; ++q)
+                        if (iou(ids[p], ids[q]) > thr)
+                            rows[static_cast<std::size_t>(ids[p])].push_back(ids[q]);
+                return;
+            }
+            // Pairs without positive overlap have IoU 0 (or NaN), never above thr >= 0.
+            std::vector<double> local(4 * m);
+            for (std::size_t k = 0; k < m; ++k)
+                for (std::size_t c = 0; c < 4; ++c)
+                    local[4 * k + c] = boxes[4 * static_cast<std::size_t>(ids[k]) + c];
+            UniformGrid<double> g(local.data(), m);
+            for (std::size_t p = 0; p < m; ++p) {
+                if (iou(ids[p], ids[p]) > thr)
+                    rows[static_cast<std::size_t>(ids[p])].push_back(ids[p]);
+                g.for_each_candidate(p, [&](std::size_t q) {
+                    if (iou(ids[p], ids[q]) > thr) {
                         rows[static_cast<std::size_t>(ids[p])].push_back(ids[q]);
-            continue;
-        }
-        // Pairs without positive overlap have IoU 0 (or NaN), never above thr >= 0.
-        std::vector<double> local(4 * m);
-        for (std::size_t k = 0; k < m; ++k)
-            for (std::size_t c = 0; c < 4; ++c)
-                local[4 * k + c] = boxes[4 * static_cast<std::size_t>(ids[k]) + c];
-        UniformGrid<double> g(local.data(), m);
-        for (std::size_t p = 0; p < m; ++p) {
-            if (iou(ids[p], ids[p]) > thr) rows[static_cast<std::size_t>(ids[p])].push_back(ids[p]);
-            g.for_each_candidate(p, [&](std::size_t q) {
-                if (iou(ids[p], ids[q]) > thr) {
-                    rows[static_cast<std::size_t>(ids[p])].push_back(ids[q]);
-                    rows[static_cast<std::size_t>(ids[q])].push_back(ids[p]);
-                }
-            });
-        }
-        for (std::size_t p = 0; p < m; ++p)
-            std::sort(rows[static_cast<std::size_t>(ids[p])].begin(),
-                      rows[static_cast<std::size_t>(ids[p])].end());
-    }
+                        rows[static_cast<std::size_t>(ids[q])].push_back(ids[p]);
+                    }
+                });
+            }
+            for (std::size_t p = 0; p < m; ++p)
+                std::sort(rows[static_cast<std::size_t>(ids[p])].begin(),
+                          rows[static_cast<std::size_t>(ids[p])].end());
+        });
     for (std::size_t r = 0; r < n; ++r) {
         out.indptr[r + 1] = out.indptr[r] + static_cast<std::int64_t>(rows[r].size());
         out.indices.insert(out.indices.end(), rows[r].begin(), rows[r].end());

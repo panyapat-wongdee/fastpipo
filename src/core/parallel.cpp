@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cfenv>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -282,6 +284,48 @@ void drain(std::atomic<std::size_t>& next, ChunkFn fn, void* ctx, std::size_t ch
 
 // ---- the pool ----
 
+// How an idle worker waits for the next section (v0.21). On machines whose idle cores clock down
+// within milliseconds (the measuring machine's `powersave` governor), a worker woken from a sleep
+// ran the next call's chunks on a slow core: greedy NMM on 20,000 boxes was 0.86x to 0.92x at 8
+// threads when the caller ran other code for 5 to 30 ms between calls, 1.74x to 1.99x when the
+// workers kept polling. So a worker first spins kSpin (pause instructions), then yields its core
+// to any other runnable thread until kPoll has passed since its last section, and only then blocks
+// on the condition variable. Yielding keeps the core awake without taking it from other work.
+// FASTPIPO_POOL_POLL_US=0 at build time restores plain blocking.
+#ifndef FASTPIPO_POOL_POLL_US
+#define FASTPIPO_POOL_POLL_US 200000
+#endif
+constexpr std::chrono::microseconds kSpin{50};
+constexpr std::chrono::microseconds kPoll{FASTPIPO_POOL_POLL_US};
+
+inline void cpu_relax() noexcept {
+#if defined(__x86_64__) || defined(_M_X64)
+    _mm_pause();
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    __asm__ __volatile__("yield");
+#else
+    std::this_thread::yield();
+#endif
+}
+
+// Polls `ready`: pause instructions for `spin`, then std::this_thread::yield() until `poll` has
+// passed. True when it turned true.
+template <class Ready>
+bool spin_until(Ready&& ready, std::chrono::microseconds spin,
+                std::chrono::microseconds poll) noexcept {
+    const auto start = std::chrono::steady_clock::now();
+    for (unsigned i = 0;; ++i) {
+        if (ready()) return true;
+        if ((i & 63) != 63) {
+            cpu_relax();
+            continue;
+        }
+        const auto waited = std::chrono::steady_clock::now() - start;
+        if (waited >= poll) return ready();
+        if (waited >= spin) std::this_thread::yield();
+    }
+}
+
 class Pool {
 public:
     explicit Pool(unsigned long owner) : owner_(owner) {}
@@ -297,26 +341,29 @@ public:
         if (!busy.owns_lock()) return false;
         const std::size_t workers = grow(std::min(threads, chunks) - 1);
         std::vector<std::exception_ptr> errors(chunks);
+        // The section's fields are written while no worker reads them: the previous section's
+        // participants all finished (finished_ reached needed_), and the others only read needed_.
+        fn_ = fn;
+        ctx_ = ctx;
+        chunks_ = chunks;
+        env_ = FpEnv::current();
+        errors_ = errors.data();
+        finished_.store(0, std::memory_order_relaxed);
+        next_.store(0, std::memory_order_relaxed);
+        needed_.store(workers, std::memory_order_relaxed);
         {
             const std::lock_guard<std::mutex> lock(m_);
-            fn_ = fn;
-            ctx_ = ctx;
-            chunks_ = chunks;
-            env_ = FpEnv::current();
-            errors_ = errors.data();
-            needed_ = workers;
-            finished_ = 0;
-            next_.store(0, std::memory_order_relaxed);
-            ++generation_;
+            generation_.fetch_add(1, std::memory_order_release);
         }
         if (workers > 0) wake_.notify_all();
         {
             const SectionFlag flag;
             drain(next_, fn, ctx, chunks, errors.data());
         }
-        {
+        const auto all_done = [&] { return finished_.load(std::memory_order_acquire) == workers; };
+        if (!spin_until(all_done, kSpin, kSpin)) {
             std::unique_lock<std::mutex> lock(m_);
-            done_.wait(lock, [&] { return finished_ == needed_; });
+            done_.wait(lock, all_done);
         }
         for (const std::exception_ptr& e : errors)
             if (e) std::rethrow_exception(e);
@@ -328,11 +375,7 @@ private:
     // Returns how many exist; a thread that cannot be started leaves the pool smaller.
     std::size_t grow(std::size_t wanted) {
         while (workers_.size() < wanted) {
-            unsigned long seen = 0;
-            {
-                const std::lock_guard<std::mutex> lock(m_);
-                seen = generation_;
-            }
+            const std::uint64_t seen = generation_.load(std::memory_order_acquire);
             try {
                 const std::size_t index = workers_.size();
                 workers_.emplace_back([this, index, seen] { work(index, seen); });
@@ -343,32 +386,28 @@ private:
         return std::min(wanted, workers_.size());
     }
 
-    void work(std::size_t index, unsigned long seen) {
+    void work(std::size_t index, std::uint64_t seen) {
         t_in_section = true;
         for (;;) {
-            ChunkFn fn = nullptr;
-            void* ctx = nullptr;
-            std::size_t chunks = 0;
-            std::exception_ptr* errors = nullptr;
-            FpEnv env;
-            {
+            const auto changed = [&] {
+                return generation_.load(std::memory_order_acquire) != seen;
+            };
+            if (!spin_until(changed, kSpin, kPoll)) {
                 std::unique_lock<std::mutex> lock(m_);
-                wake_.wait(lock, [&] { return generation_ != seen; });
-                seen = generation_;
-                if (index >= needed_) continue;
-                fn = fn_;
-                ctx = ctx_;
-                chunks = chunks_;
-                errors = errors_;
-                env = env_;
+                wake_.wait(lock, changed);
             }
+            seen = generation_.load(std::memory_order_acquire);
+            // Read once: after this worker's increment the caller may already start the next
+            // section and change needed_.
+            const std::size_t needed = needed_.load(std::memory_order_relaxed);
+            if (index >= needed) continue;
             const FpEnv own = FpEnv::current();
-            env.apply();
-            drain(next_, fn, ctx, chunks, errors);
+            env_.apply();
+            drain(next_, fn_, ctx_, chunks_, errors_);
             own.apply();
-            {
+            if (finished_.fetch_add(1, std::memory_order_acq_rel) + 1 == needed) {
                 const std::lock_guard<std::mutex> lock(m_);
-                if (++finished_ == needed_) done_.notify_one();
+                done_.notify_one();
             }
         }
     }
@@ -379,15 +418,16 @@ private:
     std::condition_variable wake_;
     std::condition_variable done_;
     std::vector<std::thread> workers_;
-    // The current section, guarded by m_ (next_ is the shared chunk counter).
-    unsigned long generation_ = 0;
+    // The current section: written by the caller before generation_ is raised (release), read by
+    // the participating workers after they see it (acquire).
+    std::atomic<std::uint64_t> generation_{0};
     ChunkFn fn_ = nullptr;
     void* ctx_ = nullptr;
     std::size_t chunks_ = 0;
     std::exception_ptr* errors_ = nullptr;
     FpEnv env_;
-    std::size_t needed_ = 0;
-    std::size_t finished_ = 0;
+    std::atomic<std::size_t> needed_{0};
+    std::atomic<std::size_t> finished_{0};
     std::atomic<std::size_t> next_{0};
 };
 

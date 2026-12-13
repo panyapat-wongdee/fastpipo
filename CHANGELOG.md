@@ -2,9 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## Unreleased
-
-## 0.4.0 (unreleased, held together with 0.3.0)
+## 0.4.0 - 2026-12-14
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
 ensemble-boxes 1.0.11. Existing behavior is unchanged, except that `merge_tiles(method="wbf")` is now a
@@ -33,7 +31,7 @@ valid method instead of an error.
 - Linear-time cluster updates in the ensemble-boxes WBF, a quantile-based extent in the envelope index (one box
   spanning the image no longer makes fusion quadratic), and a single scratch array in the soft-NMS selection.
 
-## 0.3.0 - 2026-12-02
+## 0.3.0 - 2026-12-14
 
 Oriented boxes. HBB behavior is unchanged.
 

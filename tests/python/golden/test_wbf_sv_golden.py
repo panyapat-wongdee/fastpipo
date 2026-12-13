@@ -48,6 +48,7 @@ def _assert_same(expected, got):
 @pytest.mark.parametrize("with_class", [True, False])
 @pytest.mark.parametrize("num_models", [None, 3])
 def test_wbf_sv_golden(dataset, n, dtype, metric, with_class, num_models):
+    pytest.importorskip("supervision")
     from supervision import OverlapMetric
 
     arr = getattr(synthetic, dataset)(n).astype(dtype)

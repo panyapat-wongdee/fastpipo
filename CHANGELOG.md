@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.9.0 - unreleased
+## 0.9.0 - 2026-12-14
 
 Hardening before the API freeze: correctness fixes, CI that cannot pass with a reference library missing, and a safer
 release workflow. No golden or bit-exact result changed.
@@ -44,7 +44,7 @@ release workflow. No golden or bit-exact result changed.
   "latest". `CONTRIBUTING.md` describes the release steps.
 - New tests: torchvision NMS golden test, mask overlap at `H * W = 2**24`, C++ and Python tests for each fix above.
 
-## 0.8.0 - unreleased
+## 0.8.0 - 2026-12-14
 
 Classification and mask post-processing. Existing behavior is unchanged; `masks=` is a new keyword and a result field that is
 `None` without it. The roadmap to 1.0 is in the README.
@@ -81,7 +81,7 @@ Classification and mask post-processing. Existing behavior is unchanged; `masks=
   height-only and strong shrinks.
 - `ResizeCrop` metadata is rejected by the mask decoders.
 
-## 0.7.0 - unreleased
+## 0.7.0 - 2026-12-14
 
 Preprocessing for every model family. Existing behavior is unchanged. The roadmap is renumbered: 0.8 is classification and
 mask post-processing, 0.9 upstream work with SAHI and supervision.
@@ -121,7 +121,7 @@ mask post-processing, 0.9 upstream work with SAHI and supervision.
 - cv2 is an optional dependency, imported only when a mode resizes (`pip install opencv-python` or
   `opencv-python-headless`, not both). The runtime dependency stays `numpy>=1.26`. Tests pin `opencv-python==5.1.0.95`.
 
-## 0.6.0 - unreleased
+## 0.6.0 - 2026-12-14
 
 3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is
 unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and
@@ -163,7 +163,7 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
   `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
 - The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.
 
-## 0.5.0 - unreleased
+## 0.5.0 - 2026-12-14
 
 Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).
 Existing behavior is unchanged, except that `fpp.soft_nms` and `merge_tiles(method="soft_nms")` accept `(N, 4, 2)`
@@ -199,7 +199,7 @@ corners where they raised `NotImplementedError`.
 - The `NotImplementedError` for `(N, 4, 2)` input to `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and
   `merge_tiles(method="wbf")` no longer names a version: neither reference defines WBF on corners.
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-14
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
 ensemble-boxes 1.0.11. Existing behavior is unchanged, except that `merge_tiles(method="wbf")` is now a
@@ -228,7 +228,7 @@ valid method instead of an error.
 - Linear-time cluster updates in the ensemble-boxes WBF, a quantile-based extent in the envelope index (one box
   spanning the image no longer makes fusion quadratic), and a single scratch array in the soft-NMS selection.
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-14
 
 Oriented boxes. HBB behavior is unchanged.
 

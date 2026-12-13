@@ -70,14 +70,14 @@ only the touched benchmarks and renders the page from the v0.20 and v0.19 runs t
 - [ ] **Step 2: Run** `pytest tests/python/test_agent_files.py -v`. Expected: 4 FAIL.
 - [ ] **Step 3: Write `AGENTS.md`** from the four steering files. Keep every rule; condense by dropping the per-file
   tree (moved to `docs/architecture.md` "Source layout") and repeated wording. Roadmap text: v0.20 this spec (in
-  progress), v0.21 multithreading, v0.22 upstream work with SAHI and supervision, 1.0 when the developer decides, no
+  progress), v0.21 multithreading, 1.0 when the developer decides, no
   release until the developer says so. Rule "leave the repo maintainable without Kiro" becomes "without any agent".
   `CLAUDE.md`: `@AGENTS.md` and nothing else unless a Claude-only rule exists.
 - [ ] **Step 4: Move specs and fix references** (`git mv .kiro/specs/<name> specs/<name>` for all 22, then
   `git rm -r .kiro/steering`); update the files listed above. `mkdocs build --strict` must still pass (the new
   architecture section uses code spans, not links, for paths).
 - [ ] **Step 5: Append decision rows** (date 11 Dec 2026): agent instructions move to `AGENTS.md` / `CLAUDE.md`, specs
-  to `specs/` (old rows keep `.kiro/specs/...` paths, read them as `specs/...`); roadmap v0.20 / v0.21 / v0.22, 1.0
+  to `specs/` (old rows keep `.kiro/specs/...` paths, read them as `specs/...`); roadmap v0.20 / v0.21, 1.0
   postponed; release postponed until the developer says so (replaces "released together after v0.19").
 - [ ] **Step 6: Verify** `pytest tests/python/test_agent_files.py tests/python/test_docs_hook.py -v` PASS,
   `python tools/check_dist.py` on a fresh `python -m build` PASS, `NO_MKDOCS_2_WARNING=1 mkdocs build --strict` PASS.

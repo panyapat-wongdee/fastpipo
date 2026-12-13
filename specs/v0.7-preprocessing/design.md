@@ -233,7 +233,7 @@ specs. Report as measured, including where FastPiPo is not faster.
 
 - `docs/decisions.md` rows: v0.7 scope widened to preprocessing for every model family; cv2 optional (Python only);
   required channel orders; presets bind values only; batch padding; next version = classification and mask
-  post-processing, upstream work moves one version later (my call on numbering: v0.8 post-processing, v0.9 upstream).
+  post-processing (my call on numbering: v0.8 post-processing).
 - `.kiro/steering/product.md` (scope, roadmap, "Not in v1" now excludes classification post-processing only until
   its version), `structure.md` (new files), `README.md` roadmap and a preprocessing section, `docs/semantics.md`
   (geometry rules), `docs/architecture.md`, `CHANGELOG.md` 0.7.0, version 0.7.0.

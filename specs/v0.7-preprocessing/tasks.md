@@ -304,7 +304,7 @@ and say so in the commit message.
   only if the NumPy 1.26 branch needs the pin spelled out (it already installs that build with `--no-deps`),
   `README.md` (preprocessing section, roadmap), `docs/semantics.md` (geometry, rounding, normalization formula, the
   mmcv last-bit note), `docs/architecture.md`, `docs/decisions.md` (rows listed in the spec "Docs and records"),
-  `.kiro/steering/product.md` (scope, roadmap: 0.8 classification and mask post-processing, 0.9 upstream),
+  `.kiro/steering/product.md` (scope, roadmap: 0.8 classification and mask post-processing),
   `.kiro/steering/structure.md` (new files), `CHANGELOG.md` (0.7.0, unreleased), version 0.7.0 in `pyproject.toml`,
   `python/fastpipo/__init__.py`, `src/bindings/module.cpp` `version()`, `CITATION.cff`.
 

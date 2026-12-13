@@ -544,7 +544,7 @@ Classification and mask post-processing. Existing behavior is unchanged; `masks=
 ## 0.7.0 - unreleased
 
 Preprocessing for every model family. Existing behavior is unchanged. The roadmap is renumbered: 0.8 is classification and
-mask post-processing, 0.9 upstream work with SAHI and supervision.
+mask post-processing.
 
 ### Added
 

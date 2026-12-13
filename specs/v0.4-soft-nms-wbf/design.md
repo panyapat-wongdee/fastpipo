@@ -21,7 +21,7 @@ split across versions (developer decision, 2 Dec 2026):
 | v0.4 (this spec) | HBB: `weighted_boxes_fusion`, `soft_nms`, `nms`, `nms_method`, `non_maximum_weighted`, `weighted_boxes_fusion_experimental`; supervision soft-NMS and WBF |
 | v0.5 | `weighted_boxes_fusion_rotated`, `weighted_boxes_fusion_quadrangle` (on `ObbGeometry`); supervision `oriented_box_soft_non_max_suppression` |
 | v0.6 | `weighted_boxes_fusion_3d`, `weighted_boxes_fusion_1d` (new geometries) |
-| v0.7 / v0.8 | fused preprocessing (cuttable), upstream work |
+| v0.7 | fused preprocessing (cuttable) |
 
 Releases are held: 0.3.0 and later versions ship together when the developer approves (decision of 2 Dec 2026). v0.4
 bumps the version to 0.4.0 and adds a CHANGELOG entry, but nothing is tagged or uploaded.
@@ -356,7 +356,7 @@ filtered `-inf` scores, ±inf parameters) that must equal the reference.
   soft-NMS, with the exceptions.
 - `docs/architecture.md`: the new algorithms and where `exp` runs.
 - `docs/decisions.md` rows:
-  - The version split (v0.5 rotated/quadrangle, v0.6 3D/1D, v0.7 preprocessing, v0.8 upstream). This includes the scope
+  - The version split (v0.5 rotated/quadrangle, v0.6 3D/1D, v0.7 preprocessing). This includes the scope
     extension to 3D/1D geometry.
   - `exit()` to `ValueError`.
   - The NaN/inf rule: raise only where the value reaches the algorithm.

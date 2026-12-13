@@ -2,7 +2,7 @@
 
 ## Intent
 
-The roadmap to 1.0 (decision log, 6 Dec 2026) makes the project complete before upstream work. FastPiPo's selling
+The roadmap to 1.0 (decision log, 6 Dec 2026) makes the project complete before 1.0. FastPiPo's selling
 point is that its results match SAHI, supervision and ensemble-boxes bit for bit; today that is checked on Linux only
 (x86_64 and aarch64). The README says "macOS and Windows builds are not tested in CI yet", the release workflow builds
 Linux wheels only, the AVX2 loops compile out under MSVC, the C++ style is not enforced, the type annotations shipped

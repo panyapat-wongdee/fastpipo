@@ -15,9 +15,7 @@ for any agent: Claude Code, Codex, Cursor, Copilot, Gemini and Kiro itself.
 ## Decisions (developer, 11 Dec 2026)
 
 - v0.20 does approaches A and B. Multithreading (approach C) is v0.21.
-- 1.0 is postponed until the developer says so; more features may come first. The upstream work planned for 1.0
-  (pure Python/NumPy fixes in SAHI and supervision) becomes v0.22 (it was moved to v0.21, which then went to
-  multithreading).
+- 1.0 is postponed until the developer says so; more features may come first.
 - The agent move is part of v0.20.
 - No release until the developer says so: 0.3.0 to 0.20.0 stay unreleased (this replaces "released together after
   v0.19"; a decision row records it). v0.20 writes CHANGELOG 0.20.0 undated, as every unreleased version.

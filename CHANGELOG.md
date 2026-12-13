@@ -2,6 +2,42 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.21.0 - unreleased
+
+The C++ kernels run on FastPiPo's own thread pool, on by default, with the same bits at every thread count (equal to
+0.20.0). Numbers: `benchmarks/results/v0.21/` (13 Dec 2026), every FastPiPo row at 1 thread and at the default count
+(8 on the measuring machine); `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
+
+### Added
+
+- `fpp.set_num_threads(n)` and `fpp.get_num_threads()`. The default is the physical cores available to the process
+  (CPU affinity and the cgroup quota on Linux), at most 8; at most `torch.get_num_threads()` when torch is imported (1 in
+  a `DataLoader` worker); `OMP_NUM_THREADS` can lower it. `FASTPIPO_NUM_THREADS` sets the count (an invalid value raises
+  `ValueError` naming the variable). A call that finds the pool busy, a nested call and a small input run on the
+  calling thread. Guide: `docs/guide/threads.md`.
+- C++: `detail::parallel_for`, `parallel_chunks`, `planned_threads`, `set_num_threads`, `get_num_threads`,
+  `reset_num_threads`, `set_default_provider`, `available_physical_cores` (`fastpipo/detail/parallel.hpp`),
+  `tv_nms_many`, `box_iou_matrix` (`fastpipo/algorithms/pairwise.hpp`), `UniformGrid::for_each_candidate_shared`. The
+  CMake package now depends on `Threads::Threads` (`find_dependency(Threads)`).
+- Tests: every public function at 1, 2, 7 and 64 threads and the default (`tests/python/test_thread_equality.py`); the
+  goldens run again at `FASTPIPO_NUM_THREADS=4` in CI; a ThreadSanitizer job runs the C++ tests.
+- Benchmarks: every FastPiPo variant is timed at 1 thread (the rows earlier runs have) and at the default count; the
+  page labels each row.
+
+### Changed
+
+- Speed, 8 threads against 1 on the measuring machine (`powersave` governor; each benchmark's two thread counts run back
+  to back after the same calls): mask crop windows at 1080×1920 1.47–1.84×, the mask `with_nmm` postprocess of
+  `InferenceSlicer` 1.59×, `gaussian_reflect` 2.07–2.6×, transformers-rule `decode_vitpose` 1.59–2.07× from 8 boxes,
+  ensemble-boxes NMS at 20,000 boxes 1.61–1.64×, soft-NMS 1.16–1.57×, NMW 1.13–1.43×. End to end (SAHI, supervision,
+  TTA, Ultralytics, DOTA, THUMOS14 pipelines) 0.90–1.07× (0.90×: the quadrangle TTA of one DOTA image). Slower: a
+  section of 5 to 20 ms that follows more than 200 ms of single-threaded work runs on clocked-down cores and measured
+  0.84–0.93× (merging and supervision-rule WBF of 20,000 boxes; merging reached 2× in calls back to back) and 0.63–0.69×
+  (20 crop windows at 2160×3840); `fpp.set_num_threads(1)` restores the 0.20.0 times. Below the size thresholds
+  (merging, fusion and soft-NMS under 12,000 boxes) nothing changes (0.93–1.07×).
+- `soft_select` (C++) rejects a pair that joins boxes of two classes (`std::invalid_argument`); the pair searches never
+  produce one.
+
 ## 0.20.0 - unreleased
 
 Speed where FastPiPo was about as fast as the library it replaces, and in its own share of the end-to-end pipelines, with

@@ -15,6 +15,7 @@ the [API reference](../api/index.md) lists every argument. New to FastPiPo: star
 | OKS NMS, keypoints through the merges, pose decoders | [Keypoints and pose](keypoints.md) |
 | Top-down pose (RTMPose, ViTPose, RTMO) | [Top-down pose](top-down-pose.md) |
 | Ultralytics' tile layout and merge without Ultralytics | [Ultralytics tiling](ultralytics-tiling.md) |
+| Use every core (thread count, environment variables) | [Threads](threads.md) |
 | Use the core from C++ | [C++ library](cpp.md) |
 | Rules every function shares | [Input rules and API conventions](input-rules.md) |
 

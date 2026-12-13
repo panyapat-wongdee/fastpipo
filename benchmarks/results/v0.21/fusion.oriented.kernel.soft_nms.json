@@ -1,0 +1,271 @@
+{
+  "benchmark": "fusion.oriented.kernel.soft_nms",
+  "level": "kernel",
+  "notes": "The oriented soft-NMS core (pair search plus decay sum) against supervision's oriented IoU matrix plus decay.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "soft_sizes": [
+      500,
+      1000,
+      3000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "500",
+      "config": {
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 290.9005507826805,
+          "p95_ms": 297.3930202424526,
+          "mean_ms": 291.5963564406742,
+          "min_ms": 287.1856689453125,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 0.548243522644043,
+          "p95_ms": 0.598173588514328,
+          "mean_ms": 0.5534562197598544,
+          "min_ms": 0.5076378583908081,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 0.5399733781814575,
+          "p95_ms": 0.5773976445198059,
+          "mean_ms": 0.5429468371651389,
+          "min_ms": 0.5162879824638367,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1000",
+      "config": {
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 718.5193821787834,
+          "p95_ms": 756.0125105082989,
+          "mean_ms": 724.2879271507263,
+          "min_ms": 709.0987712144852,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 1.0457485914230347,
+          "p95_ms": 1.1244267225265503,
+          "mean_ms": 1.0525590994141318,
+          "min_ms": 0.9834170341491699,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 1.0355934500694275,
+          "p95_ms": 1.077856868505478,
+          "mean_ms": 1.032580706206235,
+          "min_ms": 0.970199704170227,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3000",
+      "config": {
+        "boxes": 3000
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 3321.727342903614,
+          "p95_ms": 3348.0018496513367,
+          "mean_ms": 3327.768850326538,
+          "min_ms": 3310.9067901968956,
+          "n": 5,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 3.6668702960014343,
+          "p95_ms": 3.6980435252189636,
+          "mean_ms": 3.640258312225342,
+          "min_ms": 3.561064600944519,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 3.5676658153533936,
+          "p95_ms": 3.7144288420677185,
+          "mean_ms": 3.6038637161254883,
+          "min_ms": 3.499753773212433,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1797122620.7022126,
+      "loadavg": [
+        2.23,
+        2.11,
+        2.11
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1797122676.2835734,
+      "loadavg": [
+        1.64,
+        1.96,
+        2.06
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

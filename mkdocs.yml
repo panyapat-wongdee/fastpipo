@@ -67,6 +67,7 @@ nav:
       - guide/keypoints.md
       - guide/top-down-pose.md
       - guide/ultralytics-tiling.md
+      - guide/threads.md
       - guide/cpp.md
       - guide/input-rules.md
   - Examples:

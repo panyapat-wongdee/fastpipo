@@ -1,0 +1,801 @@
+{
+  "benchmark": "overhead.call.synthetic",
+  "level": "postprocess",
+  "notes": "The fixed cost of one call at N = 10 (validation, dtype handling, dispatch, result objects) for every public function that takes boxes, maps or images, on float32 C-contiguous input. No reference: the references are timed in the benchmark of each feature. decode_vitpose uses the transformers rule (no cv2).",
+  "mode": "full",
+  "config": {
+    "warmup": 50,
+    "repeats": 500
+  },
+  "cases": [
+    {
+      "name": "nms N=10",
+      "config": {
+        "n": 10,
+        "function": "nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nms": {
+          "median_ms": 0.13826042413711548,
+          "p95_ms": 0.1546282321214676,
+          "mean_ms": 0.1405547559261322,
+          "min_ms": 0.1287013292312622,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_nms": {
+          "median_ms": 0.13757124543190002,
+          "p95_ms": 0.1536935567855835,
+          "mean_ms": 0.13942287862300873,
+          "min_ms": 0.13025104999542236,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_greedy_nmm": {
+          "median_ms": 0.13872981071472168,
+          "p95_ms": 0.15594027936458588,
+          "mean_ms": 0.14037910103797913,
+          "min_ms": 0.12845546007156372,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_greedy_nmm": {
+          "median_ms": 0.1382380723953247,
+          "p95_ms": 0.1513153314590454,
+          "mean_ms": 0.13936346769332886,
+          "min_ms": 0.12718886137008667,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nmm": {
+          "median_ms": 0.13991445302963257,
+          "p95_ms": 0.16140863299369812,
+          "mean_ms": 0.14217926561832428,
+          "min_ms": 0.12839585542678833,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_nmm": {
+          "median_ms": 0.13951212167739868,
+          "p95_ms": 0.15645958483219144,
+          "mean_ms": 0.14117959141731262,
+          "min_ms": 0.12733787298202515,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_nms": {
+          "median_ms": 0.2382509410381317,
+          "p95_ms": 0.26222504675388336,
+          "mean_ms": 0.2406480759382248,
+          "min_ms": 0.22296607494354248,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_soft_nms": {
+          "median_ms": 0.23841112852096558,
+          "p95_ms": 0.2605959773063659,
+          "mean_ms": 0.24080875515937805,
+          "min_ms": 0.2209693193435669,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "weighted_boxes_fusion N=10",
+      "config": {
+        "n": 10,
+        "function": "weighted_boxes_fusion"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_weighted_boxes_fusion": {
+          "median_ms": 0.3892481327056885,
+          "p95_ms": 0.4256442189216612,
+          "mean_ms": 0.39338913559913635,
+          "min_ms": 0.3621801733970642,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_weighted_boxes_fusion": {
+          "median_ms": 0.38851797580718994,
+          "p95_ms": 0.42078159749507904,
+          "mean_ms": 0.39306649565696716,
+          "min_ms": 0.3659054636955261,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "non_maximum_weighted N=10",
+      "config": {
+        "n": 10,
+        "function": "non_maximum_weighted"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_non_maximum_weighted": {
+          "median_ms": 0.4670955240726471,
+          "p95_ms": 0.5081832408905029,
+          "mean_ms": 0.4730813801288605,
+          "min_ms": 0.4367828369140625,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_non_maximum_weighted": {
+          "median_ms": 0.4679858684539795,
+          "p95_ms": 0.5116954445838928,
+          "mean_ms": 0.47374284267425537,
+          "min_ms": 0.4363059997558594,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "box_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "box_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_box_iou": {
+          "median_ms": 0.10347738862037659,
+          "p95_ms": 0.11728890240192412,
+          "mean_ms": 0.10155604779720306,
+          "min_ms": 0.08516758680343628,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_box_iou": {
+          "median_ms": 0.10295957326889038,
+          "p95_ms": 0.11443197727203366,
+          "mean_ms": 0.10091735422611237,
+          "min_ms": 0.08568912744522095,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "mask_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "mask_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_mask_iou": {
+          "median_ms": 0.28368085622787476,
+          "p95_ms": 0.33591054379940033,
+          "mean_ms": 0.2931852638721466,
+          "min_ms": 0.2624019980430603,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_mask_iou": {
+          "median_ms": 0.281360000371933,
+          "p95_ms": 0.3369554877281189,
+          "mean_ms": 0.2914014011621475,
+          "min_ms": 0.2620294690132141,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "merge_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "merge_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_merge_tiles": {
+          "median_ms": 0.32283738255500793,
+          "p95_ms": 0.350058451294899,
+          "mean_ms": 0.32701630890369415,
+          "min_ms": 0.29918551445007324,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_merge_tiles": {
+          "median_ms": 0.3219917416572571,
+          "p95_ms": 0.3538716584444046,
+          "mean_ms": 0.32501383125782013,
+          "min_ms": 0.29699504375457764,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "tile_grid N=10",
+      "config": {
+        "n": 10,
+        "function": "tile_grid"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_tile_grid": {
+          "median_ms": 0.09887665510177612,
+          "p95_ms": 0.11422820389270782,
+          "mean_ms": 0.0998503565788269,
+          "min_ms": 0.0882074236869812,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_tile_grid": {
+          "median_ms": 0.09880959987640381,
+          "p95_ms": 0.11326372623443602,
+          "mean_ms": 0.09981967508792877,
+          "min_ms": 0.0899285078048706,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "crop_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "crop_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_crop_tiles": {
+          "median_ms": 0.04879012703895569,
+          "p95_ms": 0.06355419754981993,
+          "mean_ms": 0.05023771524429321,
+          "min_ms": 0.04413723945617676,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_crop_tiles": {
+          "median_ms": 0.04867091774940491,
+          "p95_ms": 0.058519467711448656,
+          "mean_ms": 0.049729928374290466,
+          "min_ms": 0.04310905933380127,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "classify N=10",
+      "config": {
+        "n": 10,
+        "function": "classify"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_classify": {
+          "median_ms": 0.25176629424095154,
+          "p95_ms": 0.2765987068414688,
+          "mean_ms": 0.25488610565662384,
+          "min_ms": 0.23154914379119873,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_classify": {
+          "median_ms": 0.25260448455810547,
+          "p95_ms": 0.2768203616142273,
+          "mean_ms": 0.25446444749832153,
+          "min_ms": 0.23145973682403564,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_yolo N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_yolo"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_yolo": {
+          "median_ms": 0.2802424132823944,
+          "p95_ms": 0.30716508626937866,
+          "mean_ms": 0.2823513597249985,
+          "min_ms": 0.24615973234176636,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_decode_yolo": {
+          "median_ms": 0.2790987491607666,
+          "p95_ms": 0.3080017864704132,
+          "mean_ms": 0.2825740873813629,
+          "min_ms": 0.2419501543045044,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_end2end N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_end2end"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_end2end": {
+          "median_ms": 0.16247853636741638,
+          "p95_ms": 0.18035210669040674,
+          "mean_ms": 0.1626577526330948,
+          "min_ms": 0.13631582260131836,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_decode_end2end": {
+          "median_ms": 0.16220659017562866,
+          "p95_ms": 0.17702318727970123,
+          "mean_ms": 0.16214270889759064,
+          "min_ms": 0.13691186904907227,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_oks_nms": {
+          "median_ms": 0.3945194184780121,
+          "p95_ms": 0.42686164379119873,
+          "mean_ms": 0.3988427221775055,
+          "min_ms": 0.3678426146507263,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_oks_nms": {
+          "median_ms": 0.3949478268623352,
+          "p95_ms": 0.43422579765319824,
+          "mean_ms": 0.39970020949840546,
+          "min_ms": 0.36935508251190186,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_oks_nms": {
+          "median_ms": 0.30812621116638184,
+          "p95_ms": 0.33360980451107025,
+          "mean_ms": 0.31046658754348755,
+          "min_ms": 0.2830922603607178,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_soft_oks_nms": {
+          "median_ms": 0.3069750964641571,
+          "p95_ms": 0.3340482711791992,
+          "mean_ms": 0.31036898493766785,
+          "min_ms": 0.2797842025756836,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_simcc"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_simcc": {
+          "median_ms": 0.3342479467391968,
+          "p95_ms": 0.36119744181632996,
+          "mean_ms": 0.33843863010406494,
+          "min_ms": 0.3113746643066406,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_decode_simcc": {
+          "median_ms": 0.3349222242832184,
+          "p95_ms": 0.3625258803367614,
+          "mean_ms": 0.3387427479028702,
+          "min_ms": 0.3105178475379944,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_vitpose"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_vitpose": {
+          "median_ms": 5.830798298120499,
+          "p95_ms": 6.202655285596847,
+          "mean_ms": 5.893385723233223,
+          "min_ms": 5.235634744167328,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_decode_vitpose": {
+          "median_ms": 3.209330141544342,
+          "p95_ms": 3.354179486632347,
+          "mean_ms": 3.0944590270519257,
+          "min_ms": 2.4940744042396545,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_nms": {
+          "median_ms": 0.11967495083808899,
+          "p95_ms": 0.13808384537696838,
+          "mean_ms": 0.12201610207557678,
+          "min_ms": 0.10976940393447876,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_sahi_nms": {
+          "median_ms": 0.11976808309555054,
+          "p95_ms": 0.1368768513202667,
+          "mean_ms": 0.12192948162555695,
+          "min_ms": 0.11128932237625122,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_greedy_nmm": {
+          "median_ms": 0.12142211198806763,
+          "p95_ms": 0.13955868780612943,
+          "mean_ms": 0.12360434234142303,
+          "min_ms": 0.11111050844192505,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "fpp_sahi_greedy_nmm": {
+          "median_ms": 0.1217089593410492,
+          "p95_ms": 0.1385938376188278,
+          "mean_ms": 0.12376004457473755,
+          "min_ms": 0.1131296157836914,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1797128640.953407,
+      "loadavg": [
+        2.67,
+        2.12,
+        2.04
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1797131966.0958076,
+      "loadavg": [
+        1.73,
+        2.54,
+        2.44
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

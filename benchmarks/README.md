@@ -127,7 +127,9 @@ v0.17 rebuilt the suite by feature and removed the old results and scripts; they
 1.0.11 and Ultralytics 8.4.222 on one Xeon Gold 5218 machine with a Quadro RTX 8000. Since v0.19 every current number in
 the README, `docs/` and the product description comes from the committed full run `benchmarks/results/v0.19/` (page:
 `docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records. v0.20 reran the
-benchmarks whose code it changed into `benchmarks/results/v0.20/`; the page renders that run and v0.19 together.
+benchmarks whose code it changed into `benchmarks/results/v0.20/`; the page renders that run and v0.19 together. v0.21
+reran every benchmark but `fusion.nd.e2e.luna16` into `benchmarks/results/v0.21/` at 1 thread and at the default thread
+count; the page renders v0.21, v0.20 and v0.19.
 Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module layout: `supervision.detection.overlap`), Ultralytics 8.4.231 and transformers 5.27.0, with torch 2.11.0 and torchvision 0.26.0 kept for the measuring machine's driver (the goldens run on torch 2.15.0; no benchmark compares a FastPiPo result with torch). The two supervision soft-NMS kernel benchmarks compare FastPiPo's re-selecting loop with supervision 0.33's `_soft_nms_decay_from_iou_matrix`.
 
 ## The port compared with the old measurements (9 Dec 2026)
@@ -279,6 +281,33 @@ runs.
 | 28 | `decode_simcc` 0.91×–1.11×, transformers ViTPose 2.0×–2.75×, RTMO 4.4×–8.0×, input path 1.8×–3.1× / 5.4×–8.8× | `decode_simcc` 2.0×–2.6× from 8 boxes (1.07× at one), rtmlib ViTPose 2.1×–2.3× from 8 boxes (1.2× at one), transformers ViTPose 2.5×–4.4×, RTMO 5.1×–9.9×, input path 1.8×–2.9× / 7.0×–11× | `top_down.full.synthetic` |
 | 29 | `gaussian_reflect` 4.2×–4.3× | the same; `row_argmax` 1.5×–2.4× vs NumPy (was 1.4×) | `top_down.kernel.synthetic` |
 | new | | the fixed cost of a call at N = 10: `fpp.sahi.nms` 0.24 → 0.10 ms, `fpp.nms` 0.18 → 0.12 ms | `overhead.call.synthetic` |
+
+### v0.21 numbers (run `benchmarks/results/v0.21/`, 13 Dec 2026)
+
+v0.21 reran every benchmark except `fusion.nd.e2e.luna16` (MONAI 3D: inference takes 8 to 34 s, no thread count can
+change the result) with every FastPiPo row at 1 thread and at the default count (8), the two run back to back after the
+same calls. The claims above keep their v0.19 and v0.20 numbers; the 1-thread rows of this run are close to them (SAHI
+array path at imgsz 640, batch 8: 1.77× on the densest image and 1.58× on the 2×2 mosaic, against 1.68× and 1.54×). The
+thread claims (`docs/guide/threads.md`, CHANGELOG 0.21.0):
+
+| Claim | 8 threads vs 1 | Benchmark |
+| --- | --- | --- |
+| Mask crop windows, 100 to 300 masks at 1080×1920 | 1.47×–1.84× | `masks.window.synthetic` |
+| Mask crop windows, 20 masks at 2160×3840 (after a 0.4 s reference call) | 0.63×–0.69× | `masks.window.synthetic` |
+| Mask `with_nmm` after `InferenceSlicer(NONE)`, dense masks | 1.59× | `masks.e2e.inference_slicer` (busy at the end, its own load) |
+| `gaussian_reflect`, 136 and 1,064 maps; transformers-rule `decode_vitpose`, 8 and 32 boxes | 2.07×–2.6×; 1.59×–2.07× | `top_down.kernel.synthetic`, `top_down.full.synthetic` |
+| ensemble-boxes NMS / soft-NMS / NMW kernels at 20,000 boxes | 1.61×–1.64× / 1.20×–1.57× / 1.13×–1.43× | `fusion.hbb.kernel.synthetic` |
+| Merging (greedy NMM, NMS) of 20,000 synthetic boxes, half the 8-thread calls right after a slow reference | 0.84×–0.93× | `merge.*.synthetic` |
+| Below the size thresholds (12,000 boxes), every real set | 0.93×–1.07× | `merge.*`, `fusion.*`, `obb.*` |
+| End to end | 0.90×–1.07× | every `*.e2e.*`, `tiling.sliced_sahi.*`, `tiling.inference_slicer.supervision` |
+
+Missed targets of the v0.21 plan: "at least 2× at the largest size" holds only for `gaussian_reflect` and
+transformers-rule `decode_vitpose` at 32 boxes; "no more than 5% slower" fails for the merging rows at 20,000 boxes,
+supervision-rule WBF at 20,000 boxes (0.93×–0.94×), the 2160×3840 crop windows, the SAHI mask drop-in on 119 predictions
+(0.93×) and the quadrangle TTA of one DOTA image (0.90×). For merging the reason is reproduced
+outside the harness: after 0.6 s of single-threaded work an 8-thread call wakes its workers on clocked-down cores
+(0.83×), back to back it is 2× faster (`docs/decisions.md`, 13 Dec 2026). The crop windows follow a 0.4 s reference
+call in the same way; the other three were not investigated.
 
 ## Merge and tiling
 

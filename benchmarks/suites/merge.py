@@ -299,7 +299,8 @@ def _register(name, level, make_case, metric, *, synthetic):
     kw = dict(params=_COMMON, quick_params=_QUICK, smoke_params=_SMOKE) if synthetic else dict(
         params={"warmup": 3, "repeats": 30}, smoke_params={})
 
-    @benchmark(name=name, level=level, needs=needs, suites=suites, notes=NOTES[(name.split(".")[1])], **kw)
+    @benchmark(name=name, level=level, needs=needs, suites=suites, notes=NOTES[(name.split(".")[1])] + _THREADS_NOTE,
+               **kw)
     def run(ctx):
         cases = _synthetic_cases(ctx, metric) if synthetic else _real_cases(ctx)
         for case in cases:
@@ -307,6 +308,9 @@ def _register(name, level, make_case, metric, *, synthetic):
 
     return run
 
+
+_THREADS_NOTE = (" From 12,000 boxes the class buckets run on FastPiPo's threads (v0.21)."
+                 " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause').")
 
 NOTES = {
     "greedy_nmm_kernel": "Grouping step only (SAHI numba kernel against the FastPiPo array function), IoS 0.5, class-aware.",

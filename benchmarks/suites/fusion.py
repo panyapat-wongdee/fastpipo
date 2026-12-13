@@ -125,7 +125,8 @@ def kernels(lists):
     smoke_params=_SMOKE,
     notes=("The cores of soft-NMS and NMS against the reference kernels (numba cpu_soft_nms_float, nms_float_fast, "
            "supervision's IoU matrix plus decay) on synthetic 3-model lists and clustered boxes. The WBF and NMW kernels "
-           "have no separable reference kernel. Synthetic sets are not evidence about real data."),
+           "have no separable reference kernel. Synthetic sets are not evidence about real data."
+           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def kernel(ctx: Context):
     for dataset, n, lists in _grid(ctx):
@@ -212,7 +213,8 @@ def postprocess_eb(ctx: Context):
     quick_params={**_QUICK, "sizes": (500, 1000)}, smoke_params=_SMOKE,
     notes=("fastpipo.supervision's soft-NMS and weighted-box-fusion array functions and with_soft_nms against supervision "
            "0.33, bit for bit. supervision's soft-NMS builds an N x N matrix: several minutes at 20,000 boxes, so the "
-           "reference is skipped where it would need more memory than is free or take more than 60 s."),
+           "reference is skipped where it would need more memory than is free or take more than 60 s."
+           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def postprocess_sv(ctx: Context):
     import supervision as sv

@@ -1,0 +1,971 @@
+{
+  "benchmark": "fusion.nd.e2e.thumos14",
+  "level": "end_to_end",
+  "notes": "ActionFormer on THUMOS14 (I3D features), the pre-NMS candidates (about 12,000 per video) fused with weighted_boxes_fusion_1d instead of its NMS; the end-to-end gain is large because inference takes tens of milliseconds while the reference fusion takes hundreds. post_actionformer_soft_nms is a different algorithm, for scale only.",
+  "mode": "full",
+  "config": {
+    "top": 6,
+    "warmup": 1,
+    "repeats": 7,
+    "af_iou": 0.5
+  },
+  "cases": [
+    {
+      "name": "video_test_0000007",
+      "config": {
+        "video": "video_test_0000007",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 48.411838710308075,
+          "p95_ms": 48.95220398902893,
+          "mean_ms": 48.534887177603586,
+          "min_ms": 48.178158700466156,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 547.4918857216835,
+          "p95_ms": 570.7322470843792,
+          "mean_ms": 551.9457001771245,
+          "min_ms": 541.4178818464279,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 58.14100801944733,
+          "p95_ms": 60.15699431300163,
+          "mean_ms": 58.558032980987,
+          "min_ms": 57.66663700342178,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 58.90127271413803,
+          "p95_ms": 63.70417401194572,
+          "mean_ms": 59.79809484311512,
+          "min_ms": 58.4142804145813,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 57.33111500740051,
+          "p95_ms": 58.13234522938728,
+          "mean_ms": 57.41526718650545,
+          "min_ms": 56.947894394397736,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 58.045394718647,
+          "p95_ms": 60.52356883883476,
+          "mean_ms": 58.07760677167347,
+          "min_ms": 55.51975965499878,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000007:fusion_only",
+      "config": {
+        "video": "video_test_0000007",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 503.632090985775,
+          "p95_ms": 567.4432173371315,
+          "mean_ms": 517.7192911505699,
+          "min_ms": 499.8248666524887,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 10.0766122341156,
+          "p95_ms": 11.210361868143082,
+          "mean_ms": 10.181221578802381,
+          "min_ms": 9.42721962928772,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.261582374572754,
+          "p95_ms": 11.892197281122208,
+          "mean_ms": 11.2693618450846,
+          "min_ms": 10.365501046180725,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 174.5268478989601,
+          "p95_ms": 184.13840681314468,
+          "mean_ms": 139.06008111579078,
+          "min_ms": 57.52537399530411,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 8.958101272583008,
+          "p95_ms": 13.292253762483593,
+          "mean_ms": 9.898432663508824,
+          "min_ms": 8.71884822845459,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.020747780799866,
+          "p95_ms": 10.361089557409286,
+          "mean_ms": 9.250624903610774,
+          "min_ms": 7.115080952644348,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000188",
+      "config": {
+        "video": "video_test_0000188",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 51.49718374013901,
+          "p95_ms": 52.28677839040756,
+          "mean_ms": 51.47718105997358,
+          "min_ms": 50.80028623342514,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 549.5935454964638,
+          "p95_ms": 568.5097619891167,
+          "mean_ms": 554.4472262263298,
+          "min_ms": 547.4767833948135,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 61.73006445169449,
+          "p95_ms": 62.743233144283295,
+          "mean_ms": 61.93268192665918,
+          "min_ms": 61.19093298912048,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 62.438927590847015,
+          "p95_ms": 63.106708973646164,
+          "mean_ms": 62.449466969285695,
+          "min_ms": 61.93891167640686,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 61.01064383983612,
+          "p95_ms": 63.28606531023979,
+          "mean_ms": 61.4913489137377,
+          "min_ms": 60.81560254096985,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 62.03538924455643,
+          "p95_ms": 62.21660226583481,
+          "mean_ms": 61.0473815883909,
+          "min_ms": 58.22315067052841,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000188:fusion_only",
+      "config": {
+        "video": "video_test_0000188",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 499.721996486187,
+          "p95_ms": 520.6332221627235,
+          "mean_ms": 504.4470493282591,
+          "min_ms": 492.430180311203,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.42195612192154,
+          "p95_ms": 16.143505275249478,
+          "mean_ms": 12.280356671128954,
+          "min_ms": 10.621845722198486,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 12.145735323429108,
+          "p95_ms": 12.991698831319809,
+          "mean_ms": 11.981382966041565,
+          "min_ms": 11.232264339923859,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 154.35655415058136,
+          "p95_ms": 171.92671597003937,
+          "mean_ms": 135.96306528363908,
+          "min_ms": 68.7016025185585,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 10.169297456741333,
+          "p95_ms": 10.997336357831955,
+          "mean_ms": 9.49210354260036,
+          "min_ms": 7.104218006134033,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.75204461812973,
+          "p95_ms": 13.246262073516844,
+          "mean_ms": 10.594077408313751,
+          "min_ms": 8.197367191314697,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000355",
+      "config": {
+        "video": "video_test_0000355",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 60.37282943725586,
+          "p95_ms": 63.132044672966,
+          "mean_ms": 60.959701027188984,
+          "min_ms": 59.9687397480011,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 540.8433899283409,
+          "p95_ms": 567.9686076939106,
+          "mean_ms": 546.4926723923002,
+          "min_ms": 529.9183204770088,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 70.72005420923233,
+          "p95_ms": 74.92138147354126,
+          "mean_ms": 71.99916243553162,
+          "min_ms": 70.21845877170563,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 74.59937036037445,
+          "p95_ms": 87.55855709314345,
+          "mean_ms": 76.33856151785169,
+          "min_ms": 70.87713479995728,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 69.26055252552032,
+          "p95_ms": 69.9376605451107,
+          "mean_ms": 69.41232617412295,
+          "min_ms": 68.89452040195465,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 70.29306143522263,
+          "p95_ms": 73.80126938223839,
+          "mean_ms": 70.47702265637261,
+          "min_ms": 67.32603907585144,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000355:fusion_only",
+      "config": {
+        "video": "video_test_0000355",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 479.5904755592346,
+          "p95_ms": 493.2822950184345,
+          "mean_ms": 479.3847362909998,
+          "min_ms": 464.2149806022644,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.073574423789978,
+          "p95_ms": 11.51941642165184,
+          "mean_ms": 11.072474930967603,
+          "min_ms": 10.511517524719238,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 12.250848114490509,
+          "p95_ms": 12.942005693912506,
+          "mean_ms": 12.241558304854802,
+          "min_ms": 11.432833969593048,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 125.08946657180786,
+          "p95_ms": 167.08450391888618,
+          "mean_ms": 120.82738642181668,
+          "min_ms": 55.34971505403519,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 9.506762027740479,
+          "p95_ms": 10.040339827537537,
+          "mean_ms": 9.571942899908338,
+          "min_ms": 9.020738303661346,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 9.952828288078308,
+          "p95_ms": 10.762745141983032,
+          "mean_ms": 9.311458894184657,
+          "min_ms": 7.410332560539246,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000379",
+      "config": {
+        "video": "video_test_0000379",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 70.84836810827255,
+          "p95_ms": 71.66459560394287,
+          "mean_ms": 70.89160595621381,
+          "min_ms": 70.163294672966,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 588.7228399515152,
+          "p95_ms": 596.3952668011189,
+          "mean_ms": 589.1459371362414,
+          "min_ms": 582.8936323523521,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 81.09100908041,
+          "p95_ms": 83.05725231766701,
+          "mean_ms": 81.28602589879718,
+          "min_ms": 80.51516860723495,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 82.03598111867905,
+          "p95_ms": 87.35630214214325,
+          "mean_ms": 83.49929324218205,
+          "min_ms": 81.37146383523941,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 82.00033754110336,
+          "p95_ms": 84.59572792053223,
+          "mean_ms": 82.33084955385753,
+          "min_ms": 81.14735782146454,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 82.48943090438843,
+          "p95_ms": 87.52820268273354,
+          "mean_ms": 82.72631572825568,
+          "min_ms": 78.01307737827301,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000379:fusion_only",
+      "config": {
+        "video": "video_test_0000379",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 525.2029523253441,
+          "p95_ms": 567.1782158315182,
+          "mean_ms": 532.4739121965,
+          "min_ms": 513.4644284844398,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.501222848892212,
+          "p95_ms": 12.082217633724213,
+          "mean_ms": 11.248057442052025,
+          "min_ms": 10.057985782623291,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.768825352191925,
+          "p95_ms": 12.963013350963593,
+          "mean_ms": 11.905889425958906,
+          "min_ms": 10.92742383480072,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 138.46996426582336,
+          "p95_ms": 170.26683688163757,
+          "mean_ms": 139.19343586478914,
+          "min_ms": 77.01337337493896,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 11.282101273536682,
+          "p95_ms": 11.714126914739609,
+          "mean_ms": 11.30241368498121,
+          "min_ms": 10.822907090187073,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 12.068003416061401,
+          "p95_ms": 12.798294425010681,
+          "mean_ms": 11.092482932976313,
+          "min_ms": 7.620371878147125,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000464",
+      "config": {
+        "video": "video_test_0000464",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 63.39384615421295,
+          "p95_ms": 68.54260191321373,
+          "mean_ms": 64.41504934004375,
+          "min_ms": 62.894657254219055,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 586.8528634309769,
+          "p95_ms": 604.3311394751072,
+          "mean_ms": 588.4490641100066,
+          "min_ms": 575.1435309648514,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 73.26167076826096,
+          "p95_ms": 73.55872765183449,
+          "mean_ms": 73.21613069091525,
+          "min_ms": 72.8021189570427,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 74.12148267030716,
+          "p95_ms": 75.42170062661171,
+          "mean_ms": 74.28417674132756,
+          "min_ms": 73.57608526945114,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 73.9411935210228,
+          "p95_ms": 76.63635089993477,
+          "mean_ms": 74.45883005857468,
+          "min_ms": 71.279875934124,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 73.60832393169403,
+          "p95_ms": 75.76601654291153,
+          "mean_ms": 72.90049642324448,
+          "min_ms": 70.18516957759857,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000464:fusion_only",
+      "config": {
+        "video": "video_test_0000464",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 516.9992446899414,
+          "p95_ms": 532.2344936430454,
+          "mean_ms": 520.2145949006081,
+          "min_ms": 512.098878622055,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 10.580666363239288,
+          "p95_ms": 11.483926326036453,
+          "mean_ms": 10.667430503027779,
+          "min_ms": 9.715095162391663,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 12.157320976257324,
+          "p95_ms": 12.588400393724442,
+          "mean_ms": 11.670078550066266,
+          "min_ms": 10.524682700634003,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 133.8864043354988,
+          "p95_ms": 164.89488631486893,
+          "mean_ms": 133.62828003508704,
+          "min_ms": 67.76199489831924,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 10.072067379951477,
+          "p95_ms": 10.730352252721786,
+          "mean_ms": 9.781214807714735,
+          "min_ms": 8.261613547801971,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.012978851795197,
+          "p95_ms": 11.517519503831863,
+          "mean_ms": 10.64879766532353,
+          "min_ms": 7.980227470397949,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000601",
+      "config": {
+        "video": "video_test_0000601",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 48.58190566301346,
+          "p95_ms": 52.10556983947754,
+          "mean_ms": 49.20574171202524,
+          "min_ms": 47.97452688217163,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 582.3051333427429,
+          "p95_ms": 603.4592621028423,
+          "mean_ms": 572.9014181665012,
+          "min_ms": 541.3983762264252,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 58.3924874663353,
+          "p95_ms": 59.243716299533844,
+          "mean_ms": 58.39104843991144,
+          "min_ms": 57.55837261676788,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 59.995442628860474,
+          "p95_ms": 61.99524775147438,
+          "mean_ms": 60.10740250349045,
+          "min_ms": 58.656834065914154,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 55.2353709936142,
+          "p95_ms": 56.4745232462883,
+          "mean_ms": 55.311161492552074,
+          "min_ms": 54.602473974227905,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 56.20451271533966,
+          "p95_ms": 59.026097506284714,
+          "mean_ms": 56.84520517076765,
+          "min_ms": 55.77234923839569,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000601:fusion_only",
+      "config": {
+        "video": "video_test_0000601",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 549.9275997281075,
+          "p95_ms": 589.4016683101654,
+          "mean_ms": 558.8550439902714,
+          "min_ms": 532.1929603815079,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 10.859563946723938,
+          "p95_ms": 15.456286817789076,
+          "mean_ms": 11.862540883677346,
+          "min_ms": 10.255180299282074,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 12.425772845745087,
+          "p95_ms": 13.13333660364151,
+          "mean_ms": 12.011212962014335,
+          "min_ms": 10.868631303310394,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 110.29515415430069,
+          "p95_ms": 129.1045144200325,
+          "mean_ms": 93.6020335980824,
+          "min_ms": 55.06059527397156,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 8
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 7.480882108211517,
+          "p95_ms": 7.749936729669571,
+          "mean_ms": 7.48096512896674,
+          "min_ms": 7.170788943767548,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 8.652150630950928,
+          "p95_ms": 12.256731837987898,
+          "mean_ms": 9.453280695847102,
+          "min_ms": 8.175864815711975,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1797121585.889183,
+      "loadavg": [
+        2.5,
+        2.19,
+        2.09
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "end": {
+      "time": 1797121813.9181824,
+      "loadavg": [
+        2.3,
+        2.49,
+        2.24
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1687289,
+              "used_memory_mib": 1222
+            },
+            {
+              "pid": 519827,
+              "used_memory_mib": 538
+            },
+            {
+              "pid": 1242947,
+              "used_memory_mib": 1512
+            },
+            {
+              "pid": 1243701,
+              "used_memory_mib": 1370
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "utilization": 0,
+          "other_processes": [
+            {
+              "pid": 1019840,
+              "used_memory_mib": 2386
+            },
+            {
+              "pid": 1030009,
+              "used_memory_mib": 2848
+            },
+            {
+              "pid": 1043063,
+              "used_memory_mib": 2596
+            },
+            {
+              "pid": 1053483,
+              "used_memory_mib": 1652
+            },
+            {
+              "pid": 1055120,
+              "used_memory_mib": 1992
+            },
+            {
+              "pid": 1061839,
+              "used_memory_mib": 1842
+            }
+          ]
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

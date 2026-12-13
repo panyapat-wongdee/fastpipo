@@ -62,6 +62,36 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
   The SAHI classes build `ObjectPrediction` objects for output boxes only. The supervision
   functions delegate to supervision whenever the input is outside what the core reproduces.
 
+## Thread pool (v0.21)
+
+One process-wide pool of `std::thread` workers (`include/fastpipo/detail/parallel.hpp`, `src/core/parallel.cpp`),
+created on the first section that needs more than one thread and leaked on purpose (never joined from a static
+destructor, where the Windows loader lock would deadlock). Every parallel section goes through `detail::parallel_for`
+or `detail::parallel_chunks`:
+
+- **Inline** when the range is below twice its `min_items`, when the count is 1, inside another section (nesting), or
+  when another call holds the pool (the busy-pool rule: concurrent calls never wait for each other and the threads never
+  multiply).
+- **Chunks** are contiguous and fixed by `(n, min_items, threads)` only; at most four per thread, claimed from a shared
+  counter. The exception of the lowest failing chunk is rethrown on the caller after every chunk finished.
+- **Results never depend on the thread count.** A section writes only to disjoint, pre-sized outputs or to one part per
+  chunk or bucket; order-dependent results (CSR groups, output rows, candidate lists, sums) are joined in chunk or
+  bucket order on the calling thread. Every sum keeps its serial order inside one chunk. The ordered sweeps (the keeper
+  sweep of greedy NMM, NMM and NMS, the heaps of soft-NMS and OKS soft-NMS, the clustering of WBF) stay serial per class
+  bucket; buckets, images and independent rows run at once (`src/core/parallel_buckets.hpp`).
+- **Thresholds** are per section, measured on the benchmark machine: the merge driver from 12,000 boxes per call (16,384
+  per bucket inside one bucket), the soft-NMS and fusion drivers from 12,000 boxes, the mask decoders from 2^20 output
+  pixels per chunk, the score scans from 2^20 values. The pack kernel of `Preprocessor` stays serial (memory-bound: its row
+  chunks measured 0.66× to 1.01× at 8 threads); `Preprocessor(workers=N)` parallelizes across images.
+- **Idle workers** spin 50 µs, then `std::this_thread::yield()` until 200 ms after their last section, then block on
+  a condition variable (`FASTPIPO_POOL_POLL_US` at build time). A woken worker on a clocked-down core made the next
+  section slower; polling keeps the cores awake for calls that come back to back. A section after a longer pause still
+  wakes sleeping workers (`docs/guide/threads.md`, "The first call after a pause").
+- **Count.** `get_num_threads()` returns an explicit setting, or the default from a provider the bindings install
+  (`python/fastpipo/_threads.py`: `FASTPIPO_NUM_THREADS`, the physical cores available at most 8, `OMP_NUM_THREADS`, the
+  torch rule); without one, `min(available_physical_cores(), 8)`. The default is resolved once per process. After `fork`
+  the child resolves it again and builds a new pool (the parent's workers do not exist there).
+
 ## Soft-NMS and fusion (v0.4)
 
 These do not use `merge()`. Each has a C++ part for pair search and sequential loops, and a NumPy part for everything whose bits depend on NumPy.
@@ -209,7 +239,7 @@ C++ does the two exact N x T tests (the reference broadcasts them; they dominate
 | `ImageMeta`, `BatchMeta`: box mapping both ways, `to_dict` / `from_dict` | `python/fastpipo/_meta.py` |
 | `Preprocessor`: validation, batch padding, per-image constants, the call into the kernel | `python/fastpipo/_preprocess.py` |
 
-Python computes what is per image and cheap (geometry, constants, pad values, metadata) and calls cv2 for the resize; the C++ kernel does the per-pixel work. cv2 is imported only when a mode actually resizes, so the kernel and `resize=None` work without it. The kernel's float32 operation order is part of the contract (`docs/semantics.md`, "v0.7 preprocessing rules"). `pack` is instantiated in `src/core/pack.cpp` (`-O3`); uint8 input uses a lookup table, other input runs chunked loops with an AVX2 + F16C copy chosen at run time on x86-64 (GCC, clang and MSVC; `include/fastpipo/detail/cpu.hpp` holds the one CPU check, `decode_cpuid` is a pure function that the C++ tests drive with fake CPUID values, and the OS must save YMM state). MSVC has no per-function target attribute and no `/arch` flag is used, so its AVX2 code is intrinsics in functions that run only after the check; the mask resize uses `src/core/bilinear_avx2.hpp` there, which gives the same bits as the baseline loop (a C++ test compares them on Linux). `Preprocessor(workers=N)` runs the per-image steps on a thread pool.
+Python computes what is per image and cheap (geometry, constants, pad values, metadata) and calls cv2 for the resize; the C++ kernel does the per-pixel work. cv2 is imported only when a mode actually resizes, so the kernel and `resize=None` work without it. The kernel's float32 operation order is part of the contract (`docs/semantics.md`, "v0.7 preprocessing rules"). `pack` is instantiated in `src/core/pack.cpp` (`-O3`); uint8 input uses a lookup table, other input runs chunked loops with an AVX2 + F16C copy chosen at run time on x86-64 (GCC, clang and MSVC; `include/fastpipo/detail/cpu.hpp` holds the one CPU check, `decode_cpuid` is a pure function that the C++ tests drive with fake CPUID values, and the OS must save YMM state). MSVC has no per-function target attribute and no `/arch` flag is used, so its AVX2 code is intrinsics in functions that run only after the check; the mask resize uses `src/core/bilinear_avx2.hpp` there, which gives the same bits as the baseline loop (a C++ test compares them on Linux). `Preprocessor(workers=N)` runs the per-image steps on a Python thread pool; the pack kernel itself stays serial in v0.21 (row chunks on the C++ pool measured 0.66× to 1.01×).
 
 ## Algorithm structure
 
@@ -298,7 +328,7 @@ fastpipo/
 ├── CLAUDE.md                   # `@AGENTS.md` (Claude Code)
 ├── specs/                      # one directory per version (design.md, tasks.md or requirements.md); moved from the Kiro directory in v0.20
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.20.0)
+├── pyproject.toml              # scikit-build-core config (version 0.21.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.2, supervision==0.33.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
@@ -318,7 +348,7 @@ fastpipo/
 ├── .git-blame-ignore-revs      # the formatting commits
 ├── cmake/fastpipoConfig.cmake.in  # template of the installed CMake package (`find_package(fastpipo)`)
 ├── .github/
-│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (Debug, RelWithDebInfo), golden-ml (CPU model runtimes), golden-legacy (v0.18: golden and reference tests on the previous pins), docs (v0.19: mkdocs build --strict), package
+│   ├── workflows/ci.yml        # test (py3.10/3.12 x numpy 1.26/<2.6; v0.21: goldens again at FASTPIPO_NUM_THREADS=4), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (ASan + UBSan Debug and RelWithDebInfo; v0.21: TSan RelWithDebInfo), golden-ml (CPU model runtimes; v0.21: goldens again at 4 threads), golden-legacy (v0.18: golden and reference tests on the previous pins), docs (v0.19: mkdocs build --strict), package
 │   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64/macOS arm64/Windows AMD64, sdist, golden tests on the Linux wheel and (`golden-platform`) on the macOS and Windows wheels, PyPI, GitHub Release, `docs` (v0.19: GitHub Pages from the newest version tag); manual run: TestPyPI
 │   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests
 │   ├── workflows/notebooks.yml # v0.19: executes docs/examples/*.ipynb on CPU (weekly and on changes)
@@ -330,14 +360,15 @@ fastpipo/
 │   ├── geometry/hbb.hpp        # HbbGeometry: metric, metric_sv, metric64
 │   ├── geometry/obb.hpp        # ObbGeometry: supervision's polygon overlap, corner envelopes for the grid
 │   ├── geometry/eb_polygon.hpp # ensemble-boxes polygon clipping, shoelace area, rotated and quadrangle IoU (a different arithmetic from obb.hpp)
-│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state, deferred corners since v0.20), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel), oks_nms.hpp (v0.14: OKS, OKS NMS and soft OKS NMS, mmpose rules), rtmlib_nms.hpp (v0.15: rtmlib's `+ 1` NMS), tile_fragments.hpp (v0.16: the fragment and lone-fragment tests of the Ultralytics tile merge)
+│   ├── algorithms/             # greedy_nmm.hpp (also NMS phase 1), nmm.hpp, soft_nms.hpp, fusion.hpp (WBF, NMW, neighbors), oriented_fusion.hpp (stepwise rotated/quadrangle WBF state, deferred corners since v0.20), fusion_nd.hpp (3D and 1D WBF), tv_nms.hpp (v0.13: torchvision's NMS kernel), oks_nms.hpp (v0.14: OKS, OKS NMS and soft OKS NMS, mmpose rules), rtmlib_nms.hpp (v0.15: rtmlib's `+ 1` NMS), tile_fragments.hpp (v0.16: the fragment and lone-fragment tests of the Ultralytics tile merge), pairwise.hpp (v0.21: box_iou_matrix); tv_nms.hpp also has tv_nms_many (v0.21: the images of a batch at once)
 │   ├── decode/pose.hpp         # v0.15: row_argmax (SimCC axes, flattened heatmaps), gaussian_reflect (scipy's reflect-mode Gaussian blur, bit-exact); v0.20: row_argmax_finite (AVX2, fused NaN/inf check)
 │   ├── decode/heatmaps.hpp     # v0.14: heatmap_argmax (torch's bicubic upsampling fused with the argmax, std::fma at the fused steps)
 │   ├── decode/scores.hpp       # v0.13: scan_channel_major (YOLO score scan), scan_topk (activation + threshold + top-k) and all_finite (NaN/inf check of raw inputs)
 │   ├── masks/                  # v0.8: crops.hpp (CropSet, dense <-> crops, shift_clip), bilinear.hpp (torch-formula kernel), decode.hpp (argmax / threshold / paste pipelines), overlap.hpp (supervision mask overlap, transitive merge)
 │   ├── detail/cpu.hpp          # v0.11: FASTPIPO_X86_DISPATCH, FASTPIPO_TARGET, decode_cpuid (pure) and cpu_features() for GCC, clang and MSVC
+│   ├── detail/parallel.hpp     # v0.21: the thread pool's API (parallel_for, parallel_chunks, planned_threads, set/get/reset_num_threads, set_default_provider, available_physical_cores)
 │   ├── preprocess/pack.hpp     # v0.7 fused pass: channel order, (x / divisor - mean) / std, quantize, pad, NCHW/NHWC; float_to_half
-│   └── spatial/                # grid.hpp (multi-level uniform grid), envelope_index.hpp (dynamic grid for moving fused boxes)
+│   └── spatial/                # grid.hpp (multi-level uniform grid; v0.21: for_each_candidate_shared, a thread-safe query), envelope_index.hpp (dynamic grid for moving fused boxes)
 ├── src/
 │   ├── core/merge.cpp          # shared driver: buckets, rank, candidates, phase 2, output order
 │   ├── core/soft_nms.cpp       # pair lists, decay sum, soft-NMS selection loop, ensemble-boxes NMS
@@ -352,6 +383,10 @@ fastpipo/
 │   ├── core/rtmlib_nms.cpp     # v0.15: rtmlib_nms<float|double> (own file: the module's -Os copy would be slow)
 │   ├── core/heatmaps.cpp       # v0.14: heatmap_argmax
 │   ├── core/tv_nms.cpp         # v0.13: tv_nms<float> and tv_nms<double> (compiled with -O3: the module's -Os copy is scalar)
+│   ├── core/parallel.cpp       # v0.21: the pool (workers, busy lock, nesting flag, fork check), physical-core detection (affinity, cgroup quota, macOS, Windows)
+│   ├── core/parallel_buckets.hpp # v0.21 internal: for_each_bucket (independent buckets on the pool, the largest alone)
+│   ├── core/parallel_sort.hpp  # v0.21 internal: parallel_sort_total (chunk sort + merge-path merges, equal to std::sort for a total order)
+│   ├── core/pairwise.cpp       # v0.21: box_iou_matrix<float|double>
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/bilinear_avx2.hpp  # v0.11: intrinsic AVX2 + FMA bilinear row kernel (what MSVC dispatches to; tested against the baseline loop on Linux)
 │   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
@@ -364,6 +399,7 @@ fastpipo/
 │   ├── _result.py              # MergeResult, SoftNmsResult, FusionResult, DetectionResult (v0.13), Groups (keeper first), with_keeper, permute_rows
 │   ├── _checks.py              # validators: check_real / check_threshold / check_int / check_option / check_bool (TypeError vs ValueError)
 │   ├── _types.py               # Literal aliases of the option strings (Metric, Semantics, Decay, Order, ...)
+│   ├── _threads.py             # v0.21: set_num_threads, get_num_threads, _default (FASTPIPO_NUM_THREADS, cores, OMP_NUM_THREADS, the torch rule)
 │   ├── py.typed                # marks the package as typed; the wheel also ships _core.pyi (nanobind_add_stub)
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)
 │   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy; both supervision rules (0.33 re-selection, 0.32 closed form)
@@ -393,9 +429,9 @@ fastpipo/
 │   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
 │   ├── cmake/                  # v0.11: run_consumer.sh installs Release and Debug and builds consumer/ (a CMake project that builds against the installed package (find_package, exported FP flag)
-│   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores, test_oks_nms, test_heatmaps, test_pose, test_rtmlib_nms, test_tile_fragments)
+│   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores, test_oks_nms, test_heatmaps, test_pose, test_rtmlib_nms, test_tile_fragments; v0.21: test_parallel, test_threads_fusion, test_threads_masks, test_threads_decode, and the thread-count cases in test_merge)
 │   └── python/
-│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_oks_nms.py, test_keypoints_carry.py, test_merge_tiles_keypoints.py, test_decode_keypoint_rcnn.py, test_top_down_crop.py, test_decode_simcc.py, test_decode_vitpose.py, test_decode_rtmo.py, test_tiling_ultralytics.py, test_tile_fragments_kernel.py, test_merge_tiles_ultralytics.py, test_merge_tile_maps.py, test_ultralytics_shim.py, test_sv_compat.py (v0.18: supervision release and module lookup), test_bilinear_index.py (v0.18: torch 2.15 source index), test_gen_api.py, test_docs_hook.py, test_example_assets.py, test_notebooks_static.py (v0.19: API pages, site hook, notebook inputs and committed notebooks), test_agent_files.py (v0.20: AGENTS.md size, CLAUDE.md import, no .kiro paths), test_overhead_paths.py, test_decode_simcc_fused.py, test_top_down_dark.py, test_oriented_deferred.py, test_masks_dense_alloc.py (v0.20: the input rules and bit equality of the faster paths), test_repo_versions.py (v0.20: version strings that move together), test_require_references.py   # no reference library
+│       ├── test_*_cases.py, test_*_validation.py, test_merge_tiles.py, test_obb_cases.py, test_obb_validation.py, test_soft_nms_cases.py, test_wbf_cases.py, test_ensemble_boxes_validation.py, test_tiling_cases.py, test_tiling_validation.py, test_edge_cases.py, test_v010_api.py (v0.10 conventions), test_typing.py (`__all__`, hints, `py.typed`, stub), test_pack_kernel.py, test_normalize_cases.py, test_resize_geometry.py, test_meta_cases.py, test_preprocess_cases.py, test_preprocess_validation.py, test_v08_hardening.py, test_v09_bindings.py, test_v09_validation.py, test_decode_yolo.py, test_decode_detr.py, test_decode_torchvision.py, test_anchors.py, test_oks_nms.py, test_keypoints_carry.py, test_merge_tiles_keypoints.py, test_decode_keypoint_rcnn.py, test_top_down_crop.py, test_decode_simcc.py, test_decode_vitpose.py, test_decode_rtmo.py, test_tiling_ultralytics.py, test_tile_fragments_kernel.py, test_merge_tiles_ultralytics.py, test_merge_tile_maps.py, test_ultralytics_shim.py, test_sv_compat.py (v0.18: supervision release and module lookup), test_bilinear_index.py (v0.18: torch 2.15 source index), test_gen_api.py, test_docs_hook.py, test_example_assets.py, test_notebooks_static.py (v0.19: API pages, site hook, notebook inputs and committed notebooks), test_agent_files.py (v0.20: AGENTS.md size, CLAUDE.md import, no .kiro paths), test_overhead_paths.py, test_decode_simcc_fused.py, test_top_down_dark.py, test_oriented_deferred.py, test_masks_dense_alloc.py (v0.20: the input rules and bit equality of the faster paths), test_repo_versions.py (v0.20: version strings that move together), test_threads.py and test_thread_equality.py (v0.21: settings, environment, fork, exit, DataLoader; every public function at 1, 2, 7, 64 threads and the default), test_require_references.py   # no reference library
 │       ├── test_bench_harness.py, test_bench_runner.py, test_bench_data.py, test_bench_page.py   # v0.17: the benchmark harness (timing, registry and runner, catalogue and fetch, page)
 │       ├── reference/          # v0.17: the probes of reference behavior (probes_v0_4/5/6.py) and test_probes.py (the 14 probes CI ran as scripts before)
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
@@ -417,7 +453,7 @@ fastpipo/
 │   │                           # references.py (SAHI and supervision reference runs, ambiguity), models.py, synthetic.py (the synthetic box sets),
 │   │                           # rtmlib_reference.py, ultralytics_shim.py (test shim of Ultralytics' payload format and register()), ultralytics_payloads.py
 │   ├── suites/                 # one file per feature: merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks, keypoints, top_down, ultralytics, overhead (v0.20: the fixed cost per call)
-│   └── results/                # run directories (git-ignored except v0.19/, the committed full run, and v0.20/, the rerun of what v0.20 changed) and the generated README.md page (the old results are at git 4feadc5)
+│   └── results/                # run directories (git-ignored except v0.19/, the committed full run, v0.20/, the rerun of what v0.20 changed, and v0.21/, the run at 1 thread and the default thread count) and the generated README.md page (the old results are at git 4feadc5)
 ├── tools/                      # check_dist.py (wheel and sdist contents), bench_simd.py (AVX2 against baseline loops, Windows CI),
 │                               # gen_api.py (v0.19: docs/api/ from the docstrings, --check), mkdocs_hooks.py (root files on the site, link rewriting),
 │                               # run_notebooks.py (executes the notebooks with nbclient)

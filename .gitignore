@@ -232,4 +232,5 @@ secret/
 benchmarks/results/*/
 !benchmarks/results/v0.19/
 !benchmarks/results/v0.20/
+!benchmarks/results/v0.21/
 site/

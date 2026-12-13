@@ -71,7 +71,8 @@ def detections_inputs(n, h, w, seed):
     smoke_params={"cases": ((10, 40, (270, 480)),)},
     notes=("resize_masks(output='crop') decodes one window per mask against the dense decode followed by "
            "CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio "
-           "shrinks as the masks grow, because the dense decode touches the whole image either way."),
+           "shrinks as the masks grow, because the dense decode touches the whole image either way."
+           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def window(ctx: Context):
     import fastpipo as fpp

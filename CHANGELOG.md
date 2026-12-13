@@ -2,9 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## Unreleased
-
-## 0.3.0 - 2026-12-02
+## 0.3.0 - 2026-12-14
 
 Oriented boxes. HBB behavior is unchanged.
 

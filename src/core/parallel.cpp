@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -202,7 +203,9 @@ public:
         while (flag_.exchange(true, std::memory_order_acquire)) std::this_thread::yield();
     }
     void unlock() noexcept { flag_.store(false, std::memory_order_release); }
-    void reset_after_fork() noexcept { flag_.store(false, std::memory_order_relaxed); }
+    // In a forked child: true when a thread of the parent held the lock at fork(); then releases
+    // it.
+    bool reset_after_fork() noexcept { return flag_.exchange(false, std::memory_order_relaxed); }
 
 private:
     std::atomic<bool> flag_{false};
@@ -451,7 +454,13 @@ Pool& current_pool() {
 // the resolved default. The pid checks do the same lazily; this also covers a reused pid.
 void on_fork_child() noexcept {
     Settings& s = settings();
-    s.provider_lock.reset_after_fork();
+    // A parent thread that held the lock may have been in the middle of replacing the provider (a
+    // shared_ptr is two words), so the child abandons it: a fresh empty pointer is built over it
+    // and the old one is never read or destroyed (leaked, like the parent's pool). The child then
+    // uses the default of 1 until a provider is installed again. Atomics only: no allocation in the
+    // child.
+    if (s.provider_lock.reset_after_fork())
+        new (&s.provider) std::shared_ptr<const std::function<std::size_t()>>();
     s.default_threads.store(0, std::memory_order_relaxed);
     g_pool.store(nullptr, std::memory_order_relaxed);
 }

@@ -112,6 +112,7 @@ def _masks(n: int, size: int = 160, seed: int = 0) -> tuple[np.ndarray, np.ndarr
 
 
 def _meta(original: tuple[int, int], size: int = 640) -> fpp.ImageMeta:
+    pytest.importorskip("cv2")  # the letterbox resize; the wheel tests run without OpenCV
     pre = fpp.Preprocessor(resize=fpp.Letterbox(size), normalize="unit", input_order="rgb", output_order="rgb")
     _, meta = pre(np.zeros((*original, 3), np.uint8))
     return meta if isinstance(meta, fpp.ImageMeta) else meta[0]
@@ -578,6 +579,8 @@ def _crop():
 for _workers in (1, 4):
     for _dtype in ("float32", "float16", "uint8"):
         def _pre(workers=_workers, dtype=_dtype):
+            if dtype != "uint8":
+                pytest.importorskip("cv2")  # the letterbox resize
             rng = np.random.default_rng(43)
             images = [rng.integers(0, 255, (480 + 16 * i, 640, 3), dtype=np.uint8) for i in range(16)]
             resize = fpp.Letterbox(640) if dtype != "uint8" else fpp.NoResize()

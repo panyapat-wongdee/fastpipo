@@ -307,6 +307,12 @@ TEST_CASE("set_num_threads rejects counts above the hard limit", "[threads]") {
 
 #if !defined(_WIN32) && !defined(FASTPIPO_TEST_TSAN)
 TEST_CASE("fork while another thread resolves the default does not hang the child", "[threads]") {
+    // The child only does what is safe after fork() in a multithreaded process (atomics, no
+    // allocation; malloc is not async-signal-safe): the busy thread allocates all the time, and a
+    // child that allocated crashed on the macOS CI runner (13 Dec 2026). The child sees the busy
+    // thread's provider (3), or none (1) when the fork hit the provider lock, which the child then
+    // abandons.
+    fd::set_default_provider([] { return std::size_t{3}; });
     std::atomic<bool> stop{false};
     std::thread busy([&] {
         while (!stop.load()) {
@@ -319,8 +325,8 @@ TEST_CASE("fork while another thread resolves the default does not hang the chil
         const pid_t pid = fork();
         if (pid == 0) {
             fd::reset_num_threads();
-            fd::set_default_provider([] { return std::size_t{2}; });
-            _exit(fd::get_num_threads() == 2 ? 0 : 1);
+            const std::size_t n = fd::get_num_threads();
+            _exit(n == 3 || n == 1 ? 0 : 1);
         }
         int status = -1;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);

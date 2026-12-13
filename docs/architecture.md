@@ -90,7 +90,8 @@ or `detail::parallel_chunks`:
 - **Count.** `get_num_threads()` returns an explicit setting, or the default from a provider the bindings install
   (`python/fastpipo/_threads.py`: `FASTPIPO_NUM_THREADS`, otherwise 1); without one, 1. Threads are opt-in
   (`docs/decisions.md`, 13 Dec 2026). The default is resolved once per process. After `fork`
-  the child resolves it again and builds a new pool (the parent's workers do not exist there).
+  the child resolves it again and builds a new pool (the parent's workers do not exist there); if a parent thread was
+  replacing the provider at that moment, the child drops it and uses 1 until the provider is installed again.
 
 ## Soft-NMS and fusion (v0.4)
 

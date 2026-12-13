@@ -21,7 +21,9 @@ Candidates scan_channel_major(const float* block, std::int64_t num_classes,
     // Phase 1 finds the anchors whose best class exceeds the threshold with a branch-free running
     // maximum over class rows, in chunks that stay in cache. Phase 2 looks at the few candidates
     // only, class by class.
-    constexpr std::size_t kChunk = 2048;
+    // static: MSVC rejects a non-static local constexpr as the array bound inside the lambda below
+    // (C2131).
+    static constexpr std::size_t kChunk = 2048;
     // v0.21: blocks of kChunk anchors are independent; chunks of whole blocks run on the pool
     // (at least kBlocksPerTask blocks each) and their candidates are joined in anchor order.
     constexpr std::size_t kBlocksPerTask = 2;

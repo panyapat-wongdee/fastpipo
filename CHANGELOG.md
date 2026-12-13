@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.21.0 - unreleased
+## 0.21.0 - 2026-12-14
 
 The C++ kernels can run on FastPiPo's own thread pool, with the same bits at every thread count (equal to 0.20.0).
 Threads are opt-in: the default is 1 thread, so 0.21.0 runs as 0.20.0 until `fpp.set_num_threads` or
@@ -37,7 +37,7 @@ at 8 threads; `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
 - `soft_select` (C++) rejects a pair that joins boxes of two classes (`std::invalid_argument`); the pair searches never
   produce one.
 
-## 0.20.0 - unreleased
+## 0.20.0 - 2026-12-14
 
 Speed where FastPiPo was about as fast as the library it replaces, and in its own share of the end-to-end pipelines, with
 every result bit for bit as before; and project instructions any coding agent reads. No API changes. Numbers: the rerun
@@ -76,7 +76,7 @@ v0.19 run).
 - C++: `row_argmax_finite`, `all_finite` for doubles, `EbOrientedFusion::step_deferred` with `pending_rows` and
   `finish_geometry`, `eb_order_quadrangle`, and `crops_to_dense(..., out_is_zero)`.
 
-## 0.19.0 - unreleased
+## 0.19.0 - 2026-12-14
 
 Documentation and one full measurement. No library API changes.
 
@@ -114,7 +114,7 @@ Documentation and one full measurement. No library API changes.
   reference at 300; it passes 300 to both now.
 - The benchmark page links `DATA.md` relative to where it is written.
 
-## 0.18.0 - unreleased
+## 0.18.0 - 2026-12-14
 
 The golden references move to the newest releases: SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, torchvision 0.29.2,
 Ultralytics 8.4.231 and transformers 5.27.0. Where a release changed behavior, FastPiPo supports both rules: the native
@@ -169,7 +169,7 @@ and every failure was such a change.
   `benchmarks/harness/references.py`), so they keep working when supervision 0.36 removes the old modules.
 - A `recheck_match=False` error no longer hides the "supervision has no transitive NMM" error.
 
-## 0.17.0 - unreleased
+## 0.17.0 - 2026-12-14
 
 The benchmark suite, rebuilt by feature so that other people can run, check and extend it. The library does not change: no
 bit, no API and no dependency (`numpy>=1.26`) changed.
@@ -212,7 +212,7 @@ bit, no API and no dependency (`numpy>=1.26`) changed.
 - `requirements-bench.txt` pins torch 2.11.0 and torchvision 0.26.0 (plain versions; 2.13.0 does not run on the measuring
   machine's driver).
 
-## 0.16.0 - unreleased
+## 0.16.0 - 2026-12-14
 
 Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behavior; no AGPL code). No golden or bit-exact value changed: every new parameter is keyword-only and `merge_tiles(method=None)` resolves to today's `"greedy_nmm"` for SAHI and supervision.
 
@@ -230,7 +230,7 @@ Ultralytics-compatible tiling (Ultralytics 8.4.222, reimplemented from its behav
 - **No `model.predict` adapter is shipped.** One existed during development (`register()` replacing `ultralytics.utils.ops.merge_tiles`); the mosaic benchmarks showed no end-to-end gain (0.97x to 1.02x, the merge is 0.1 to 1.3 % of a predict call), so it was removed before release and lives on as a test shim that proves equality through `predict`, `val` and the tracking `_loose` pass.
 - `Tiles.semantics` and `tile_grid(semantics=)` accept `"ultralytics"`; the merge functions `fpp.nms` and `fpp.greedy_nmm` do not (it is a tiling rule).
 
-## 0.15.0 - unreleased
+## 0.15.0 - 2026-12-14
 
 Top-down pose and RTMO. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps today's result.
 
@@ -258,7 +258,7 @@ Top-down pose and RTMO. No golden or bit-exact value changed: every new paramete
 - The transformers-rule goldens (crop bound, `decode_vitpose`) run only where scipy and transformers are installed (the `golden-ml` job, NumPy 2.x).
 - Flip test-time augmentation and 3D SimCC are not implemented (on request); rotation, `target_sizes` and a supervision adapter are not planned.
 
-## 0.14.0 - unreleased
+## 0.14.0 - 2026-12-14
 
 Keypoints and pose post-processing. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps
 today's result.
@@ -291,7 +291,7 @@ today's result.
   counts it on synthetic skeletons.
 - Top-down pose (affine crop, SimCC, ViTPose) is v0.15; the roadmap after it is renumbered (decision log, 8 Dec 2026).
 
-## 0.13.0 - unreleased
+## 0.13.0 - 2026-12-14
 
 Decoders for raw detector outputs and torchvision's NMS rule. No golden or bit-exact value changed: every new parameter is
 keyword-only and its default keeps today's result.
@@ -327,7 +327,7 @@ keyword-only and its default keeps today's result.
   boxes reach `batched_nms`. `docs/semantics.md` ("v0.13 decoding rules") has every rule and the probes behind it. The rotated NMS of `decode_yolo(rotated=True)` compares every candidate with every higher-scored one, as the reference does, so its worst case is quadratic in the candidates (it stops at the first `max_det` survivors).
 - Keypoints and OKS NMS moved to v0.14; the roadmap after it is renumbered (decision log, 7 and 8 Dec 2026).
 
-## 0.12.0 - unreleased
+## 0.12.0 - 2026-12-14
 
 Nearest-neighbour mask resizing, cheaper crop output, an `outside=` fill for `ResizeCrop` metadata and public pairwise
 IoU/IoS. No golden or bit-exact value changed: every new parameter is keyword-only and its default keeps today's result.
@@ -358,7 +358,7 @@ IoU/IoS. No golden or bit-exact value changed: every new parameter is keyword-on
 - Nearest sampling is a degenerate bilinear axis, so the decoders, the AVX2 loop and the window search serve all three modes.
   `DecodeGeometry` gained a mode and a placement inside a larger canvas.
 
-## 0.11.0 - unreleased
+## 0.11.0 - 2026-12-14
 
 macOS arm64 and Windows x86_64 become tested platforms, MSVC gets the AVX2 loops, and the C++ core can be installed
 as a CMake package. No golden or bit-exact value changed and the public Python API is the same.
@@ -395,7 +395,7 @@ as a CMake package. No golden or bit-exact value changed and the public Python A
 - `check_dist.py` rejects headers, static libraries and `lib/cmake/` in a wheel and checks that `CMakeLists.txt` and
   `pyproject.toml` carry the same version.
 
-## 0.10.0 - unreleased
+## 0.10.0 - 2026-12-14
 
 A consistent API before the freeze: names, result layout, defaults, validation and typing. These are breaking changes
 without deprecation aliases (decision log, 6 Dec 2026). No golden or bit-exact value changed for explicit arguments: the
@@ -462,7 +462,7 @@ groups than in 0.9.
 | `fpp.weighted_boxes_fusion(int_boxes, float32_scores, ...)` returned float64 boxes | float32 boxes |
 | `r1 == r2` on results | compare the arrays (the comparison raised `ValueError` before) |
 
-## 0.9.0 - unreleased
+## 0.9.0 - 2026-12-14
 
 Hardening before the API freeze: correctness fixes, CI that cannot pass with a reference library missing, and a safer
 release workflow. No golden or bit-exact result changed.
@@ -504,7 +504,7 @@ release workflow. No golden or bit-exact result changed.
   "latest". `CONTRIBUTING.md` describes the release steps.
 - New tests: torchvision NMS golden test, mask overlap at `H * W = 2**24`, C++ and Python tests for each fix above.
 
-## 0.8.0 - unreleased
+## 0.8.0 - 2026-12-14
 
 Classification and mask post-processing. Existing behavior is unchanged; `masks=` is a new keyword and a result field that is
 `None` without it. The roadmap to 1.0 is in the README.
@@ -541,7 +541,7 @@ Classification and mask post-processing. Existing behavior is unchanged; `masks=
   height-only and strong shrinks.
 - `ResizeCrop` metadata is rejected by the mask decoders.
 
-## 0.7.0 - unreleased
+## 0.7.0 - 2026-12-14
 
 Preprocessing for every model family. Existing behavior is unchanged. The roadmap is renumbered: 0.8 is classification and
 mask post-processing.
@@ -581,7 +581,7 @@ mask post-processing.
 - cv2 is an optional dependency, imported only when a mode resizes (`pip install opencv-python` or
   `opencv-python-headless`, not both). The runtime dependency stays `numpy>=1.26`. Tests pin `opencv-python==5.1.0.95`.
 
-## 0.6.0 - unreleased
+## 0.6.0 - 2026-12-14
 
 3D and 1D weighted box fusion (ensemble-boxes 1.0.11), as a drop-in and as a native entry point. Existing behavior is
 unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`, `non_maximum_weighted` and
@@ -623,7 +623,7 @@ unchanged, except that `fpp.nms`, `nms_result`, `greedy_nmm`, `nmm`, `soft_nms`,
   `"ensemble_boxes"` for `(N, 2)` and `(N, 2, 3)`.
 - The `(N, 6)` shape error of `weighted_boxes_fusion` hints to reshape 3D boxes to `(N, 2, 3)`.
 
-## 0.5.0 - unreleased
+## 0.5.0 - 2026-12-14
 
 Rotated and quadrangle weighted box fusion (ensemble-boxes 1.0.11) and oriented soft-NMS (supervision 0.32.3).
 Existing behavior is unchanged, except that `fpp.soft_nms` and `merge_tiles(method="soft_nms")` accept `(N, 4, 2)`
@@ -659,7 +659,7 @@ corners where they raised `NotImplementedError`.
 - The `NotImplementedError` for `(N, 4, 2)` input to `fpp.weighted_boxes_fusion`, `fpp.non_maximum_weighted` and
   `merge_tiles(method="wbf")` no longer names a version: neither reference defines WBF on corners.
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-14
 
 Soft-NMS and weighted box fusion on horizontal boxes, with the rules of supervision 0.32.3 and
 ensemble-boxes 1.0.11. Existing behavior is unchanged, except that `merge_tiles(method="wbf")` is now a
@@ -688,7 +688,7 @@ valid method instead of an error.
 - Linear-time cluster updates in the ensemble-boxes WBF, a quantile-based extent in the envelope index (one box
   spanning the image no longer makes fusion quadratic), and a single scratch array in the soft-NMS selection.
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-14
 
 Oriented boxes. HBB behavior is unchanged.
 

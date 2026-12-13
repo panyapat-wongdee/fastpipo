@@ -97,23 +97,25 @@ detail of each version. Principle: correctness before speed.
 
 - Spike (decision gate, passed): golden tests 100% match; full postprocess ≥ 2× faster than warmed-up SAHI numba at
   1,000+ boxes; array-native path ≥ 1.3× faster end to end on the densest step 0 image and the 2×2 mosaic.
-- v0.1 core HBB merge, SAHI and supervision adapters · v0.2 tiles (released as 0.2.0, the last release) · v0.3 OBB ·
+- v0.1 core HBB merge, SAHI and supervision adapters · v0.2 tiles · v0.3 OBB ·
   v0.4 soft-NMS, WBF, NMW, `fastpipo.ensemble_boxes` · v0.5 rotated and quadrangle fusion, oriented soft-NMS · v0.6 3D
   and 1D fusion · v0.7 preprocessing · v0.8 classification and masks · v0.9 audit fixes · v0.10 consistent API and
   typing · v0.11 platforms (macOS arm64, Windows, MSVC SIMD dispatch, lint, CMake package) · v0.12 mask modes and
   pairwise IoU · v0.13 raw output decoding · v0.14 keypoints · v0.15 top-down pose and RTMO · v0.16 Ultralytics
   tiling · v0.17 benchmark suite (`benchmarks/run.py`) · v0.18 newer reference versions · v0.19 documentation (API
   reference, site, guides, notebooks) and the committed full benchmark run. All implemented, CI green.
-- v0.20 (spec `specs/v0.20-speed/`, implemented as 0.20.0, unreleased): speed as a selling point, bit for bit
+- v0.20 (spec `specs/v0.20-speed/`, released as 0.20.0): speed as a selling point, bit for bit
   (`decode_simcc` and rtmlib-rule `decode_vitpose` 2.0–2.6× from 8 boxes, oriented fusion 2.3× and 3.8× faster on the
   TTA lists, mask `with_nmm` 3.2× faster, fixed cost per call of the merge entry points cut; the SAHI drop-in's own
   share fell to 60–74% of v0.19, short of half) and agent-neutral instructions (this file).
-- v0.21 (spec `specs/v0.21-multithreading/`, implemented as 0.21.0, unreleased): FastPiPo's own C++ thread pool, off by
+- v0.21 (spec `specs/v0.21-multithreading/`, released as 0.21.0): FastPiPo's own C++ thread pool, off by
   default (1 thread; `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`), the same bits at every thread
   count; benchmarks at 1 and 8 threads.
 - v0.22 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
-- 1.0 when the developer decides. No release until the developer says so: 0.3.0 onward stay unreleased.
+- Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
+  version plus a commit that dates its CHANGELOG heading). 1.0 when the developer decides. No release until the
+  developer says so.
 
 ## Tech stack and conventions
 

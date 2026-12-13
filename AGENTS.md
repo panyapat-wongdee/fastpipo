@@ -111,8 +111,8 @@ detail of each version. Principle: correctness before speed.
 - v0.21 (spec `specs/v0.21-multithreading/`, implemented as 0.21.0, unreleased): FastPiPo's own C++ thread pool, off by
   default (1 thread; `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`), the same bits at every thread
   count; benchmarks at 1 and 8 threads.
-- v0.22 upstream work with SAHI and supervision (pure Python/NumPy fixes such as GPU `auto`
-  backend selection and per-tile raw outputs, no FastPiPo dependency).
+- v0.22 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
+  of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - 1.0 when the developer decides. No release until the developer says so: 0.3.0 onward stay unreleased.
 
 ## Tech stack and conventions

@@ -12,8 +12,8 @@ at 8 threads; `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
 ### Added
 
 - `fpp.set_num_threads(n)` and `fpp.get_num_threads()` (default 1). `FASTPIPO_NUM_THREADS` sets the count for the
-  process (an invalid value raises `ValueError` naming the variable when FastPiPo is imported). A call that finds the pool busy, a nested call and a small input run on the
-  calling thread. Guide: `docs/guide/threads.md`.
+  process (an invalid value raises `ValueError` naming the variable when FastPiPo is imported). A call that finds the
+  pool busy, a nested call and a small input run on the calling thread. Guide: `docs/guide/threads.md`.
 - C++: `detail::parallel_for`, `parallel_chunks`, `planned_threads`, `set_num_threads`, `get_num_threads`,
   `reset_num_threads`, `set_default_provider`, `available_physical_cores` (`fastpipo/detail/parallel.hpp`),
   `tv_nms_many`, `box_iou_matrix` (`fastpipo/algorithms/pairwise.hpp`), `UniformGrid::for_each_candidate_shared`. The
@@ -29,11 +29,11 @@ at 8 threads; `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
   to back after the same calls): mask crop windows at 1080×1920 1.47–1.84×, the mask `with_nmm` postprocess of
   `InferenceSlicer` 1.59×, `gaussian_reflect` 2.07–2.6×, transformers-rule `decode_vitpose` 1.59–2.07× from 8 boxes,
   ensemble-boxes NMS at 20,000 boxes 1.61–1.64×, soft-NMS 1.16–1.57×, NMW 1.13–1.43×. End to end (SAHI, supervision,
-  TTA, Ultralytics, DOTA, THUMOS14 pipelines) 0.90–1.07× (0.90×: the quadrangle TTA of one DOTA image). Slower: a
-  section of 5 to 20 ms that follows more than 200 ms of single-threaded work runs on clocked-down cores and measured
-  0.84–0.93× (merging and supervision-rule WBF of 20,000 boxes; merging reached 2× in calls back to back) and 0.63–0.69×
-  (20 crop windows at 2160×3840); for this reason the default is 1 thread. Below the size thresholds
-  (merging, fusion and soft-NMS under 12,000 boxes) nothing changes (0.93–1.07×).
+  TTA, Ultralytics, DOTA, THUMOS14 pipelines) 0.90–1.07× (the 0.90× of one DOTA image's quadrangle TTA is noise: 276
+  boxes never reach the pool). Slower: a section of 5 to 20 ms that follows more than 200 ms of single-threaded work
+  runs on clocked-down cores and measured 0.84–0.93× (merging and supervision-rule WBF of 20,000 boxes; merging reached
+  2× in calls back to back) and 0.63–0.69× (20 crop windows at 2160×3840); for this reason the default is 1 thread.
+  Below the size thresholds (merging, fusion and soft-NMS under 12,000 boxes) nothing changes (0.93–1.07×).
 - `soft_select` (C++) rejects a pair that joins boxes of two classes (`std::invalid_argument`); the pair searches never
   produce one.
 

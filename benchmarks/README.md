@@ -303,10 +303,15 @@ thread claims (`docs/guide/threads.md`, CHANGELOG 0.21.0):
 Missed targets of the v0.21 plan: "at least 2× at the largest size" holds only for `gaussian_reflect` and
 transformers-rule `decode_vitpose` at 32 boxes; "no more than 5% slower" fails for the merging rows at 20,000 boxes,
 supervision-rule WBF at 20,000 boxes (0.93×–0.94×), the 2160×3840 crop windows, the SAHI mask drop-in on 119 predictions
-(0.93×) and the quadrangle TTA of one DOTA image (0.90×). For merging the reason is reproduced
-outside the harness: after 0.6 s of single-threaded work an 8-thread call wakes its workers on clocked-down cores
-(0.83×), back to back it is 2× faster (`docs/decisions.md`, 13 Dec 2026). The crop windows follow a 0.4 s reference
-call in the same way; the other three were not investigated.
+(0.93×) and the quadrangle TTA of one DOTA image (0.90×); the last two are noise, not threads. For merging the reason is
+reproduced outside the harness: after 0.6 s of single-threaded work an 8-thread call wakes its workers on clocked-down
+cores (0.83×), back to back it is 2× faster (`docs/decisions.md`, 13 Dec 2026). The crop windows follow a 0.4 s
+reference call in the same way, and so does supervision-rule WBF at 20,000 boxes (a probe: 9.1 ms at 8 threads against
+19.2 ms at 1 back to back, 21.5 against 20.1 ms after 0.6 s of single-threaded work). The mask drop-in (119 predictions)
+and the DOTA image (276 boxes) never start FastPiPo's pool (a probe counts the process's threads before and after the
+call at 8 threads: unchanged, while a 20,000-box merge starts its workers), so both counts run the same code; their rows
+have 5 and 7 repeats whose spread (43–52 ms, and 600–870 ms of inference) covers the difference (minimums 42.8 against
+43.7 ms and 603 against 609 ms).
 
 ## Merge and tiling
 

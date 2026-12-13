@@ -4,16 +4,15 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## 0.21.0 - unreleased
 
-The C++ kernels run on FastPiPo's own thread pool, on by default, with the same bits at every thread count (equal to
-0.20.0). Numbers: `benchmarks/results/v0.21/` (13 Dec 2026), every FastPiPo row at 1 thread and at the default count
-(8 on the measuring machine); `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
+The C++ kernels can run on FastPiPo's own thread pool, with the same bits at every thread count (equal to 0.20.0).
+Threads are opt-in: the default is 1 thread, so 0.21.0 runs as 0.20.0 until `fpp.set_num_threads` or
+`FASTPIPO_NUM_THREADS` asks for more. Numbers: `benchmarks/results/v0.21/` (13 Dec 2026), every FastPiPo row at 1 and
+at 8 threads; `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
 
 ### Added
 
-- `fpp.set_num_threads(n)` and `fpp.get_num_threads()`. The default is the physical cores available to the process
-  (CPU affinity and the cgroup quota on Linux), at most 8; at most `torch.get_num_threads()` when torch is imported (1 in
-  a `DataLoader` worker); `OMP_NUM_THREADS` can lower it. `FASTPIPO_NUM_THREADS` sets the count (an invalid value raises
-  `ValueError` naming the variable). A call that finds the pool busy, a nested call and a small input run on the
+- `fpp.set_num_threads(n)` and `fpp.get_num_threads()` (default 1). `FASTPIPO_NUM_THREADS` sets the count for the
+  process (an invalid value raises `ValueError` naming the variable when FastPiPo is imported). A call that finds the pool busy, a nested call and a small input run on the
   calling thread. Guide: `docs/guide/threads.md`.
 - C++: `detail::parallel_for`, `parallel_chunks`, `planned_threads`, `set_num_threads`, `get_num_threads`,
   `reset_num_threads`, `set_default_provider`, `available_physical_cores` (`fastpipo/detail/parallel.hpp`),
@@ -21,8 +20,8 @@ The C++ kernels run on FastPiPo's own thread pool, on by default, with the same 
   CMake package now depends on `Threads::Threads` (`find_dependency(Threads)`).
 - Tests: every public function at 1, 2, 7 and 64 threads and the default (`tests/python/test_thread_equality.py`); the
   goldens run again at `FASTPIPO_NUM_THREADS=4` in CI; a ThreadSanitizer job runs the C++ tests.
-- Benchmarks: every FastPiPo variant is timed at 1 thread (the rows earlier runs have) and at the default count; the
-  page labels each row.
+- Benchmarks: every FastPiPo variant is timed at 1 thread (the rows earlier runs have) and at a second count (the count
+  in force when it is above 1, otherwise the physical cores available at most 8); the page labels each row.
 
 ### Changed
 
@@ -33,7 +32,7 @@ The C++ kernels run on FastPiPo's own thread pool, on by default, with the same 
   TTA, Ultralytics, DOTA, THUMOS14 pipelines) 0.90–1.07× (0.90×: the quadrangle TTA of one DOTA image). Slower: a
   section of 5 to 20 ms that follows more than 200 ms of single-threaded work runs on clocked-down cores and measured
   0.84–0.93× (merging and supervision-rule WBF of 20,000 boxes; merging reached 2× in calls back to back) and 0.63–0.69×
-  (20 crop windows at 2160×3840); `fpp.set_num_threads(1)` restores the 0.20.0 times. Below the size thresholds
+  (20 crop windows at 2160×3840); for this reason the default is 1 thread. Below the size thresholds
   (merging, fusion and soft-NMS under 12,000 boxes) nothing changes (0.93–1.07×).
 - `soft_select` (C++) rejects a pair that joins boxes of two classes (`std::invalid_argument`); the pair searches never
   produce one.

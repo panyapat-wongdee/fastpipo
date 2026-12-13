@@ -605,6 +605,34 @@ def test_fastpipo_variants_are_timed_at_one_thread_and_at_the_default(reg, tmp_p
     assert env["available_physical_cores"] >= 1
 
 
+def test_a_run_at_the_default_of_one_thread_times_the_second_count_at_the_cores_capped_at_8(reg, tmp_path, monkeypatch):
+    """FastPiPo's default is 1 (v0.21); a run without FASTPIPO_NUM_THREADS or an explicit setting still times every
+    FastPiPo variant at the count the guide measures: the physical cores available, at most 8."""
+    import fastpipo as fpp
+    from fastpipo import _core
+
+    seen = []
+
+    @benchmark(name="toy.threads1", level="kernel", params={"repeats": 2, "warmup": 0})
+    def t(ctx):
+        return [Case("c", {}, {"fastpipo": lambda: seen.append(fpp.get_num_threads())}, check=lambda: "equal")]
+
+    monkeypatch.delenv("FASTPIPO_NUM_THREADS", raising=False)
+    monkeypatch.setattr(_core, "available_physical_cores", lambda: 6)
+    _core.reset_num_threads()
+    assert fpp.get_num_threads() == 1
+    out = tmp_path / "run"
+    try:
+        assert runner.run_benchmarks([reg["toy.threads1"]], out_dir=out, mode="full", device="cpu", cli_params={}) == 0
+        assert fpp.get_num_threads() == 1  # left as the run found it
+    finally:
+        _core.reset_num_threads()
+    case = json.loads((out / "toy.threads1.json").read_text())["cases"][0]
+    assert case["fastpipo_threads"] == {"default": 6}
+    assert set(seen) == {1, 6}
+    assert json.loads((out / "run.json").read_text())["environment"]["fastpipo_threads_default"] == 6
+
+
 def test_both_thread_counts_are_interleaved_with_the_references(reg, tmp_path):
     """Load drift on a shared machine must hit every row of a case alike: the default-thread rows are timed in the
     same rotation as the 1-thread rows and the references, not in a block afterwards."""

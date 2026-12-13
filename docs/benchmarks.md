@@ -4,8 +4,8 @@ All numbers on this page come from **a single machine** per run (named in each r
 processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. Runs from v0.21 time every FastPiPo
-variant at 1 thread and at its default thread count (each row says which; earlier runs are single-threaded); thread counts
-of the references are in each run header. Inputs and their licenses: [`DATA.md`](../benchmarks/DATA.md). A `†` marks a case
+variant at 1 thread and at a second thread count, 8 on the benchmark machine (each row says which; earlier runs are
+single-threaded; FastPiPo's default is 1 thread); thread counts of the references are in each run header. Inputs and their licenses: [`DATA.md`](../benchmarks/DATA.md). A `†` marks a case
 whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
 current description from the registry; the table is what this run measured.
 
@@ -18,7 +18,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 - machine: Intel(R) Xeon(R) Gold 5218 CPU @ 2.30GHz, 64 logical CPUs, GPU Quadro RTX 8000, Linux-5.4.0-216-generic-x86_64-with-glibc2.31, Python 3.12.16
 - FastPiPo 0.21.0 (commit e026860); mode `full`, device `cuda:0`
 - libraries: fastpipo 0.21.0, numba 0.68.1, numpy 2.5.4, powerboxes 0.3.1, sahi 0.14.2, shapely 2.2.0, supervision 0.33.1, torch 2.11.0+cu126, torchvision 0.26.0+cu126, ultralytics 8.4.231
-- threads: FastPiPo 1 and 8 (default; 32 physical cores available), numba 64, torch 1; load average 2.3 at the start, 2.3 at the end
+- threads: FastPiPo 1 and 8 (32 physical cores available), numba 64, torch 1; load average 2.3 at the start, 2.3 at the end
 - inputs: `visdrone-det-val` (abeea063037e), `visdrone-yolo26n` (22bce564cd5e), `visdrone-val-ranking` (?), `actionformer` (61ea7eb9308a), `thumos14-i3d-features` (97fd1147641c), `thumos14-actionformer-checkpoint` (e028f7e48771), `dota-captures` (?), `dota-v1` (59e84c52a8e7), `yolo26n-obb` (6f51c78197aa), `yolov8m-seg` (51fa7e5ef385), `visdrone-captures` (?), `dota8` (6f901955660f), `visdrone-mosaic-2x2` (?), `visdrone-mosaic-4x4` (?), `rtmlib-wheel` (ba932b25f7d2)
 - rerun: `masks.postprocess.sahi_dropin`, `masks.window.synthetic` at 2026-12-13 04:57 UTC (commit e026860)
 

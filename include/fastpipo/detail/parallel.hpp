@@ -34,15 +34,14 @@ std::size_t available_physical_cores() noexcept;
 constexpr std::size_t kMaxThreads = 1024;
 
 // An explicit process-wide thread count, 1 to kMaxThreads (outside throws std::invalid_argument).
-// It may exceed the default's cap.
 void set_num_threads(std::size_t n);
 // Back to the default.
 void reset_num_threads();
-// The explicit count, or the default: the provider's value when one is installed, otherwise
-// min(available_physical_cores(), 8). The default is resolved once per process (again after fork);
+// The explicit count, or the default: the provider's value when one is installed, otherwise 1
+// (v0.21: threads are opt-in). The default is resolved once per process (again after fork);
 // an exception from the provider propagates and nothing is cached.
 std::size_t get_num_threads();
-// Installed by the Python bindings (environment variables, the torch rule); nullptr removes it.
+// Installed by the Python bindings (FASTPIPO_NUM_THREADS); nullptr removes it.
 // Resets the cached default.
 void set_default_provider(std::function<std::size_t()> provider);
 

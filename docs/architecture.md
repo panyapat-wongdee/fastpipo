@@ -88,8 +88,8 @@ or `detail::parallel_chunks`:
   section slower; polling keeps the cores awake for calls that come back to back. A section after a longer pause still
   wakes sleeping workers (`docs/guide/threads.md`, "The first call after a pause").
 - **Count.** `get_num_threads()` returns an explicit setting, or the default from a provider the bindings install
-  (`python/fastpipo/_threads.py`: `FASTPIPO_NUM_THREADS`, the physical cores available at most 8, `OMP_NUM_THREADS`, the
-  torch rule); without one, `min(available_physical_cores(), 8)`. The default is resolved once per process. After `fork`
+  (`python/fastpipo/_threads.py`: `FASTPIPO_NUM_THREADS`, otherwise 1); without one, 1. Threads are opt-in
+  (`docs/decisions.md`, 13 Dec 2026). The default is resolved once per process. After `fork`
   the child resolves it again and builds a new pool (the parent's workers do not exist there).
 
 ## Soft-NMS and fusion (v0.4)
@@ -399,7 +399,7 @@ fastpipo/
 │   ├── _result.py              # MergeResult, SoftNmsResult, FusionResult, DetectionResult (v0.13), Groups (keeper first), with_keeper, permute_rows
 │   ├── _checks.py              # validators: check_real / check_threshold / check_int / check_option / check_bool (TypeError vs ValueError)
 │   ├── _types.py               # Literal aliases of the option strings (Metric, Semantics, Decay, Order, ...)
-│   ├── _threads.py             # v0.21: set_num_threads, get_num_threads, _default (FASTPIPO_NUM_THREADS, cores, OMP_NUM_THREADS, the torch rule)
+│   ├── _threads.py             # v0.21: set_num_threads, get_num_threads, _default (FASTPIPO_NUM_THREADS, otherwise 1)
 │   ├── py.typed                # marks the package as typed; the wheel also ships _core.pyi (nanobind_add_stub)
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)
 │   ├── _soft_nms.py            # fpp.soft_nms: pair weights and every exp in NumPy; both supervision rules (0.33 re-selection, 0.32 closed form)

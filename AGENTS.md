@@ -53,7 +53,7 @@ SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.23
   call and swapping it gave 0.98–0.99×. Do not pitch it as faster; on arrays the merge is 2.4–3.9× faster than
   `ops.merge_tiles` on synthetic scenes.
 - Threads (v0.21, 13 Dec 2026, `benchmarks/results/v0.21/`, every FastPiPo row at 1 and 8 threads): a by-product,
-  not the pitch. 8 threads gain where work splits (mask crop windows 1.47–1.84×, dense mask `with_nmm` 1.59×,
+  not the pitch, and opt-in (the default is 1 thread). 8 threads gain where work splits (mask crop windows 1.47–1.84×, dense mask `with_nmm` 1.59×,
   heatmap smoothing and transformers-rule ViTPose 1.59–2.6×, ensemble-boxes NMS at 20,000 boxes 1.6×); end to end
   0.90–1.07×. State the limit: a 5–20 ms call after more than 200 ms of single-threaded work runs on clocked-down
   cores on the measuring machine and was 0.63–0.93× (merging 20,000 boxes, 2× when called back to back).
@@ -108,9 +108,9 @@ detail of each version. Principle: correctness before speed.
   (`decode_simcc` and rtmlib-rule `decode_vitpose` 2.0–2.6× from 8 boxes, oriented fusion 2.3× and 3.8× faster on the
   TTA lists, mask `with_nmm` 3.2× faster, fixed cost per call of the merge entry points cut; the SAHI drop-in's own
   share fell to 60–74% of v0.19, short of half) and agent-neutral instructions (this file).
-- v0.21 (spec `specs/v0.21-multithreading/`, implemented as 0.21.0, unreleased): FastPiPo's own C++ thread pool, on by
-  default (physical cores, at most 8, at most torch's count when torch is loaded), the same bits at every thread count;
-  `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`; benchmarks at 1 thread and the default.
+- v0.21 (spec `specs/v0.21-multithreading/`, implemented as 0.21.0, unreleased): FastPiPo's own C++ thread pool, off by
+  default (1 thread; `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`), the same bits at every thread
+  count; benchmarks at 1 and 8 threads.
 - v0.22 upstream work with SAHI and supervision (pure Python/NumPy fixes such as GPU `auto`
   backend selection and per-tile raw outputs, no FastPiPo dependency).
 - 1.0 when the developer decides. No release until the developer says so: 0.3.0 onward stay unreleased.
@@ -156,7 +156,7 @@ machine's driver). Pin them in test requirements and CI.
   `include/fastpipo/detail/parallel.hpp`; no OpenMP, TBB or per-call `threads=`), and results never depend on the thread
   count: disjoint outputs or per-chunk parts joined in order, every sum in its serial order, ordered sweeps serial per
   bucket. Each section has a measured minimum size; `tests/python/test_thread_equality.py` gets a case for every new
-  parallel path. `fpp.set_num_threads` / `FASTPIPO_NUM_THREADS` / the default rules are in `docs/guide/threads.md`.
+  parallel path. `fpp.set_num_threads` / `FASTPIPO_NUM_THREADS` and the default (1) are in `docs/guide/threads.md`.
 - One function per algorithm, dispatched on box shape: `(N, 4)` is HBB xyxy, `(N, 4, 2)` is OBB corners, `(N, 2)` a 1D
   segment and `(N, 2, 3)` a 3D box (min corner, max corner), the last two for `weighted_boxes_fusion` only (every other
   function raises `NotImplementedError`; `(N, 6)` raises `ValueError` with a hint to reshape). OBB supports `nms`,

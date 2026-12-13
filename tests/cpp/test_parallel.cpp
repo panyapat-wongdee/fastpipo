@@ -169,8 +169,7 @@ TEST_CASE("set_num_threads validates and get_num_threads reports the setting") {
         fd::set_num_threads(100);
         CHECK(fd::get_num_threads() == 100);
     }
-    CHECK(fd::get_num_threads() >= 1);
-    CHECK(fd::get_num_threads() <= 8);
+    CHECK(fd::get_num_threads() == 1);  // the default without a provider (v0.21: one thread)
 }
 
 TEST_CASE("the default comes from the provider when one is installed") {
@@ -181,7 +180,7 @@ TEST_CASE("the default comes from the provider when one is installed") {
     CHECK(fd::get_num_threads() == 2);
     fd::set_default_provider(nullptr);
     fd::reset_num_threads();
-    CHECK(fd::get_num_threads() == std::min<std::size_t>(fd::available_physical_cores(), 8));
+    CHECK(fd::get_num_threads() == 1);
 }
 
 TEST_CASE("a provider that throws makes get_num_threads throw, every time") {

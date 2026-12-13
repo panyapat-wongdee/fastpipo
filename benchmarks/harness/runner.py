@@ -193,12 +193,13 @@ def _fastpipo():
 
 def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
     """Every variant with FastPiPo at 1 thread (``stats``, the rows earlier runs have) and every FastPiPo variant again at
-    the run's default thread count (``stats_default_threads``) when that is above 1 (v0.21), all in one interleaved
+    the run's second thread count (``stats_default_threads``) when that is above 1 (v0.21), all in one interleaved
     rotation, so load drift on a shared machine reaches every row alike; the two counts of a variant run back to back,
     their order swapped every repeat, so both follow the same calls (a slow reference just before a short call leaves
     caches and threads behind that change its time). The thread count is set in the untimed setup
     of each call. References do not use FastPiPo's threads, so they are timed once."""
     fpp = _fastpipo()
+    before = fpp.get_num_threads()
     # FastPiPo variants: the names the page recognizes and every key of `pairs` (a variant with a reference).
     ours = [n for n in case.variants if page_is_fastpipo(n) or n in (case.pairs or {})] if default_threads > 1 else []
     default_key = "{}\x00default"
@@ -227,7 +228,7 @@ def _time_case(case, warmup: int, repeats: int, default_threads: int) -> dict:
                               sync=cuda_sync if sync_names else None,
                               twins={n: default_key.format(n) for n in ours})
     finally:
-        fpp.set_num_threads(default_threads)
+        fpp.set_num_threads(before)
     out = {"stats": {n: summarize(samples[n]) for n in case.variants}, "fastpipo_threads": {"default": default_threads}}
     if ours:
         out["stats_default_threads"] = {n: summarize(samples[default_key.format(n)]) for n in ours}
@@ -322,7 +323,10 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
             raise SystemExit(f"{out_dir} exists; choose another --out") from None
     inputs.DEVICE = device
     fpp = _fastpipo()
-    default_threads = fpp.get_num_threads()  # FASTPIPO_NUM_THREADS, an explicit setting, or the default
+    found_threads = fpp.get_num_threads()  # FASTPIPO_NUM_THREADS, an explicit setting, or the default (1)
+    # The second count of every FastPiPo variant: the count in force when it is above 1, otherwise the physical cores
+    # available at most 8 (FastPiPo's default is 1 since 0.21.0; the run still measures what threads change).
+    default_threads = found_threads if found_threads > 1 else min(int(fpp._core.available_physical_cores()), 8)
     code = 0
     ran, skipped, errors, used = [], [], [], []
     started = time.time()
@@ -351,7 +355,7 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
         used.extend(n for n in bench.needs if n not in ("cpu", "gpu") and n not in used)
         if not ok:
             code = 1
-    fpp.set_num_threads(default_threads)  # leave the count as the run found it
+    fpp.set_num_threads(found_threads)  # leave the count as the run found it
     env = env_info()
     env["loadavg_end"] = loadavg()
     env["fastpipo_threads_default"] = default_threads

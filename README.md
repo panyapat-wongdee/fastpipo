@@ -68,7 +68,7 @@ Every number below comes from one full run of the benchmark suite on the final r
 (`benchmarks/results/v0.20/`); both are rendered on the [benchmark page](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/benchmarks.md) with every case,
 median and p95. One shared machine: Xeon Gold 5218 (64 logical CPUs), Quadro RTX 8000, torch 2.11.0, SAHI 0.14.2 with its
 numba backend as the baseline, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231; FastPiPo single-threaded. Since
-0.21 FastPiPo uses up to 8 threads by default; what that changes is in [threads](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/threads.md)
+0.21 FastPiPo can use threads (`fpp.set_num_threads`, default 1); what they change is in [threads](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/guide/threads.md)
 (`benchmarks/results/v0.21/`, every FastPiPo row at 1 and 8 threads).
 These are single-machine numbers, not final ones; synthetic sets are not evidence about real data.
 

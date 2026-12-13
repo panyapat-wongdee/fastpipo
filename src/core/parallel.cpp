@@ -55,8 +55,6 @@ namespace fastpipo::detail {
 
 namespace {
 
-constexpr std::size_t kDefaultCap = 8;
-
 std::size_t half_logical() noexcept {
     return std::max<std::size_t>(1, std::thread::hardware_concurrency() / 2);
 }
@@ -506,8 +504,7 @@ std::size_t get_num_threads() {
         const std::lock_guard<SpinLock> lock(s.provider_lock);
         provider = s.provider;
     }
-    std::size_t value =
-        provider ? (*provider)() : std::min(available_physical_cores(), kDefaultCap);
+    std::size_t value = provider ? (*provider)() : 1;
     value = std::min(std::max<std::size_t>(1, value), kMaxThreads);
     s.default_pid.store(pid, std::memory_order_release);
     s.default_threads.store(value, std::memory_order_release);

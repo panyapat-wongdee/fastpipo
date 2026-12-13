@@ -8,7 +8,7 @@ matter. Levels:
 - postprocess: ``fpp.merge_tiles(semantics="ultralytics")`` on arrays and the test shim ``merge_tiles_payloads`` on torch
   payloads, each against ``ops.merge_tiles`` on the same payloads, on synthetic boxes cut by a 3840x2160 / tile 640
   layout. The reference is timed with the torch default thread count and with one thread; FastPiPo at 1 thread and at
-  its default count (v0.21).
+  a second count (v0.21).
   Synthetic scenes where 12 to 14 % of the boxes are cut by a window edge; the gain matters only if you merge many such rows
   yourself.
 - end to end: ``model.predict(image, tile=640)`` with and without the shim registered, on VisDrone mosaics of 3840x2160 and

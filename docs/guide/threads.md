@@ -1,35 +1,32 @@
 # Threads
 
-Since 0.21 the C++ kernels of FastPiPo run on their own thread pool. Nothing in your code changes: every function
-returns the same bits at every thread count, so a result computed on 1 thread equals the result on 8.
+Since 0.21 the C++ kernels of FastPiPo can run on their own thread pool. By default they do not: FastPiPo uses 1
+thread unless you ask for more. Every function returns the same bits at every thread count, so a result computed on 1
+thread equals the result on 8.
 
 ```python
 import fastpipo as fpp
 
-fpp.get_num_threads()   # the count FastPiPo uses, e.g. 8
-fpp.set_num_threads(1)  # every kernel on the calling thread, for the whole process
-fpp.set_num_threads(4)  # an explicit count; it may exceed the default's cap
+fpp.get_num_threads()   # 1 unless set
+fpp.set_num_threads(8)  # use up to 8 threads, for the whole process
+fpp.set_num_threads(1)  # back to every kernel on the calling thread
 ```
 
-## The default
+## The default and how to change it
 
-Without a setting, FastPiPo uses the physical cores available to the process, at most 8. "Available" honours the CPU
-affinity mask and the cgroup CPU quota on Linux (a container limited to 2 CPUs gets 2), `hw.physicalcpu` on macOS and
-the processor-core list on Windows. When the physical cores cannot be determined, it uses half the logical CPUs, at
-least 1.
+The default is 1 because threads did not pay off in the pipelines FastPiPo targets: on the benchmark machine every
+end-to-end pipeline measured 0.90× to 1.07× at 8 threads, and a short call after a pause was slower (see "The first call
+after a pause" below). Turn threads on where your own measurement shows a gain, typically batch jobs that call
+FastPiPo back to back or calls that take tens of milliseconds:
 
-Two rules lower the default so FastPiPo does not compete with your own parallelism:
+- `fpp.set_num_threads(n)` takes 1 to 1024 and wins over everything.
+- `FASTPIPO_NUM_THREADS=n` in the environment sets the count for the process. It is strict: a value that is not an
+  integer from 1 to 1024 makes `import fastpipo` raise `ValueError`, naming the variable (a check at the first parallel
+  section would let small inputs pass and fail on large ones). It is read once per process, and again in a forked
+  child.
 
-- **torch.** When `torch` is already imported, the default is at most `torch.get_num_threads()`. torch sets that to 1
-  in every `DataLoader` worker, so a worker gets 1 thread. FastPiPo never imports torch.
-- **`OMP_NUM_THREADS`.** Its first element (OpenMP allows lists such as `4,2`) can lower the default but never raise
-  it above the cap: HPC jobs often set it to 32 or 64 for BLAS. A value that is not a positive integer is ignored with a
-  debug-level log message.
-
-`FASTPIPO_NUM_THREADS` sets the count directly and wins over both rules. It is strict: a value that is not an integer
-from 1 to 1024 makes `import fastpipo` raise `ValueError`, naming the variable (a check at the first parallel section
-would let small inputs pass and fail on large ones). `fpp.set_num_threads(n)` takes 1 to 1024 and wins over
-everything. The default is resolved once per process, and again in a forked child.
+The benchmarks use 8 threads (the machine has 32 physical cores). `OMP_NUM_THREADS` and torch's thread count do not
+change FastPiPo's count.
 
 Worker threads run every piece of work in the calling thread's floating-point environment (rounding mode, and on x86
 flush-to-zero and denormals-are-zero), so `torch.set_flush_denormal(True)` or any other change of that state gives the
@@ -77,15 +74,14 @@ benchmark run, merging and supervision-rule WBF of 20,000 boxes measured 0.84× 
 back to back is 2× faster at 8 threads (6.4 ms against 3.0 ms on 20,000 boxes). Longer calls let the cores speed up: the
 dense mask `with_nmm` above (40 to 63 ms) runs right after the model and still gains 1.59×.
 
-If your program calls FastPiPo once in a while for short pieces of work, measure both counts and use
-`fpp.set_num_threads(1)` where 1 is faster; it restores the 0.20.0 times.
+This is why the default is 1. If you turn threads on, measure your own calls at both counts.
 
 ## Next to other libraries
 
 - **BLAS.** NumPy's OpenBLAS keeps its threads spinning for a moment after a matrix product. A FastPiPo call right after
   one (for example `masks_from_prototypes`, which multiplies the coefficients by the prototypes in NumPy) then shares the
   cores with them and gains little. `OPENBLAS_NUM_THREADS=1` (or `threadpoolctl`) removes the effect.
-- **multiprocessing without torch.** Each process gets the default (up to 8 threads). With many worker processes, set
-  `FASTPIPO_NUM_THREADS=1` in them.
-- **Benchmarks.** Results under `benchmarks/results/v0.21/` show every FastPiPo row at 1 thread and at the default
-  count, labeled; the references keep their own thread counts, which the run header records.
+- **Processes.** With threads turned on and many worker processes (multiprocessing, `DataLoader` workers), each process
+  starts its own threads; set `FASTPIPO_NUM_THREADS=1` in the workers.
+- **Benchmarks.** Results under `benchmarks/results/v0.21/` show every FastPiPo row at 1 thread and at 8, labeled; the
+  references keep their own thread counts, which the run header records.

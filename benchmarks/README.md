@@ -49,9 +49,9 @@ timed call, SAHI's numba backend is warmed up and selected explicitly as the bas
 and a reference call slower than 60 s is skipped with a note.
 
 Thread counts (v0.21): every variant of a case is first timed with FastPiPo at 1 thread (`stats`, the rows earlier runs
-have), then every FastPiPo variant again at the run's default thread count (`stats_default_threads`, with
-`fastpipo_threads.default`), which is `fpp.get_num_threads()` when the run starts: `FASTPIPO_NUM_THREADS` or the default
-(physical cores, at most 8). References do not use FastPiPo's threads and are timed once. The page labels each FastPiPo
+have), then every FastPiPo variant again at a second thread count (`stats_default_threads`, with
+`fastpipo_threads.default`): `fpp.get_num_threads()` when the run starts if that is above 1 (`FASTPIPO_NUM_THREADS` or
+an explicit setting), otherwise the physical cores available, at most 8 (FastPiPo's own default is 1 since 0.21.0). References do not use FastPiPo's threads and are timed once. The page labels each FastPiPo
 row `(1 thread)` or `(N threads)`, and `run.json` records the default and the physical cores available.
 
 Every benchmark also records the machine's conditions at its start and end: the 1-minute load average and, per GPU,
@@ -128,8 +128,7 @@ v0.17 rebuilt the suite by feature and removed the old results and scripts; they
 the README, `docs/` and the product description comes from the committed full run `benchmarks/results/v0.19/` (page:
 `docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records. v0.20 reran the
 benchmarks whose code it changed into `benchmarks/results/v0.20/`; the page renders that run and v0.19 together. v0.21
-reran every benchmark but `fusion.nd.e2e.luna16` into `benchmarks/results/v0.21/` at 1 thread and at the default thread
-count; the page renders v0.21, v0.20 and v0.19.
+reran every benchmark but `fusion.nd.e2e.luna16` into `benchmarks/results/v0.21/` at 1 thread and at 8 threads; the page renders v0.21, v0.20 and v0.19.
 Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module layout: `supervision.detection.overlap`), Ultralytics 8.4.231 and transformers 5.27.0, with torch 2.11.0 and torchvision 0.26.0 kept for the measuring machine's driver (the goldens run on torch 2.15.0; no benchmark compares a FastPiPo result with torch). The two supervision soft-NMS kernel benchmarks compare FastPiPo's re-selecting loop with supervision 0.33's `_soft_nms_decay_from_iou_matrix`.
 
 ## The port compared with the old measurements (9 Dec 2026)
@@ -285,7 +284,7 @@ runs.
 ### v0.21 numbers (run `benchmarks/results/v0.21/`, 13 Dec 2026)
 
 v0.21 reran every benchmark except `fusion.nd.e2e.luna16` (MONAI 3D: inference takes 8 to 34 s, no thread count can
-change the result) with every FastPiPo row at 1 thread and at the default count (8), the two run back to back after the
+change the result) with every FastPiPo row at 1 thread and at 8 threads (the default of the measured commit; 0.21.0 ships with 1), the two run back to back after the
 same calls. The claims above keep their v0.19 and v0.20 numbers; the 1-thread rows of this run are close to them (SAHI
 array path at imgsz 640, batch 8: 1.77× on the densest image and 1.58× on the 2×2 mosaic, against 1.68× and 1.54×). The
 thread claims (`docs/guide/threads.md`, CHANGELOG 0.21.0):

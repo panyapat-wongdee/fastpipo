@@ -13,10 +13,9 @@ set_num_threads(n: int)
 
 Set the number of threads FastPiPo's C++ kernels use, for the whole process.
 
-An explicit count replaces the default (the physical cores available, at most 8, lowered by
-`OMP_NUM_THREADS` and by `torch.get_num_threads()` when torch is imported) and may exceed its cap.
-Results do not depend on the thread count. A call made while another call is using the threads runs on its
-own thread, and so does every input too small to gain from threads.
+The default is 1 (or `FASTPIPO_NUM_THREADS`). The benchmarks measured 8 threads; `docs/guide/threads.md`
+says which calls gained and which lost. Results do not depend on the thread count. A call made while another
+call is using the threads runs on its own thread, and so does every input too small to gain from threads.
 
 **Args**
 
@@ -35,9 +34,7 @@ get_num_threads() -> int
 
 The number of threads FastPiPo's C++ kernels use.
 
-The value of `set_num_threads` when it was called; otherwise `FASTPIPO_NUM_THREADS` when set; otherwise the
-default (the physical cores available to the process, at most 8, at most `OMP_NUM_THREADS` and, when torch
-is imported, at most `torch.get_num_threads()`), resolved once per process.
+The value of `set_num_threads` when it was called; otherwise `FASTPIPO_NUM_THREADS` when set; otherwise 1.
 
 `FASTPIPO_NUM_THREADS` set to something other than an integer >= 1 makes `import fastpipo` raise
 `ValueError`.

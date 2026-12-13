@@ -256,7 +256,7 @@ def test_page_shows_one_thread_and_default_thread_rows(tmp_path):
     assert "| `fpp_array` (1 thread) | 4 (4.4) | 2.5× vs `sahi_numba` |" in text
     assert "| `fpp_array` (8 threads) | 2 (2.2) | 5.0× vs `sahi_numba` |" in text
     assert "FastPiPo is single-threaded" not in text
-    assert "1 thread and at its default thread count" in text
+    assert "1 thread and at a second thread count" in text
 
 
 def test_page_labels_a_paired_variant_with_its_thread_count(tmp_path):

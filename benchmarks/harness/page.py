@@ -23,8 +23,8 @@ All numbers on this page come from **a single machine** per run (named in each r
 processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
 dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
 *postprocess* is the whole post-processing call, *end to end* includes model inference. Runs from v0.21 time every FastPiPo
-variant at 1 thread and at its default thread count (each row says which; earlier runs are single-threaded); thread counts
-of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
+variant at 1 thread and at a second thread count, 8 on the benchmark machine (each row says which; earlier runs are
+single-threaded; FastPiPo's default is 1 thread); thread counts of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
 whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
 current description from the registry; the table is what this run measured.
 
@@ -66,7 +66,7 @@ def _machine(run: dict) -> list[str]:
         + (", working tree dirty" if env.get("git_dirty") else "") + f"); mode `{run['mode']}`, device `{run.get('device')}`",
         f"- libraries: {libs}",
         "- threads: "
-        + (f"FastPiPo 1 and {env['fastpipo_threads_default']} (default; {env.get('available_physical_cores')} physical "
+        + (f"FastPiPo 1 and {env['fastpipo_threads_default']} ({env.get('available_physical_cores')} physical "
            "cores available), " if env.get("fastpipo_threads_default") else "")
         + f"numba {env.get('numba_threads')}, torch {env.get('torch_threads')}"
         + (f"; load average {load[0]:.1f} at the start, {load_end[0]:.1f} at the end" if load and load_end else ""),
@@ -132,7 +132,7 @@ def _benchmark_section(data: dict, smoke: bool) -> list[str]:
             lines.append(f"| {case['name']} | {case['check']} | | | |")
             continue
         pairs = _pairs(case)
-        threads = case.get("fastpipo_threads")  # v0.21 runs: FastPiPo rows at 1 thread and at the default
+        threads = case.get("fastpipo_threads")  # v0.21 runs: FastPiPo rows at 1 thread and at a second count
         more = case.get("stats_default_threads") or {}
         rows = []
         for variant, s in stats.items():

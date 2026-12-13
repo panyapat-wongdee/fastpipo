@@ -1,5 +1,5 @@
-"""fpp.set_num_threads / fpp.get_num_threads: the default, the environment, the torch rule, concurrent calls, fork
-and exit (v0.21)."""
+"""fpp.set_num_threads / fpp.get_num_threads: the default (1), the environment, concurrent calls, fork and exit
+(v0.21)."""
 
 from __future__ import annotations
 
@@ -40,10 +40,6 @@ def _threads_in_subprocess(prelude: str = "", **env: str) -> dict:
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def _default_cap(cores: int) -> int:
-    return max(1, min(cores, 8))
-
-
 @pytest.fixture
 def restore_threads():
     yield
@@ -61,10 +57,12 @@ def _boxes(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
 # ---- default and environment ----
 
 
-def test_default_is_physical_cores_capped_at_8():
+def test_the_default_is_one_thread():
+    """0.21.0 ships single-threaded by default: a short call after a pause was slower at 8 threads
+    (docs/decisions.md, 13 Dec 2026); threads are opt-in."""
     got = _threads_in_subprocess()
     assert got["cores"] >= 1
-    assert got["threads"] == _default_cap(got["cores"])
+    assert got["threads"] == 1
 
 
 @pytest.mark.parametrize(("value", "expected"), [("3", 3), ("12", 12), (" 5 ", 5)])
@@ -113,44 +111,24 @@ def test_an_invalid_fastpipo_num_threads_fails_before_any_call(call):
     assert done.stdout.startswith("ValueError:") and "FASTPIPO_NUM_THREADS" in done.stdout, done.stdout
 
 
-def test_omp_num_threads_lowers_the_default():
-    got = _threads_in_subprocess(OMP_NUM_THREADS="2")
-    assert got["threads"] == min(2, _default_cap(got["cores"]))
+@pytest.mark.parametrize("value", ["2", "64", "4,2", "x"])
+def test_omp_num_threads_does_not_change_the_default(value):
+    """OMP_NUM_THREADS belongs to other libraries; only FASTPIPO_NUM_THREADS or set_num_threads raise the count."""
+    assert _threads_in_subprocess(OMP_NUM_THREADS=value)["threads"] == 1
 
 
-def test_omp_num_threads_never_raises_the_default():
-    got = _threads_in_subprocess(OMP_NUM_THREADS="64")
-    assert got["threads"] == _default_cap(got["cores"])
-
-
-def test_omp_num_threads_reads_the_first_element_of_a_list():
-    got = _threads_in_subprocess(OMP_NUM_THREADS="4,2")
-    assert got["threads"] == min(4, _default_cap(got["cores"]))
-
-
-@pytest.mark.parametrize("value", ["x", "0", "", "-1"])
-def test_an_invalid_omp_num_threads_is_ignored(value):
-    got = _threads_in_subprocess(OMP_NUM_THREADS=value)
-    assert got["threads"] == _default_cap(got["cores"])
-
-
-def test_fastpipo_num_threads_wins_over_omp_num_threads():
+def test_fastpipo_num_threads_is_used_whatever_omp_num_threads_says():
     assert _threads_in_subprocess(FASTPIPO_NUM_THREADS="6", OMP_NUM_THREADS="2")["threads"] == 6
 
 
-# ---- the torch rule ----
-
 _FAKE_TORCH = """
 import sys, types
-sys.modules["torch"] = types.SimpleNamespace(get_num_threads=lambda: 1)
+sys.modules["torch"] = types.SimpleNamespace(get_num_threads=lambda: 16)
 """
 
 
-def test_loaded_torch_bounds_the_default():
+def test_loaded_torch_does_not_change_the_count():
     assert _threads_in_subprocess(_FAKE_TORCH)["threads"] == 1
-
-
-def test_an_explicit_setting_skips_the_torch_rule():
     assert _threads_in_subprocess(_FAKE_TORCH, FASTPIPO_NUM_THREADS="4")["threads"] == 4
     done = _run(_FAKE_TORCH + "import fastpipo as fpp\nfpp.set_num_threads(4)\nprint(fpp.get_num_threads())\n")
     assert done.returncode == 0, done.stderr

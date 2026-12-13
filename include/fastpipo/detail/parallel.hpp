@@ -41,9 +41,11 @@ void reset_num_threads();
 // (v0.21: threads are opt-in). The default is resolved once per process (again after fork);
 // an exception from the provider propagates and nothing is cached.
 std::size_t get_num_threads();
-// Installed by the Python bindings (FASTPIPO_NUM_THREADS); nullptr removes it.
-// Resets the cached default.
-void set_default_provider(std::function<std::size_t()> provider);
+// Installed by the Python bindings (FASTPIPO_NUM_THREADS); nullptr removes it. Resets the cached
+// default. A plain function pointer in an atomic, so a fork() while another thread installs one
+// leaves the child a valid value (no lock, no allocation).
+using DefaultProvider = std::size_t (*)();
+void set_default_provider(DefaultProvider provider) noexcept;
 
 // True on a pool worker and on a caller while it runs its own chunks.
 bool in_parallel_section() noexcept;

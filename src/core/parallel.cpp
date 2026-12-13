@@ -10,10 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <functional>
 #include <memory>
 #include <mutex>
-#include <new>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
@@ -194,29 +192,11 @@ std::size_t detect_physical_cores() noexcept {
 
 // ---- settings: atomics only, so a fork while another thread changes them cannot deadlock ----
 
-// A spin lock the fork handler can release: a std::mutex held by a thread of the parent at fork()
-// would stay locked in the child forever.
-class SpinLock {
-public:
-    constexpr SpinLock() noexcept = default;
-    void lock() noexcept {
-        while (flag_.exchange(true, std::memory_order_acquire)) std::this_thread::yield();
-    }
-    void unlock() noexcept { flag_.store(false, std::memory_order_release); }
-    // In a forked child: true when a thread of the parent held the lock at fork(); then releases
-    // it.
-    bool reset_after_fork() noexcept { return flag_.exchange(false, std::memory_order_relaxed); }
-
-private:
-    std::atomic<bool> flag_{false};
-};
-
 struct Settings {
     std::atomic<std::size_t> explicit_threads{0};
     std::atomic<std::size_t> default_threads{0};  // 0: not resolved
     std::atomic<unsigned long> default_pid{0};
-    SpinLock provider_lock;  // held only while copying the pointer, never while calling it
-    std::shared_ptr<const std::function<std::size_t()>> provider;
+    std::atomic<DefaultProvider> provider{nullptr};
 };
 
 void register_fork_handler() noexcept;
@@ -449,18 +429,11 @@ Pool& current_pool() {
     return *p;
 }
 
-// In a forked child (POSIX): release the provider lock a thread of the parent may have held, drop
-// the parent's pool (its workers do not exist here; the object is leaked, never touched) and forget
-// the resolved default. The pid checks do the same lazily; this also covers a reused pid.
+// In a forked child (POSIX): drop the parent's pool (its workers do not exist here; the object is
+// leaked, never touched) and forget the resolved default. The pid checks do the same lazily; this
+// also covers a reused pid.
 void on_fork_child() noexcept {
     Settings& s = settings();
-    // A parent thread that held the lock may have been in the middle of replacing the provider (a
-    // shared_ptr is two words), so the child abandons it: a fresh empty pointer is built over it
-    // and the old one is never read or destroyed (leaked, like the parent's pool). The child then
-    // uses the default of 1 until a provider is installed again. Atomics only: no allocation in the
-    // child.
-    if (s.provider_lock.reset_after_fork())
-        new (&s.provider) std::shared_ptr<const std::function<std::size_t()>>();
     s.default_threads.store(0, std::memory_order_relaxed);
     g_pool.store(nullptr, std::memory_order_relaxed);
 }
@@ -508,27 +481,17 @@ std::size_t get_num_threads() {
     if (const std::size_t d = s.default_threads.load(std::memory_order_acquire);
         d != 0 && s.default_pid.load(std::memory_order_acquire) == pid)
         return d;
-    std::shared_ptr<const std::function<std::size_t()>> provider;
-    {
-        const std::lock_guard<SpinLock> lock(s.provider_lock);
-        provider = s.provider;
-    }
-    std::size_t value = provider ? (*provider)() : 1;
+    const DefaultProvider provider = s.provider.load(std::memory_order_acquire);
+    std::size_t value = provider != nullptr ? provider() : 1;
     value = std::min(std::max<std::size_t>(1, value), kMaxThreads);
     s.default_pid.store(pid, std::memory_order_release);
     s.default_threads.store(value, std::memory_order_release);
     return value;
 }
 
-void set_default_provider(std::function<std::size_t()> provider) {
+void set_default_provider(DefaultProvider provider) noexcept {
     Settings& s = settings();
-    {
-        const std::lock_guard<SpinLock> lock(s.provider_lock);
-        if (provider)
-            s.provider = std::make_shared<const std::function<std::size_t()>>(std::move(provider));
-        else
-            s.provider.reset();
-    }
+    s.provider.store(provider, std::memory_order_release);
     s.default_threads.store(0, std::memory_order_release);
 }
 

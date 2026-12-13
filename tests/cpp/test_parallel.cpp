@@ -307,16 +307,16 @@ TEST_CASE("set_num_threads rejects counts above the hard limit", "[threads]") {
 
 #if !defined(_WIN32) && !defined(FASTPIPO_TEST_TSAN)
 TEST_CASE("fork while another thread resolves the default does not hang the child", "[threads]") {
-    // The child only does what is safe after fork() in a multithreaded process (atomics, no
-    // allocation; malloc is not async-signal-safe): the busy thread allocates all the time, and a
-    // child that allocated crashed on the macOS CI runner (13 Dec 2026). The child sees the busy
-    // thread's provider (3), or none (1) when the fork hit the provider lock, which the child then
-    // abandons.
+    // The busy thread switches between two providers; the child, which only uses atomics (no
+    // allocation after fork() in a multithreaded process), sees one of them. A provider in a
+    // shared_ptr behind a lock crashed children on the macOS CI runner (13 Dec 2026).
     fd::set_default_provider([] { return std::size_t{3}; });
     std::atomic<bool> stop{false};
     std::thread busy([&] {
         while (!stop.load()) {
             fd::set_default_provider([] { return std::size_t{3}; });
+            (void)fd::get_num_threads();
+            fd::set_default_provider([] { return std::size_t{1}; });
             (void)fd::get_num_threads();
         }
     });

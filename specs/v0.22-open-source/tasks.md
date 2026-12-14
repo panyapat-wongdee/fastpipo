@@ -98,8 +98,10 @@
 
 ## Task 7: before handing over
 
-- [ ] Full `pytest tests/python` with `requirements-test.txt`, `python tools/gen_api.py --check`,
-      `NO_MKDOCS_2_WARNING=1 mkdocs build --strict`, a wheel and an sdist through `python tools/check_dist.py`.
-- [ ] CHANGELOG `## 0.22.0 - unreleased` covers every task; decision-log rows for tasks 2 (if anything changed), 3, 4,
-      5 and 6.
+- [x] Full `pytest tests/python` with `requirements-test.txt`, `python tools/gen_api.py --check`,
+      `NO_MKDOCS_2_WARNING=1 mkdocs build --strict`, a wheel and an sdist through `python tools/check_dist.py`. 14 Dec 2026 on `9d896de` (Linux,
+      Python 3.12, NumPy 2.5.5): 6,630 passed, 175 skipped, none failed; API pages current; the site builds; wheel and
+      sdist pass `twine check --strict`, `abi3audit --strict` and `check_dist.py`.
+- [x] CHANGELOG `## 0.22.0 - unreleased` covers every task; decision-log rows for tasks 2 (if anything changed), 3, 4,
+      5 and 6. Nothing changed for task 2.
 - [ ] The release itself follows `CONTRIBUTING.md`, "Releasing", when the developer says so.

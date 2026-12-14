@@ -244,10 +244,12 @@ def render_docstring(doc: str, fields: dict[str, str] | None = None) -> tuple[li
 
 def _methods(cls) -> list[tuple[str, object]]:
     """Public methods and properties of ``cls``, also those inherited from its own (non-builtin) bases, with or
-    without a docstring: a method without one is still API, its signature is listed."""
+    without a docstring: a method without one is still API, its signature is listed. Methods of standard-library
+    bases (``collections.abc.Sequence.index``, ...) are not listed: their docstrings change between Python versions
+    (3.13 rewrapped ``Sequence.index``), so the pages would depend on the Python that generates them."""
     members: dict[str, object] = {}
     for klass in cls.__mro__:
-        if klass is object or klass.__module__ in ("builtins", "abc", "typing"):
+        if klass is object or klass.__module__ in ("builtins", "abc", "typing", "collections.abc"):
             continue
         for name, value in vars(klass).items():
             if name in members or (name.startswith("_") and name != "__call__"):

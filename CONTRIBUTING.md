@@ -65,7 +65,8 @@ makes `git blame` skip them.
 ## Pull requests
 
 - Keep each pull request to one change, with a short description of why.
-- CI must pass (Python tests on x86_64 and arm64 with NumPy 1.26 and 2.x, the golden tests with the model runtimes
+- CI must pass (Python tests on Linux x86_64 with Python 3.10 to 3.14 and NumPy 1.26 and 2.x, on arm64, Windows and
+  macOS, the golden tests with the model runtimes
   on CPU, C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, and the package check).
 - Format C++ with the repository's `.clang-format`.
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.

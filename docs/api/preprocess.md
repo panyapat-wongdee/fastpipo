@@ -498,14 +498,6 @@ BatchMeta(images: Sequence[ImageMeta])
 
 One `ImageMeta` per image of a batch.
 
-### BatchMeta.count
-
-```python
-count(value)
-```
-
-S.count(value) -> integer -- return number of occurrences of value
-
 ### BatchMeta.from_dict
 
 ```python
@@ -514,18 +506,6 @@ from_dict(d: dict) -> BatchMeta
 
 *Classmethod.*
 
-
-### BatchMeta.index
-
-```python
-index(value, start=0, stop=None)
-```
-
-S.index(value, [start, [stop]]) -> integer -- return first index of value.
-Raises ValueError if the value is not present.
-
-Supporting start and stop arguments is optional, but
-recommended.
 
 ### BatchMeta.points_to_input
 

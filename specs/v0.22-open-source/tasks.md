@@ -75,6 +75,11 @@
 - [ ] `.github/workflows/ci.yml`: Linux test jobs for 3.11, 3.13 and 3.14 with NumPy `<2.6` (NumPy 1.26 has no 3.13
       wheels), the same steps and `FASTPIPO_REQUIRE_REFERENCES` as the existing `test` job. If a reference library has
       no release for 3.14 yet, run the non-golden tests there and say why in a comment, not by skipping silently.
+      Prepared 14 Dec 2026: every pin of `requirements-test.txt` has wheels for 3.11, 3.13 and 3.14, so the new legs run
+      the full suite. Locally (Linux, NumPy 2.4.6 on 3.11, 2.5.5 on 3.13 and 3.14): 6,629 passed, 175 skipped on each;
+      the one failure on 3.13 and 3.14, the committed API pages (`BatchMeta.index` inherits a stdlib docstring that 3.13
+      rewrapped), is fixed in `tools/gen_api.py`; the wall-clock guard that failed while four suites shared the machine
+      passes alone (1.9 to 2.1 s, limit 6 s). Waits for the CI run.
 - [ ] After the first green run, add the new job names to the required checks of `main`
       (`gh api -X PATCH repos/panyapat-wongdee/fastpipo/branches/main/protection/required_status_checks`) and update
       `CONTRIBUTING.md` ("Pull requests") and the CI row of `AGENTS.md`.

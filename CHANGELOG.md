@@ -25,6 +25,8 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   only SAHI and supervision.
 - Release workflow: the documentation site is built and deployed by two jobs, with one artifact name per attempt, so a
   re-run deploys (the 0.20.0 and 0.21.0 deploys failed on re-runs).
+- Every GitHub Action in the workflows is pinned by commit SHA, with its release in a comment
+  (`actions/checkout@<sha>  # v7.0.1`); Dependabot's monthly `github-actions` update moves both.
 - CI tests every Python version the wheels are published for: new Linux `test` legs for Python 3.11, 3.13 and 3.14
   with NumPy 2.x, golden tests included (every reference library has wheels for them).
 - API reference: methods that a class inherits from a standard-library base are no longer listed (`BatchMeta.count`

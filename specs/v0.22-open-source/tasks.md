@@ -89,6 +89,11 @@
 - [ ] Every `uses:` in `.github/workflows/*.yml` names a full commit SHA with the tag in a trailing comment
       (`actions/checkout@<sha>  # v7`), resolved with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` (dereference
       annotated tags). Dependabot's `github-actions` entry already updates them.
+      Prepared 14 Dec 2026 with `git ls-remote` (no `gh` on that machine): 48 `uses:` lines in 4 workflows, each SHA the
+      commit of the major tag in use, the comment its full release (checkout v7.0.1, setup-python v7.1.0, cache
+      v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2, upload-pages-artifact v5.0.0, deploy-pages v5.0.1,
+      cibuildwheel v4.3.5; gh-action-pypi-publish v1.14.3 was already pinned and matches). Waits for CI and the
+      Release run.
 - [ ] CI and a manual Release run with `target = none` pass.
 
 ## Task 7: before handing over

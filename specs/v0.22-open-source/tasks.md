@@ -16,7 +16,7 @@
 - No push, tag or release unless the developer asks. Commit identity: Panyapat Wongdee <panyapat_wongdee@hotmail.com>,
   no `Co-Authored-By` trailer.
 
-## Task 1: settings, community files and text (findings 1 to 6, 8, 9, 11, 12 settings, 13, 16) — done 14 Dec 2026
+## Task 1: settings, community files and text (findings 1 to 6, 8, 9, 11, 12 settings, 13, 16, 17) — done 14 Dec 2026
 
 - [x] Repository settings: required checks, description, homepage, topics, Discussions, Wiki, Projects, delete merged
       branches, Dependabot security updates, `compatibility` label, the two "(temporary)" workflows disabled.
@@ -26,14 +26,17 @@
 - [x] Version 0.22.0 in `pyproject.toml`, `CMakeLists.txt`, `python/fastpipo/__init__.py`, `src/bindings/module.cpp`,
       `tests/cmake/consumer/CMakeLists.txt`, `docs/architecture.md`; CHANGELOG section; roadmap in `AGENTS.md` and
       `docs/guide/index.md`; decision-log rows.
+- [x] Dependabot alerts #4 and #7 (torch 2.11.0, low) dismissed as tolerable risk with the reason (finding 17).
 - [ ] After the next push: the CI `docs` job (`mkdocs build --strict`, not runnable on the Windows machine) and the
       `package` job (`twine check --strict` on the new classifiers and URLs) pass.
 
 ## Task 2: the `upstream` job (finding 7)
 
-- [ ] Read the manual run started on 14 Dec 2026 (https://github.com/panyapat-wongdee/fastpipo/actions/runs/49292292640,
-      `gh run view 49292292640 --log-failed`), or start a new one (`gh workflow run upstream.yml`).
-- [ ] If it fails: group the failures by library and installed version (the job log lists them). A reference that
+- [x] Manual run of 14 Dec 2026 (https://github.com/panyapat-wongdee/fastpipo/actions/runs/49292292640): 7,300 passed,
+      21 skipped, none failed, on SAHI 0.14.2, supervision 0.33.3, ensemble-boxes 1.0.11, Ultralytics 8.4.238,
+      transformers 5.27.1, torch 2.15.0, torchvision 0.29.2, NumPy 2.5.5, numba 0.68.1, shapely 2.2.0, OpenCV
+      5.1.0.95. The failures of 7 Dec 2026 were the pre-v0.18 pins; nothing to fix.
+- [ ] If a later run fails: group the failures by library and installed version (the job log lists them). A reference that
       changed behavior gets "newest rule by default, older rule behind an option" (AGENTS.md, "Reference versions"),
       a `docs/semantics.md` entry and new pins; a FastPiPo bug gets a fix. Make the failing case report its cause
       before changing code.

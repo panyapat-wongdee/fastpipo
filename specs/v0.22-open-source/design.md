@@ -31,6 +31,7 @@ secret or private path in the history. The findings are about what a new user or
 | 14 | CI tests Python 3.10 and 3.12 only, while wheels are published for 3.10 to 3.14 | A Linux test job for 3.11, 3.13 and 3.14 |
 | 15 | Third-party actions are pinned by tag (`@v7`), except the PyPI publish action | Pin every action by commit SHA with the tag in a comment; Dependabot keeps them current |
 | 16 | `AGENTS.md` listed the committed benchmark results as v0.19 and v0.20 only, and the roadmap had no v0.22 | Updated |
+| 17 | Dependabot alerts #4 (`requirements-bench.txt`) and #7 (`requirements-legacy.txt`): torch 2.11.0, GHSA-rrmf-rvhw-rf47 (low, `torch.jit.script`, fixed in 2.13.0); the security update job fails with `all_versions_ignored` because `dependabot.yml` allows only the build and docs tools | Dismissed as tolerable risk: torch is a test and benchmark dependency only, nothing calls `torch.jit.script`, and both pins are deliberate (previous-reference set; the measuring machine's driver). Decision log, 14 Dec 2026 |
 
 ## Non-goals
 

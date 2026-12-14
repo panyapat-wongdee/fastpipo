@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import functools
 import importlib
-import importlib.metadata
 import re
 from collections.abc import Callable
 from typing import Any
@@ -36,6 +35,8 @@ _KERNELS = {
 def release() -> tuple[int, ...]:
     """The leading integers of the installed supervision version (``"0.33.0rc1"`` is ``(0, 33, 0)``); ``(0,)`` when
     supervision is not installed."""
+    import importlib.metadata  # here, not at module level: it costs about as much as the rest of the adapter
+
     try:
         text = importlib.metadata.version("supervision")
     except importlib.metadata.PackageNotFoundError:

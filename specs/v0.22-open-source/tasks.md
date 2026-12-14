@@ -27,8 +27,9 @@
       `tests/cmake/consumer/CMakeLists.txt`, `tests/python/test_greedy_nmm_validation.py`, `docs/architecture.md`; CHANGELOG section; roadmap in `AGENTS.md` and
       `docs/guide/index.md`; decision-log rows.
 - [x] Dependabot alerts #4 and #7 (torch 2.11.0, low) dismissed as tolerable risk with the reason (finding 17).
-- [ ] After the next push: the CI `docs` job (`mkdocs build --strict`, not runnable on the Windows machine) and the
-      `package` job (`twine check --strict` on the new classifiers and URLs) pass.
+- [x] After the next push: the CI `docs` job (`mkdocs build --strict`, not runnable on the Windows machine) and the
+      `package` job (`twine check --strict` on the new classifiers and URLs) pass. CI run 49303198295 on `84ef223`:
+      every job passed.
 
 ## Task 2: the `upstream` job (finding 7)
 
@@ -45,18 +46,20 @@
 
 ## Task 3: lazy adapter imports (finding 10)
 
-- [ ] Measure first: `python -X importtime -c "import fastpipo"` (cumulative time of `fastpipo`, and of NumPy alone).
-- [ ] `python/fastpipo/__init__.py`: drop the eager `from . import ensemble_boxes, sahi, supervision`; a module-level
+- [x] Measure first: `python -X importtime -c "import fastpipo"` (cumulative time of `fastpipo`, and of NumPy alone).
+- [x] `python/fastpipo/__init__.py`: drop the eager `from . import ensemble_boxes, sahi, supervision`; a module-level
       `__getattr__` imports them on first access and caches them; `__dir__` keeps them listed; `__all__` unchanged;
       a `TYPE_CHECKING` import keeps mypy and the stubs right. `from fastpipo import sahi` and
       `fastpipo.sahi.register()` keep working.
-- [ ] `python/fastpipo/_sv_compat.py`: import `importlib.metadata` inside the function that reads a version. Check
+- [x] `python/fastpipo/_sv_compat.py`: import `importlib.metadata` inside the function that reads a version. Check
       the private modules `ensemble_boxes.py` imports for work done at import time.
-- [ ] Test (new file under `tests/python/`): in a subprocess, `import fastpipo` leaves `fastpipo.sahi`,
+- [x] Test (new file under `tests/python/`): in a subprocess, `import fastpipo` leaves `fastpipo.sahi`,
       `fastpipo.supervision`, `fastpipo.ensemble_boxes` and `importlib.metadata` out of `sys.modules`; each adapter is
       then reachable as an attribute and by `from fastpipo import ...`; `dir(fastpipo)` lists them.
-- [ ] Full `pytest tests/python`, mypy, `tools/gen_api.py --check`. Put the before and after import times in the
-      commit message and the CHANGELOG.
+- [x] Full `pytest tests/python`, mypy, `tools/gen_api.py --check`. Put the before and after import times in the
+      commit message and the CHANGELOG. Done 14 Dec 2026 (Linux, Python 3.12, NumPy 2.5.5): 6,630
+      passed, 175 skipped, none failed; mypy clean; FastPiPo's own import time after NumPy 43.9 -> 21.4 ms (median of 25
+      fresh processes); the total with NumPy, about 0.24 s, is dominated by NumPy on that machine.
 
 ## Task 4: coverage (finding 12)
 

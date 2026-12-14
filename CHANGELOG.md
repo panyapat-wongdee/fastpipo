@@ -22,6 +22,12 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   only SAHI and supervision.
 - Release workflow: the documentation site is built and deployed by two jobs, with one artifact name per attempt, so a
   re-run deploys (the 0.20.0 and 0.21.0 deploys failed on re-runs).
+- `import fastpipo` no longer imports the adapters `fastpipo.sahi`, `fastpipo.supervision` and
+  `fastpipo.ensemble_boxes`: each loads on first access (`fpp.sahi`, `from fastpipo import supervision` and
+  `import fastpipo.ensemble_boxes` work as before), and `importlib.metadata` loads only when the supervision adapter
+  reads the installed version. FastPiPo's own import time, after NumPy, fell from 43.9 to 21.4 ms (median of 25 fresh
+  processes, Linux, Python 3.12, NumPy 2.5.5); the total with NumPy, about 0.24 s there, is dominated by NumPy. The
+  0.21.0 wheel took 0.64 s on a Windows machine, NumPy alone 0.34 s.
 
 ## 0.21.0 - 2026-12-14
 

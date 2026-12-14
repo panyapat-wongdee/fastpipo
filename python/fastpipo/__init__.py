@@ -1,6 +1,10 @@
 """FastPiPo: fast pre/post-processing for deployed vision models."""
 
-from . import ensemble_boxes, sahi, supervision
+from __future__ import annotations
+
+import importlib as _importlib
+import typing as _typing
+
 from ._api import greedy_nmm, nmm, nms
 from ._anchors import grid_anchors, ssd_default_boxes
 from ._classify import classify
@@ -33,6 +37,27 @@ from ._tiling import Tiles, crop_tiles, tile_grid
 from ._threads import get_num_threads, set_num_threads
 
 __version__ = "0.22.0"
+
+# The adapters for SAHI, supervision and ensemble-boxes are imported on first access (PEP 562), so that
+# `import fastpipo` does not pay for them: `fastpipo.sahi`, `from fastpipo import supervision` and
+# `import fastpipo.ensemble_boxes` work as before. Type checkers see plain imports.
+_ADAPTERS = frozenset({"ensemble_boxes", "sahi", "supervision"})
+
+if _typing.TYPE_CHECKING:
+    from . import ensemble_boxes, sahi, supervision
+else:
+
+    def __getattr__(name: str) -> object:
+        if name in _ADAPTERS:
+            module = _importlib.import_module(f".{name}", __name__)
+            globals()[name] = module  # later lookups do not reach __getattr__
+            return module
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | _ADAPTERS)
+
 
 __all__ = [
     "BatchMeta",

@@ -341,7 +341,7 @@ fastpipo/
 ├── requirements-mmpose.txt     # v0.14: the mmpose 1.3.2 wheel with its sha256; only downloaded (FASTPIPO_MMPOSE_WHEEL), never installed
 ├── requirements-bench.txt      # benchmark dependencies (ultralytics, torch, torchvision, powerboxes, ...)
 ├── CHANGELOG.md
-├── CITATION.cff, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE
+├── CITATION.cff, CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE
 ├── LICENSES/                   # third-party license texts (nanobind, robin-map, supervision, ensemble-boxes); shipped in the wheel and the sdist
 ├── secret/                    # ignored: private files, never committed
 ├── .clang-format               # applied to include/, src/ and tests/cpp/; checked by the `lint` job

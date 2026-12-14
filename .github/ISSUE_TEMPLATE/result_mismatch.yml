@@ -1,17 +1,19 @@
 name: Result mismatch
-description: FastPiPo returns a different result than SAHI or supervision
+description: FastPiPo returns a different result than the reference library it reproduces
 labels: ["compatibility"]
 body:
   - type: markdown
     attributes:
       value: |
-        FastPiPo aims to match SAHI 0.14.2 / 0.14.1 and supervision 0.33.1 / 0.32.3 exactly (the native API defaults to the newest rule, the drop-ins follow the installed version). Known, documented
-        differences are listed in docs/semantics.md; please check there first.
+        FastPiPo aims to match its reference libraries exactly: SAHI 0.14.2 / 0.14.1, supervision 0.33.1 / 0.32.3,
+        ensemble-boxes 1.0.11, torchvision, Ultralytics, transformers, mmpose 1.3.2 and rtmlib 0.0.16 (the native API
+        defaults to the newest rule, the drop-ins follow the installed version). Known, documented differences are
+        listed in docs/semantics.md; please check there first.
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: fastpipo, numpy, and sahi or supervision, plus Python and the OS/CPU
+      description: fastpipo, numpy and the reference library, plus Python and the OS/CPU
       placeholder: "fastpipo 0.21.0, numpy 2.3.1, sahi 0.14.2, supervision 0.33.1, Python 3.12, Ubuntu 24.04 x86_64"
     validations:
       required: true
@@ -19,7 +21,7 @@ body:
     id: call
     attributes:
       label: Call that differs
-      description: The FastPiPo call and the reference call, with all arguments (method, threshold, metric, class_agnostic, semantics).
+      description: The FastPiPo call and the reference call, with all arguments (for example method, threshold, metric, class_agnostic, semantics).
       render: python
     validations:
       required: true
@@ -27,13 +29,13 @@ body:
     id: input
     attributes:
       label: Smallest input that shows it
-      description: A few rows of boxes, scores and class ids, or attach an .npz file.
+      description: A few rows of boxes, scores and class ids (or the raw model output), or attach an .npz file.
     validations:
       required: true
   - type: textarea
     id: difference
     attributes:
       label: What differs
-      description: Kept boxes, their order, group members, classes, scores or merged boxes.
+      description: Kept boxes, their order, group members, classes, scores, merged or decoded boxes, masks or keypoints.
     validations:
       required: true

@@ -5,18 +5,21 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "fastpipo"
 version = "0.21.0"
-description = "Fast pre/post-processing for deployed vision models: merging of tiled detections."
+description = "Fast pre/post-processing for deployed vision models, bit for bit with the reference libraries: tiled-detection merging, NMS, soft-NMS, box fusion, output decoding, masks and pose."
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # FastPiPo is MIT; the compiled extension also contains nanobind (BSD-3-Clause)
 license-files = ["LICENSE", "LICENSES/*"]
 authors = [{ name = "Panyapat Wongdee" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26"]
-keywords = ["object detection", "tiled inference", "sahi", "supervision", "nms", "non-maximum merging"]
+keywords = ["object detection", "tiled inference", "sahi", "supervision", "nms", "non-maximum merging", "soft-nms",
+            "weighted boxes fusion", "oriented bounding boxes", "pose estimation", "instance segmentation", "preprocessing"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: C++",
     "Programming Language :: Python :: 3",
@@ -26,10 +29,13 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Image Recognition",
+    "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://github.com/panyapat-wongdee/fastpipo"
+Documentation = "https://panyapat-wongdee.github.io/fastpipo/"
+Source = "https://github.com/panyapat-wongdee/fastpipo"
 Changelog = "https://github.com/panyapat-wongdee/fastpipo/blob/main/CHANGELOG.md"
 Issues = "https://github.com/panyapat-wongdee/fastpipo/issues"
 

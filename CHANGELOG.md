@@ -2,6 +2,24 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## Unreleased
+
+### Added
+
+- `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) and an API stability policy in `CONTRIBUTING.md`: what is public, and
+  a `FutureWarning` for at least one minor release before a public name, argument or default changes.
+
+### Changed
+
+- Package metadata: the summary covers the whole scope (not only tiled-detection merging), the classifiers list macOS,
+  Windows and `Typing :: Typed`, and the project links include the documentation site and the source.
+- README: the notebook links of the task table show again (each row had one cell too many, so GitHub and PyPI dropped
+  them), a link to the documentation site, and a shorter Performance section that points to the benchmark page.
+- The contributing guide, the pull request template and the "Result mismatch" form name every reference library, not
+  only SAHI and supervision.
+- Release workflow: the documentation site is built and deployed by two jobs, with one artifact name per attempt, so a
+  re-run deploys (the 0.20.0 and 0.21.0 deploys failed on re-runs).
+
 ## 0.21.0 - 2026-12-14
 
 The C++ kernels can run on FastPiPo's own thread pool, with the same bits at every thread count (equal to 0.20.0).

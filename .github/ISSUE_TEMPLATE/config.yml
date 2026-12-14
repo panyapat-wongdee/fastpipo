@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Question or idea
+    url: https://github.com/panyapat-wongdee/fastpipo/discussions
+    about: Ask how to use FastPiPo or discuss an idea before opening an issue.
   - name: Security vulnerability
     url: https://github.com/panyapat-wongdee/fastpipo/security/advisories/new
     about: Report security issues privately, not as a public issue.

@@ -9,6 +9,7 @@ version: 0.21.0
 date-released: 2026-12-14
 license: MIT
 repository-code: "https://github.com/panyapat-wongdee/fastpipo"
+url: "https://panyapat-wongdee.github.io/fastpipo/"
 keywords:
   - object detection
   - tiled inference

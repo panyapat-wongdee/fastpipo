@@ -240,7 +240,7 @@ fastpipo/
 ├── CMakeLists.txt, cmake/      # target fastpipo / alias fastpipo::fastpipo; installed CMake package
 ├── pyproject.toml              # scikit-build-core config and version
 ├── requirements-*.txt          # build, test, ml, legacy, lint, docs, bench pins; rtmlib and mmpose wheel hashes
-├── CHANGELOG.md, CITATION.cff, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE, LICENSES/
+├── CHANGELOG.md, CITATION.cff, CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE, LICENSES/
 ├── mkdocs.yml                  # the documentation site (docs_dir docs/)
 ├── specs/                      # one directory per version: design and task plan
 ├── secret/                     # ignored: private files, never committed

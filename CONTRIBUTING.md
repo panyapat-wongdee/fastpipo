@@ -1,12 +1,14 @@
 # Contributing to FastPiPo
 
 Thanks for your interest. FastPiPo is small and early (0.x), so issues are the best place to start:
-please open one before a large pull request, so we can agree on the approach first.
+please open one before a large pull request, so we can agree on the approach first. Questions and ideas are welcome
+in [Discussions](https://github.com/panyapat-wongdee/fastpipo/discussions). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Reporting a problem
 
-- **Results differ from SAHI or supervision**: use the "Result mismatch" issue form. Include the
-  library versions, the function and arguments, and the smallest input that shows the difference
+- **Results differ from a reference library** (SAHI, supervision, ensemble-boxes, torchvision, Ultralytics, transformers, mmpose or rtmlib): use the "Result mismatch" issue form.
+  Include the library versions, the function and arguments, and the smallest input that shows the difference
   (an `.npz` file or a few rows of boxes, scores and class ids). Exact compatibility is a core goal,
   so these reports are especially useful.
 - **Other bugs**: use the "Bug report" form.
@@ -31,13 +33,13 @@ cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
 cmake --build build && ctest --test-dir build
 ```
 
-The Python tests include golden tests against SAHI 0.14.2 and 0.14.1 (both backends), supervision 0.33.1 and 0.32.3 and
-ensemble-boxes 1.0.11, a
-test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
+The Python tests include golden tests against SAHI 0.14.2 and 0.14.1 (both backends), supervision 0.33.1 and 0.32.3,
+ensemble-boxes 1.0.11, torch and torchvision, Ultralytics, transformers, mmpose 1.3.2 and rtmlib 0.0.16 (the pins are in
+the `requirements-*.txt` files), a test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
 use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.
 
 A change to merge behavior needs a test that pins it: a hand-checked case in `tests/python`, and a
-golden test against the reference library when the behavior comes from SAHI or supervision.
+golden test against the reference library when the behavior comes from one.
 `docs/semantics.md` is the specification of what is reproduced; update it with the code.
 
 ## Checks
@@ -64,6 +66,22 @@ makes `git blame` skip them.
 - Format C++ with the repository's `.clang-format`.
 - Add a line to the unreleased section of `CHANGELOG.md` for user-visible changes.
 - Performance claims need numbers from the benchmark suite (`python benchmarks/run.py`, see `benchmarks/README.md`: it lists, fetches the inputs, runs and renders), with the machine stated. A new benchmark is one function in the file of its feature under `benchmarks/suites/`; run `python benchmarks/run.py run <name> --smoke` to check it and regenerate `benchmarks/DATA.md` and `benchmarks/results/README.md` (`run.py data`, `run.py page`).
+
+## API stability
+
+FastPiPo is at 0.x, so the API may still change, but not without notice:
+
+- The public API is every name in `fastpipo.__all__` and the adapter modules `fastpipo.sahi`, `fastpipo.supervision`
+  and `fastpipo.ensemble_boxes` (each keeps the API of its reference library). Modules and names that start with an
+  underscore, including `fastpipo._core`, are private and may change in any release.
+- A patch release (0.Y.Z) only fixes bugs. A minor release (0.Y.0) may add, change or remove public API.
+- Before a public function, class, argument or default is removed, renamed or changes its result, it keeps working for
+  at least one minor release and emits a `FutureWarning` that names the replacement; the CHANGELOG lists it under
+  "Deprecated". A result that differs from the reference library is a bug: it is fixed in the next release without a
+  deprecation period and listed under "Fixed".
+- When a reference library changes its behavior, the native functions default to the newest rule and keep the older one
+  behind an option; the drop-in adapters follow the installed version (`docs/semantics.md`).
+- From 1.0 the public API follows semantic versioning strictly: breaking changes only in a major release.
 
 ## Specs and coding agents
 

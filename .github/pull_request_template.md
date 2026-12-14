@@ -4,7 +4,9 @@
 
 ## Checklist
 
-- [ ] Tests added or updated (golden test against the reference library for behavior taken from SAHI or supervision)
-- [ ] `docs/semantics.md` updated if merge behavior changed
+- [ ] Tests added or updated (golden test against the reference library for behavior taken from one: SAHI, supervision,
+      ensemble-boxes, torchvision, Ultralytics, transformers, mmpose or rtmlib)
+- [ ] `docs/semantics.md` updated if merge, fusion or decoding behavior changed
+- [ ] Public API changes follow the API stability policy in `CONTRIBUTING.md` (deprecation warning first)
 - [ ] `CHANGELOG.md` updated for user-visible changes
 - [ ] Benchmark numbers included for performance claims (machine stated)

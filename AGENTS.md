@@ -111,7 +111,10 @@ detail of each version. Principle: correctness before speed.
 - v0.21 (spec `specs/v0.21-multithreading/`, released as 0.21.0): FastPiPo's own C++ thread pool, off by
   default (1 thread; `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`), the same bits at every thread
   count; benchmarks at 1 and 8 threads.
-- v0.22 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
+- v0.22 (spec `specs/v0.22-open-source/`, in progress as 0.22.0): open-source readiness: community files, package
+  metadata, README, API stability policy (`CONTRIBUTING.md`), lazy adapter imports, coverage, Python 3.11 to 3.14 in
+  CI, actions pinned by SHA, the `upstream` job green. No change to any result.
+- v0.23 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading). 1.0 when the developer decides. No release until the
@@ -251,7 +254,7 @@ fastpipo/
 ├── tests/cpp/                  # Catch2 tests
 ├── tests/python/               # unit, validation, golden/ (vs references), property/, reference/ (probes of reference behavior)
 ├── tests/cmake/                # consumer test of the installed CMake package
-├── benchmarks/                 # run.py, harness/, suites/ (one file per feature), results/ (v0.19/ and v0.20/ committed), DATA.md
+├── benchmarks/                 # run.py, harness/, suites/ (one file per feature), results/ (v0.19/ to v0.21/ committed), DATA.md
 ├── tools/                      # check_dist.py, bench_simd.py, gen_api.py, mkdocs_hooks.py, run_notebooks.py
 └── docs/                       # api/ (generated), guide/, examples/ (notebooks), benchmarks.md, architecture.md, semantics.md, decisions.md
 ```

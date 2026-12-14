@@ -1,0 +1,88 @@
+# v0.22 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make the repository ready for outside users and contributors (findings 1 to 16 of
+`specs/v0.22-open-source/design.md`) without changing any result.
+
+**Spec:** `specs/v0.22-open-source/design.md`
+
+## Global Constraints
+
+- No change to any result, default or public signature; every golden test passes unchanged and is never loosened.
+- `docs/decisions.md` append-only; CHANGELOG 0.22.0 undated (`## 0.22.0 - unreleased`); `AGENTS.md` < 32,768 bytes.
+- `-Werror` / `/WX`, clang-format, clang-tidy, mypy, ASan/UBSan/TSan stay green; MSVC, macOS arm64, musl, aarch64 build.
+- No push, tag or release unless the developer asks. Commit identity: Panyapat Wongdee <panyapat_wongdee@hotmail.com>,
+  no `Co-Authored-By` trailer.
+
+## Task 1: settings, community files and text (findings 1 to 6, 8, 9, 11, 12 settings, 13, 16) — done 14 Dec 2026
+
+- [x] Repository settings: required checks, description, homepage, topics, Discussions, Wiki, Projects, delete merged
+      branches, Dependabot security updates, `compatibility` label, the two "(temporary)" workflows disabled.
+- [x] README table, documentation link, shorter Performance section; pyproject metadata; `CITATION.cff` url.
+- [x] `CODE_OF_CONDUCT.md`; API stability policy in `CONTRIBUTING.md`; reference-neutral contributing text, PR
+      template and issue forms; docs nav label.
+- [x] Version 0.22.0 in `pyproject.toml`, `CMakeLists.txt`, `python/fastpipo/__init__.py`, `src/bindings/module.cpp`,
+      `tests/cmake/consumer/CMakeLists.txt`, `docs/architecture.md`; CHANGELOG section; roadmap in `AGENTS.md` and
+      `docs/guide/index.md`; decision-log rows.
+- [ ] After the next push: the CI `docs` job (`mkdocs build --strict`, not runnable on the Windows machine) and the
+      `package` job (`twine check --strict` on the new classifiers and URLs) pass.
+
+## Task 2: the `upstream` job (finding 7)
+
+- [ ] Read the manual run started on 14 Dec 2026 (https://github.com/panyapat-wongdee/fastpipo/actions/runs/49292292640,
+      `gh run view 49292292640 --log-failed`), or start a new one (`gh workflow run upstream.yml`).
+- [ ] If it fails: group the failures by library and installed version (the job log lists them). A reference that
+      changed behavior gets "newest rule by default, older rule behind an option" (AGENTS.md, "Reference versions"),
+      a `docs/semantics.md` entry and new pins; a FastPiPo bug gets a fix. Make the failing case report its cause
+      before changing code.
+- [ ] On the next Monday, check that the scheduled `upstream` (03:17 UTC) and `notebooks` (05:00 UTC) runs fire. If
+      they do not, record it in the decision log and keep `workflow_dispatch` as the fallback.
+
+## Task 3: lazy adapter imports (finding 10)
+
+- [ ] Measure first: `python -X importtime -c "import fastpipo"` (cumulative time of `fastpipo`, and of NumPy alone).
+- [ ] `python/fastpipo/__init__.py`: drop the eager `from . import ensemble_boxes, sahi, supervision`; a module-level
+      `__getattr__` imports them on first access and caches them; `__dir__` keeps them listed; `__all__` unchanged;
+      a `TYPE_CHECKING` import keeps mypy and the stubs right. `from fastpipo import sahi` and
+      `fastpipo.sahi.register()` keep working.
+- [ ] `python/fastpipo/_sv_compat.py`: import `importlib.metadata` inside the function that reads a version. Check
+      the private modules `ensemble_boxes.py` imports for work done at import time.
+- [ ] Test (new file under `tests/python/`): in a subprocess, `import fastpipo` leaves `fastpipo.sahi`,
+      `fastpipo.supervision`, `fastpipo.ensemble_boxes` and `importlib.metadata` out of `sys.modules`; each adapter is
+      then reachable as an attribute and by `from fastpipo import ...`; `dir(fastpipo)` lists them.
+- [ ] Full `pytest tests/python`, mypy, `tools/gen_api.py --check`. Put the before and after import times in the
+      commit message and the CHANGELOG.
+
+## Task 4: coverage (finding 12)
+
+- [ ] `pytest-cov` pinned (in `requirements-test.txt` or a new `requirements-cov.txt`); `[tool.coverage.run]
+      source_pkgs = ["fastpipo"]` in `pyproject.toml` (the CI jobs install the package non-editable).
+- [ ] One Linux `test` job (py3.12, NumPy 2.x) runs with `--cov --cov-report=term --cov-report=xml` and uploads
+      `coverage.xml` as an artifact. No gate, no third-party service, unless the developer approves.
+- [ ] Run it locally once and put the total in the commit message.
+
+## Task 5: Python 3.11, 3.13 and 3.14 in CI (finding 14)
+
+- [ ] `.github/workflows/ci.yml`: Linux test jobs for 3.11, 3.13 and 3.14 with NumPy `<2.6` (NumPy 1.26 has no 3.13
+      wheels), the same steps and `FASTPIPO_REQUIRE_REFERENCES` as the existing `test` job. If a reference library has
+      no release for 3.14 yet, run the non-golden tests there and say why in a comment, not by skipping silently.
+- [ ] After the first green run, add the new job names to the required checks of `main`
+      (`gh api -X PATCH repos/panyapat-wongdee/fastpipo/branches/main/protection/required_status_checks`) and update
+      `CONTRIBUTING.md` ("Pull requests") and the CI row of `AGENTS.md`.
+
+## Task 6: actions pinned by commit SHA (finding 15)
+
+- [ ] Every `uses:` in `.github/workflows/*.yml` names a full commit SHA with the tag in a trailing comment
+      (`actions/checkout@<sha>  # v7`), resolved with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` (dereference
+      annotated tags). Dependabot's `github-actions` entry already updates them.
+- [ ] CI and a manual Release run with `target = none` pass.
+
+## Task 7: before handing over
+
+- [ ] Full `pytest tests/python` with `requirements-test.txt`, `python tools/gen_api.py --check`,
+      `NO_MKDOCS_2_WARNING=1 mkdocs build --strict`, a wheel and an sdist through `python tools/check_dist.py`.
+- [ ] CHANGELOG `## 0.22.0 - unreleased` covers every task; decision-log rows for tasks 2 (if anything changed), 3, 4,
+      5 and 6.
+- [ ] The release itself follows `CONTRIBUTING.md`, "Releasing", when the developer says so.

@@ -32,7 +32,7 @@ from ._ultra_tiles import merge_tile_maps
 from ._tiling import Tiles, crop_tiles, tile_grid
 from ._threads import get_num_threads, set_num_threads
 
-__version__ = "0.21.0"
+__version__ = "0.22.0"
 
 __all__ = [
     "BatchMeta",

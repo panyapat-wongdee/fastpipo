@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fastpipo"
-version = "0.21.0"
+version = "0.22.0"
 description = "Fast pre/post-processing for deployed vision models, bit for bit with the reference libraries: tiled-detection merging, NMS, soft-NMS, box fusion, output decoding, masks and pose."
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # FastPiPo is MIT; the compiled extension also contains nanobind (BSD-3-Clause)

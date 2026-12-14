@@ -273,18 +273,19 @@ jobs:
   docs:
     # The site describes the released API, so it is published from a release tag only (after PyPI has the
     # version), and only from the newest version tag: an older tag pushed later must not replace it.
-    name: Documentation site (GitHub Pages)
+    # Build and deploy are two jobs, and the artifact is named after the attempt: deploy-pages lists the run's
+    # artifacts once, so right after an upload in the same job it missed it, and on a re-run it found the
+    # previous attempt's artifact too ("No artifacts named" and "Multiple artifacts named", 0.20.0 and 0.21.0).
+    name: Documentation site (build)
     if: github.event_name == 'push'
     needs: [publish-pypi]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      publish: ${{ steps.newest.outputs.publish }}
+      artifact: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -309,6 +310,22 @@ jobs:
         if: steps.newest.outputs.publish == 'true'
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
+
+  docs-deploy:
+    name: Documentation site (GitHub Pages)
+    needs: [docs]
+    if: needs.docs.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v5
         id: deploy
-        if: steps.newest.outputs.publish == 'true'
+        with:
+          artifact_name: ${{ needs.docs.outputs.artifact }}

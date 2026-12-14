@@ -84,10 +84,11 @@ Only the maintainer releases. Nothing here runs from a pull request.
    sdist, runs the golden tests against the built wheel, and uploads (files that already exist are skipped).
 3. Push the tag `vX.Y.Z`. The workflow checks the tag against the version, runs the golden tests against the
    wheel, publishes to PyPI, and creates the GitHub Release from the CHANGELOG section.
-4. The **Release** workflow also publishes the documentation site to GitHub Pages from the newest version tag (job
-   `docs`). Once, before the first such release: in the repository settings set **Pages > Source** to "GitHub Actions",
-   and in **Environments > github-pages > Deployment branches and tags** add a tag rule `v*` (the default rule allows
-   only the default branch, so a deploy from a tag would be rejected). The CI job `docs` builds the same site on every
+4. The **Release** workflow also publishes the documentation site to GitHub Pages from the newest version tag (jobs
+   `docs`, which builds, and `docs-deploy`; if the deploy fails, re-run the failed jobs of the same run). Once,
+   before the first such release: in the repository settings set **Pages > Source** to "GitHub Actions", and in
+   **Environments > github-pages > Deployment branches and tags** add a tag rule `v*` (the default rule allows only
+   the default branch, so a deploy from a tag would be rejected). The CI job `docs` builds the same site on every
    push without publishing it.
 
 When several versions are released together, push the tags one at a time, oldest first, and wait for each

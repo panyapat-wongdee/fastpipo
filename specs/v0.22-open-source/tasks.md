@@ -24,7 +24,7 @@
 - [x] `CODE_OF_CONDUCT.md`; API stability policy in `CONTRIBUTING.md`; reference-neutral contributing text, PR
       template and issue forms; docs nav label.
 - [x] Version 0.22.0 in `pyproject.toml`, `CMakeLists.txt`, `python/fastpipo/__init__.py`, `src/bindings/module.cpp`,
-      `tests/cmake/consumer/CMakeLists.txt`, `docs/architecture.md`; CHANGELOG section; roadmap in `AGENTS.md` and
+      `tests/cmake/consumer/CMakeLists.txt`, `tests/python/test_greedy_nmm_validation.py`, `docs/architecture.md`; CHANGELOG section; roadmap in `AGENTS.md` and
       `docs/guide/index.md`; decision-log rows.
 - [x] Dependabot alerts #4 and #7 (torch 2.11.0, low) dismissed as tolerable risk with the reason (finding 17).
 - [ ] After the next push: the CI `docs` job (`mkdocs build --strict`, not runnable on the Windows machine) and the

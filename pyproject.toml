@@ -84,6 +84,10 @@ repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
 testpaths = ["tests/python"]
 junit_family = "xunit1"
 
+[tool.coverage.run]
+# The CI jobs install the package (non-editable): measure the installed `fastpipo`, not the source tree.
+source_pkgs = ["fastpipo"]
+
 [tool.mypy]
 # `python -m mypy python/fastpipo`: the stub of the extension is generated at build time, so the source tree has
 # no `_core.pyi`; the extension is typed as Any here.

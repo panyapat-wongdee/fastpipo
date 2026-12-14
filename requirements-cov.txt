@@ -1,0 +1,4 @@
+# Python line coverage of the tests (v0.22), installed by one CI `test` job only (py3.12, NumPy 2.x). The report is an
+# artifact: there is no gate and no coverage service.
+pytest-cov==7.1.0
+coverage==7.18.0

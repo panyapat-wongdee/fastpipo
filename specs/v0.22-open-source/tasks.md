@@ -63,11 +63,12 @@
 
 ## Task 4: coverage (finding 12)
 
-- [ ] `pytest-cov` pinned (in `requirements-test.txt` or a new `requirements-cov.txt`); `[tool.coverage.run]
+- [x] `pytest-cov` pinned (in `requirements-test.txt` or a new `requirements-cov.txt`); `[tool.coverage.run]
       source_pkgs = ["fastpipo"]` in `pyproject.toml` (the CI jobs install the package non-editable).
-- [ ] One Linux `test` job (py3.12, NumPy 2.x) runs with `--cov --cov-report=term --cov-report=xml` and uploads
+- [x] One Linux `test` job (py3.12, NumPy 2.x) runs with `--cov --cov-report=term --cov-report=xml` and uploads
       `coverage.xml` as an artifact. No gate, no third-party service, unless the developer approves.
-- [ ] Run it locally once and put the total in the commit message.
+- [x] Run it locally once and put the total in the commit message. 14 Dec 2026 (Linux, Python 3.12, NumPy 2.5.5):
+      96%, 6,192 statements, 267 missed.
 
 ## Task 5: Python 3.11, 3.13 and 3.14 in CI (finding 14)
 

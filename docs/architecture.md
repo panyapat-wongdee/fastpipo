@@ -335,6 +335,7 @@ fastpipo/
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
 ├── mkdocs.yml                  # v0.19: the site, docs_dir docs/, hooks tools/mkdocs_hooks.py
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
+├── requirements-cov.txt        # v0.22: pytest-cov and coverage for the line-coverage report of one `test` job (no gate)
 ├── requirements-ml.txt         # CPU torch 2.15.0, torchvision, ultralytics, transformers for the golden tests that need a model runtime
 ├── requirements-legacy.txt     # v0.18: the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0) for the `golden-legacy` job
 ├── requirements-rtmlib.txt     # v0.15: the rtmlib 0.0.16 wheel with its sha256; only downloaded (FASTPIPO_RTMLIB_WHEEL), never installed

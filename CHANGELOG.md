@@ -11,6 +11,9 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
 
 - `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) and an API stability policy in `CONTRIBUTING.md`: what is public, and
   a `FutureWarning` for at least one minor release before a public name, argument or default changes.
+- Python line coverage: the Python 3.12, NumPy 2.x `test` job runs the suite under `pytest-cov` (pinned in
+  `requirements-cov.txt`) and uploads `coverage.xml` as the artifact `coverage-py3.12-numpy2`. Report only: no gate and
+  no coverage service. Locally (Linux, Python 3.12, NumPy 2.5.5) the package is at 96% (6,192 statements, 267 missed).
 
 ### Changed
 

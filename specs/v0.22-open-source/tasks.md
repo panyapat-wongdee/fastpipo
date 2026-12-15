@@ -88,7 +88,7 @@
 
 ## Task 6: actions pinned by commit SHA (finding 15)
 
-- [ ] Every `uses:` in `.github/workflows/*.yml` names a full commit SHA with the tag in a trailing comment
+- [x] Every `uses:` in `.github/workflows/*.yml` names a full commit SHA with the tag in a trailing comment
       (`actions/checkout@<sha>  # v7`), resolved with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` (dereference
       annotated tags). Dependabot's `github-actions` entry already updates them.
       Prepared 14 Dec 2026 with `git ls-remote` (no `gh` on that machine): 48 `uses:` lines in 4 workflows, each SHA the
@@ -96,7 +96,8 @@
       v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2, upload-pages-artifact v5.0.0, deploy-pages v5.0.1,
       cibuildwheel v4.3.5; gh-action-pypi-publish v1.14.3 was already pinned and matches). CI run 133648959302 on
       `bc6f61c` passed every job with the pinned actions; the Release run with `target = none` is still to do.
-- [ ] CI and a manual Release run with `target = none` pass.
+- [x] CI and a manual Release run with `target = none` pass. Release run 133687111684 on `6647b43` (15 Dec 2026):
+      all 8 build and test jobs green with the pinned actions, publish jobs skipped as intended.
 
 ## Task 8: CI and release time (finding 18, added 15 Dec 2026)
 
@@ -117,7 +118,11 @@
       133672372288 on `3d0521d` (15 Dec 2026): 19 jobs green, no error; 14.0 min from first to last log line (26.5
       before), about 124 runner minutes (234 before); slowest job `golden-ml` 13.8 min; coverage still 96%. Required
       checks updated by the developer the same day.
-- [ ] A Release run with `target = none` passes (with Task 6's).
+- [x] A Release run with `target = none` passes (with Task 6's). Run 133687111684 on `6647b43`, 27.3 min: wheels
+      8.9 to 15.0 min (cibuildwheel, tests with `-n auto`), goldens on the built wheels 8.3 to 12.2 min, sdist 1.8 min;
+      no error. CI run 133686684310 on the same commit, a documentation-only change (`CHANGELOG.md`, `tasks.md`):
+      `changes` gave `code=false`, so only `docs` and the py3.12 / NumPy 2.x leg worked (11.1 min, about 12 runner
+      minutes); the other legs skipped their steps and kept their checks green.
 
 ## Task 7: before handing over
 

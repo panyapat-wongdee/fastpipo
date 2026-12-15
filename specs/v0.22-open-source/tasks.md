@@ -82,7 +82,7 @@
       rewrapped), is fixed in `tools/gen_api.py`; the wall-clock guard that failed while four suites shared the machine
       passes alone (1.9 to 2.1 s, limit 6 s). CI run 133648959302 on `bc6f61c` (15 Dec 2026), all 21 jobs green:
       py3.11 6,631 passed / 174 skipped, py3.13 6,631 / 174, py3.14 6,631 / 174.
-- [ ] After the first green run, add the new job names to the required checks of `main`
+- [x] After the first green run, add the new job names to the required checks of `main`
       (`gh api -X PATCH repos/panyapat-wongdee/fastpipo/branches/main/protection/required_status_checks`) and update
       `CONTRIBUTING.md` ("Pull requests") and the CI row of `AGENTS.md`.
 
@@ -111,9 +111,12 @@
       model runtime, plus the one 4-thread golden run; CI on branch pushes only.
 - [x] Locally (Linux, Python 3.12, NumPy 2.5.5, 4 workers): 6,626 passed, 175 skipped in 6 min 42 s, then the 4
       wall-clock guards serially in 6.6 s (the serial run took 21 to 24 min on that machine).
-- [ ] CI after the push: every job green, the new times; the developer removes `test (py3.10, numpy <2.6)`,
+- [x] CI after the push: every job green, the new times; the developer removes `test (py3.10, numpy <2.6)`,
       `test (py3.12, numpy ==1.26.*)` and `C++ tests (ASan + UBSan, Debug)` from the required checks of `main` and adds
-      `test (py3.11, numpy <2.6)`, `test (py3.13, numpy <2.6)`, `test (py3.14, numpy <2.6)` (Task 5).
+      `test (py3.11, numpy <2.6)`, `test (py3.13, numpy <2.6)`, `test (py3.14, numpy <2.6)` (Task 5). CI run
+      133672372288 on `3d0521d` (15 Dec 2026): 19 jobs green, no error; 14.0 min from first to last log line (26.5
+      before), about 124 runner minutes (234 before); slowest job `golden-ml` 13.8 min; coverage still 96%. Required
+      checks updated by the developer the same day.
 - [ ] A Release run with `target = none` passes (with Task 6's).
 
 ## Task 7: before handing over

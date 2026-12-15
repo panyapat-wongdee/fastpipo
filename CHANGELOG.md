@@ -31,7 +31,8 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   the build or the wheel contents change (`tools/ci_changes.py`). CI drops the `test` legs Python 3.10 with NumPy 2.x
   and Python 3.12 with NumPy 1.26, the Debug ASan job, the second full suite of the model-runtime job and the second
   4-thread golden run, and no longer runs on release tags. Locally with 4 workers the suite took 6 min 49 s instead of
-  21 to 24 min; CI run 133648959302, before the change, ran 21 jobs and about 234 runner minutes, the slowest 26.5 min.
+  21 to 24 min. In CI a full run went from 21 jobs, about 234 runner minutes and 26.5 min to 19 jobs, about 124 runner
+  minutes and 14 min.
 - Every GitHub Action in the workflows is pinned by commit SHA, with its release in a comment
   (`actions/checkout@<sha>  # v7.0.1`); Dependabot's monthly `github-actions` update moves both.
 - CI tests every Python version the wheels are published for: new Linux `test` legs for Python 3.11, 3.13 and 3.14

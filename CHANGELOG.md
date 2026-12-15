@@ -25,6 +25,13 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   only SAHI and supervision.
 - Release workflow: the documentation site is built and deployed by two jobs, with one artifact name per attempt, so a
   re-run deploys (the 0.20.0 and 0.21.0 deploys failed on re-runs).
+- CI and release time: the Python tests run on every core with `pytest-xdist` (new test dependency); the wall-clock
+  guards, now marked `wallclock`, run serially afterwards. A change to documentation only runs the documentation site
+  and the Python 3.12 / NumPy 2.x test leg; the sanitizers and the macOS and Windows wheel jobs run when the C++ core,
+  the build or the wheel contents change (`tools/ci_changes.py`). CI drops the `test` legs Python 3.10 with NumPy 2.x
+  and Python 3.12 with NumPy 1.26, the Debug ASan job, the second full suite of the model-runtime job and the second
+  4-thread golden run, and no longer runs on release tags. Locally with 4 workers the suite took 6 min 49 s instead of
+  21 to 24 min; CI run 133648959302, before the change, ran 21 jobs and about 234 runner minutes, the slowest 26.5 min.
 - Every GitHub Action in the workflows is pinned by commit SHA, with its release in a comment
   (`actions/checkout@<sha>  # v7.0.1`); Dependabot's monthly `github-actions` update moves both.
 - CI tests every Python version the wheels are published for: new Linux `test` legs for Python 3.11, 3.13 and 3.14

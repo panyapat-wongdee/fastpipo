@@ -99,8 +99,9 @@ jobs:
           python -m twine check --strict dist/*
       - name: Install from the sdist and run the fast tests
         run: |
-          python -m pip install dist/*.tar.gz pytest hypothesis
-          python -m pytest tests/python -q -p no:cacheprovider --ignore=tests/python/golden
+          python -m pip install dist/*.tar.gz pytest pytest-xdist hypothesis
+          python -m pytest tests/python -q -p no:cacheprovider --ignore=tests/python/golden -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider --ignore=tests/python/golden -m wallclock
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sdist
@@ -143,7 +144,9 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run the tests against the installed wheel
         # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+        run: |
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
 
   golden-platform:
     name: Golden tests on the built wheel (${{ matrix.name }})
@@ -198,7 +201,9 @@ jobs:
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run the tests against the installed wheel
         # python/ is not on sys.path, so the tests import the installed wheel, not the checkout.
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+        run: |
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
 
   publish-testpypi:
     name: Publish to TestPyPI

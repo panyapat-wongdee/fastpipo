@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: ["**"]  # not tags: release.yml tests the wheels of a release tag
   pull_request:
   workflow_dispatch:
 
@@ -17,31 +18,60 @@ env:
   # A skipped import of one of these libraries fails the run instead of passing silently (tests/python/conftest.py).
   FASTPIPO_REQUIRE_REFERENCES: sahi,supervision,numba,ensemble_boxes,hypothesis,shapely,cv2,mmpose,rtmlib
 
+# Time (v0.22): the Python tests run on every core with pytest-xdist, except the wall-clock guards (marker
+# `wallclock`), which run serially afterwards. A push or pull request that changes only documentation (see
+# tools/ci_changes.py) runs the docs job and the Python 3.12 / NumPy 2.x test leg; the sanitizers and the wheel jobs run
+# only when the C++ core, the build or the wheel contents change. Matrix jobs skip their steps rather than the job, so
+# that every leg still reports its check name to the required checks of main.
 jobs:
+  changes:
+    name: changes (what the push or pull request touches)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      native: ${{ steps.diff.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci_changes.py --event "$EVENT" --base "$BASE" --head HEAD
+
   test:
     name: test (py${{ matrix.python }}, numpy ${{ matrix.numpy }})
+    needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       FASTPIPO_EXPECT_AVX2: "1"  # the runner has AVX2: the dispatch must pick it (tests/python/test_simd_dispatch.py)
+      # The Python 3.12 / NumPy 2.x leg always runs (it checks the Markdown that tests read); the others need code.
+      RUN: ${{ needs.changes.outputs.code == 'true' || (matrix.python == '3.12' && matrix.numpy == '<2.6') }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.12"]
-        numpy: ["==1.26.*", "<2.6"]
-        # v0.22: the other Python versions the wheels are published for, with NumPy 2.x only (NumPy 1.26 has no wheels
-        # for 3.13 and 3.14). Every reference library of requirements-test.txt has wheels for them, so the golden tests
-        # run there too.
+        # The oldest supported pair (Python 3.10, NumPy 1.26), then every Python version the wheels are published for
+        # with NumPy 2.x (v0.22; NumPy 1.26 has no wheels for 3.13 and 3.14). Every reference library of
+        # requirements-test.txt has wheels for all of them, so the golden tests run on each.
         include:
+          - python: "3.10"
+            numpy: "==1.26.*"
           - python: "3.11"
+            numpy: "<2.6"
+          - python: "3.12"
             numpy: "<2.6"
           - python: "3.13"
             numpy: "<2.6"
           - python: "3.14"
             numpy: "<2.6"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -50,13 +80,16 @@ jobs:
             requirements-test.txt
             requirements-cov.txt
       - name: Install build tools and NumPy
+        if: env.RUN == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-build.txt "numpy${{ matrix.numpy }}"
           python -c "import numpy; print('numpy', numpy.__version__)"
       - name: Build and install FastPiPo
+        if: env.RUN == 'true'
         run: python -m pip install --no-build-isolation -C cmake.define.FASTPIPO_WARNINGS_AS_ERRORS=ON .
       - name: Install test requirements (NumPy stays as pinned)
+        if: env.RUN == 'true'
         run: |
           python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
           if [[ "${{ matrix.numpy }}" == "==1.26"* ]]; then
@@ -69,23 +102,28 @@ jobs:
             python -m pip install -c constraints.txt -r requirements-test.txt
           fi
       - name: Download the mmpose 1.3.2 wheel (reference for the OKS goldens, never installed)
+        if: env.RUN == 'true'
         shell: bash
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
           echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
       - name: Download the rtmlib 0.0.16 wheel (reference for the top-down pose goldens, never installed)
+        if: env.RUN == 'true'
         shell: bash
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
-        if: ${{ !(matrix.python == '3.12' && matrix.numpy == '<2.6') }}
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+        if: env.RUN == 'true' && !(matrix.python == '3.12' && matrix.numpy == '<2.6')
+        run: |
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
       - name: Run tests with line coverage (report only, no gate)
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         run: |
           python -m pip install -c constraints.txt -r requirements-cov.txt
-          python -m pytest tests/python -q --durations=10 -p no:cacheprovider --cov --cov-report=term --cov-report=xml
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock" --cov --cov-report=term --cov-report=xml
       - name: Upload the coverage report
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -93,11 +131,6 @@ jobs:
           name: coverage-py3.12-numpy2
           path: coverage.xml
           if-no-files-found: error
-      - name: Golden tests at 4 threads (an explicit count above the runner default, so every parallel section uses the pool)
-        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
-        env:
-          FASTPIPO_NUM_THREADS: "4"
-        run: python -m pytest tests/python/golden tests/python/test_thread_equality.py -q -p no:cacheprovider
       - name: Benchmark suite (smoke run of the CPU benchmarks, generated files up to date)
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         run: |
@@ -111,10 +144,13 @@ jobs:
         if: matrix.python == '3.12' && matrix.numpy == '<2.6'
         run: python tools/gen_api.py --check
       - name: CMake package (install the core, build and run the consumer)
+        if: env.RUN == 'true'
         run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
 
   test-arm:
     name: test (arm64, py3.12)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
     steps:
@@ -147,7 +183,9 @@ jobs:
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+        run: |
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
       - name: C++ tests (NEON path)
         run: |
           cmake -S . -B build-cpp -G Ninja -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
@@ -158,6 +196,7 @@ jobs:
 
   test-platform:
     name: test (${{ matrix.name }})
+    needs: [changes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -165,6 +204,7 @@ jobs:
         shell: bash
     env:
       FASTPIPO_EXPECT_AVX2: ${{ matrix.expect_avx2 }}
+      RUN: ${{ needs.changes.outputs.code }}
     strategy:
       fail-fast: false
       matrix:
@@ -185,8 +225,10 @@ jobs:
             numpy: "<2.6"
             expect_avx2: "0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -194,13 +236,16 @@ jobs:
             requirements-build.txt
             requirements-test.txt
       - name: Install build tools and NumPy
+        if: env.RUN == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-build.txt "numpy${{ matrix.numpy }}"
           python -c "import numpy; print('numpy', numpy.__version__)"
       - name: Build and install FastPiPo
+        if: env.RUN == 'true'
         run: python -m pip install --no-build-isolation -C cmake.define.FASTPIPO_WARNINGS_AS_ERRORS=ON .
       - name: Install test requirements (NumPy stays as pinned)
+        if: env.RUN == 'true'
         run: |
           python -c "import numpy; print('numpy==' + numpy.__version__)" > constraints.txt
           if [[ "${{ matrix.numpy }}" == "==1.26"* ]]; then
@@ -212,40 +257,51 @@ jobs:
             python -m pip install -c constraints.txt -r requirements-test.txt
           fi
       - name: Download the mmpose 1.3.2 wheel (reference for the OKS goldens, never installed)
+        if: env.RUN == 'true'
         shell: bash
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-mmpose.txt -d "$RUNNER_TEMP/mmpose"
           echo "FASTPIPO_MMPOSE_WHEEL=$(ls "$RUNNER_TEMP"/mmpose/*.whl)" >> "$GITHUB_ENV"
       - name: Download the rtmlib 0.0.16 wheel (reference for the top-down pose goldens, never installed)
+        if: env.RUN == 'true'
         shell: bash
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
+        if: env.RUN == 'true'
+        run: |
+          python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
+          python -m pytest tests/python -q -p no:cacheprovider -m wallclock
       - name: Benchmark suite (smoke run of the CPU benchmarks; the harness must work on this platform)
-        if: matrix.python == '3.12'
+        if: env.RUN == 'true' && matrix.python == '3.12'
         run: |
           python benchmarks/run.py run --suite quick --smoke --out "$RUNNER_TEMP/bench-smoke"
           python benchmarks/run.py page "$RUNNER_TEMP/bench-smoke" --out "$RUNNER_TEMP/bench-smoke.md"
           python benchmarks/run.py data --check
           python benchmarks/run.py page --check
       - name: C++ tests
+        if: env.RUN == 'true'
         run: |
           cmake -S . -B build-cpp -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build-cpp --config Release --parallel
           ctest --test-dir build-cpp -C Release --output-on-failure
       - name: CMake package (install the core, build and run the consumer)
+        if: env.RUN == 'true'
         run: bash tests/cmake/run_consumer.sh "${{ github.workspace }}/prefix"
       - name: SIMD speed (GitHub runner, single machine; not a result)
-        if: runner.os == 'Windows' && matrix.python == '3.12'
+        if: env.RUN == 'true' && runner.os == 'Windows' && matrix.python == '3.12'
         run: python tools/bench_simd.py
 
   wheel-platform:
     name: wheel (${{ matrix.name }}, cp312 abi3)
+    needs: [changes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
+      # Only when the C++ core, the build or the wheel contents change (tools/ci_changes.py); release.yml builds and
+      # tests every wheel anyway.
+      RUN: ${{ needs.changes.outputs.native }}
       CIBW_BUILD: cp312-*
       # The wheel tests are the fast tests of pyproject.toml; the reference libraries are not installed there.
       FASTPIPO_REQUIRE_REFERENCES: ""
@@ -260,12 +316,16 @@ jobs:
           - name: macos-arm64
             runner: macos-15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: env.RUN == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+      - if: env.RUN == 'true'
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
       - name: Check the wheel (stable ABI, metadata, contents)
+        if: env.RUN == 'true'
         shell: bash
         run: |
           python -m pip install abi3audit twine
@@ -293,6 +353,8 @@ jobs:
 
   lint:
     name: lint (clang-format, clang-tidy, mypy)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -321,17 +383,16 @@ jobs:
 
   cpp-sanitizers:
     name: C++ tests (${{ matrix.sanitizer }}, ${{ matrix.build_type }})
+    needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Debug is the plain check; RelWithDebInfo runs the optimized code paths the wheels use. TSan (v0.21) runs
-        # the thread pool and every parallel section at several thread counts.
+        # RelWithDebInfo runs the optimized code paths the wheels use (v0.22: the Debug ASan leg ran the same tests on
+        # the same code and was dropped). TSan (v0.21) runs the thread pool and every parallel section at several
+        # thread counts.
         include:
-          - sanitizer: ASan + UBSan
-            build_type: Debug
-            flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
           - sanitizer: ASan + UBSan
             build_type: RelWithDebInfo
             flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
@@ -340,21 +401,28 @@ jobs:
             flags: -fsanitize=thread -fno-omit-frame-pointer
     env:
       TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+      RUN: ${{ needs.changes.outputs.native }}  # only when the C++ core or the build changes
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - if: env.RUN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Configure
+        if: env.RUN == 'true'
         run: >
           cmake -S . -B build-san -G Ninja
           -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF -DFASTPIPO_WARNINGS_AS_ERRORS=ON
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
       - name: Build
+        if: env.RUN == 'true'
         run: cmake --build build-san
       - name: Test
+        if: env.RUN == 'true'
         run: ctest --test-dir build-san --output-on-failure
 
   golden-ml:
     name: golden tests with model runtimes (py3.12, CPU)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -394,17 +462,26 @@ jobs:
         run: |
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
-      - name: Run tests
-        run: python -m pytest tests/python -q --durations=10 -p no:cacheprovider
-      - name: Golden tests at 4 threads
+      - name: Run the goldens and the tests that need a model runtime
+        # The other tests run in the `test` job. A test outside golden/ that skips without torch, torchvision,
+        # Ultralytics or transformers belongs in this list (tests/python/test_workflows.py checks it).
+        run: >
+          python -m pytest -q --durations=10 -p no:cacheprovider -n auto
+          tests/python/golden
+          tests/python/test_bench_runner.py
+          tests/python/test_preprocess_validation.py
+          tests/python/test_threads.py
+      - name: Golden tests at 4 threads (an explicit count above the runner default, so every parallel section uses the pool)
         env:
           FASTPIPO_NUM_THREADS: "4"
-        run: python -m pytest tests/python/golden -q -p no:cacheprovider
+        run: python -m pytest tests/python/golden tests/python/test_thread_equality.py -q -p no:cacheprovider -n auto
 
   golden-legacy:
     name: golden tests on the legacy references (py3.12, CPU)
     # SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222 and transformers 5.26.0 (requirements-legacy.txt):
     # FastPiPo supports both rules where a reference changed behavior, so the goldens run on both sets of pins.
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -442,10 +519,12 @@ jobs:
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run the golden and reference tests
-        run: python -m pytest tests/python/golden tests/python/reference -q --durations=10 -p no:cacheprovider
+        run: python -m pytest tests/python/golden tests/python/reference -q --durations=10 -p no:cacheprovider -n auto
 
   package:
     name: package (build, metadata, abi3, licenses)
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

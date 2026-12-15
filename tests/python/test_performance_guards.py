@@ -10,9 +10,12 @@ import pytest
 import fastpipo as fpp
 from fastpipo import ensemble_boxes as fpp_eb
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CIBUILDWHEEL") == "1", reason="wall-clock guards do not run inside cibuildwheel"
-)
+pytestmark = [
+    pytest.mark.skipif(os.environ.get("CIBUILDWHEEL") == "1", reason="wall-clock guards do not run inside cibuildwheel"),
+    # CI runs these serially, after the pytest-xdist run of everything else (`-m wallclock`): with every core busy,
+    # their limits would measure the load of the machine.
+    pytest.mark.wallclock,
+]
 
 
 def _timed(fn):

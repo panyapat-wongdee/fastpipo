@@ -98,6 +98,24 @@
       `bc6f61c` passed every job with the pinned actions; the Release run with `target = none` is still to do.
 - [ ] CI and a manual Release run with `target = none` pass.
 
+## Task 8: CI and release time (finding 18, added 15 Dec 2026)
+
+- [x] `pytest-xdist` in `requirements-test.txt`, `requirements-legacy.txt`, the `test` extra and cibuildwheel's
+      `test-requires`; marker `wallclock` on `test_performance_guards.py`; every workflow test step runs
+      `-n auto -m "not wallclock"`, then `-m wallclock` serially; cibuildwheel's test command `-n auto`.
+- [x] `tools/ci_changes.py` and the `changes` job: `code` (not documentation only) and `native` (C++ core, build, wheel
+      contents). Non-matrix jobs use a job-level `if`; matrix jobs skip their steps through `env.RUN`, so every leg
+      keeps reporting its check name. Tests: `tests/python/test_ci_changes.py`, three checks in `test_workflows.py`.
+- [x] `test` legs: py3.10 + NumPy 1.26, py3.11 to 3.14 + NumPy 2.x (the py3.10 + NumPy 2.x and py3.12 + NumPy 1.26 legs
+      go); `cpp-sanitizers` without the Debug ASan leg; `golden-ml` runs `tests/python/golden` and the tests that need a
+      model runtime, plus the one 4-thread golden run; CI on branch pushes only.
+- [x] Locally (Linux, Python 3.12, NumPy 2.5.5, 4 workers): 6,626 passed, 175 skipped in 6 min 42 s, then the 4
+      wall-clock guards serially in 6.6 s (the serial run took 21 to 24 min on that machine).
+- [ ] CI after the push: every job green, the new times; the developer removes `test (py3.10, numpy <2.6)`,
+      `test (py3.12, numpy ==1.26.*)` and `C++ tests (ASan + UBSan, Debug)` from the required checks of `main` and adds
+      `test (py3.11, numpy <2.6)`, `test (py3.13, numpy <2.6)`, `test (py3.14, numpy <2.6)` (Task 5).
+- [ ] A Release run with `target = none` passes (with Task 6's).
+
 ## Task 7: before handing over
 
 - [x] Full `pytest tests/python` with `requirements-test.txt`, `python tools/gen_api.py --check`,

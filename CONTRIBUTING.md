@@ -27,7 +27,8 @@ pip install -r requirements-test.txt
 ## Tests
 
 ```bash
-pytest tests/python -q                         # full suite, about 17 minutes (Xeon Gold 5218, one core at a time)
+pytest tests/python -q -n auto -m "not wallclock"   # full suite on every core (pytest-xdist), about 7 minutes with 4 workers
+pytest tests/python -q -m wallclock                  # the wall-clock guards, serially (a busy machine fails them)
 pytest tests/python -q --ignore=tests/python/golden   # fast tests, no SAHI or supervision needed
 cmake -S . -B build -DFASTPIPO_BUILD_TESTS=ON -DFASTPIPO_BUILD_PYTHON=OFF
 cmake --build build && ctest --test-dir build

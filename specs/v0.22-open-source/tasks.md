@@ -68,18 +68,20 @@
 - [x] One Linux `test` job (py3.12, NumPy 2.x) runs with `--cov --cov-report=term --cov-report=xml` and uploads
       `coverage.xml` as an artifact. No gate, no third-party service, unless the developer approves.
 - [x] Run it locally once and put the total in the commit message. 14 Dec 2026 (Linux, Python 3.12, NumPy 2.5.5):
-      96%, 6,192 statements, 267 missed.
+      96%, 6,192 statements, 267 missed. CI run 133648959302: the same total, artifact `coverage-py3.12-numpy2`
+      uploaded.
 
 ## Task 5: Python 3.11, 3.13 and 3.14 in CI (finding 14)
 
-- [ ] `.github/workflows/ci.yml`: Linux test jobs for 3.11, 3.13 and 3.14 with NumPy `<2.6` (NumPy 1.26 has no 3.13
+- [x] `.github/workflows/ci.yml`: Linux test jobs for 3.11, 3.13 and 3.14 with NumPy `<2.6` (NumPy 1.26 has no 3.13
       wheels), the same steps and `FASTPIPO_REQUIRE_REFERENCES` as the existing `test` job. If a reference library has
       no release for 3.14 yet, run the non-golden tests there and say why in a comment, not by skipping silently.
       Prepared 14 Dec 2026: every pin of `requirements-test.txt` has wheels for 3.11, 3.13 and 3.14, so the new legs run
       the full suite. Locally (Linux, NumPy 2.4.6 on 3.11, 2.5.5 on 3.13 and 3.14): 6,629 passed, 175 skipped on each;
       the one failure on 3.13 and 3.14, the committed API pages (`BatchMeta.index` inherits a stdlib docstring that 3.13
       rewrapped), is fixed in `tools/gen_api.py`; the wall-clock guard that failed while four suites shared the machine
-      passes alone (1.9 to 2.1 s, limit 6 s). Waits for the CI run.
+      passes alone (1.9 to 2.1 s, limit 6 s). CI run 133648959302 on `bc6f61c` (15 Dec 2026), all 21 jobs green:
+      py3.11 6,631 passed / 174 skipped, py3.13 6,631 / 174, py3.14 6,631 / 174.
 - [ ] After the first green run, add the new job names to the required checks of `main`
       (`gh api -X PATCH repos/panyapat-wongdee/fastpipo/branches/main/protection/required_status_checks`) and update
       `CONTRIBUTING.md` ("Pull requests") and the CI row of `AGENTS.md`.
@@ -92,8 +94,8 @@
       Prepared 14 Dec 2026 with `git ls-remote` (no `gh` on that machine): 48 `uses:` lines in 4 workflows, each SHA the
       commit of the major tag in use, the comment its full release (checkout v7.0.1, setup-python v7.1.0, cache
       v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2, upload-pages-artifact v5.0.0, deploy-pages v5.0.1,
-      cibuildwheel v4.3.5; gh-action-pypi-publish v1.14.3 was already pinned and matches). Waits for CI and the
-      Release run.
+      cibuildwheel v4.3.5; gh-action-pypi-publish v1.14.3 was already pinned and matches). CI run 133648959302 on
+      `bc6f61c` passed every job with the pinned actions; the Release run with `target = none` is still to do.
 - [ ] CI and a manual Release run with `target = none` pass.
 
 ## Task 7: before handing over

@@ -47,6 +47,12 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   processes, Linux, Python 3.12, NumPy 2.5.5); the total with NumPy, about 0.24 s there, is dominated by NumPy. The
   0.21.0 wheel took 0.64 s on a Windows machine, NumPy alone 0.34 s.
 
+### Notes
+
+- The newest reference releases pass the golden tests: the scheduled `upstream` run of 21 Dec 2026 installed SAHI
+  0.15.0, supervision 0.34.1, Ultralytics 8.4.251, transformers 5.27.1 and torch 2.16.0 (all newer than the pins) and
+  passed 7,328 tests, none failed. The pins and the semantics stay those of 0.21.0 (SAHI 0.14.2, supervision 0.33.1).
+
 ## 0.21.0 - 2026-12-14
 
 The C++ kernels can run on FastPiPo's own thread pool, with the same bits at every thread count (equal to 0.20.0).

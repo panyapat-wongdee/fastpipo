@@ -139,6 +139,8 @@
       version line, which is the only change.
 - [x] `python tools/gen_api.py --check`, `NO_MKDOCS_2_WARNING=1 mkdocs build --strict` (with anchor validation: every
       new link and anchor resolves) and the documentation tests pass; every code example that changed was run.
+- [x] Finding 20: README and guides shortened to one layout; `mkdocs build --strict` and the documentation tests
+      pass, the changed examples run, no inline code is split across lines.
 
 ## Task 7: before handing over
 

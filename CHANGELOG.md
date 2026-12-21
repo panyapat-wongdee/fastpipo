@@ -52,6 +52,11 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   and 8.4.222, transformers 5.27.0 and 5.26.0), and the guide shows the 8.4.231 default `max_det=1000`. The C++ guide
   has a working example for 0.22, the fusion guide an introduction and the native functions, the guides index a
   notebook column; on the site the examples follow the order of the guides and the design pages are grouped.
+- Documentation: the README and the guides are shorter and share one layout (an introduction, the code, options
+  and differences from the reference as lists, then "See also"); history and measurements that the semantics and
+  benchmark pages hold are linked instead of repeated. The fusion guide no longer says that the rotated, quadrangle,
+  NMW, experimental WBF and NMS drop-ins match ensemble-boxes only with distinct scores: since 0.6 they follow its own
+  tie order.
 
 ### Notes
 

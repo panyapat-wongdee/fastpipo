@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        FastPiPo aims to match its reference libraries exactly: SAHI 0.14.2 / 0.14.1, supervision 0.33.1 / 0.32.3,
+        FastPiPo aims to match its reference libraries exactly: SAHI 0.15.0 / 0.14.1, supervision 0.34.1 / 0.32.3,
         ensemble-boxes 1.0.11, torchvision, Ultralytics, transformers, mmpose 1.3.2 and rtmlib 0.0.16 (the native API
         defaults to the newest rule, the drop-ins follow the installed version). Known, documented differences are
         listed in docs/semantics.md; please check there first.
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Versions
       description: fastpipo, numpy and the reference library, plus Python and the OS/CPU
-      placeholder: "fastpipo 0.22.0, numpy 2.3.1, sahi 0.14.2, supervision 0.33.1, Python 3.12, Ubuntu 24.04 x86_64"
+      placeholder: "fastpipo 0.23.0, numpy 2.3.1, sahi 0.15.0, supervision 0.34.1, Python 3.12, Ubuntu 24.04 x86_64"
     validations:
       required: true
   - type: textarea

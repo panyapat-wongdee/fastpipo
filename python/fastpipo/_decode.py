@@ -109,13 +109,17 @@ def _float_maps(a, name: str) -> np.ndarray:
 
 
 _NO_PLACEMENT = (0, 0, -1, -1)
+# The two tuples `_geometry` returns are unpacked into `_core` calls before more positional arguments, so their
+# lengths are part of the type (a bare `tuple` fails mypy against the built `_core.pyi`).
+_Window = tuple[int, int, int, int, int, int, int, int]
+_Placement = tuple[int, int, int, int]
 _DIRECT_CROP = (
     "chain='direct' has no crop rule (Hugging Face post-processing does not know the crop); "
     "use chain='two_step' for a ResizeCrop meta"
 )
 
 
-def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[tuple, tuple]:
+def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[_Window, _Placement]:
     """`((mid_h, mid_w, top, left, win_h, win_w, out_h, out_w), (place_top, place_left, canvas_h, canvas_w))`.
 
     Without a crop the result is the original image (no placement). With a crop the window is decoded to the

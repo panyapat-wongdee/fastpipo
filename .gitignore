@@ -5,6 +5,8 @@ __pycache__/
 
 # C extensions
 *.so
+# The extension's stub, generated at build time (the CI `lint` job copies it here for mypy)
+python/fastpipo/_core.pyi
 
 # Distribution / packaging
 .Python

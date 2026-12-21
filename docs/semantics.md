@@ -43,7 +43,7 @@ SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through
 
 ### Reference versions in short
 
-The goldens run on SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, Ultralytics 8.4.231 and transformers 5.27.0, and in a
+The goldens run on SAHI 0.15.0, supervision 0.34.1, torch 2.15.0, Ultralytics 8.4.231 and transformers 5.27.0, and in a
 second CI job on the previous releases (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
 5.26.0). Where a release changed behavior, the native API defaults to the newest rule and keeps the older one:
 
@@ -70,9 +70,28 @@ FastPiPo supports both rules where a reference changed behavior. The native API 
 | Ultralytics 8.4.231 | `max_det` defaults to 1000 (`PREDICT_MAX_DET`) | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` (8.4.222) |
 
 - **Drop-in version rule.** `fastpipo.supervision` reads the installed supervision once (`importlib.metadata`, the leading integers of the version string, so `0.33.0rc1` is `0.33.0`) and uses the 0.33 rule from `0.33.0` on. `with_nms`, `with_nmm` and `with_soft_nms` take `overlap_on=` (`None`, `"box"`, `"mask"`) and `with_soft_nms` also `overlap_metric=`; on 0.32.3 passing them raises the `TypeError` of supervision, because the call is handed to supervision's own method. A given `overlap_on` is computed by FastPiPo only when it names the geometry FastPiPo decides on anyway (masks when present, else the boxes); any other value is handed to supervision. The array functions (`box_soft_non_max_suppression`, `oriented_box_soft_non_max_suppression`, `box_weighted_box_fusion`) return what the installed version's function returns and never call a function that 0.33 deprecates; where they hand a call to supervision (infinite values, unusual input) they use the private kernel of 0.33 (`overlap.nms._box_soft_non_max_suppression`, `overlap._fusion._box_weighted_box_fusion`) or the public function of 0.32.3, so no `SupervisionWarnings` comes from FastPiPo. supervision 0.36 and later (kernels and deprecated modules removed) is not tested.
-- **SAHI.** `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI (`False` on 0.14.2, absent and so `True` on 0.14.1).
+- **SAHI.** `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI (`False` from 0.14.2 on, absent and so `True` on 0.14.1).
 - **Ultralytics CUDA batched NMS.** 8.4.231 runs one `torchvision.ops.nms` call for a whole batch on CUDA (float64 boxes with a per-image offset). FastPiPo follows the per-image CPU loop and the goldens run on CPU only; on GPU a pair at the threshold can fall on either side.
 - **Test environments.** The new pins are `requirements-test.txt` and `requirements-ml.txt`; the legacy pins are `requirements-legacy.txt`. `tests/python/golden/versions.py` tells a golden which rule the installed library has.
+
+### SAHI 0.15.0 and supervision 0.34.1 (v0.23)
+
+v0.23 moved the main pins from SAHI 0.14.2 and supervision 0.33.1 to these releases. Their diffs (read on 22 Dec 2026)
+change nothing FastPiPo reproduces, so no rule and no option was added:
+
+- SAHI `postprocess/combine.py`: `_batched_apply` groups categories with a stable `argsort` (the same categories and
+  members in the same order as `np.unique` and `np.where`), N = 1 returns early, and `_apply_merge` no longer writes the
+  grown keeper back into the list. A keeper is never a member of another group, so the write-back was never read.
+- SAHI `postprocess/backends.py`: with `auto` where torchvision is chosen, greedy NMM and IOS NMS on fewer than 1,024
+  boxes run on numba. The benchmarks select numba explicitly; their "vs auto" numbers were measured on 0.14.2.
+- SAHI `get_slice_bboxes` rejects a negative overlap ratio, as `tile_grid` already did.
+- supervision `detection/overlap/nms.py`: box NMS and greedy NMM process rows in blocks, and mask merging gains packed
+  and cropped paths; keeper choice, member order and thresholds are those of 0.33.1. The private kernels the drop-in
+  hands unusual input to are unchanged.
+- supervision `InferenceSlicer` runs the remaining slices one at a time once it sees oriented boxes (a
+  `SupervisionWarnings`); the merged result is the same.
+- supervision warns that a `Detections` mask that is not `bool` is deprecated and will raise. `fastpipo.supervision`
+  hands uint8 masks to supervision, so it warns, and will raise, exactly as supervision does.
 
 ### Definition of SAHI-style greedy NMM `[verified from sahi 0.14.1: postprocess/combine.py, _numpy_backend.py, _numba_backend.py, utils.py]`
 
@@ -283,7 +302,7 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 ### FastPiPo restrictions (inputs the references accept or mishandle)
 
 - `image_shape` must be exactly two positive integers. NumPy integers are accepted; `bool` and floats (even integer-valued) are not. A longer tuple raises so a CHW `image.shape` cannot be misread.
-- Tile sizes must be positive integers (SAHI treats 0 as "not given"). Overlap ratios must be finite and in `[0, 1)`; negative ratios raise (SAHI would produce gaps).
+- Tile sizes must be positive integers (SAHI treats 0 as "not given"). Overlap ratios must be finite and in `[0, 1)`; negative ratios raise (SAHI 0.14 produced gaps; SAHI 0.15.0 raises too).
 - Automatic tile size on a very thin image (for example 1 × 2,097,153) gives SAHI a tile side of 0 and its loop never ends; `tile_grid` raises `ValueError` and asks for an explicit `tile_size`.
 - `tile_size=None` raises with `semantics="supervision"` (automatic resolution is SAHI only). `overlap_px` must be a non-negative integer.
 - `overlap_px` with `semantics="sahi"` and `overlap_ratio` with `semantics="supervision"` raise `ValueError` naming the correct parameter.

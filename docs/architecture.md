@@ -310,7 +310,7 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 ## Tests
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
-- `tests/python/golden/`: bit-level comparison with SAHI 0.14.2 and 0.14.1 (numpy and numba backends), supervision 0.33.1 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
+- `tests/python/golden/`: bit-level comparison with SAHI 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.1 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
   ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
   `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
 - `tests/python/property/`: grid against brute force, and hypothesis invariants.
@@ -329,9 +329,9 @@ fastpipo/
 ├── CLAUDE.md                   # `@AGENTS.md` (Claude Code)
 ├── specs/                      # one directory per version (design.md, tasks.md or requirements.md); moved from the Kiro directory in v0.20
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.22.0)
+├── pyproject.toml              # scikit-build-core config (version 0.23.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
-├── requirements-test.txt       # pytest, hypothesis, sahi==0.14.2, supervision==0.33.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.15.0, supervision==0.34.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
 ├── mkdocs.yml                  # v0.19: the site, docs_dir docs/, hooks tools/mkdocs_hooks.py
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)

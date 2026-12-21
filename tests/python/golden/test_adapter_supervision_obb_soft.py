@@ -161,6 +161,7 @@ def test_array_dropin_obb_empty_and_flat_layout_delegate():
 
 
 @pytest.mark.filterwarnings("ignore:Detections returned by the callback")
+@pytest.mark.filterwarnings("ignore:InferenceSlicer detected oriented bounding boxes")  # supervision 0.34
 @pytest.mark.parametrize("metric", ["iou", "ios"])
 @pytest.mark.parametrize("agnostic", [False, True])
 def test_merge_tiles_soft_nms_obb_matches_slicer(metric, agnostic):

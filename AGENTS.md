@@ -114,7 +114,9 @@ detail of each version. Principle: correctness before speed.
 - v0.22 (spec `specs/v0.22-open-source/`, released as 0.22.0): open-source readiness: community files, package
   metadata, README, API stability policy (`CONTRIBUTING.md`), lazy adapter imports, coverage, Python 3.11 to 3.14 in
   CI, actions pinned by SHA, the `upstream` job green. No change to any result.
-- v0.23 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
+- v0.23 (spec `specs/v0.23-maintenance/`): SAHI 0.15.0 and supervision 0.34.1 as the main reference pins, the
+  version-string test, mypy against the built stub. No change to any native result.
+- v0.24 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026. 1.0 when the developer decides. No
@@ -137,7 +139,7 @@ detail of each version. Principle: correctness before speed.
 | CI | GitHub Actions: `changes` (`tools/ci_changes.py`: documentation-only changes skip the rest but `docs` and the py3.12 / NumPy 2.x leg; sanitizers and wheels need a C++ or build change), `test` (Linux, Python 3.10 × NumPy 1.26, 3.11 to 3.14 × NumPy 2.x), `test-arm`, `test-platform` (Windows, macOS arm64), `wheel-platform`, `lint`, `cpp-sanitizers` (ASan + UBSan and TSan), `golden-ml` (CPU torch, torchvision, ultralytics, transformers), `golden-legacy` (previous pins), `docs`, `package` (`twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. Python tests run with `pytest-xdist` (`-n auto -m "not wallclock"`, then `-m wallclock` serially). Matrix jobs skip steps, never the whole job (required checks). The developer pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
-Reference versions for golden tests (v0.18): SAHI 0.14.2, supervision 0.33.1, torch 2.15.0, torchvision 0.29.2,
+Reference versions for golden tests (v0.18; SAHI and supervision v0.23): SAHI 0.15.0, supervision 0.34.1, torch 2.15.0, torchvision 0.29.2,
 Ultralytics 8.4.231, transformers 5.27.0, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
 one), plus the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0)
 in `requirements-legacy.txt` for `golden-legacy`. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels

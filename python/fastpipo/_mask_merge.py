@@ -51,7 +51,8 @@ def _tie_rank(b: np.ndarray, s: np.ndarray) -> np.ndarray:
     return rank
 
 
-def _crop_args(crops: CropMasks):
+def _crop_args(crops: CropMasks) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, int]:
+    """`(data, indptr, offsets, shapes, h, w)` of `crops` for the `_core` mask kernels (a fixed length, for mypy)."""
     h, w = crops.image_shape
     return (
         np.ascontiguousarray(crops.data.view(np.uint8)),

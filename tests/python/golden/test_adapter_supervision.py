@@ -224,6 +224,7 @@ def test_obb_malformed_corners_delegate(fn):
 
 
 @pytest.mark.filterwarnings("ignore:Detections returned by the callback")
+@pytest.mark.filterwarnings("ignore:InferenceSlicer detected oriented bounding boxes")  # supervision 0.34
 @pytest.mark.parametrize("filt,fn", [("NON_MAX_MERGE", "with_nmm"), ("NON_MAX_SUPPRESSION", "with_nms")])
 @pytest.mark.parametrize("metric", ["IOU", "IOS"])
 def test_obb_inference_slicer(filt, fn, metric):

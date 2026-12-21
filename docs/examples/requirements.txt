@@ -6,8 +6,8 @@ torch==2.15.0+cpu
 torchvision==0.29.2+cpu
 ultralytics==8.4.231
 transformers==5.27.0
-sahi==0.14.2
-supervision==0.33.1
+sahi==0.15.0
+supervision==0.34.1
 ensemble-boxes==1.0.11
 opencv-python==5.1.0.95
 onnxruntime==1.32.0

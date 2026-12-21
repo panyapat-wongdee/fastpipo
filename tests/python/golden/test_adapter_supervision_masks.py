@@ -1,5 +1,7 @@
 """fastpipo.supervision on masked Detections and merge_tiles(masks=) against supervision 0.32.3."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -63,11 +65,29 @@ def test_nmm_uses_fastpipo(monkeypatch):
     assert calls
 
 
+def _outcome(call):
+    """``call()``'s result or the exception it raised, and the warnings it emitted as (category, message) pairs."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            out = call()
+        except Exception as e:  # noqa: BLE001 - compared with the reference's outcome below
+            out = e
+    return out, [(w.category, str(w.message)) for w in caught]
+
+
 def test_uint8_masks_are_delegated():
+    """uint8 masks go to supervision's own method: the same result, and the same deprecation warning (0.34) or error
+    (when a later release raises, as the warning announces)."""
     det = make(20, 4, False)
     det.mask = det.mask.astype(np.uint8)
-    om = OverlapMetric.IOU
-    assert_same(fsv.with_nms(det, 0.4, False, "IOU"), det.with_nms(0.4, False, om))
+    got, got_warnings = _outcome(lambda: fsv.with_nms(det, 0.4, False, "IOU"))
+    ref, ref_warnings = _outcome(lambda: det.with_nms(0.4, False, OverlapMetric.IOU))
+    assert got_warnings == ref_warnings
+    if isinstance(ref, Exception):
+        assert type(got) is type(ref) and str(got) == str(ref)
+    else:
+        assert_same(got, ref)
 
 
 def test_five_column_class_agnostic_without_class_ids():

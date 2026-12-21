@@ -38,7 +38,7 @@ Line coverage of the Python package: `pip install -r requirements-cov.txt`, then
 `pytest tests/python --cov --cov-report=term`. CI reports it from the Python 3.12, NumPy 2.x `test` job as the artifact
 `coverage-py3.12-numpy2` (`coverage.xml`); there is no coverage gate.
 
-The Python tests include golden tests against SAHI 0.14.2 and 0.14.1 (both backends), supervision 0.33.1 and 0.32.3,
+The Python tests include golden tests against SAHI 0.15.0 and 0.14.1 (both backends), supervision 0.34.1 and 0.32.3,
 ensemble-boxes 1.0.11, torch and torchvision, Ultralytics, transformers, mmpose 1.3.2 and rtmlib 0.0.16 (the pins are in
 the `requirements-*.txt` files), a test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
 use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.
@@ -55,8 +55,11 @@ The `lint` job in CI runs three checks with the versions pinned in `requirements
 pip install -r requirements-lint.txt
 git ls-files 'include/*.hpp' 'src/*.cpp' 'src/*.hpp' 'tests/cpp/*.cpp' 'tests/cpp/*.hpp' | xargs clang-format -i   # layout
 cmake -S . -B build-tidy -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && git ls-files 'src/core/*.cpp' 'src/bindings/*.cpp' | xargs -n1 clang-tidy -p build-tidy   # .clang-tidy
-python -m mypy                                                                                           # Python types
+cmake --build build-tidy --target _core_stub && cp build-tidy/_core.pyi python/fastpipo/ && python -m mypy   # Python types
 ```
+
+mypy needs the extension's stub, which the build generates (`python/fastpipo/_core.pyi` is ignored by git); without
+it, `_core` is typed as `Any` and calls into it are not checked.
 
 Never change arithmetic or evaluation order to silence a clang-tidy finding: the results are bit-exact
 against the references. Suppress it with a `NOLINT(<check>)` comment that gives the reason.
@@ -102,9 +105,10 @@ detail in `docs/architecture.md` ("Source layout") instead.
 
 Only the maintainer releases. Nothing here runs from a pull request.
 
-1. Set the version in `pyproject.toml` and `python/fastpipo/__init__.py`, turn the `CHANGELOG.md` heading into
-   `## X.Y.Z - YYYY-MM-DD` and set `version` and `date-released` in `CITATION.cff`. The release workflow rejects a
-   heading without a date.
+1. The version was set when the version started: `tests/python/test_repo_versions.py` lists every file that names it
+   and fails when one is stale. For the release, turn the `CHANGELOG.md` heading into `## X.Y.Z - YYYY-MM-DD`, and set
+   `version` and `date-released` in `CITATION.cff` and the version in the README status line (the same test checks
+   them against the newest dated heading). The release workflow rejects a heading without a date.
 2. Rehearse on TestPyPI: run the **Release** workflow by hand with `target = testpypi`. It builds the wheels and the
    sdist, runs the golden tests against the built wheel, and uploads (files that already exist are skipped).
 3. Push the tag `vX.Y.Z`. The workflow checks the tag against the version, runs the golden tests against the

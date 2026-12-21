@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fastpipo"
-version = "0.22.0"
+version = "0.23.0"
 description = "Fast pre/post-processing for deployed vision models, bit for bit with the reference libraries: tiled-detection merging, NMS, soft-NMS, box fusion, output decoding, masks and pose."
 readme = "README.md"
 license = "MIT AND BSD-3-Clause"  # FastPiPo is MIT; the compiled extension also contains nanobind (BSD-3-Clause)
@@ -41,7 +41,7 @@ Issues = "https://github.com/panyapat-wongdee/fastpipo/issues"
 
 [project.optional-dependencies]
 # Same pins as requirements-test.txt (reference versions of the golden tests).
-test = ["pytest", "pytest-xdist", "hypothesis", "sahi==0.14.2", "supervision==0.33.1", "numba", "ensemble-boxes==1.0.11", "shapely", "opencv-python==5.1.0.95"]
+test = ["pytest", "pytest-xdist", "hypothesis", "sahi==0.15.0", "supervision==0.34.1", "numba", "ensemble-boxes==1.0.11", "shapely", "opencv-python==5.1.0.95"]
 
 [tool.scikit-build]
 wheel.packages = ["python/fastpipo"]
@@ -92,7 +92,8 @@ markers = [
 source_pkgs = ["fastpipo"]
 
 [tool.mypy]
-# `python -m mypy python/fastpipo`: the stub of the extension is generated at build time, so the source tree has
-# no `_core.pyi`; the extension is typed as Any here.
+# `python -m mypy`: the stub of the extension is generated at build time, so the source tree has no `_core.pyi` and the
+# extension is typed as Any. The CI `lint` job builds the stub (target `_core_stub`), copies it next to the sources and
+# checks against it.
 ignore_missing_imports = true
 files = ["python/fastpipo"]

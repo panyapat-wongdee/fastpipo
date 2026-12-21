@@ -2,6 +2,23 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.23.0 - unreleased
+
+Reference update and maintenance (spec `specs/v0.23-maintenance/`). No change to any result of the native API.
+
+### Changed
+
+- Reference versions: the golden tests, the notebooks and the quick benchmark suite run on SAHI 0.15.0 and supervision
+  0.34.1 (were 0.14.2 and 0.33.1). Neither release changes anything FastPiPo reproduces (`docs/semantics.md`, "SAHI
+  0.15.0 and supervision 0.34.1"). `golden-legacy` keeps SAHI 0.14.1 and supervision 0.32.3, the releases whose rules
+  the native API keeps behind options; the committed benchmark results keep the versions they were measured with.
+- `fastpipo.supervision` with uint8 masks: unchanged (handed to supervision), and the test now expects supervision
+  0.34's deprecation warning, or the same error once supervision raises.
+- The CI `lint` job runs mypy against the extension's built stub (`_core.pyi`), which found 7 argument-count errors
+  from tuples of unknown length; the helpers now have exact tuple types.
+- A test checks every file that names the current version, including the stored output of the getting-started
+  notebook, and the release steps in `CONTRIBUTING.md` point to it.
+
 ## 0.22.0 - 2026-12-21
 
 Open-source readiness: community files, accurate package metadata and README, an API stability policy, and the

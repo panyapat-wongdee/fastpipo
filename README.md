@@ -16,7 +16,7 @@ dense scenes (about 1,000 or more raw boxes per image) with fast GPU inference. 
 or CPU accelerator (on a CPU, post-processing is a small share of the time), and its NMS is there for completeness, not as
 a faster NMS.
 
-Status: **0.21.0, early.** The API may change before 1.0.
+Status: **0.22.0, early.** The API may change before 1.0.
 
 Documentation: **https://panyapat-wongdee.github.io/fastpipo/** (guides, example notebooks, API reference,
 benchmarks). The API stability policy before 1.0 is in [CONTRIBUTING.md](https://github.com/panyapat-wongdee/fastpipo/blob/main/CONTRIBUTING.md#api-stability).

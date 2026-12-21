@@ -21,7 +21,7 @@ the [API reference](../api/index.md) lists every argument. New to FastPiPo: star
 
 ## Roadmap
 
-The [changelog](../../CHANGELOG.md) has the details of each version.
+Every version below is released; the [changelog](../../CHANGELOG.md) has the details of each.
 
 - 0.1 and 0.2: greedy NMM, NMM and NMS on horizontal boxes, the SAHI and supervision adapters, tiles.
 - 0.3 to 0.6: oriented boxes; soft-NMS, weighted box fusion and the ensemble-boxes drop-in; rotated and quadrangle
@@ -35,7 +35,7 @@ The [changelog](../../CHANGELOG.md) has the details of each version.
 - 0.17 to 0.19: a benchmark suite anyone can run; newer reference versions (SAHI 0.14.2 and others); the
   documentation site and one full measurement.
 - 0.20 and 0.21: faster where FastPiPo was about as fast as the library it replaces; multithreading, off by default.
-- 0.22 (in progress): open-source readiness: community files, package metadata, an API stability policy and broader CI.
+- 0.22: open-source readiness: community files, package metadata, an API stability policy and broader CI.
 
 Later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
 [architecture](../architecture.md), [semantics](../semantics.md), [decision log](../decisions.md).

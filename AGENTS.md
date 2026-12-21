@@ -111,14 +111,14 @@ detail of each version. Principle: correctness before speed.
 - v0.21 (spec `specs/v0.21-multithreading/`, released as 0.21.0): FastPiPo's own C++ thread pool, off by
   default (1 thread; `fpp.set_num_threads` / `get_num_threads`, `FASTPIPO_NUM_THREADS`), the same bits at every thread
   count; benchmarks at 1 and 8 threads.
-- v0.22 (spec `specs/v0.22-open-source/`, in progress as 0.22.0): open-source readiness: community files, package
+- v0.22 (spec `specs/v0.22-open-source/`, released as 0.22.0): open-source readiness: community files, package
   metadata, README, API stability policy (`CONTRIBUTING.md`), lazy adapter imports, coverage, Python 3.11 to 3.14 in
   CI, actions pinned by SHA, the `upstream` job green. No change to any result.
 - v0.23 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
-  version plus a commit that dates its CHANGELOG heading). 1.0 when the developer decides. No release until the
-  developer says so.
+  version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026. 1.0 when the developer decides. No
+  release until the developer says so.
 
 ## Tech stack and conventions
 

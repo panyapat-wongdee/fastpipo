@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.22.0 - unreleased
+## 0.22.0 - 2026-12-21
 
 Open-source readiness: community files, accurate package metadata and README, an API stability policy, and the
 fixes and checks that the review found (spec `specs/v0.22-open-source/`). No change to any result.

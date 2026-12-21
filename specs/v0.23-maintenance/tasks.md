@@ -59,6 +59,11 @@
       on, it is not made a required check (it does not report on every push).
       The developer turned it on on 22 Dec 2026; the first analysis (run 50861626650) passed.
 
-## Task 6: release (when the developer says so)
+## Task 6: release (when the developer says so) — released 22 Dec 2026
 
-- [ ] CHANGELOG heading dated, `CITATION.cff` version and date, TestPyPI rehearsal, tag `v0.23.0`.
+- [x] CHANGELOG heading dated, `CITATION.cff` version and date, TestPyPI rehearsal, tag `v0.23.0`.
+      Release commit afbc0fd (CI run 50872427420; the two macOS arm64 jobs got no runner on attempt 1 and passed on
+      attempt 2). TestPyPI rehearsal run 50875785412: every job passed, goldens on the built wheels Linux 7,338
+      passed / 21 skipped, macOS arm64 and Windows 6,657 / 176; 19 files. Tag `v0.23.0` (annotated, on afbc0fd):
+      Release run 50882124765, every job passed; PyPI 0.23.0 with 19 files, GitHub Release "FastPiPo 0.23.0" with 19
+      assets, the site shows 0.23.0; `pip install fastpipo==0.23.0` from PyPI imports and runs.

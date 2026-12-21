@@ -20,7 +20,7 @@
 - [x] `tests/python/test_repo_versions.py` checks every one of them, the getting-started notebook's stored output
       included; `CONTRIBUTING.md` ("Releasing", step 1) points to the test.
 
-## Task 2: reference pins (findings 1 and 2)
+## Task 2: reference pins (findings 1 and 2) — done 22 Dec 2026
 
 - [x] Install SAHI 0.15.0 and supervision 0.34.1 locally and run the full suite with the mmpose and rtmlib wheels.
       22 Dec 2026, Python 3.12, NumPy 2.5.5: 6,658 passed, 175 skipped, none failed.
@@ -31,7 +31,10 @@
       releases changed, the negative-overlap line), `docs/architecture.md`, `benchmarks/harness/references.py`. A rule
       named after the release that introduced it (SAHI 0.14.2's NMM, supervision 0.33's soft-NMS) keeps its name; the
       README and the benchmark pages keep the versions the numbers were measured with; no public docstring names a pin.
-- [ ] After the push: every CI job passes on the new pins, `golden-legacy` on the unchanged legacy set.
+- [x] After the push: every CI job passes on the new pins, `golden-legacy` on the unchanged legacy set.
+      CI run 50864591433 on 4558d6b: 19 of 19 jobs passed (the macOS arm64 test job got no runner on attempt 1 and
+      passed on attempt 2: 6,657 passed, 176 skipped); Windows py3.10 / NumPy 1.26 6,656 passed, 177 skipped;
+      `golden-legacy` 4,927 passed, 20 skipped. Notebooks run 50864591108 and CodeQL run 50864590914 passed.
 
 ## Task 3: uint8 masks (finding 3) — done 22 Dec 2026
 

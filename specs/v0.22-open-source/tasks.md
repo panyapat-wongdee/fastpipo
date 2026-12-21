@@ -41,8 +41,15 @@
       changed behavior gets "newest rule by default, older rule behind an option" (AGENTS.md, "Reference versions"),
       a `docs/semantics.md` entry and new pins; a FastPiPo bug gets a fix. Make the failing case report its cause
       before changing code.
-- [ ] On the next Monday, check that the scheduled `upstream` (03:17 UTC) and `notebooks` (05:00 UTC) runs fire. If
+- [x] On the next Monday, check that the scheduled `upstream` (03:17 UTC) and `notebooks` (05:00 UTC) runs fire. If
       they do not, record it in the decision log and keep `workflow_dispatch` as the fallback.
+      Both fired on 21 Dec 2026 on 6647b43, late as GitHub's schedule often is (14 Dec: 16 and 17 hours late):
+      `upstream` run 4 (https://github.com/panyapat-wongdee/fastpipo/actions/runs/50782313097) started at 10:39 UTC,
+      7,328 passed, 21 skipped, none failed, plus the 4 wall-clock tests, on SAHI 0.15.0, supervision 0.34.1,
+      ensemble-boxes 1.0.11, Ultralytics 8.4.251, transformers 5.27.1, torch 2.16.0, torchvision 0.29.2, NumPy 2.5.5,
+      numba 0.68.1, shapely 2.2.0, OpenCV 5.1.0.95; `notebooks` run 14
+      (https://github.com/panyapat-wongdee/fastpipo/actions/runs/50800764785) started at 12:28 UTC, all nine notebooks
+      ran. No later run has failed, so the box above has nothing to do yet.
 
 ## Task 3: lazy adapter imports (finding 10)
 

@@ -150,4 +150,8 @@
       sdist pass `twine check --strict`, `abi3audit --strict` and `check_dist.py`.
 - [x] CHANGELOG `## 0.22.0 - unreleased` covers every task; decision-log rows for tasks 2 (if anything changed), 3, 4,
       5 and 6. Nothing changed for task 2.
-- [ ] The release itself follows `CONTRIBUTING.md`, "Releasing", when the developer says so.
+- [x] The release itself follows `CONTRIBUTING.md`, "Releasing", when the developer says so. 21 Dec 2026: TestPyPI
+      rehearsal run 50839159063 on `1aa50eb` (attempt 1: the macOS arm64 wheel job got no runner; attempt 2 green, 19
+      files on TestPyPI). Tag `v0.22.0` on `1aa50eb`, Release run 50849477726 green (27 min): goldens on the built
+      wheels, 19 files on PyPI, the GitHub Release, and the documentation site built and deployed by the Release
+      workflow for the first time (it shows 0.22.0). `pip install fastpipo==0.22.0` from PyPI works.

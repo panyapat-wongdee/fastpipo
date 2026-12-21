@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.23.0 - unreleased
+## 0.23.0 - 2026-12-22
 
 Reference update and maintenance (spec `specs/v0.23-maintenance/`). No change to any result of the native API.
 

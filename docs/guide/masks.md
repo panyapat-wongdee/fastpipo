@@ -55,13 +55,13 @@ Known differences from the references:
 - `paste_masks` returns an empty mask for a box fully outside the image (torchvision raises).
 - The bilinear kernel equals torch bit for bit on upscales from 28 pixels and on common letterbox shrinks; tiny inputs,
   height-only and strong shrinks can differ by 2 ulp, so a pixel whose value is within about 1e-7 of the threshold may flip.
-- Metadata from `fpp.ResizeCrop` raises in the mask decoders unless `outside=` is given (the cut-off pixels are unknown; the fill is FastPiPo's own rule, there is no reference, see `docs/semantics.md`).
+- Metadata from `fpp.ResizeCrop` raises in the mask decoders unless `outside=` is given (the cut-off pixels are unknown; the fill is FastPiPo's own rule, there is no reference, see [semantics](../semantics.md#outside-for-resizecrop-meta-v012)).
 - `fpp.box_iou` and `fpp.mask_iou` follow supervision, not torchvision (`torchvision.ops.box_iou` rounds differently); `box_iou` on `(N, 8)` raises (use `reshape(-1, 4, 2)`), and inverted HBB boxes count as zero area.
 - `semantics="sahi"` with `masks=` raises; use the SAHI drop-in classes.
 - Greedy NMM on masks tests every remaining mask against the group's union in each round, so its worst case grows with the square of the number of masks: 5,000 masks spread over a 1080p image took 0.15 to 0.26 s, 5,000 packed into 300×300 pixels up to 1.9 s (measured on 6 Dec 2026 for v0.8, not part of the current suite: `git show 4feadc5:benchmarks/results/v0.8/README.md`).
 - `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280×1280 is about 1 GB); nothing is stored at the original size.
 
-Rules: `docs/semantics.md` ("v0.8 classification and mask rules"), `docs/decisions.md`. Measured numbers, including where FastPiPo is
+Rules: [semantics](../semantics.md#v08-classification-and-mask-rules), [decision log](../decisions.md). Measured numbers, including where FastPiPo is
 not faster (the SAHI drop-in with masks is 1.03× to 1.04×, because SAHI's polygon merge dominates; with `compact_masks=True` the
 slicer end to end is 0.98× to 1.0×, without it 1.19×, where `with_nmm` alone is 9.6× faster than supervision's): the
 [benchmark page](../benchmarks.md), `masks.*`.

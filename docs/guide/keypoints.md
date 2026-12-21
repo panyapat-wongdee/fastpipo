@@ -45,7 +45,7 @@ kp = fsv.key_points_with_oks_nms(key_points, threshold=0.9, soft=False)
   in the goldens); soft OKS kept scores agreed within 6.25 float32 ulp in the goldens (bound 8; NumPy's float32 `exp` is SIMD and differs from libm by up to 2 ulp per rescore); YOLO-pose keypoints equal
   `ops.scale_coords` bit for bit; Keypoint R-CNN keypoints and scores equal torchvision bit for bit on the x86-64 torch build the
   goldens ran on (the kernel reproduces its fused multiply-adds; another torch build may round differently, see
-  `docs/semantics.md`).
+  [semantics](../semantics.md)).
 
 ## Notebook
 

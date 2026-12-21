@@ -112,5 +112,8 @@ button on GitHub ([CITATION.cff](https://github.com/panyapat-wongdee/fastpipo/bl
 
 ## License
 
-MIT. Tests and benchmarks run SAHI (MIT), supervision (MIT) and, for end-to-end benchmarks,
-Ultralytics (AGPL-3.0) models and code; none of those are part of FastPiPo or committed here.
+MIT. The tests and benchmarks run the reference libraries (SAHI, supervision and ensemble-boxes under MIT, torchvision
+under BSD-3-Clause, transformers, mmpose and rtmlib under Apache-2.0, Ultralytics under AGPL-3.0) and, for end-to-end
+benchmarks, their models; none of them is a dependency of FastPiPo or committed here, and no Ultralytics code is
+copied. Third-party code that FastPiPo does include keeps its license text in
+[LICENSES/](https://github.com/panyapat-wongdee/fastpipo/tree/main/LICENSES).

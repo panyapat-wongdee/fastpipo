@@ -131,6 +131,15 @@
       `changes` gave `code=false`, so only `docs` and the py3.12 / NumPy 2.x leg worked (11.1 min, about 12 runner
       minutes); the other legs skipped their steps and kept their checks green.
 
+## Task 9: documentation review (finding 19, added 21 Dec 2026)
+
+- [x] Guides, README, `architecture.md`, `CONTRIBUTING.md`, the notebooks and `mkdocs.yml` as finding 19 lists; the
+      docstrings that named one reference release name both, and `docs/api/` is regenerated. The getting-started
+      notebook's cells were run again (Python 3.12, NumPy 2.5.5): every output equal to the committed one except the
+      version line, which is the only change.
+- [x] `python tools/gen_api.py --check`, `NO_MKDOCS_2_WARNING=1 mkdocs build --strict` (with anchor validation: every
+      new link and anchor resolves) and the documentation tests pass; every code example that changed was run.
+
 ## Task 7: before handing over
 
 - [x] Full `pytest tests/python` with `requirements-test.txt`, `python tools/gen_api.py --check`,

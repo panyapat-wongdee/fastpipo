@@ -48,7 +48,7 @@ keep = fpp.nms(boxes, scores, class_ids, semantics="torchvision", threshold=0.5,
   CPU, so the last bits cannot be copied. Where scores tie (INT8 or fp16 heads) torch's `topk`, `argsort` and the unstable sort
   of `batched_nms` above 1,000 boxes have no defined order: FastPiPo orders ties by ascending index, returns the same number of rows
   and the same score sequence, but can pick other tied rows at a top-k, `max_nms` or `max_det` cut (78% to 100% of the rows
-  identical in the goldens with logits rounded to 1/4 and 1/16). `docs/semantics.md` lists every rule.
+  identical in the goldens with logits rounded to 1/4 and 1/16). [Semantics](../semantics.md) lists every rule.
 - Not reproduced: Ultralytics' `max_time_img` limit, the Faster R-CNN RPN, mask pasting.
 
 ## Notebook

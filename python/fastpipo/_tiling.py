@@ -277,7 +277,7 @@ def tile_grid(
     ``semantics="sahi"`` takes ``overlap_ratio`` (float or a pair, default 0.2).
     ``semantics="supervision"`` takes ``overlap_px`` (int or a pair, default 100).
 
-    ``semantics="ultralytics"`` (Ultralytics 8.4.222 ``tile_windows``) needs ``tile_size`` and takes one
+    ``semantics="ultralytics"`` (Ultralytics 8.4.231 and 8.4.222 ``tile_windows``) needs ``tile_size`` and takes one
     ``overlap_ratio`` in ``[0, 1)`` (default 0.2) for both axes; a pair or ``overlap_px`` raises ``ValueError``.
 
     ``order`` says how every pair argument is read: ``"hw"`` is (height, width), ``"wh"`` is (width, height), as

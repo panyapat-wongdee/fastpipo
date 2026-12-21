@@ -10,8 +10,9 @@ libraries: keepers, their order, group members, classes, scores and merged boxes
 [semantics overview](../semantics.md#overview) for the one case where SAHI's own backends disagree). The golden tests check this on both SAHI
 backends, on supervision, and on real VisDrone detections.
 
-Ultralytics' built-in tiling (`model.predict(tile=...)`) has its own merge, which FastPiPo reproduces exactly (see [Ultralytics tiling](ultralytics-tiling.md)) so that
-the layout and the merge are available as arrays, without Ultralytics, in your own runtime.
+Ultralytics' built-in tiling (`model.predict(tile=...)`) has its own merge, which FastPiPo reproduces exactly so that
+the layout and the merge are available as arrays, without Ultralytics, in your own runtime (see
+[Ultralytics tiling](ultralytics-tiling.md)).
 
 ## Arrays (the fast path)
 
@@ -46,8 +47,8 @@ functions directly:
 ```python
 fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # a MergeResult; .keep are the kept indices
 fpp.greedy_nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")
-fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM (SAHI's NMM)
-fpp.nmm(boxes, scores, class_ids, recheck_match=False)              # NMM as in SAHI 0.14.2 (PR #1524)
+fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM, as in SAHI 0.14.2 (PR #1524)
+fpp.nmm(boxes, scores, class_ids, recheck_match=True)               # NMM as in SAHI 0.14.1
 ```
 
 float32 and float64 C-contiguous arrays are used without a copy. Boxes are `(N, 4)` xyxy.
@@ -72,9 +73,10 @@ tiles = fpp.tile_grid(image.shape[:2], (512, 384), overlap_px=(100, 80), order="
 ```
 
 Call `with_full_image()` only for more than one tile: SAHI skips its full-image pass when there is a
-single slice, and `InferenceSlicer` has no full-image pass at all. Only tile positions match the references. `crop_tiles` does no channel conversion, so pass an
-HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's automatic resolution. Tile cutting
-takes 0.13 to 0.42 ms per image from 1080p to 8K; it is not where the time goes ([benchmark page](../benchmarks.md), `tiling.tile_grid_crop.synthetic`).
+single slice, and `InferenceSlicer` has no full-image pass at all. Only tile positions match the references:
+`crop_tiles` does no channel conversion, so pass an HWC image (or `layout="chw"`). `tile_size=None` selects SAHI's
+automatic resolution. Tile cutting takes 0.13 to 0.42 ms per image from 1080p to 8K; it is not where the time goes
+([benchmark page](../benchmarks.md), `tiling.tile_grid_crop.synthetic`).
 
 ## SAHI drop-in classes
 

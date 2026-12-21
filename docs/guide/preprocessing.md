@@ -42,7 +42,7 @@ or PIL images; `layout` is `"nchw"` or `"nhwc"`; `dtype` is `"float32"`, `"float
 `pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration, and `meta.to_dict()` the per-image metadata.
 
 Not included: converting color to gray, GPU tensors,
-augmentation. The rules and their tests are in `docs/semantics.md` ("v0.7 preprocessing rules").
+augmentation. The rules and their tests are in [semantics](../semantics.md#v07-preprocessing-rules).
 
 ## Notebook
 

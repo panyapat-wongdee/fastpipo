@@ -46,6 +46,12 @@ fixes and checks that the review found (spec `specs/v0.22-open-source/`). No cha
   reads the installed version. FastPiPo's own import time, after NumPy, fell from 43.9 to 21.4 ms (median of 25 fresh
   processes, Linux, Python 3.12, NumPy 2.5.5); the total with NumPy, about 0.24 s there, is dominated by NumPy. The
   0.21.0 wheel took 0.64 s on a Windows machine, NumPy alone 0.34 s.
+- Documentation: the tiling guide's NMM example showed the default (`recheck_match=False`, SAHI 0.14.2) as if it were
+  an option; `recheck_match=True` gives SAHI 0.14.1. The Ultralytics tiling guide and the docstrings of `decode_yolo`,
+  `decode_detr_topk`, `tile_grid`, `merge_tiles` and `merge_tile_maps` name both tested releases (Ultralytics 8.4.231
+  and 8.4.222, transformers 5.27.0 and 5.26.0), and the guide shows the 8.4.231 default `max_det=1000`. The C++ guide
+  has a working example for 0.22, the fusion guide an introduction and the native functions, the guides index a
+  notebook column; on the site the examples follow the order of the guides and the design pages are grouped.
 
 ### Notes
 

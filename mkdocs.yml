@@ -21,9 +21,13 @@ theme:
   name: material
   features:
     - navigation.sections
+    - navigation.indexes   # "Guides" and "API reference" open their index page
+    - navigation.footer    # previous and next page at the bottom
     - navigation.top
+    - toc.follow
     - content.code.copy
     - search.highlight
+    - search.suggest
   palette:
     - scheme: default
       toggle:
@@ -70,16 +74,16 @@ nav:
       - guide/threads.md
       - guide/cpp.md
       - guide/input-rules.md
-  - Examples:
+  - Examples:   # the order of the guides
       - examples/getting-started.ipynb
-      - examples/preprocessing.ipynb
       - examples/tiled-detection.ipynb
       - examples/oriented-boxes.ipynb
-      - examples/ultralytics-tiling.ipynb
       - examples/fusion-and-tta.ipynb
+      - examples/preprocessing.ipynb
       - examples/decoding.ipynb
       - examples/classification-and-masks.ipynb
       - examples/keypoints-and-pose.ipynb
+      - examples/ultralytics-tiling.ipynb
   - API reference:
       - api/index.md
       - api/merge.md
@@ -97,8 +101,10 @@ nav:
       - Results: benchmarks.md
       - Suite: benchmarks/suite.md
       - Data: benchmarks/data.md
-  - Semantics: semantics.md
-  - Architecture: architecture.md
-  - Decisions: decisions.md
-  - Changelog: changelog.md
-  - Contributing: contributing.md
+  - Design:
+      - Semantics: semantics.md
+      - Architecture: architecture.md
+      - Decisions: decisions.md
+  - Project:
+      - Changelog: changelog.md
+      - Contributing: contributing.md

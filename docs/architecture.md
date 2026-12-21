@@ -224,7 +224,7 @@ references' expressions (bit-exactness, as in v0.5). rtmlib and transformers are
 | `tile_grid(semantics="ultralytics")`: starts `range(0, max(n - t, 0), max(1, round(t * (1 - overlap))))` plus the last start | `python/fastpipo/_tiling.py` |
 | `tile_fragments` (candidate and fragment test of the merge, float32 comparisons) and `lone_fragments` (coverage of a cut box by the kept boxes, NaN-propagating min and max) | `include/fastpipo/algorithms/tile_fragments.hpp`, `src/core/tile_fragments.cpp` |
 | The merge: shift, extents, class offset, the two NMS passes (`tv_nms` for xyxy, the probiou `fast_nms` of v0.13 for xywhr), keypoints and `CropMasks`; `merge_tile_maps` (semantic and depth maps) | `python/fastpipo/_ultra_tiles.py`, dispatched from `merge_tiles` in `_tiles.py` |
-| Test shim (not in the package): `register()`, `unregister()`, `merge_tiles_payloads` put the merge behind Ultralytics' payload format for the goldens | `tests/python/golden/ultralytics_shim.py` |
+| Test shim (not in the package): `register()`, `unregister()`, `merge_tiles_payloads` put the merge behind Ultralytics' payload format for the goldens | `benchmarks/harness/ultralytics_shim.py` |
 
 C++ does the two exact N x T tests (the reference broadcasts them; they dominate only when many boxes are cut by a window edge); NMS reuses the v0.13 kernels. There is no adapter in the package: the shim lets the goldens replace `ultralytics.utils.ops.merge_tiles` (the function `Results.merge_tiles`, the validator and `_loose` call) to compare through the real paths. torch and ultralytics are never imported by the package.
 
@@ -440,7 +440,7 @@ fastpipo/
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
 │       ├── golden/             # versions.py, test_versions_helper.py and sv_refs.py (v0.18: which rule the installed reference has, and supervision's array functions without a deprecated name); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
-│       │                       # sahi_methods.py holds the shared matrix; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
+│       │                       # sahi_methods.py holds the shared matrix, sahi_reference.py re-exports benchmarks/harness/references.py; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;
 │       │                       # rtmlib_reference.py (v0.15) is a thin wrapper of benchmarks/harness/rtmlib_reference.py that turns an unavailable wheel into a skip,
 │       │                       # the payload generator and the shim of v0.16 are in benchmarks/harness/ (ultralytics_payloads.py, ultralytics_shim.py),
@@ -453,6 +453,7 @@ fastpipo/
 │   ├── harness/                # timing.py (the interleaved protocol), report.py, registry.py (@benchmark, Case), runner.py, catalogue.py, fetch.py,
 │   │                           # derived.py (inputs built on demand), builders.py, dota.py, nd_models.py, sliced.py, page.py, data_md.py, compare.py,
 │   │                           # references.py (SAHI and supervision reference runs, ambiguity), models.py, synthetic.py (the synthetic box sets),
+│   │                           # inputs.py (where the cached inputs live and whether they are there),
 │   │                           # rtmlib_reference.py, ultralytics_shim.py (test shim of Ultralytics' payload format and register()), ultralytics_payloads.py
 │   ├── suites/                 # one file per feature: merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks, keypoints, top_down, ultralytics, overhead (v0.20: the fixed cost per call)
 │   └── results/                # run directories (git-ignored except v0.19/, the committed full run, v0.20/, the rerun of what v0.20 changed, and v0.21/, the run at 1 thread and the default thread count) and the generated README.md page (the old results are at git 4feadc5)

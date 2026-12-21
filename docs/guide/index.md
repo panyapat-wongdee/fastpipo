@@ -4,24 +4,38 @@ One page per task. Each shows the shortest working code, what is reproduced and 
 the [API reference](../api/index.md) lists every argument. New to FastPiPo: start with the
 [getting-started notebook](../examples/getting-started.ipynb).
 
-| Task | Guide |
-| --- | --- |
-| Merge detections of tiles on your own runtime, or speed up SAHI and supervision | [Tiled detection](tiling.md) |
-| NMS, merging and soft-NMS on oriented boxes | [Oriented boxes](oriented.md) |
-| Fuse ensemble or TTA outputs (WBF, soft-NMS, NMW; 1D, 2D, 3D) | [Fusion](fusion.md) |
-| Prepare model input and map boxes back | [Preprocessing](preprocessing.md) |
-| Decode raw YOLO, DETR and torchvision outputs | [Decoding](decoding.md) |
-| Classifier output, semantic and instance masks, mask NMS | [Classification and masks](masks.md) |
-| OKS NMS, keypoints through the merges, pose decoders | [Keypoints and pose](keypoints.md) |
-| Top-down pose (RTMPose, ViTPose, RTMO) | [Top-down pose](top-down-pose.md) |
-| Ultralytics' tile layout and merge without Ultralytics | [Ultralytics tiling](ultralytics-tiling.md) |
-| Use every core (thread count, environment variables) | [Threads](threads.md) |
-| Use the core from C++ | [C++ library](cpp.md) |
-| Rules every function shares | [Input rules and API conventions](input-rules.md) |
+| Task | Guide | Notebook |
+| --- | --- | --- |
+| Merge detections of tiles on your own runtime, or speed up SAHI and supervision | [Tiled detection](tiling.md) | [tiled-detection](../examples/tiled-detection.ipynb) |
+| NMS, merging and soft-NMS on oriented boxes | [Oriented boxes](oriented.md) | [oriented-boxes](../examples/oriented-boxes.ipynb) |
+| Fuse ensemble or TTA outputs (WBF, soft-NMS, NMW; 1D, 2D, 3D) | [Fusion](fusion.md) | [fusion-and-tta](../examples/fusion-and-tta.ipynb) |
+| Prepare model input and map boxes back | [Preprocessing](preprocessing.md) | [preprocessing](../examples/preprocessing.ipynb) |
+| Decode raw YOLO, DETR and torchvision outputs | [Decoding](decoding.md) | [decoding](../examples/decoding.ipynb) |
+| Classifier output, semantic and instance masks, mask NMS | [Classification and masks](masks.md) | [classification-and-masks](../examples/classification-and-masks.ipynb) |
+| OKS NMS, keypoints through the merges, pose decoders | [Keypoints and pose](keypoints.md) | [keypoints-and-pose](../examples/keypoints-and-pose.ipynb) |
+| Top-down pose (RTMPose, ViTPose, RTMO) | [Top-down pose](top-down-pose.md) | [keypoints-and-pose](../examples/keypoints-and-pose.ipynb) |
+| Ultralytics' tile layout and merge without Ultralytics | [Ultralytics tiling](ultralytics-tiling.md) | [ultralytics-tiling](../examples/ultralytics-tiling.ipynb) |
+| Use every core (thread count, environment variables) | [Threads](threads.md) | |
+| Use the core from C++ | [C++ library](cpp.md) | |
+| Rules every function shares | [Input rules and API conventions](input-rules.md) | |
 
 ## Roadmap
 
-0.3 oriented boxes (done), 0.4 soft-NMS, weighted box fusion and the ensemble-boxes drop-in on horizontal
-boxes (done), 0.5 rotated and quadrangle fusion and oriented soft-NMS (done), 0.6 3D and 1D fusion (done), 0.7 preprocessing for every model family (done),
-0.8 classification and mask post-processing (done), 0.9 correctness fixes, CI that runs every golden test, license files in the wheel and documentation fixes (done), 0.10 a consistent API before it is frozen, typing included (done), 0.11 tested macOS and Windows builds, MSVC, clang-format and clang-tidy in CI, and an installable CMake package (done), 0.12 nearest mask resizing, crop windows, `outside=` for `ResizeCrop` and public pairwise IoU/IoS (done), 0.13 decoding raw detector outputs (YOLO, YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads) and `semantics="torchvision"` for `fpp.nms` (done), 0.14 keypoints and pose: OKS NMS, keypoints through the merge functions, YOLO-pose and Keypoint R-CNN decoding (done), 0.15 top-down pose (affine crop, SimCC and ViTPose heatmap decoding; done), 0.16 tiling that matches Ultralytics (done), 0.17 a benchmark suite anyone can run (one command, every dataset and model catalogued with its source and license; done), 0.18 newer reference versions (SAHI 0.14.2 and others, done), 0.19 documentation (API reference, example notebook, benchmark page) and one full measurement (done), 0.20 faster where FastPiPo was about as fast as the library it replaces (done), 0.21 multithreading, off by default (done), 0.22 open-source readiness: community files, package metadata, an API stability policy and broader CI (in progress); later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
-`docs/architecture.md`, `docs/semantics.md`, `docs/decisions.md`.
+The [changelog](../../CHANGELOG.md) has the details of each version.
+
+- 0.1 and 0.2: greedy NMM, NMM and NMS on horizontal boxes, the SAHI and supervision adapters, tiles.
+- 0.3 to 0.6: oriented boxes; soft-NMS, weighted box fusion and the ensemble-boxes drop-in; rotated and quadrangle
+  fusion and oriented soft-NMS; 3D and 1D fusion.
+- 0.7 and 0.8: preprocessing for every model family; classification and mask post-processing.
+- 0.9 to 0.11: correctness fixes and CI that runs every golden test; a consistent, typed API; tested macOS and Windows
+  builds, MSVC, lint in CI and an installable CMake package.
+- 0.12 to 0.16: nearest mask resizing, crop windows and pairwise IoU/IoS; decoding raw detector outputs (YOLO,
+  YOLO-OBB, end-to-end, DETR, RT-DETR, torchvision heads); keypoints and OKS NMS; top-down pose (affine crop, SimCC
+  and ViTPose decoding, RTMO); tiling that matches Ultralytics.
+- 0.17 to 0.19: a benchmark suite anyone can run; newer reference versions (SAHI 0.14.2 and others); the
+  documentation site and one full measurement.
+- 0.20 and 0.21: faster where FastPiPo was about as fast as the library it replaces; multithreading, off by default.
+- 0.22 (in progress): open-source readiness: community files, package metadata, an API stability policy and broader CI.
+
+Later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
+[architecture](../architecture.md), [semantics](../semantics.md), [decision log](../decisions.md).

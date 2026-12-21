@@ -18,7 +18,7 @@ list means no detections, NaN or inf raises `ValueError`, and boolean options su
   `ValueError`.
 - `merge_tiles` takes `tile_counts=` and `tiles=` as keywords; a parameter the method does not use raises `TypeError`.
   `tile_grid` pairs need `order="hw"` or `order="wh"`.
-- The package ships `py.typed` and a stub for the extension. The migration table from 0.9 is in `CHANGELOG.md`.
+- The package ships `py.typed` and a stub for the extension. The migration table from 0.9 is in the [changelog](../../CHANGELOG.md#migration-from-09).
 
 ## API reference
 

@@ -6,6 +6,9 @@ filters bit for bit (corners, envelopes, scores, classes) whenever the scores wi
 distinct. With tied scores supervision orders them with an unstable sort, so its output can differ.
 
 ```python
+import numpy as np
+import fastpipo as fpp
+
 corners = np.array([[[0, 0], [40, 0], [40, 10], [0, 10]],
                     [[1, 0], [41, 0], [41, 10], [1, 10]]], dtype=np.float32)   # (N, 4, 2)
 scores = np.array([0.9, 0.8], dtype=np.float32)
@@ -23,7 +26,7 @@ use the rotated and quadrangle functions of `fastpipo.ensemble_boxes`, see [fusi
 `semantics="sahi"` with oriented boxes raises `ValueError`: SAHI has no oriented-box geometry (it
 merges the axis-aligned envelopes, which the SAHI classes already reproduce). `fpp.nmm` raises too,
 because supervision has no transitive NMM. Corners must form convex quadrilaterals; this is not
-checked. See `docs/semantics.md` for the rules.
+checked. The rules are in [semantics](../semantics.md#semanticssupervision-on-obb-verified-on-supervision-0323).
 
 ## Notebook
 

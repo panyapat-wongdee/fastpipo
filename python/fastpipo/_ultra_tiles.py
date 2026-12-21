@@ -291,7 +291,7 @@ def merge_tile_maps(
     zeros where no window covers. ``mode="blend"`` (depth): ``sum(map * weight) / sum(weight)`` in window order, the
     sum accumulated in the maps' dtype (float16, float32 or float64; other dtypes raise ``TypeError``) and the
     division promoted with the float32 weights, so float16 maps give float32 and float64 stays float64. Both are bit
-    for bit what Ultralytics 8.4.222 returns. A single window equal to the image returns a copy of its map.
+    for bit what Ultralytics 8.4.231 and 8.4.222 return. A single window equal to the image returns a copy of its map.
 
     Classification probabilities are not merged here: Ultralytics averages the per-window vectors, and
     ``np.mean(probs, axis=0)`` gives the same values up to the last bits (torch's float32 sum order matches no NumPy

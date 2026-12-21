@@ -1,4 +1,5 @@
-"""fastpipo.supervision on masked Detections and merge_tiles(masks=) against supervision 0.32.3."""
+"""fastpipo.supervision on masked Detections and merge_tiles(masks=) against the installed supervision (the main and
+the legacy pins)."""
 
 import warnings
 

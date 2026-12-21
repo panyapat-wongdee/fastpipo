@@ -111,6 +111,7 @@ def test_wbf_array_exact_path_matches():
     assert np.array_equal(fsv.box_weighted_box_fusion(arr), box_weighted_box_fusion(arr))
 
 
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")  # supervision computes on the inf
 def test_with_soft_nms_inf_delegates():
     det = make_detections("clustered", 200, np.float64, extras=False)
     conf = det.confidence.copy()

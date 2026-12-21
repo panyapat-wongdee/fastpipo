@@ -209,6 +209,8 @@ def _child(queue) -> None:
 
 @pytest.mark.skipif(sys.platform == "win32" or "fork" not in multiprocessing.get_all_start_methods(),
                     reason="the fork start method is POSIX only")
+# Python 3.12 warns that fork() in a multi-threaded process may deadlock: the fork is what this test checks.
+@pytest.mark.filterwarnings("ignore:This process:DeprecationWarning")
 def test_a_forked_child_returns_the_same_bits(restore_threads):
     fpp.set_num_threads(4)
     expected = [a.tobytes() for a in _merge_arrays()]

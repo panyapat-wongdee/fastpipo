@@ -38,6 +38,9 @@
 - [x] `test_uint8_masks_are_delegated`: expect supervision's deprecation warning where supervision warns; if
       supervision raises, the drop-in must raise the same type with the same message. The OBB `InferenceSlicer`
       goldens and the oriented-boxes notebook ignore supervision 0.34's "runs the slices one at a time" warning.
+- [x] The suite's remaining expected warnings are filtered where they are raised on purpose (supervision's arithmetic
+      on the `inf` inputs the delegation tests hand it; Python 3.12's `fork()` warning in the fork test), so a new
+      warning in an `upstream` log stands out.
 
 ## Task 4: mypy against the built stub (finding 4) — done 22 Dec 2026
 
@@ -46,11 +49,12 @@
 - [x] `lint` job: build the `_core_stub` target in the clang-tidy build directory, copy `_core.pyi` next to the
       sources, run mypy. Update the `[tool.mypy]` comment, the local steps in `CONTRIBUTING.md` and `.gitignore`.
 
-## Task 5: CodeQL (finding 6, optional, the developer's choice)
+## Task 5: CodeQL (finding 6, optional, the developer's choice) — done 22 Dec 2026
 
-- [ ] Developer, if wanted: **Settings > Code security > Code scanning > CodeQL analysis > Set up > Default**, languages
+- [x] Developer, if wanted: **Settings > Code security > Code scanning > CodeQL analysis > Set up > Default**, languages
       C/C++, Python and GitHub Actions, then **Enable CodeQL**. Default setup needs no workflow file. If it is turned
       on, it is not made a required check (it does not report on every push).
+      The developer turned it on on 22 Dec 2026; the first analysis (run 50861626650) passed.
 
 ## Task 6: release (when the developer says so)
 

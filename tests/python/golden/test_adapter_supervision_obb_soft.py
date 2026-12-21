@@ -72,6 +72,8 @@ def _delegation_cases():
             "inf": inf_corner, "huge_class": huge_class}
 
 
+# The "inf" case is handed to supervision on purpose; its NumPy arithmetic on inf warns.
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
 @pytest.mark.parametrize("case", list(_delegation_cases()))
 def test_with_soft_nms_obb_delegation_matrix(case, monkeypatch):
     det = make_obb_detections(60, np.float32, extras=False)

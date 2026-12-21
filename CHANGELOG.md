@@ -18,6 +18,9 @@ Reference update and maintenance (spec `specs/v0.23-maintenance/`). No change to
   from tuples of unknown length; the helpers now have exact tuple types.
 - A test checks every file that names the current version, including the stored output of the getting-started
   notebook, and the release steps in `CONTRIBUTING.md` point to it.
+- Code scanning with CodeQL (GitHub's default setup) is on for the repository.
+- The test suite runs without warnings on the main pins: the warnings that tests provoke on purpose are filtered where
+  they are raised.
 
 ## 0.22.0 - 2026-12-21
 

@@ -51,8 +51,14 @@ the required-check names from changing with each NumPy cap, without changing any
 - [x] Docs, workflow and agent-file tests; `mkdocs build --strict`; `gen_api --check`. 22 Dec 2026, the 0.24.0 build
       on Python 3.12, NumPy 2.5.5: 6,658 passed, 175 skipped; wallclock 4 passed. No package source changed but the
       version strings, so mypy was not rerun.
-- [ ] After the push (developer): every CI job passes, the wheel jobs included (`wheel-platform` runs on a build
-      change).
-- [ ] Developer: change the required checks of `main` as listed in the design ("Required checks of `main`").
+- [x] After the push (developer): every CI job passes, the wheel jobs included (`wheel-platform` runs on a build
+      change). CI run 51029943978 on 297e3b1: 20 of 20 jobs passed (both macOS arm64 jobs got no runner on attempt
+      1 and passed on attempt 3). py3.15 / NumPy 2.x 6,659 passed, 174 skipped; py3.11 / NumPy 1.26 6,658 passed,
+      175 skipped; py3.11 / NumPy 2.x 6,659 passed, 174 skipped; Windows py3.11 / NumPy 1.26 6,656 passed, 177
+      skipped; macOS arm64 6,657 passed, 176 skipped; the wheel jobs built and checked
+      `fastpipo-0.24.0-cp312-abi3-macosx_11_0_arm64.whl` and the Windows wheel with cibuildwheel 4.4.0. Notebooks and
+      CodeQL passed.
+- [x] Developer: change the required checks of `main` as listed in the design ("Required checks of `main`").
+      Done 22 Dec 2026: 19 required checks, each a job of CI run 51029943978 that passed.
 - [ ] Developer, when releasing: the TestPyPI rehearsal builds cp311 and cp312-abi3 wheels (12 wheels and the sdist,
       was 18 and the sdist) and tests the abi3 wheel on 3.15.

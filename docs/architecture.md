@@ -329,7 +329,7 @@ fastpipo/
 ├── CLAUDE.md                   # `@AGENTS.md` (Claude Code)
 ├── specs/                      # one directory per version (design.md, tasks.md or requirements.md); moved from the Kiro directory in v0.20
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.23.0)
+├── pyproject.toml              # scikit-build-core config (version 0.24.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.15.0, supervision==0.34.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
@@ -350,9 +350,9 @@ fastpipo/
 ├── .git-blame-ignore-revs      # the formatting commits
 ├── cmake/fastpipoConfig.cmake.in  # template of the installed CMake package (`find_package(fastpipo)`)
 ├── .github/
-│   ├── workflows/ci.yml        # v0.22: changes (tools/ci_changes.py decides which jobs do work; pytest-xdist everywhere, wallclock guards serially), test (py3.10 x numpy 1.26, py3.11 to 3.14 x numpy <2.6; line coverage on py3.12), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.10 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (ASan + UBSan and v0.21 TSan, RelWithDebInfo; v0.22: the Debug leg dropped; only on C++ or build changes), golden-ml (CPU model runtimes; v0.22: the goldens and the tests that need a model runtime, and the only 4-thread golden run), golden-legacy (v0.18: golden and reference tests on the previous pins), docs (v0.19: mkdocs build --strict), package
+│   ├── workflows/ci.yml        # v0.22: changes (tools/ci_changes.py decides which jobs do work; pytest-xdist everywhere, wallclock guards serially), test (v0.24: py3.11 x numpy 1.26, py3.11 to 3.15 x numpy 2.x below 2.6; line coverage on py3.12), test-arm (also C++ tests), test-platform (Windows py3.12 numpy 2.x, py3.11 numpy 1.26, macOS arm64; also C++ tests; Windows runs bench_simd.py), wheel-platform (cp312 abi3 wheel per new platform), lint (clang-format, clang-tidy, mypy), cpp-sanitizers (ASan + UBSan and v0.21 TSan, RelWithDebInfo; v0.22: the Debug leg dropped; only on C++ or build changes), golden-ml (CPU model runtimes; v0.22: the goldens and the tests that need a model runtime, and the only 4-thread golden run), golden-legacy (v0.18: golden and reference tests on the previous pins), docs (v0.19: mkdocs build --strict), package
 │   ├── workflows/release.yml   # tag v*: version and dated CHANGELOG check, cibuildwheel x86_64/aarch64/macOS arm64/Windows AMD64, sdist, golden tests on the Linux wheel and (`golden-platform`) on the macOS and Windows wheels, PyPI, GitHub Release, `docs` (v0.19: GitHub Pages from the newest version tag); manual run: TestPyPI
-│   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests
+│   ├── workflows/upstream.yml  # weekly: the newest reference libraries against the golden tests; v0.24: numpy-pre, the pinned references on the newest NumPy (pre-releases included) without numba and ensemble-boxes
 │   ├── workflows/notebooks.yml # v0.19: executes docs/examples/*.ipynb on CPU (weekly and on changes)
 │   ├── dependabot.yml          # GitHub Actions, and the four build-tool pins of requirements-build.txt
 │   └── ISSUE_TEMPLATE/, pull_request_template.md

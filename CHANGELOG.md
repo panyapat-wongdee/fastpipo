@@ -2,6 +2,27 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.24.0 - unreleased
+
+Python and NumPy versions (spec `specs/v0.24-platforms/`). No change to any result.
+
+### Added
+
+- Python 3.15: the cp312 abi3 wheel is tested on it, and CI runs the full suite, golden tests included, on Python 3.15.
+- A weekly job runs the golden tests on the newest NumPy, release candidates included (NumPy 2.6.0rc1 passed
+  locally), without numba and ensemble-boxes, which do not support NumPy 2.6 yet.
+
+### Removed
+
+- Python 3.10, which reached its end of life in October 2026: `requires-python` is now `>=3.11` and there are no cp310
+  wheels. 0.23.0 stays installable on Python 3.10. NumPy 1.26 is still supported and tested (on Python 3.11).
+
+### Changed
+
+- Build tools: scikit-build-core 1.2.1 (was 1.1.2) and cibuildwheel 4.4.0 (was 4.3.5).
+- The CI checks of the `test` job are named after the NumPy series (`numpy 2.x`, `numpy 1.26`) instead of the pip
+  specifier, so a new NumPy cap does not rename a required check.
+
 ## 0.23.0 - 2026-12-22
 
 Reference update and maintenance (spec `specs/v0.23-maintenance/`). No change to any result of the native API.

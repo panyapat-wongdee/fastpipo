@@ -37,6 +37,7 @@ Every version below is released; the [changelog](../../CHANGELOG.md) has the det
 - 0.20 and 0.21: faster where FastPiPo was about as fast as the library it replaces; multithreading, off by default.
 - 0.22: open-source readiness: community files, package metadata, an API stability policy and broader CI.
 - 0.23: SAHI 0.15.0 and supervision 0.34.1 as the reference versions, and maintenance.
+- 0.24: Python 3.11 to 3.15 (3.10 dropped), and NumPy 2.6 tested before its release.
 
 Later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
 [architecture](../architecture.md), [semantics](../semantics.md), [decision log](../decisions.md).

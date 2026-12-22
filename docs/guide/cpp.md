@@ -9,7 +9,7 @@ cmake --install build --prefix /path/to/prefix
 ```
 
 ```cmake
-find_package(fastpipo 0.23 CONFIG REQUIRED)   # 0.x: a request for 0.23 accepts 0.23.x only
+find_package(fastpipo 0.24 CONFIG REQUIRED)   # 0.x: a request for 0.24 accepts 0.24.x only
 target_link_libraries(app PRIVATE fastpipo::fastpipo)
 ```
 

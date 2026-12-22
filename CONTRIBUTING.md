@@ -16,7 +16,7 @@ in [Discussions](https://github.com/panyapat-wongdee/fastpipo/discussions). Ever
 
 ## Development setup
 
-Needs a C++17 compiler, CMake 3.26 or newer, and Python 3.10 or newer.
+Needs a C++17 compiler, CMake 3.26 or newer, and Python 3.11 or newer.
 
 ```bash
 pip install -r requirements-build.txt numpy
@@ -69,7 +69,7 @@ makes `git blame` skip them.
 ## Pull requests
 
 - Keep each pull request to one change, with a short description of why.
-- CI must pass (Python tests on Linux x86_64 with Python 3.10 to 3.14 and NumPy 1.26 and 2.x, on arm64, Windows and
+- CI must pass (Python tests on Linux x86_64 with Python 3.11 to 3.15 and NumPy 1.26 and 2.x, on arm64, Windows and
   macOS, the golden tests with the model runtimes on CPU and on the previous reference releases, C++ tests under
   AddressSanitizer with UndefinedBehaviorSanitizer and under ThreadSanitizer, lint, the documentation site and the
   package check).

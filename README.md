@@ -26,8 +26,8 @@ image) with fast GPU inference. It does not run models and is not a CPU or edge-
 pip install fastpipo
 ```
 
-Wheels: Linux x86_64 and aarch64 (glibc 2.28+ and musl), macOS arm64 (11.0+) and Windows x86_64, for Python 3.10 to
-3.14 and NumPy 1.26 or 2.x. Other platforms build from the source distribution (needs a C++17 compiler). SAHI,
+Wheels: Linux x86_64 and aarch64 (glibc 2.28+ and musl), macOS arm64 (11.0+) and Windows x86_64, for Python 3.11 to
+3.15 and NumPy 1.26 or 2.x. Other platforms build from the source distribution (needs a C++17 compiler). SAHI,
 supervision, ensemble-boxes and OpenCV are optional; only the functions that use them import them.
 
 ## Quick start

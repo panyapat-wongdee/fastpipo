@@ -6,6 +6,7 @@ heading."""
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,8 @@ pytestmark = pytest.mark.skipif(not (ROOT / "pyproject.toml").is_file(), reason=
 
 
 def _version():
-    # tomllib is Python 3.11+, and the test matrix starts at 3.10: read the one top-level `version =` line.
-    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    return re.search(r'(?m)^version\s*=\s*"([^"]+)"', text).group(1)
+    with open(ROOT / "pyproject.toml", "rb") as f:
+        return tomllib.load(f)["project"]["version"]
 
 
 def _minor():

@@ -81,7 +81,7 @@ def test_xdist_runs_also_run_the_wallclock_guards_serially():
 
 def test_matrix_jobs_are_not_skipped_as_a_whole():
     """A matrix job skipped by a job-level `if` reports no per-leg check names, so a required check such as
-    `test (py3.11, numpy <2.6)` would wait forever. Matrix jobs that depend on `changes` skip their steps instead."""
+    `test (py3.11, numpy 2.x)` would wait forever. Matrix jobs that depend on `changes` skip their steps instead."""
     if not WORKFLOWS.is_dir():
         pytest.skip("the workflows are not part of this source tree (sdist)")
     for name, text in jobs(WORKFLOWS / "ci.yml").items():
@@ -92,5 +92,5 @@ def test_matrix_jobs_are_not_skipped_as_a_whole():
         assert "RUN: ${{" in header, f"ci.yml: matrix job {name!r} does not compute RUN"
         steps = text.split("    steps:", 1)[1]
         for step in re.split(r"\n      - ", steps)[1:]:
-            assert "env.RUN == 'true'" in step or "matrix.python == '3.12' && matrix.numpy == '<2.6'" in step, (
+            assert "env.RUN == 'true'" in step or "if: matrix.python == '3.12'" in step, (
                 f"ci.yml: a step of {name!r} runs even when RUN is false: {step.splitlines()[0]}")

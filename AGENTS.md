@@ -116,7 +116,9 @@ detail of each version. Principle: correctness before speed.
   CI, actions pinned by SHA, the `upstream` job green. No change to any result.
 - v0.23 (spec `specs/v0.23-maintenance/`, released as 0.23.0): SAHI 0.15.0 and supervision 0.34.1 as the main
   reference pins, the version-string test, mypy against the built stub. No change to any native result.
-- v0.24 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
+- v0.24 (spec `specs/v0.24-platforms/`): Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested weekly in `upstream`,
+  scikit-build-core 1.2.1 and cibuildwheel 4.4.0. No change to any result.
+- v0.25 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026. 1.0 when
@@ -129,14 +131,14 @@ detail of each version. Principle: correctness before speed.
 | C++ | C++17. Use C++20 only when there is a concrete need, and record it in the decision log |
 | Bindings | nanobind 3.x (stable ABI on Python 3.12+). Do not use pybind11 unless a decision is logged |
 | Build | scikit-build-core (≥ 1.1, < 2) + nanobind (≥ 3.1, < 4) + CMake ≥ 3.26; build tools pinned in `requirements-build.txt`, and every build sets `PIP_CONSTRAINT` to it |
-| Python | 3.10+ |
+| Python | 3.11+ (v0.24; 3.10 dropped) |
 | NumPy | 1.26 and 2.x from one wheel. Do not link against the NumPy C API |
 | C++ tests | Catch2 v3 (CMake `FetchContent`, only with `-DFASTPIPO_BUILD_TESTS=ON`) |
 | Python tests | pytest, hypothesis |
 | Quality | `lint` job: clang-format, clang-tidy, mypy, pinned in `requirements-lint.txt`; the core builds with `-Werror` / `/WX` in CI (`FASTPIPO_WARNINGS_AS_ERRORS`); ASan/UBSan on the C++ tests. Never change arithmetic to silence a tidy finding |
 | SIMD | only through the dispatch in `include/fastpipo/detail/cpu.hpp` (intrinsics, no `/arch`), with a scalar baseline tested against the SIMD path |
 | Docs | `tools/gen_api.py` (API pages from docstrings, committed, `--check` in CI), mkdocs-material + mkdocs-jupyter pinned in `requirements-docs.txt` (`mkdocs build --strict`), notebooks in `docs/examples/` run by the `notebooks` workflow |
-| CI | GitHub Actions: `changes` (`tools/ci_changes.py`: documentation-only changes skip the rest but `docs` and the py3.12 / NumPy 2.x leg; sanitizers and wheels need a C++ or build change), `test` (Linux, Python 3.10 × NumPy 1.26, 3.11 to 3.14 × NumPy 2.x), `test-arm`, `test-platform` (Windows, macOS arm64), `wheel-platform`, `lint`, `cpp-sanitizers` (ASan + UBSan and TSan), `golden-ml` (CPU torch, torchvision, ultralytics, transformers), `golden-legacy` (previous pins), `docs`, `package` (`twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. Python tests run with `pytest-xdist` (`-n auto -m "not wallclock"`, then `-m wallclock` serially). Matrix jobs skip steps, never the whole job (required checks). The developer pushes, so CI results are seen only after a push |
+| CI | GitHub Actions: `changes` (`tools/ci_changes.py`: documentation-only changes skip the rest but `docs` and the py3.12 / NumPy 2.x leg; sanitizers and wheels need a C++ or build change), `test` (Linux, Python 3.11 × NumPy 1.26, 3.11 to 3.15 × NumPy 2.x), `test-arm`, `test-platform` (Windows, macOS arm64), `wheel-platform`, `lint`, `cpp-sanitizers` (ASan + UBSan and TSan), `golden-ml` (CPU torch, torchvision, ultralytics, transformers), `golden-legacy` (previous pins), `docs`, `package` (`twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. Python tests run with `pytest-xdist` (`-n auto -m "not wallclock"`, then `-m wallclock` serially). Matrix jobs skip steps, never the whole job (required checks). The developer pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
 Reference versions for golden tests (v0.18; SAHI and supervision v0.23): SAHI 0.15.0, supervision 0.34.1, torch 2.15.0, torchvision 0.29.2,

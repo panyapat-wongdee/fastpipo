@@ -42,31 +42,42 @@ jobs:
         run: python3 tools/ci_changes.py --event "$EVENT" --base "$BASE" --head HEAD
 
   test:
-    name: test (py${{ matrix.python }}, numpy ${{ matrix.numpy }})
+    # The check name gives the NumPy series, not the pip specifier, so that a new NumPy cap does not rename a required
+    # check (v0.24).
+    name: test (py${{ matrix.python }}, numpy ${{ matrix.series }})
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       FASTPIPO_EXPECT_AVX2: "1"  # the runner has AVX2: the dispatch must pick it (tests/python/test_simd_dispatch.py)
       # The Python 3.12 / NumPy 2.x leg always runs (it checks the Markdown that tests read); the others need code.
-      RUN: ${{ needs.changes.outputs.code == 'true' || (matrix.python == '3.12' && matrix.numpy == '<2.6') }}
+      RUN: ${{ needs.changes.outputs.code == 'true' || matrix.python == '3.12' }}
     strategy:
       fail-fast: false
       matrix:
-        # The oldest supported pair (Python 3.10, NumPy 1.26), then every Python version the wheels are published for
-        # with NumPy 2.x (v0.22; NumPy 1.26 has no wheels for 3.13 and 3.14). Every reference library of
-        # requirements-test.txt has wheels for all of them, so the golden tests run on each.
+        # The oldest supported pair (Python 3.11, NumPy 1.26), then every Python version the wheels are published for
+        # with NumPy 2.x (v0.24; NumPy 1.26 has no wheels for 3.13 and later). Every reference library of
+        # requirements-test.txt has wheels for all of them, so the golden tests run on each. The steps for the 3.12
+        # leg alone test `matrix.python == '3.12'`, so keep a single 3.12 leg.
         include:
-          - python: "3.10"
+          - python: "3.11"
             numpy: "==1.26.*"
+            series: "1.26"
           - python: "3.11"
             numpy: "<2.6"
+            series: "2.x"
           - python: "3.12"
             numpy: "<2.6"
+            series: "2.x"
           - python: "3.13"
             numpy: "<2.6"
+            series: "2.x"
           - python: "3.14"
             numpy: "<2.6"
+            series: "2.x"
+          - python: "3.15"
+            numpy: "<2.6"
+            series: "2.x"
     steps:
       - if: env.RUN == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -114,25 +125,25 @@ jobs:
           python -m pip download --no-deps --require-hashes -r requirements-rtmlib.txt -d "$RUNNER_TEMP/rtmlib"
           echo "FASTPIPO_RTMLIB_WHEEL=$(ls "$RUNNER_TEMP"/rtmlib/*.whl)" >> "$GITHUB_ENV"
       - name: Run tests
-        if: env.RUN == 'true' && !(matrix.python == '3.12' && matrix.numpy == '<2.6')
+        if: env.RUN == 'true' && matrix.python != '3.12'
         run: |
           python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock"
           python -m pytest tests/python -q -p no:cacheprovider -m wallclock
       - name: Run tests with line coverage (report only, no gate)
-        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        if: matrix.python == '3.12'
         run: |
           python -m pip install -c constraints.txt -r requirements-cov.txt
           python -m pytest tests/python -q -p no:cacheprovider -m wallclock
           python -m pytest tests/python -q --durations=10 -p no:cacheprovider -n auto -m "not wallclock" --cov --cov-report=term --cov-report=xml
       - name: Upload the coverage report
-        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        if: matrix.python == '3.12'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-py3.12-numpy2
           path: coverage.xml
           if-no-files-found: error
       - name: Benchmark suite (smoke run of the CPU benchmarks, generated files up to date)
-        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        if: matrix.python == '3.12'
         run: |
           python -m pip install -c constraints.txt -r benchmarks/requirements-quick.txt
           python benchmarks/run.py run --suite quick --smoke --out "$RUNNER_TEMP/bench-smoke"
@@ -141,7 +152,7 @@ jobs:
           python benchmarks/run.py page --check
           python benchmarks/run.py page --check --out docs/benchmarks.md benchmarks/results/v0.21 benchmarks/results/v0.20 benchmarks/results/v0.19
       - name: API reference up to date (docs/api/ from the docstrings)
-        if: matrix.python == '3.12' && matrix.numpy == '<2.6'
+        if: matrix.python == '3.12'
         run: python tools/gen_api.py --check
       - name: CMake package (install the core, build and run the consumer)
         if: env.RUN == 'true'
@@ -214,9 +225,9 @@ jobs:
             python: "3.12"
             numpy: "<2.6"
             expect_avx2: "1"
-          - name: windows, py3.10, numpy 1.26
+          - name: windows, py3.11, numpy 1.26
             runner: windows-2025
-            python: "3.10"
+            python: "3.11"
             numpy: "==1.26.*"
             expect_avx2: "1"
           - name: macos-arm64, py3.12, numpy 2.x
@@ -323,7 +334,7 @@ jobs:
         with:
           python-version: "3.12"
       - if: env.RUN == 'true'
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
       - name: Check the wheel (stable ABI, metadata, contents)
         if: env.RUN == 'true'
         shell: bash

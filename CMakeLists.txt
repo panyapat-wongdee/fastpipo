@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(fastpipo VERSION 0.23.0 LANGUAGES CXX)
+project(fastpipo VERSION 0.24.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -112,7 +112,7 @@ if(NOT FASTPIPO_BUILD_PYTHON)
 endif()
 
 # ---- Python extension ----
-find_package(Python 3.10 COMPONENTS Interpreter Development.Module Development.SABIModule REQUIRED)
+find_package(Python 3.11 COMPONENTS Interpreter Development.Module Development.SABIModule REQUIRED)
 
 execute_process(
   COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir

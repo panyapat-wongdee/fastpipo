@@ -7,7 +7,7 @@ the required-check names from changing with each NumPy cap, without changing any
 
 ## Global Constraints
 
-- No change to any result, default or public signature; every golden test passes unchanged and is never loosened.
+- No change to any result, default or public signature (except the two drop-in fixes of Task 6, added 23 Dec 2026); every golden test passes unchanged and is never loosened.
 - `docs/decisions.md` append-only; CHANGELOG 0.24.0 undated (`## 0.24.0 - unreleased`); `AGENTS.md` < 32,768 bytes.
 - No push, tag or release unless the developer asks. Commit identity: Panyapat Wongdee <panyapat_wongdee@hotmail.com>,
   no `Co-Authored-By` trailer.
@@ -60,5 +60,28 @@ the required-check names from changing with each NumPy cap, without changing any
       CodeQL passed.
 - [x] Developer: change the required checks of `main` as listed in the design ("Required checks of `main`").
       Done 22 Dec 2026: 19 required checks, each a job of CI run 51029943978 that passed.
-- [ ] Developer, when releasing: the TestPyPI rehearsal builds cp311 and cp312-abi3 wheels (12 wheels and the sdist,
+- [x] Developer, when releasing: the TestPyPI rehearsal builds cp311 and cp312-abi3 wheels (12 wheels and the sdist,
       was 18 and the sdist) and tests the abi3 wheel on 3.15.
+      Done 22 Dec 2026: Release run 51070900274 on `46442f8` published 12 wheels and the sdist to TestPyPI (no cp310,
+      Requires-Python >=3.11). cibuildwheel tested every wheel on 3.11 to 3.15, reusing the abi3 wheel for 3.13 to
+      3.15 (1,833 to 1,835 passed each); the golden tests on the built abi3 wheel passed on Linux (7,338 passed),
+      Windows and macOS arm64 (6,657 passed each).
+
+## Task 6: fixes from the pre-release audit (findings 6 to 8) — done locally 23 Dec 2026
+
+- [x] `with_nmm` hands native Inference oriented boxes to supervision
+      (`tests/python/golden/test_adapter_supervision_native_obb.py`). Random groups of native, ordinary and mixed rows
+      against supervision 0.34.1: 0 of 8,681 calls differ, `ValueError` texts included.
+- [x] The SAHI merge classes take id and name from the prediction SAHI picks
+      (`tests/python/golden/test_adapter_sahi_categories.py`). Random boxes with large ids, several names for one id and
+      tied scores: 0 of 86,222 calls differ from SAHI 0.15.0, 0 of 35,006 from SAHI 0.14.1. Old and new code timed
+      alternately on 500 to 5,000 synthetic boxes: about 1% slower (at most 3%; at most 4% when every score is the same).
+- [x] Speed claims against supervision limited to 0.33.1; known differences and reference versions in
+      `docs/semantics.md`; CHANGELOG, roadmap and decision log.
+- [x] Checks on Python 3.12, NumPy 2.5.5: 6,676 passed, 175 skipped; wallclock 4 passed; golden and reference tests on
+      SAHI 0.14.1 and supervision 0.32.3 4,266 passed, 173 skipped (torch, Ultralytics and transformers not installed);
+      mypy, `gen_api --check`, the benchmark page checks and `mkdocs build --strict` passed.
+- [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.
+- [ ] Developer, when releasing: repeat the TestPyPI rehearsal on the new commit; the one in Task 5 built `46442f8`.
+      TestPyPI already has the 0.24.0 files and the workflow skips existing files, so the rerun checks the builds and
+      the tests, but TestPyPI keeps serving the files of `46442f8`.

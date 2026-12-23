@@ -4,7 +4,8 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## 0.24.0 - unreleased
 
-Python and NumPy versions (spec `specs/v0.24-platforms/`). No change to any result.
+Python and NumPy versions (spec `specs/v0.24-platforms/`), and two fixes in the drop-ins: `fastpipo.supervision.with_nmm`
+on native Inference oriented boxes, and the category of merged rows in the SAHI classes. No other result changes.
 
 ### Added
 
@@ -22,6 +23,22 @@ Python and NumPy versions (spec `specs/v0.24-platforms/`). No change to any resu
 - Build tools: scikit-build-core 1.2.1 (was 1.1.2) and cibuildwheel 4.4.0 (was 4.3.5).
 - The CI checks of the `test` job are named after the NumPy series (`numpy 2.x`, `numpy 1.26`) instead of the pip
   specifier, so a new NumPy cap does not rename a required check.
+- README and `benchmarks/README.md`: the `InferenceSlicer` gains were measured on supervision 0.33.1 and are too high for
+  box NMS and NMM on 0.34, which made its own filters much faster. They will be measured again.
+- `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
+  equal-area boxes, and NaN or inf confidences.
+
+### Fixed
+
+- `fastpipo.supervision.with_nmm` on native Inference oriented boxes (`data["native_obb"]`, supervision 0.33 and later):
+  it merged the corners and averaged the confidence of each group. It now returns what supervision returns: the
+  highest-confidence row unchanged, or supervision's `ValueError` when a group mixes native and ordinary rows, has no
+  `heading` column or gives one class two heading values. Other detections are not affected.
+- `fastpipo.sahi.FastGreedyNMMPostprocess` and `FastNMMPostprocess`, also through `register()`: a merged row could carry
+  another category than SAHI's. A category id above 2**24 was rounded (16777217 became 16777216, named after the number),
+  and when predictions with one id had different names, the last one in the input was used. The id and the name now come
+  from the prediction SAHI picks. Ids up to 2**24 with one name each are not affected, nor are `FastNMSPostprocess` and
+  predictions with masks.
 
 ## 0.23.0 - 2026-12-22
 

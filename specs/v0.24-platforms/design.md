@@ -7,6 +7,10 @@ scheduled `upstream` run since 14 Dec 2026 passed. What had moved was the platfo
 past its end of life, and NumPy 2.6 is at its release candidate. The developer asked for the recommended work and for
 Python 3.10 to be dropped (developer, 22 Dec 2026). v0.24 changes no result of any function.
 
+**Change of scope (23 Dec 2026).** An audit of `46442f8` before the release found two wrong results in the drop-ins, so
+v0.24 also fixes those (findings 6 and 7) and corrects the speed claims against supervision (finding 8). The native API
+returns what 0.23.0 returned.
+
 ## Findings and decisions
 
 | # | Finding | Decision |
@@ -16,6 +20,9 @@ Python 3.10 to be dropped (developer, 22 Dec 2026). v0.24 changes no result of a
 | 3 | NumPy 2.6.0rc1 was published on 8 Dec 2026. Every CI job installs `numpy<2.6`, while the package needs only `numpy>=1.26`: the day 2.6.0 is out, users get a NumPy that CI never ran. Raising the cap is not enough: numba 0.68.1, the newest, requires `numpy<2.6`, so with NumPy 2.6 the test requirements do not install and SAHI's numba backend cannot run | Run the full suite on 2.6.0rc1 locally without numba and ensemble-boxes (which imports numba; its goldens skip). The weekly `upstream` workflow gains a job that does the same on the newest NumPy, pre-releases included. The CI cap stays `<2.6` until a numba release supports 2.6 (the `upstream` job that installs the newest numba shows when); then it moves to `<2.7` |
 | 4 | The names of required checks carry the pip specifier (`test (py3.12, numpy <2.6)`), so every new NumPy cap renames six required checks | The `test` matrix names the series (`numpy 1.26`, `numpy 2.x`), like `test-platform` already does. The steps that run on the Python 3.12 leg alone test `matrix.python == '3.12'` |
 | 5 | The build-tool pins are behind: scikit-build-core 1.1.2 (1.2.1 is out), cibuildwheel 4.3.5 (4.4.0). Dependabot proposes them monthly | Move both. scikit-build-core 1.2 drops Python 3.9 and adds opt-in settings; `minimum-version = "1.1"` keeps the 1.1 behavior. cibuildwheel 4.4.0 updates CPython to 3.14.11 and 3.15.3 and the manylinux and musllinux images; nothing in the configuration changes |
+| 6 | supervision 0.33 and later keep the best row of a group of native Inference oriented boxes (`data["native_obb"]`) unchanged, or raise; `fastpipo.supervision.with_nmm` ignored the flag and merged the corners | `with_nmm` hands detections with any native row to supervision. The rule is not reimplemented |
+| 7 | The SAHI merge classes took the id of a merged row from the float32 array and its name from the last prediction with that id; SAHI takes the `Category` of the higher-scored prediction (on a tie, the member's) | Take id and name from the prediction SAHI's rule picks, on the float64 scores: the last merged member at the group's highest score. Computed on whole arrays, so tied scores (quantized models) cost little |
+| 8 | supervision 0.34 made its own box NMS and NMM much faster; README and `AGENTS.md` state gains measured on 0.33.1 | Say that the figures hold for 0.33.1. The committed results stay as measured; new numbers need the GPU machine |
 
 ### Required checks of `main`
 
@@ -33,4 +40,4 @@ That is 19 required checks (18 before, one more Linux leg).
   that it does not need the GIL, after a review of the thread pool and of every global, and no user has asked.
 - The model-runtime pins (torch 2.15.0, Ultralytics 8.4.231, transformers 5.27.0): the weekly `upstream` job checks the
   newest releases and passed on 21 Dec 2026.
-- A benchmark rerun: no kernel changes.
+- A benchmark rerun: no kernel changes. The gains over supervision 0.34 (finding 8) are to be measured after the release.

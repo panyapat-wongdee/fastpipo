@@ -444,8 +444,9 @@ def non_maximum_weighted(
     cluster is fused with weights ``score * IoU(box, first box)``. The result has float32 boxes and
     scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
 
-    All-zero weights divide by zero: the fused boxes are NaN and a ``RuntimeWarning`` is raised, as in
-    ensemble-boxes.
+    A box without area overlaps nothing, not even itself, and is returned as given (the drop-in skips such boxes, as
+    ensemble-boxes does). All-zero weights divide by zero: the fused boxes are NaN and a ``RuntimeWarning`` is raised,
+    as in ensemble-boxes.
     """
     _reject_nd(boxes, "non_maximum_weighted")
     thr = _eb_threshold(threshold)
@@ -465,6 +466,12 @@ def _eb_nmw_rows(b, s_eff, c, thr, with_class, reference_order=False):
     fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
         b, s_eff, np.zeros(n), codes, order.astype(np.int64), thr, 1, False, _F32_DIVISION
     )
+    if not reference_order:
+        # A box without area has IoU 0 with itself, so its weight is 0 and its cluster holds nothing else: 0 / 0.
+        first = indices[indptr[:-1]]
+        no_area = (b[first, 2] <= b[first, 0]) | (b[first, 3] <= b[first, 1])
+        lone = no_area & (np.diff(indptr) == 1) & (s_eff[first] != 0)
+        fused[lone] = b[first[lone]]
     _warn_non_finite(fused)
     fused = fused.astype(np.float32)
     row_scores = row_scores.astype(np.float32)

@@ -1,7 +1,7 @@
 # Top-down pose and RTMO
 
 Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose (SimCC), ViTPose and RTMO, each
-equal to its reference (rtmlib 0.0.16; transformers 5.27.0, and 5.26.0 in the legacy job). The crop pixels come from
+equal to its reference (rtmlib 0.0.16; transformers 5.27.1, and 5.26.0 in the legacy job). The crop pixels come from
 `cv2.warpAffine`, so install `opencv-python` or `opencv-python-headless`.
 
 Note the order of sizes: rtmlib's `model_input_size` is `(w, h)`, FastPiPo's `input_size` is `(h, w)`.

@@ -27,7 +27,9 @@ SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.23
 - The drop-in SAHI postprocess backend is a compatibility layer, not the headline. GPU, imgsz 640, batch 8, vs
   SAHI+numba: drop-in 1.06–1.32×, array-native 1.11–1.68× (1.68× densest image, 1.54× 2×2 mosaic). State the limit:
   the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.16–1.21×. The greedy NMM
-  postprocess call alone is 5.3–18× faster than SAHI numba from 1,000 synthetic boxes, 5.9–13× on the real sets.
+  postprocess call alone is 5.3–18× faster than SAHI numba from 1,000 synthetic boxes, 5.9–13× on the real sets. SAHI
+  0.16.0's own greedy NMM is about 1.4–1.8× faster than 0.15.0's (no re-check), so do not quote these figures for 0.16.0
+  until they are measured again.
 - supervision users, against supervision 0.33.1 only: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` was
   1.45–6× faster end to end than the slicer's own filter on dense VisDrone images (1,097 to 8,279 boxes; NMS on the 4×4
   mosaic 7.9–18×) and 1.02–1.52× on sparse ones. The gain came from supervision's filter, not from a different core.
@@ -59,9 +61,9 @@ SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.23
   0.90–1.07×. State the limit: a 5–20 ms call after more than 200 ms of single-threaded work runs on clocked-down
   cores on the measuring machine and was 0.63–0.93× (merging 20,000 boxes, 2× when called back to back).
 - Reference versions: the native API defaults to the newest rule of a reference that changed behavior and keeps the
-  older one behind an option (SAHI 0.14.2 NMM `recheck_match=False`, `recheck_match=True` for 0.14.1; supervision 0.33
-  soft-NMS, `semantics="supervision_0_32"` for 0.32.3; Ultralytics 8.4.231 `max_det=1000`, `max_det=300` for 8.4.222);
-  the drop-ins follow the installed version, and CI runs the goldens on both sets of pins.
+  older one behind an option (SAHI 0.16.0 `semantics="sahi"`, `"sahi_0_15"` for 0.14.2 to 0.15.0 and `"sahi_0_14_1"` for
+  0.14.1; supervision 0.33 soft-NMS, `semantics="supervision_0_32"` for 0.32.3; Ultralytics 8.4.231 `max_det=1000`, `max_det=300` for 8.4.222);
+  the drop-ins follow the installed version, and CI runs the goldens on both sets of pins and on SAHI 0.15.0.
 - Target users: GPU inference on dense scenes (≥ ~1,000 raw boxes per image) or large images, and batch jobs.
 - Do not pitch "fast NMS". powerboxes already has R-tree NMS 1.3–34× faster than SAHI numba (1,000 to 20,000 boxes),
   faster than FastPiPo on the smallest real set (210 boxes); FastPiPo is 1.6–2.8× faster than it from 611 real boxes and
@@ -118,8 +120,9 @@ detail of each version. Principle: correctness before speed.
 - v0.23 (spec `specs/v0.23-maintenance/`, released as 0.23.0): SAHI 0.15.0 and supervision 0.34.1 as the main
   reference pins, the version-string test, mypy against the built stub. No change to any native result.
 - v0.24 (spec `specs/v0.24-platforms/`): Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested weekly in `upstream`,
-  scikit-build-core 1.2.1 and cibuildwheel 4.4.0; two drop-in fixes from the pre-release audit (native oriented boxes in
-  `with_nmm`, the category of merged SAHI rows). No change to any native result.
+  scikit-build-core 1.2.1 and cibuildwheel 4.4.0; SAHI 0.16.0's merge rule as the default (`semantics=` names the older
+  two; `recheck_match` is gone) and the newest reference pins; fixes from the pre-release audits (native oriented boxes in
+  `with_nmm`, the category of merged SAHI rows, NMW on boxes without area, big-endian input).
 - v0.25 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
@@ -143,10 +146,10 @@ detail of each version. Principle: correctness before speed.
 | CI | GitHub Actions: `changes` (`tools/ci_changes.py`: documentation-only changes skip the rest but `docs` and the py3.12 / NumPy 2.x leg; sanitizers and wheels need a C++ or build change), `test` (Linux, Python 3.11 × NumPy 1.26, 3.11 to 3.15 × NumPy 2.x), `test-arm`, `test-platform` (Windows, macOS arm64), `wheel-platform`, `lint`, `cpp-sanitizers` (ASan + UBSan and TSan), `golden-ml` (CPU torch, torchvision, ultralytics, transformers), `golden-legacy` (previous pins), `docs`, `package` (`twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. Python tests run with `pytest-xdist` (`-n auto -m "not wallclock"`, then `-m wallclock` serially). Matrix jobs skip steps, never the whole job (required checks). The developer pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
-Reference versions for golden tests (v0.18; SAHI and supervision v0.23): SAHI 0.15.0, supervision 0.34.1, torch 2.15.0, torchvision 0.29.2,
-Ultralytics 8.4.231, transformers 5.27.0, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
+Reference versions for golden tests (v0.24): SAHI 0.16.0, supervision 0.34.2, torch 2.16.0, torchvision 0.29.2,
+Ultralytics 8.4.254, transformers 5.27.1, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
 one), plus the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0)
-in `requirements-legacy.txt` for `golden-legacy`. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels
+in `requirements-legacy.txt` for `golden-legacy`, which also runs the SAHI goldens on SAHI 0.15.0. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels
 (`FASTPIPO_MMPOSE_WHEEL`, `FASTPIPO_RTMLIB_WHEEL`), never installed. The benchmarks keep torch 2.11.0 (the measuring
 machine's driver). Pin them in test requirements and CI.
 

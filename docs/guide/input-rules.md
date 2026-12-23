@@ -8,7 +8,7 @@ library's own handling. Details are in [semantics](../semantics.md#input-validat
 - Box shape picks the geometry: `(N, 4)` is xyxy, `(N, 4, 2)` oriented corners; `(N, 2)` segments and `(N, 2, 3)` 3D
   boxes work with `weighted_boxes_fusion` only.
 - float32 and float64 C-contiguous boxes are used without a copy; other dtypes become float32, and non-contiguous
-  input is copied. Scores take the dtype of the boxes. Class ids are integers, integer-valued floats or `None`.
+  or byte-swapped input is copied. Scores take the dtype of the boxes. Class ids are integers, integer-valued floats or `None`.
 - An empty array or list means no detections and returns an empty result.
 - NaN or inf raises `ValueError`; an inverted box (x2 < x1) counts as zero area.
 - Complex, bool, string and object arrays raise `TypeError`, and so does a boolean option that is not `True` or

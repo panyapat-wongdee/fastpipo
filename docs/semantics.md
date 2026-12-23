@@ -1,6 +1,6 @@
 # Merge semantics
 
-FastPiPo reproduces three reference libraries exactly: SAHI (`semantics="sahi"`, default) and supervision (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`. The tests run against SAHI 0.15.0 and supervision 0.34.1 (since v0.23) and, in the `golden-legacy` CI job, against SAHI 0.14.1 and supervision 0.32.3; where a release changed behavior both rules are implemented (see "Reference versions" below). Sections marked `[verified from ... 0.14.1]` or `0.32.3` describe the rule of that release, and the section "Reference versions" says what changed after it.
+FastPiPo reproduces three reference libraries exactly: SAHI (`semantics="sahi"`, default) and supervision (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`. The tests run against SAHI 0.16.0 and supervision 0.34.2 (since v0.24) and, in the `golden-legacy` CI job, against SAHI 0.14.1 and 0.15.0 and supervision 0.32.3; where a release changed behavior both rules are implemented (see "Reference versions" below). Sections marked `[verified from ... 0.14.1]` or `0.32.3` describe the rule of that release, and the section "Reference versions" says what changed after it.
 
 ## Overview
 
@@ -13,8 +13,8 @@ reproduced. They differ, on purpose:
 | --- | --- | --- |
 | Metric | in the input dtype (float32 stays float32) | in float64, rounded to float32 |
 | NMS match | `metric >= threshold` | `metric > threshold` |
-| Greedy NMM | phase 2 re-checks each member against the grown box and can drop it | every member merges; score is the area-weighted mean |
-| Transitive NMM | `fpp.nmm`, as in SAHI 0.14.2 (`recheck_match=True`: 0.14.1) | not available |
+| Greedy NMM | every member merges; score is the maximum (`"sahi_0_15"`: a member that no longer matches the grown box is dropped) | every member merges; score is the area-weighted mean |
+| Transitive NMM | `fpp.nmm` | not available |
 | Threshold (drop-in classes and `fpp.sahi.*`) | any finite value | must be in [0, 1] |
 | Threshold (`fpp.*`, `merge_tiles`) | in [0, 1] | in [0, 1] |
 
@@ -24,7 +24,7 @@ are distinct. Inverted boxes count as zero area. The full rules are in
 the sections below.
 
 **Precision.** SAHI decides which boxes match in float32 (the array its postprocess builds), then
-grows merged boxes, re-checks members and picks scores and classes from the float64 values stored in
+grows merged boxes, re-checks members (until 0.15.0) and picks scores and classes from the float64 values stored in
 each `ObjectPrediction`. FastPiPo does the same: its SAHI classes pass those float64 values to the
 core for phase 2, and `merge_tiles(semantics="sahi")` shifts tiles in float64 as SAHI does and returns
 float64 boxes and scores. The results are bit-identical to SAHI's, including the rare member whose
@@ -36,20 +36,28 @@ itself is not deterministic across backends remains: on float32 input its numpy 
 can disagree on a pair within a few float32 units of the threshold; FastPiPo follows the numpy
 backend there ("Metrics" below).
 
-SAHI 0.14.1's `NMMPostprocess` can drop members that joined a group only through another member; SAHI 0.14.2
-(PR #1524, 4 Dec 2026) merges every member. Since v0.18 `fpp.nmm` defaults to the 0.14.2 behavior and
-`recheck_match=True` gives 0.14.1. `FastNMMPostprocess` follows whichever behavior the installed SAHI has, and
-`fastpipo.sahi.register(nmm_recheck_match=...)` forces one inside `get_sliced_prediction`.
+SAHI changed its merge rule twice, so `semantics=` names three of them. NMS is the same under the three.
+
+| | `"sahi"` (default) | `"sahi_0_15"` | `"sahi_0_14_1"` |
+| --- | --- | --- | --- |
+| SAHI | 0.16.0 | 0.14.2 to 0.15.0 | 0.14.1 |
+| Greedy NMM: re-check of each member against the grown box | no | yes | yes |
+| NMM: re-check of each member against the grown box | no | no | yes |
+| NMM: boxes with equal scores | the one that sorts first claims the others | only exact duplicates are claimed | only exact duplicates are claimed |
+
+`FastGreedyNMMPostprocess` and `FastNMMPostprocess` follow the installed SAHI (`fastpipo.sahi.installed_semantics()`);
+their `semantics=` and `fastpipo.sahi.register(semantics=...)` force one rule inside `get_sliced_prediction`.
 
 ### Reference versions in short
 
-The goldens run on SAHI 0.15.0, supervision 0.34.1, torch 2.15.0, Ultralytics 8.4.231 and transformers 5.27.0, and in a
-second CI job on the previous releases (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
+The goldens run on SAHI 0.16.0, supervision 0.34.2, torch 2.16.0, Ultralytics 8.4.254 and transformers 5.27.1, and in a
+second CI job on the previous releases (SAHI 0.14.1 and 0.15.0, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
 5.26.0). Where a release changed behavior, the native API defaults to the newest rule and keeps the older one:
 
 | Reference change | Newest (default) | Older |
 | --- | --- | --- |
-| SAHI 0.14.2: NMM merges every member | `recheck_match=False` | `recheck_match=True` |
+| SAHI 0.16.0: greedy NMM merges every member, NMM merges tied scores | `semantics="sahi"` | `semantics="sahi_0_15"` |
+| SAHI 0.14.2: NMM merges every member | `semantics="sahi"`, `"sahi_0_15"` | `semantics="sahi_0_14_1"` |
 | supervision 0.33: soft-NMS selects again after every decay | `soft_nms(semantics="supervision")` | `semantics="supervision_0_32"` |
 | Ultralytics 8.4.231: `max_det` is 1000 | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` |
 
@@ -63,16 +71,31 @@ FastPiPo supports both rules where a reference changed behavior. The native API 
 
 | Reference | Change | Newest rule (default) | Older rule |
 | --- | --- | --- | --- |
-| SAHI 0.14.2 (PR #1524) | `NMMPostprocess` merges every listed member | `fpp.nmm(recheck_match=False)`, `merge_tiles(method="nmm")`, `fpp.sahi.nmm` | `recheck_match=True` (SAHI 0.14.1) |
+| SAHI 0.16.0 | `GreedyNMMPostprocess` merges every listed member; NMM boxes with equal scores claim each other | `semantics="sahi"` in `fpp.greedy_nmm`, `fpp.nmm`, `merge_tiles` and `fpp.sahi.*` | `semantics="sahi_0_15"` (SAHI 0.14.2 to 0.15.0) |
+| SAHI 0.14.2 (PR #1524) | `NMMPostprocess` merges every listed member | `semantics="sahi"` and `"sahi_0_15"` | `semantics="sahi_0_14_1"` (SAHI 0.14.1) |
 | supervision 0.33.0 | soft-NMS selects the highest current score again after every decay | `soft_nms(semantics="supervision")`, `merge_tiles(method="soft_nms")` | `semantics="supervision_0_32"` |
 | supervision 0.33.0 | mask IoU union is exact: `a + (b - inter)` | the only rule (see "Pairwise mask overlap") | 0.32.3 rounded `a + b` in float32 above `2**24` pixels; the goldens compare within `rtol=1e-6` on 0.32.3 |
 | torch 2.15.0 | bilinear source index `scale * (j + 0.5) - 0.5` has two roundings | the only rule (see "The bilinear kernel") | torch 2.12 to 2.14 fused them; the goldens compare within a bound |
 | Ultralytics 8.4.231 | `max_det` defaults to 1000 (`PREDICT_MAX_DET`) | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` (8.4.222) |
 
 - **Drop-in version rule.** `fastpipo.supervision` reads the installed supervision once (`importlib.metadata`, the leading integers of the version string, so `0.33.0rc1` is `0.33.0`) and uses the 0.33 rule from `0.33.0` on. `with_nms`, `with_nmm` and `with_soft_nms` take `overlap_on=` (`None`, `"box"`, `"mask"`) and `with_soft_nms` also `overlap_metric=`; on 0.32.3 passing them raises the `TypeError` of supervision, because the call is handed to supervision's own method. A given `overlap_on` is computed by FastPiPo only when it names the geometry FastPiPo decides on anyway (masks when present, else the boxes); any other value is handed to supervision. The array functions (`box_soft_non_max_suppression`, `oriented_box_soft_non_max_suppression`, `box_weighted_box_fusion`) return what the installed version's function returns and never call a function that 0.33 deprecates; where they hand a call to supervision (infinite values, unusual input) they use the private kernel of 0.33 (`overlap.nms._box_soft_non_max_suppression`, `overlap._fusion._box_weighted_box_fusion`) or the public function of 0.32.3, so no `SupervisionWarnings` comes from FastPiPo. supervision 0.36 and later (kernels and deprecated modules removed) is not tested.
-- **SAHI.** `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI (`False` from 0.14.2 on, absent and so `True` on 0.14.1).
+- **SAHI.** `installed_semantics()` reads the rule from SAHI's code, not its version string: `NMMPostprocess._recheck_match` exists in 0.14.2 to 0.15.0 only (`False`: `"sahi_0_15"`), and without it a `sahi.postprocess.combine` that imports `has_match` is 0.14.1 and one that does not is 0.16.0. FastPiPo 0.23.0 and older took the missing attribute for 0.14.1, so their NMM and greedy NMM drop-ins do not equal SAHI 0.16.0.
 - **Ultralytics CUDA batched NMS.** 8.4.231 runs one `torchvision.ops.nms` call for a whole batch on CUDA (float64 boxes with a per-image offset). FastPiPo follows the per-image CPU loop and the goldens run on CPU only; on GPU a pair at the threshold can fall on either side.
 - **Test environments.** The new pins are `requirements-test.txt` and `requirements-ml.txt`; the legacy pins are `requirements-legacy.txt`. `tests/python/golden/versions.py` tells a golden which rule the installed library has.
+
+### SAHI 0.16.0 and the newest other references (v0.24)
+
+v0.24 moved the main pins to SAHI 0.16.0, supervision 0.34.2, torch 2.16.0, Ultralytics 8.4.254 and transformers 5.27.1
+(diffs read on 23 Dec 2026). Only SAHI changes results:
+
+- `postprocess/combine.py`: `_apply_merge` merges every listed member; the re-check (`has_match`) and the attribute
+  `_recheck_match` are gone. This changes greedy NMM, which re-checked in every earlier release.
+- `postprocess/_numpy_backend.py`: `dominates` compares coordinates the other way round, so among equal scores box i
+  claims box j when j sorts after i. Before, the comparison was inverted, and with claims made in sorted order only exact
+  duplicates were left. `nmm_match_all` (threshold <= 0) now gives every other box to the top one.
+- `calculate_bbox_iou` and `calculate_bbox_ios` return 0 for a zero denominator. No merge reads them any more.
+- supervision 0.34.2 adds an opt-in `float64_overlap`; Ultralytics 8.4.254 processes NMS in blocks; transformers 5.27.1
+  does not touch the post-processing FastPiPo reproduces. The goldens pass on them, and on torch 2.16.0, unchanged.
 
 ### SAHI 0.15.0 and supervision 0.34.1 (v0.23)
 
@@ -137,9 +160,9 @@ Phase 2 reads the float64 values of each `ObjectPrediction`; phase 1 reads their
 
 Observations:
 
-- **Boxes can be lost in phase 2** `[verified with a real example]` Boxes A=[0,0,10,10] s=0.9, B=[0,0,20,10] s=0.8, C=[0,0,8,10] s=0.7, IoU thr 0.5: in phase 1, A absorbs B and C, but in phase 2, after merging B the box becomes [0,0,20,10], whose IoU with C is only 0.4, so C is dropped and one box remains. The `"sahi"` mode must reproduce this.
-- Phase 2 checks in float64 while phase 1 uses float32, so pairs whose metric is very close to the threshold may be decided differently between the two phases.
-- Phase 2 uses IoU/IoS formulas without a zero-denominator guard, so zero-area boxes yield NaN (NaN >= thr is false, so they are dropped).
+- **Boxes can be lost in phase 2, until SAHI 0.15.0** `[verified with a real example]` Boxes A=[0,0,10,10] s=0.9, B=[0,0,20,10] s=0.8, C=[0,0,8,10] s=0.7, IoU thr 0.5: in phase 1, A absorbs B and C, but in phase 2, after merging B the box becomes [0,0,20,10], whose IoU with C is only 0.4, so C is dropped and one box remains. `"sahi_0_15"` and `"sahi_0_14_1"` reproduce this. SAHI 0.16.0 merges C.
+- (Until 0.15.0) Phase 2 checks in float64 while phase 1 uses float32, so pairs whose metric is very close to the threshold may be decided differently between the two phases.
+- (Until 0.15.0) Phase 2 uses IoU/IoS formulas without a zero-denominator guard, so zero-area boxes yield NaN (NaN >= thr is false, so they are dropped).
 - threshold <= 0 has a separate shortcut (every pair counts as a match); FastPiPo replicates it (see the NMM section below).
 - When model confidence is below 0.1, SAHI switches to NMS/IOU on its own unless `force_postprocess_type` is set. The adapter must respect this behavior.
 - SAHI forces NMS for Ultralytics OBB results (no NMM on OBB).
@@ -151,7 +174,7 @@ Observations:
 | Order on equal scores | x1, y1, x2, y2 ascending (deterministic) | Unstable `argsort`; result depends on NumPy's implementation |
 | Match condition | `>= thr` (NMS, NMM, greedy NMM) | NMM: `>= thr` and greater than 0. NMS: strictly `> thr` |
 | Metric precision | float32 (numpy backend), float64 (numba dense path) | Computed in float64, rounded to float32 (`box_iou_batch`); NMM compares in float32, NMS compares the float32 value with the float64 threshold |
-| Re-check against grown box | Yes (phase 2) | No; merges the whole group from original boxes |
+| Re-check against grown box | Until 0.15.0 (phase 2); no since 0.16.0 | No; merges the whole group from original boxes |
 | Score of merged box | Maximum | Area-weighted average in float64, cast to float32; the keeper's score when the total area is ≤ 0 |
 | Merged box | Union | Union (OBB uses projection along the angle of the highest-scoring box) |
 | Class of merged box | That of the higher score | That of the highest score (the group's first box) |
@@ -174,12 +197,12 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 
 - Class-aware runs per class in `np.unique(class_id)` order; class-agnostic runs once.
 - Phase 1, on original float32 boxes: for each unsuppressed i in order, members = later unsuppressed j with metric(box_i, box_j) >= thr; suppress them. No chaining.
-- Phase 2, per keeper in insertion order, starting from B = box_k: for each member j, re-check metric(B, box_j) >= thr against the grown box. If it matches, the class becomes the higher-score class (on a tie, j's class), B becomes the union, and the score becomes the max. Otherwise **drop j entirely**.
+- Phase 2, per keeper in insertion order, starting from B = box_k: for each member j, the class becomes the higher-score class (on a tie, j's class), B becomes the union, and the score becomes the max. `"sahi_0_15"` and `"sahi_0_14_1"` first re-check metric(B, box_j) >= thr against the grown box and **drop j entirely** when it does not match.
 - The class is SAHI's whole `Category` (`get_merged_category`), so the id and the name of a merged row both come from the prediction picked by that rule, on the float64 scores. `FastGreedyNMMPostprocess` and `FastNMMPostprocess` do the same (since v0.24): an id that float32 cannot hold stays exact, and of two names for one id the picked prediction's is kept. The groups themselves are formed on the float32 class column, as in SAHI.
-- The A/B/C case must reproduce: A=[0,0,10,10] 0.9, B=[0,0,20,10] 0.8, C=[0,0,8,10] 0.7, IoU 0.5 yields one box.
-- SAHI computes phase 2 in float64 and has no zero-denominator guard (zero-area boxes give NaN and are dropped). Document any deviation.
-- SAHI's phase 1 uses the float32 postprocess array; its phase 2 (re-check, union, max score, class of the strictly higher score) uses the float64 coordinates and scores of each `ObjectPrediction`. FastPiPo passes those float64 values to the core as `Phase2Input` (`merge_tiles(semantics="sahi")`: float64 clamp and shift, float32 rounding for phase 1; `Fast*Postprocess`: `bbox.to_xyxy()` and `score.value`), and returns float64 boxes and scores. Results are bit-identical; golden tests compare with `array_equal` and no near-threshold exemption for phase 2 (`tests/python/golden/test_phase2_float64.py` pins a case where float32 phase 2 would drop a member that SAHI merges).
-- Threshold ≤ 0 for NMM follows SAHI's `nmm_match_all` shortcut, which differs from its general loop: only the top box of a bucket claims (all lower scores and its own exact duplicates); other boxes with the top score stay keepers without members, even when they duplicate each other. Greedy NMM and NMS give the same result either way.
+- The A/B/C case must reproduce: A=[0,0,10,10] 0.9, B=[0,0,20,10] 0.8, C=[0,0,8,10] 0.7, IoU 0.5 yields one box (C is merged by `"sahi"` and dropped by the older rules).
+- The re-check of the older rules is in float64 and has no zero-denominator guard (zero-area boxes give NaN and are dropped).
+- SAHI's phase 1 uses the float32 postprocess array; its phase 2 (the re-check of the older rules, union, max score, class of the strictly higher score) uses the float64 coordinates and scores of each `ObjectPrediction`. FastPiPo passes those float64 values to the core as `Phase2Input` (`merge_tiles(semantics="sahi")`: float64 clamp and shift, float32 rounding for phase 1; `Fast*Postprocess`: `bbox.to_xyxy()` and `score.value`), and returns float64 boxes and scores. Results are bit-identical; golden tests compare with `array_equal` and no near-threshold exemption for phase 2 (`tests/python/golden/test_phase2_float64.py` pins a case where float32 phase 2 would drop a member that SAHI merges).
+- Threshold ≤ 0 for NMM follows SAHI's `nmm_match_all` shortcut: the top box of a bucket claims every other box. Under the older rules the shortcut differs from the general loop: the top box claims all lower scores and its own exact duplicates, and the other boxes with the top score stay keepers without members, even when they duplicate each other. Greedy NMM and NMS give the same result either way.
 - A positive threshold that rounds to 0 in float32 (below about 1.4e-45) matches every pair on float32 input, as SAHI's numpy backend does; the grid is not used then.
 - threshold ≤ 0 is a SAHI special case. Either replicate it or reject it, and document the choice.
 
@@ -192,10 +215,10 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 
 ## `semantics="sahi"` NMM (transitive)
 
-- Phase 1, per bucket, boxes in rank order. A box not yet assigned becomes a keeper; an assigned box extends its keeper's group. The current box c claims every unassigned box j with metric(c, j) >= thr that c dominates: score_j < score_c, or j is an exact duplicate of c (same score and same four coordinates). With equal scores and different boxes there is no claim (SAHI's `dominates` rule).
+- Phase 1, per bucket, boxes in rank order. A box not yet assigned becomes a keeper; an assigned box extends its keeper's group. The current box c claims every unassigned box j with metric(c, j) >= thr that c dominates: score_j < score_c, or an equal score and coordinates (x1, y1, x2, y2) that are not smaller, which is every j after c in rank order. Under the older rules an equal score is claimed only by an exact duplicate (same four coordinates).
 - Members of a group are listed in claim order: for each processed box in rank order, its newly claimed boxes in ascending input index order (`np.where` order; the CSR sparse path gives the same order).
-- Phase 2 is the greedy NMM phase 2 (re-check against the grown keeper box, drop on no match). In SAHI 0.14.1 this drops members that joined only through another member. SAHI 0.14.2 does not (PR #1524, below), and that is FastPiPo's default (`recheck_match=False`); `recheck_match=True` matches SAHI 0.14.1.
-- SAHI PR #1524 (released in SAHI 0.14.2 on 4 Dec 2026; the diff was read on 30 Nov 2026, while the PR was open) changes only `_apply_merge` for NMM: `if not recheck_match or has_match(...)` with `NMMPostprocess._recheck_match = False`, so every listed member is merged with `merge_object_prediction_pair` (union, max score, class of the strictly higher score, else the member's). FastPiPo's default since v0.18 (`recheck_match=False` in `fpp.nmm`, `fpp.sahi.nmm` and `merge_tiles(method="nmm")`). `FastNMMPostprocess(recheck_match=None)` reads `NMMPostprocess._recheck_match` from the installed SAHI. The golden reference is the installed SAHI's `NMMPostprocess` with `_recheck_match` set to the rule under test; on 0.14.1, which has no such attribute, `False` is `has_match` patched to always match.
+- Phase 2 merges every member, as greedy NMM does. Under `"sahi_0_14_1"` each member is re-checked against the grown keeper box and dropped on no match, so members that joined only through another member can be lost. SAHI PR #1524 (released in 0.14.2 on 4 Dec 2026) removed that for NMM, and 0.16.0 for greedy NMM too.
+- The golden reference is the installed SAHI. The older rules run in the `golden-legacy` job: SAHI 0.14.1 as it is and with `has_match` patched to always match (the rule of PR #1524), then SAHI 0.15.0 with `_recheck_match` set to the rule under test (`references.sahi_post_rule`).
 - Claim order is by input index, and phase 2 depends on it, so the final boxes of NMM depend on input order. Only the phase 1 group sets are order independent (property tests check exactly that).
 - The numba NMM backend computes the metric in float64 and then rounds the matrix to float32.
 
@@ -212,7 +235,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - Known differences from supervision, besides the order of tied scores:
   - Inverted boxes: FastPiPo clamps every area at 0, in the matching metric and in the weighted score. supervision does not clamp (a doubly inverted box has a positive area there).
   - Rounding of the merged score: supervision adds areas and scores with NumPy (`np.dot`, `sum`), the core adds them one by one in float64. When all boxes of a group have exactly the same area and that area is not a round number, the mean can fall on the midpoint of two float32 values, and the float32 confidence can then differ by one unit in the last place. Measured on random groups of 2 to 12 boxes: up to 3% of the groups with equal areas (most often pairs), none of 85,000 with different areas, none of 85,000 with whole-number coordinates.
-  - Non-finite confidences: `with_nms` and `with_nmm` raise `ValueError` for NaN and inf. supervision 0.34.1 accepts both, NaN with a deprecation warning that announces a `ValueError` from 0.36.0.
+  - Non-finite confidences: `with_nms` and `with_nmm` raise `ValueError` for NaN and inf. supervision 0.34 accepts both, NaN with a deprecation warning that announces a `ValueError` from 0.36.0.
 - A group whose total area is 0 cannot occur: members need a positive metric, so every member has positive area. The `total area <= 0` fallback in supervision is therefore unreachable here.
 - Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `image_shape`.
 - supervision orders equal scores with an unstable `argsort`. FastPiPo uses the SAHI tie rule instead, so golden tests use distinct scores per bucket.
@@ -249,7 +272,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
 - SAHI switches to NMS/IoU when model confidence < 0.1 unless `force_postprocess_type` is set.
 - SAHI forces NMS for Ultralytics OBB results.
 - The SAHI adapter builds ObjectPrediction only for output boxes, never pair-by-pair like `_apply_merge`.
-- SAHI PR #1524 changes NMM (not greedy NMM) semantics and is released in SAHI 0.14.2. FastPiPo's default is the 0.14.2 behavior since v0.18 (`recheck_match=False`); `recheck_match=True` is SAHI 0.14.1.
+- The installed SAHI decides the merge rule (`installed_semantics()`), so the drop-in's result changes when SAHI is upgraded across 0.14.2 or 0.16.0, as SAHI's own does.
 
 ## How equality is tested
 
@@ -266,7 +289,7 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 
 - **Near-threshold cases:** SAHI's own numpy (float32) and numba (float64) backends can decide a pair within a few float32 units of the threshold differently. The main golden datasets drop such pairs (`benchmarks/harness/references.py`, `drop_ambiguous`); boundary tests keep exact ties on purpose.
 - **Cover both SAHI regimes:** N < 2,000 (dense) and N ≥ 2,000 (sparse), since they use different code paths.
-- Special-rule test cases: the A/B/C example above (box lost in phase 2), multiple equal scores, exact duplicate boxes, threshold = 0 and 1.
+- Special-rule test cases: the A/B/C example above (box lost in phase 2 until 0.15.0), multiple equal scores, exact duplicate boxes, threshold = 0 and 1.
 
 ### Property tests and sanitizers
 
@@ -278,8 +301,9 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 
 - `fpp.*`, `merge_tiles`, `ImageMeta` / `BatchMeta`, `Normalize.per_image`, `Letterbox`, `Preprocessor` and `Tiles` apply these rules; the drop-ins in `fastpipo.sahi`, `fastpipo.supervision` and `fastpipo.ensemble_boxes` keep the reference library's handling.
 - Boxes and scores are integer, unsigned or float arrays, or lists of numbers. Complex, bool, string and object arrays raise `TypeError`.
+- An array in the other byte order (big-endian files) is used in its own precision: `>f8` is float64, not a dtype to convert to float32 (since v0.24).
 - An empty list or a `(0,)` array is N = 0 and gives the same result as an `(0, 4)` input.
-- Boolean options (`class_agnostic`, `recheck_match`, `allows_overflow`, `clip`, `square`, `center`, `scaleup`, `gray_to_3ch`, `per_channel`, `has_full_image`) accept `bool` and `np.bool_` only; `"no"`, `1` or `None` raise `TypeError`.
+- Boolean options (`class_agnostic`, `allows_overflow`, `clip`, `square`, `center`, `scaleup`, `gray_to_3ch`, `per_channel`, `has_full_image`) accept `bool` and `np.bool_` only; `"no"`, `1` or `None` raise `TypeError`.
 - NaN or inf in boxes or scores raises `ValueError`. The C++ core repeats the checks it depends on (finite scores where it sorts, threshold ranges, permutations, indices) and throws `std::invalid_argument`.
 
 ## Tile layout
@@ -307,7 +331,7 @@ Compare against SAHI (both numpy and numba backends), supervision, and torchvisi
 ### FastPiPo restrictions (inputs the references accept or mishandle)
 
 - `image_shape` must be exactly two positive integers. NumPy integers are accepted; `bool` and floats (even integer-valued) are not. A longer tuple raises so a CHW `image.shape` cannot be misread.
-- Tile sizes must be positive integers (SAHI treats 0 as "not given"). Overlap ratios must be finite and in `[0, 1)`; negative ratios raise (SAHI 0.14 produced gaps; SAHI 0.15.0 raises too).
+- Tile sizes must be positive integers (SAHI treats 0 as "not given"). Overlap ratios must be finite and in `[0, 1)`; negative ratios raise (SAHI 0.14 produced gaps; SAHI raises too since 0.15.0).
 - Automatic tile size on a very thin image (for example 1 × 2,097,153) gives SAHI a tile side of 0 and its loop never ends; `tile_grid` raises `ValueError` and asks for an explicit `tile_size`.
 - `tile_size=None` raises with `semantics="supervision"` (automatic resolution is SAHI only). `overlap_px` must be a non-negative integer.
 - `overlap_px` with `semantics="sahi"` and `overlap_ratio` with `semantics="supervision"` raise `ValueError` naming the correct parameter.
@@ -362,6 +386,7 @@ Probe `supervision_fusion`: a loop of plain float64 scalar operations reproduces
 
 - Cluster per label: each box is compared with the **first box** of every cluster, Python-style IoU (0.0 when `inter == 0`, else `inter / float(area_a + area_b - inter)`); the best IoU (first index on ties) wins if `iou > thr`.
 - Fused box (float32 row of 6): for each member `weight = score * iou(member, first)`, `box[2:] += weight * coords` (float32 accumulation, float64 product), `conf += weight`; `box[0], box[1]` are the first box's label and score; `box[2:] /= conf` (NEP 50 rule). dtype float32 for boxes, scores and labels. No rescale.
+- A box without area has IoU 0 with itself, so its weight is 0 and the division is 0 / 0. The reference never fuses one (`prefilter_boxes` skips it), and neither does the drop-in. The native `fpp.non_maximum_weighted` takes its input as given and, since v0.24, returns such a box unchanged with its score (before, a NaN box).
 
 ### ensemble-boxes experimental WBF
 
@@ -639,7 +664,7 @@ row order, dtypes and errors.
 - `threshold` is in `[0, 1]` in every native function. `fpp.sahi.*` and the `Fast*Postprocess` classes accept any finite
   value, as SAHI does. Decoder thresholds (`resize_masks`, `paste_masks`, `semantic_masks`) are finite real cuts, not limited
   to `[0, 1]`.
-- `merge_tiles(method=...)`: `recheck_match` is for `"nmm"`, `sigma` for `"soft_nms"`, `num_models` for `"wbf"`, and
+- `merge_tiles(method=...)`: `sigma` is for `"soft_nms"`, `num_models` for `"wbf"`, and
   `threshold` for every method except `"soft_nms"`; passing one to another method raises `TypeError`.
 - `tile_grid(tile_size, overlap_ratio, overlap_px)`: a pair needs `order="hw"` or `order="wh"`; scalars do not.
 
@@ -725,9 +750,9 @@ Since v0.18 the union follows supervision 0.33 (`a + (b - inter)`, exact); the p
 - Max-subtracted float32 NumPy softmax vs `torch.softmax`: at most 7 ulp over 92 classes and 6 over 81 classes. `S_SOFTMAX = 8` (rounded up to an even number).
 - Both are below the cap of 16 ulp.
 
-### Ultralytics YOLO and end-to-end decoding (`fpp.decode_yolo`, `fpp.decode_end2end`; reference `non_max_suppression` 8.4.222 and 8.4.231)
+### Ultralytics YOLO and end-to-end decoding (`fpp.decode_yolo`, `fpp.decode_end2end`; reference `non_max_suppression` 8.4.222 to 8.4.254)
 
-- `max_det` defaults to 1000 since v0.18 (Ultralytics 8.4.231 `PREDICT_MAX_DET` for `predict` and `export`; 8.4.222 and `train`/`val` use 300, pass `max_det=300`). The goldens pass the installed Ultralytics' default to both sides.
+- `max_det` defaults to 1000 since v0.18 (`PREDICT_MAX_DET` since Ultralytics 8.4.231, for `predict` and `export`; 8.4.222 and `train`/`val` use 300, pass `max_det=300`). The goldens pass the installed Ultralytics' default to both sides.
 
 - Input is `(B, 4 + nc + E, A)`, rows `cx, cy, w, h`, class scores, extra channels. `nc = C - 4` unless `num_classes` is given; the channels after `4 + nc` are `E` extra channels. float32 is the compute dtype; float16, float64 and integer input is converted to float32 first (the goldens feed the reference the same float32 values).
 - Candidate rule: the best class score `> score_threshold` (float32 compare, as torch compares a float32 tensor with a Python float). Best class is the first maximal class on ties; with `multi_label=True` (and `nc > 1`) every `(anchor, class)` with score `> score_threshold`, anchor-major then class ascending.
@@ -898,7 +923,7 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 
 ### Tile merge (`merge_tiles(semantics="ultralytics")`, `ultralytics.utils.ops.merge_tiles`)
 
-Read from 8.4.222 and checked on 8.4.231 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
+Read from 8.4.222 and checked on 8.4.231 and 8.4.254 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
 
 1. **Pass-through:** one window equal to `(0, 0, W, H)` returns the payload unchanged: no shift, no NMS, no `max_det`.
 2. **Shift:** boxes are converted to float32 (`.float()`); the window's `(x1, y1)` (float32) is added to `x, y` (xywhr) or to both corners (xyxy).

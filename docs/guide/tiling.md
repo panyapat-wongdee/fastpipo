@@ -37,8 +37,8 @@ Boxes already in full-image coordinates go to the functions directly:
 ```python
 fpp.nms(boxes, scores, class_ids, threshold=0.5, metric="iou")      # MergeResult; .keep are the kept rows
 fpp.greedy_nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")
-fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM, as in SAHI 0.14.2
-fpp.nmm(boxes, scores, class_ids, recheck_match=True)               # NMM as in SAHI 0.14.1
+fpp.nmm(boxes, scores, class_ids, threshold=0.5, metric="ios")       # transitive NMM
+fpp.nmm(boxes, scores, class_ids, semantics="sahi_0_15")            # the rule of SAHI 0.15.0 (default: 0.16.0)
 ```
 
 `fpp.sahi.nms`, `greedy_nmm` and `nmm` take SAHI's `(N, 6)` prediction arrays.

@@ -1,13 +1,13 @@
 # v0.24 Implementation Plan
 
 **Goal:** Support Python 3.15, test NumPy 2.6 before its release, drop Python 3.10, move the build tools, and stop
-the required-check names from changing with each NumPy cap, without changing any result.
+the required-check names from changing with each NumPy cap. Since 23 Dec 2026 also: follow the merge rule of SAHI 0.16.0.
 
 **Spec:** `specs/v0.24-platforms/design.md`
 
 ## Global Constraints
 
-- No change to any result, default or public signature (except the two drop-in fixes of Task 6, added 23 Dec 2026); every golden test passes unchanged and is never loosened.
+- No change to any result, default or public signature in Tasks 1 to 5 (Tasks 6 and 7, added 23 Dec 2026, change some); every golden test passes unchanged and is never loosened.
 - `docs/decisions.md` append-only; CHANGELOG 0.24.0 undated (`## 0.24.0 - unreleased`); `AGENTS.md` < 32,768 bytes.
 - No push, tag or release unless the developer asks. Commit identity: Panyapat Wongdee <panyapat_wongdee@hotmail.com>,
   no `Co-Authored-By` trailer.
@@ -81,6 +81,26 @@ the required-check names from changing with each NumPy cap, without changing any
 - [x] Checks on Python 3.12, NumPy 2.5.5: 6,676 passed, 175 skipped; wallclock 4 passed; golden and reference tests on
       SAHI 0.14.1 and supervision 0.32.3 4,266 passed, 173 skipped (torch, Ultralytics and transformers not installed);
       mypy, `gen_api --check`, the benchmark page checks and `mkdocs build --strict` passed.
+
+## Task 7: SAHI 0.16.0 and the second audit (findings 9 to 12) — done locally 23 Dec 2026
+
+- [x] `semantics="sahi"` is the 0.16.0 rule in the core, the native API and `fastpipo.sahi`; `"sahi_0_15"` and
+      `"sahi_0_14_1"` keep the older ones; the drop-ins follow the installed SAHI; `recheck_match` removed
+      (`tests/python/test_sahi_rules.py`, `tests/python/golden/test_sahi_rule_options.py`).
+- [x] Random scenes with tied scores, duplicates, large category ids and thresholds from 0 to 0.7: 0 of 41,268 (SAHI
+      0.16.0), 39,794 (0.15.0) and 29,378 (0.14.1) drop-in calls differ, and 0 of 74,127, 72,045 and 63,335
+      `merge_tiles` calls.
+- [x] NMW on boxes without area and big-endian input (`test_nmw_zero_area.py`, `test_byte_order.py`).
+- [x] Pins moved; `golden-legacy` also runs the SAHI goldens on 0.15.0.
+- [x] Checks. Python 3.12, NumPy 2.5.5: unit tests 2,447 passed, 8 skipped; golden and reference tests on the new pins
+      (torch, Ultralytics and transformers included) 5,147 passed, 10 skipped; wallclock 4 passed. SAHI goldens on 0.15.0
+      2,883 passed. SAHI 0.14.1 and supervision 0.32.3 4,822 passed, 173 skipped (no torch). Python 3.11, NumPy 1.26.4:
+      6,907 passed, 179 skipped. C++ tests passed, the merge tests also with ASan and UBSan. clang-format, clang-tidy,
+      mypy, `gen_api --check` and `mkdocs build --strict` passed; four notebooks printed their stored output.
+- [x] Speed, old and new build alternately on 100 to 20,000 synthetic boxes: no measurable change.
+
+## Release (developer)
+
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.
 - [ ] Developer, when releasing: repeat the TestPyPI rehearsal on the new commit; the one in Task 5 built `46442f8`.
       TestPyPI already has the 0.24.0 files and the workflow skips existing files, so the rerun checks the builds and

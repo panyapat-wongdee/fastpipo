@@ -4,11 +4,16 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## 0.24.0 - unreleased
 
-Python and NumPy versions (spec `specs/v0.24-platforms/`), and two fixes in the drop-ins: `fastpipo.supervision.with_nmm`
-on native Inference oriented boxes, and the category of merged rows in the SAHI classes. No other result changes.
+Python and NumPy versions, the merge rule of SAHI 0.16.0 and several fixes (spec `specs/v0.24-platforms/`). The default
+result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `semantics="sahi_0_15"` keeps the result of
+0.23.0.
 
 ### Added
 
+- `semantics="sahi_0_15"` (SAHI 0.14.2 to 0.15.0) and `"sahi_0_14_1"` (SAHI 0.14.1) in `greedy_nmm`, `nmm`, `nms`,
+  `merge_tiles`, `fastpipo.sahi.greedy_nmm` and `fastpipo.sahi.nmm`; `semantics=` in `FastGreedyNMMPostprocess`,
+  `FastNMMPostprocess` and `fastpipo.sahi.register()`; `fastpipo.sahi.installed_semantics()`, the rule of the installed
+  SAHI.
 - Python 3.15: the cp312 abi3 wheel is tested on it, and CI runs the full suite, golden tests included, on Python 3.15.
 - A weekly job runs the golden tests on the newest NumPy, release candidates included (NumPy 2.6.0rc1 passed
   locally), without numba and ensemble-boxes, which do not support NumPy 2.6 yet.
@@ -17,19 +22,39 @@ on native Inference oriented boxes, and the category of merged rows in the SAHI 
 
 - Python 3.10, which reached its end of life in October 2026: `requires-python` is now `>=3.11` and there are no cp310
   wheels. 0.23.0 stays installable on Python 3.10. NumPy 1.26 is still supported and tested (on Python 3.11).
+- `recheck_match` in `nmm`, `merge_tiles`, `fastpipo.sahi.nmm` and `FastNMMPostprocess`, `nmm_recheck_match` in
+  `fastpipo.sahi.register()` and `fastpipo.sahi.installed_nmm_recheck_match()`, without a deprecation period. Use
+  `semantics="sahi_0_15"` for `recheck_match=False` and `"sahi_0_14_1"` for `True`. C++: `MergeOptions::recheck_members`
+  is replaced by `Semantics::Sahi015` and `Semantics::Sahi0141`.
 
 ### Changed
 
+- **`semantics="sahi"`, the default for `(N, 4)` boxes, is now the rule of SAHI 0.16.0.** `greedy_nmm` (and `merge_tiles`,
+  whose default method it is) merges every box that matches the keeper; until SAHI 0.15.0 a box that no longer matched the
+  grown box was dropped, so merged boxes can now be larger. `nmm` lets boxes with equal scores claim each other. NMS does
+  not change.
+- Reference versions: the golden tests, the notebooks and the quick benchmark suite run on SAHI 0.16.0, supervision 0.34.2,
+  torch 2.16.0, Ultralytics 8.4.254 and transformers 5.27.1. Only SAHI changes results. `golden-legacy` also runs the SAHI
+  tests on SAHI 0.15.0.
+- Lint and documentation tools: clang-format and clang-tidy 23.1.8, mypy 2.5.0, mkdocs-material 9.8.3.
 - Build tools: scikit-build-core 1.2.1 (was 1.1.2) and cibuildwheel 4.4.0 (was 4.3.5).
 - The CI checks of the `test` job are named after the NumPy series (`numpy 2.x`, `numpy 1.26`) instead of the pip
   specifier, so a new NumPy cap does not rename a required check.
 - README and `benchmarks/README.md`: the `InferenceSlicer` gains were measured on supervision 0.33.1 and are too high for
   box NMS and NMM on 0.34, which made its own filters much faster. They will be measured again.
+- README: the SAHI gains were measured on SAHI 0.14.2 and are too high for greedy NMM on 0.16.0, whose own greedy NMM is
+  about 1.4× to 1.8× faster because it no longer re-checks members.
 - `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
   equal-area boxes, and NaN or inf confidences.
 
 ### Fixed
 
+- `fastpipo.sahi.FastGreedyNMMPostprocess` and `FastNMMPostprocess`, also through `register()`, on SAHI 0.16.0: they kept
+  the rule of SAHI 0.14.1 and returned other boxes than SAHI. They now follow SAHI 0.14.1, 0.14.2 to 0.15.0 and 0.16.0.
+- `non_maximum_weighted` returned a NaN box for a box without area (a point, a line or an inverted box). It now returns the
+  box as given. `fastpipo.ensemble_boxes.non_maximum_weighted` skips such boxes, as ensemble-boxes does, and is not
+  affected.
+- Big-endian float64 input was converted to float32. It now keeps its precision, as the same values in native order do.
 - `fastpipo.supervision.with_nmm` on native Inference oriented boxes (`data["native_obb"]`, supervision 0.33 and later):
   it merged the corners and averaged the confidence of each group. It now returns what supervision returns: the
   highest-confidence row unchanged, or supervision's `ValueError` when a group mixes native and ordinary rows, has no

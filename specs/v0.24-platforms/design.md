@@ -5,11 +5,15 @@
 0.23.0 was released on 22 Dec 2026. The review that followed found no open issue, pull request or alert, and every
 scheduled `upstream` run since 14 Dec 2026 passed. What had moved was the platform: Python 3.15 is out, Python 3.10 is
 past its end of life, and NumPy 2.6 is at its release candidate. The developer asked for the recommended work and for
-Python 3.10 to be dropped (developer, 22 Dec 2026). v0.24 changes no result of any function.
+Python 3.10 to be dropped (developer, 22 Dec 2026). v0.24 was planned to change no result of any function.
 
 **Change of scope (23 Dec 2026).** An audit of `46442f8` before the release found two wrong results in the drop-ins, so
-v0.24 also fixes those (findings 6 and 7) and corrects the speed claims against supervision (finding 8). The native API
-returns what 0.23.0 returned.
+v0.24 also fixes those (findings 6 and 7) and corrects the speed claims against supervision (finding 8).
+
+**Second change of scope (23 Dec 2026).** SAHI 0.16.0, published the day before, changes the merge rule, and a second audit
+found two small defects of the native API (findings 9 to 12). The developer asked for all of it in v0.24 and allowed
+breaking API changes, because nobody uses the library in production yet. The default result of the native merge functions
+changes with SAHI's.
 
 ## Findings and decisions
 
@@ -23,6 +27,10 @@ returns what 0.23.0 returned.
 | 6 | supervision 0.33 and later keep the best row of a group of native Inference oriented boxes (`data["native_obb"]`) unchanged, or raise; `fastpipo.supervision.with_nmm` ignored the flag and merged the corners | `with_nmm` hands detections with any native row to supervision. The rule is not reimplemented |
 | 7 | The SAHI merge classes took the id of a merged row from the float32 array and its name from the last prediction with that id; SAHI takes the `Category` of the higher-scored prediction (on a tie, the member's) | Take id and name from the prediction SAHI's rule picks, on the float64 scores: the last merged member at the group's highest score. Computed on whole arrays, so tied scores (quantized models) cost little |
 | 8 | supervision 0.34 made its own box NMS and NMM much faster; README and `AGENTS.md` state gains measured on 0.33.1 | Say that the figures hold for 0.33.1. The committed results stay as measured; new numbers need the GPU machine |
+| 9 | SAHI 0.16.0 merges every listed member in greedy NMM and NMM, lets NMM boxes with equal scores claim each other in sort order, and removes `_recheck_match`. The drop-ins read the missing attribute as SAHI 0.14.1: on random small scenes greedy NMM differed in up to 9% of the calls, NMM in 17% (58% with tied scores). NMS is unchanged | `semantics="sahi"` is the 0.16.0 rule and the default (policy in `CONTRIBUTING.md`); `"sahi_0_15"` and `"sahi_0_14_1"` are the older rules. `recheck_match` goes. The drop-ins follow the installed SAHI (`installed_semantics()`, read from SAHI's code) |
+| 10 | Newer supervision 0.34.2, torch 2.16.0, Ultralytics 8.4.254 and transformers 5.27.1; the goldens pass on them unchanged | Move the pins, and the lint and documentation tools |
+| 11 | `fpp.non_maximum_weighted` returns NaN for a box without area | Return the box as given; the drop-in already skips it like the reference |
+| 12 | The dtype policy took big-endian float64 for "another dtype" and rounded it to float32 | Convert the byte order first (`_checks.native_order`) |
 
 ### Required checks of `main`
 
@@ -38,6 +46,5 @@ That is 19 required checks (18 before, one more Linux leg).
 
 - Free-threaded wheels (`cp314t`, `cp315t`). cibuildwheel keeps skipping them: the extension would have to declare
   that it does not need the GIL, after a review of the thread pool and of every global, and no user has asked.
-- The model-runtime pins (torch 2.15.0, Ultralytics 8.4.231, transformers 5.27.0): the weekly `upstream` job checks the
-  newest releases and passed on 21 Dec 2026.
-- A benchmark rerun: no kernel changes. The gains over supervision 0.34 (finding 8) are to be measured after the release.
+- A benchmark rerun. The committed results compare with SAHI 0.14.2 and supervision 0.33.1 and stay labeled so; the gains
+  over supervision 0.34 (finding 8) and SAHI 0.16.0 are to be measured after the release.

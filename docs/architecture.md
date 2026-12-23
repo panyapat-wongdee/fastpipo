@@ -274,14 +274,14 @@ The result is a `MergeResult`: merged boxes, scores and class ids, the input ind
 | Metric in double, rounded to float (supervision) | `HbbGeometry::metric_sv` |
 | Phase 2 metric in double, NaN on a zero denominator (sahi) | `HbbGeometry::metric64` |
 | Match decision per method and semantics | the `matches` lambdas in `process_bucket` |
-| sahi phase 2: re-check against the grown box, drop on no match (skipped for NMM with `recheck_members = false`, SAHI PR #1524); float64 values from `Phase2Input` when given | `sahi_phase2` |
+| sahi phase 2: re-check against the grown box, drop on no match (only the older rules, `rechecks_members`; SAHI 0.16.0 merges every member); float64 values from `Phase2Input` when given | `sahi_phase2` |
 | Float64 phase 2 inputs (SAHI `ObjectPrediction` values) | `merge_tiles` in `_tiles.py`, `_FastPostprocess.__call__` in `sahi.py` |
 | supervision phase 2: union, area-weighted score, no re-check | `supervision_phase2` |
 | NMS output rows | `nms_phase2` and the ordering step at the end of `merge()` |
 | NMM dominance and claim order | `claims` lambda in `process_bucket`, `nmm_phase1` |
 | Threshold range check for supervision | `_check_options` in `_api.py` |
 | Clamp and filter before the shift (sahi); shift with NumPy promotion and no clamp (supervision) | `merge_tiles` in `_tiles.py` |
-| Following the installed SAHI's NMM rule | `installed_nmm_recheck_match` in `sahi.py` |
+| Following the installed SAHI's merge rule | `installed_semantics` in `sahi.py` |
 
 The exact rules, with the observed behavior of the references, are in
 `docs/semantics.md`.
@@ -310,7 +310,7 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 ## Tests
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
-- `tests/python/golden/`: bit-level comparison with SAHI 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.1 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
+- `tests/python/golden/`: bit-level comparison with SAHI 0.16.0, 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.2 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
   ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
   `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
 - `tests/python/property/`: grid against brute force, and hypothesis invariants.
@@ -331,12 +331,12 @@ fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
 ├── pyproject.toml              # scikit-build-core config (version 0.24.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
-├── requirements-test.txt       # pytest, hypothesis, sahi==0.15.0, supervision==0.34.1, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.16.0, supervision==0.34.2, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
 ├── mkdocs.yml                  # v0.19: the site, docs_dir docs/, hooks tools/mkdocs_hooks.py
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
 ├── requirements-cov.txt        # v0.22: pytest-cov and coverage for the line-coverage report of one `test` job (no gate)
-├── requirements-ml.txt         # CPU torch 2.15.0, torchvision, ultralytics, transformers for the golden tests that need a model runtime
+├── requirements-ml.txt         # CPU torch 2.16.0, torchvision, ultralytics, transformers for the golden tests that need a model runtime
 ├── requirements-legacy.txt     # v0.18: the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0) for the `golden-legacy` job
 ├── requirements-rtmlib.txt     # v0.15: the rtmlib 0.0.16 wheel with its sha256; only downloaded (FASTPIPO_RTMLIB_WHEEL), never installed
 ├── requirements-mmpose.txt     # v0.14: the mmpose 1.3.2 wheel with its sha256; only downloaded (FASTPIPO_MMPOSE_WHEEL), never installed

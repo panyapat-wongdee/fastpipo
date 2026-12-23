@@ -16,7 +16,7 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
                                  python/fastpipo/_resize.py, _normalize.py, _preprocess.py, _meta.py   preprocessing, ImageMeta
                                  python/fastpipo/_classify.py    classification post-processing
                                  python/fastpipo/_keypoints.py   oks_nms(), soft_oks_nms(), keypoint validation and carrying
-                                 python/fastpipo/_checks.py, _types.py   shared validators (TypeError / ValueError rule), Literal aliases
+                                 python/fastpipo/_checks.py, _types.py   shared validators (TypeError / ValueError rule), type aliases
  bindings (nanobind, no logic)   src/bindings/module.cpp         _core.*: argument checks, GIL released (the oriented fusion state is driven per box and holds it, see decisions.md)
  C++ core (no Python types)      src/core/merge.cpp              the shared driver for NMS, NMM and greedy NMM
                                  src/core/soft_nms.cpp, fusion*.cpp, oriented_fusion.cpp   soft-NMS and fusion
@@ -310,6 +310,7 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 ## Tests
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
+- `tests/python/typed_user_code.py`: calls from user code that must run (`test_typing.py`) and pass mypy (the `lint` job).
 - `tests/python/golden/`: bit-level comparison with SAHI 0.16.0, 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.2 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
   ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
   `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
@@ -400,7 +401,7 @@ fastpipo/
 │   ├── _obb.py                 # OBB corner merge, envelope and score of groups in NumPy (bit-exact with supervision)
 │   ├── _result.py              # MergeResult, SoftNmsResult, FusionResult, DetectionResult (v0.13), Groups (keeper first), with_keeper, permute_rows
 │   ├── _checks.py              # validators: check_real / check_threshold / check_int / check_option / check_bool (TypeError vs ValueError)
-│   ├── _types.py               # Literal aliases of the option strings (Metric, Semantics, Decay, Order, ...)
+│   ├── _types.py               # aliases: Real (Python and NumPy real numbers) and the option strings (Metric, Semantics, ...)
 │   ├── _threads.py             # v0.21: set_num_threads, get_num_threads, _default (FASTPIPO_NUM_THREADS, otherwise 1)
 │   ├── py.typed                # marks the package as typed; the wheel also ships _core.pyi (nanobind_add_stub)
 │   ├── _tiles.py               # merge_tiles for every method (soft_nms and wbf too; accepts Tiles)

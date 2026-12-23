@@ -44,6 +44,10 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   box NMS and NMM on 0.34, which made its own filters much faster. They will be measured again.
 - README: the SAHI gains were measured on SAHI 0.14.2 and are too high for greedy NMM on 0.16.0, whose own greedy NMM is
   about 1.4× to 1.8× faster because it no longer re-checks members.
+- `classify`, `semantic_masks`, `resize_masks`, `masks_from_prototypes`, `paste_masks` and `greedy_nmm(weight_boxes=)`
+  raise `TypeError` for complex, string, object and datetime arrays, as the other functions do; they converted them without
+  a word. Bool raises too, except in `resize_masks(masks)` and `paste_masks(masks)`, where a binary mask is a valid map.
+- `paste_masks` also takes the `BatchMeta` of one image, as its documentation said.
 - `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
   equal-area boxes, and NaN or inf confidences.
 
@@ -64,6 +68,27 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   and when predictions with one id had different names, the last one in the input was used. The id and the name now come
   from the prediction SAHI picks. Ids up to 2**24 with one name each are not affected, nor are `FastNMSPostprocess` and
   predictions with masks.
+- Thread pool, only with more than one thread (the default is 1): a call could wait forever, crash, or return before all
+  of its work was done, so a result could be incomplete. A worker that one parallel section did not need could take part
+  twice in the next one. Rare in single calls, but a stress test with 4 threads hung within seconds. Versions 0.21.0 to
+  0.23.0 are affected; set `FASTPIPO_NUM_THREADS=1` there.
+- `Preprocessor(workers=N)` hung forever in a forked child, for example a PyTorch `DataLoader` worker, when it had been
+  used before the fork.
+- `semantic_masks`, `resize_masks` and `masks_from_prototypes` on an image from which `ResizeCrop` cut off one pixel (a 400 x
+  402 image with `ResizeCrop(224, 224)`): they raised `ValueError` even with `outside=`, and `chain="direct"` returned masks
+  stretched over the whole image instead of raising.
+- Type annotations rejected values the functions take: `interpolation=` was typed `str` but is a cv2 flag (an `int`),
+  `pad_value=` had no tuples, `BatchMeta.to_original` and `to_input(image_index=)` no arrays, `decode_rtmo(ratio=)` no NumPy
+  array, and thresholds and other real numbers no NumPy scalars such as `np.float32`. `python -m mypy` now also checks
+  calls from user code.
+- `classify` on a Fortran-ordered or strided array could differ in the last bits of a softmax. The result no longer depends
+  on the memory layout.
+- Big-endian input: `merge_tile_maps(mode="blend")` raised `TypeError`, `mode="center"` returned a big-endian map, and
+  float32 `weight_boxes` made `xyxy` float64.
+- The error of `merge_tiles(semantics="ultralytics", masks=)` for masks at a lower resolution named a module that does not
+  exist.
+- `docs/guide/top-down-pose.md` warns about OpenCV 5.1.0, whose `warpAffine` can return wrong pixels when several threads
+  call it at once.
 
 ## 0.23.0 - 2026-12-22
 

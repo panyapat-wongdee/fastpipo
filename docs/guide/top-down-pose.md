@@ -33,6 +33,9 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
 - `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout that `fpp.oks_nms(visibility_threshold=)` takes.
 - Joints with no positive score are decoded inside their own box, so a result never depends on the other boxes of the
   call; transformers called with several boxes differs for those joints only ([semantics](../semantics.md)).
+- OpenCV 5.1.0 only: `cv2.warpAffine` can return a few wrong pixels when several Python threads call it at once, and
+  `top_down_crop` uses it. If you crop from several threads, call `cv2.setNumThreads(1)` once or use another OpenCV
+  release (4.13.0, 4.14.0 and 5.0.0 did not show it). Calls from one thread are not affected, nor is `Preprocessor`.
 - `decode_rtmo` returns no rows where rtmlib returns one zero row.
 - Not included: flip test-time augmentation, 3D SimCC (RTMPose3d, RTMW3D).
 - Speed is a by-product: SimCC and ViTPose decoding are 2.0× to 4.4× faster than the references from 8 boxes, RTMO

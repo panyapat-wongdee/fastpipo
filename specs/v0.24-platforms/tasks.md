@@ -99,6 +99,27 @@ the required-check names from changing with each NumPy cap. Since 23 Dec 2026 al
       mypy, `gen_api --check` and `mkdocs build --strict` passed; four notebooks printed their stored output.
 - [x] Speed, old and new build alternately on 100 to 20,000 synthetic boxes: no measurable change.
 
+## Task 8: fixes from the third audit — done locally 23 Dec 2026
+
+Every fix has a test that failed before it.
+
+- [x] Thread pool: a worker that a section left out could take part twice in the next one, so a call hung, crashed or
+      returned early (v0.21 to v0.23, more than one thread only). Found when the unit tests hung in `greedy_nmm`. The old
+      pool hung within seconds to tens of seconds in a stress test with 4 threads; the fixed one ran 12 million sections
+      with 4 and 8 threads, every item done exactly once (`tests/cpp/test_parallel.cpp`).
+- [x] `Preprocessor(workers=N)` in a child forked after its first use (`test_preprocess_cases.py`).
+- [x] `ResizeCrop` that cuts off one pixel, in the three mask decoders (`test_decode_outside.py`).
+- [x] Annotations that rejected valid values; mypy also checks `tests/python/typed_user_code.py`.
+- [x] `TypeError` for non-numeric logits, maps, prototypes and `weight_boxes` (`test_v09_validation.py`); `classify`
+      independent of the memory layout; big-endian `merge_tile_maps` and `weight_boxes`; `paste_masks` with a one-image
+      `BatchMeta`; the error text of `merge_tiles(masks=)`.
+- [x] The guide warns about `cv2.warpAffine` of OpenCV 5.1.0 called from several threads.
+- [x] Checks. Python 3.12, NumPy 2.5.5: unit tests 2,490 passed, 5 skipped; goldens on the new pins 5,133 passed, 10
+      skipped; wallclock 4 passed. SAHI goldens on 0.15.0 2,990 passed, 8 skipped. SAHI 0.14.1 and supervision 0.32.3
+      4,822 passed, 173 skipped (no torch). Python 3.11, NumPy 1.26.4: 6,936 passed, 176 skipped. C++ tests passed.
+      clang-format, clang-tidy (`parallel.cpp`), mypy, `gen_api --check` and `mkdocs build --strict` passed. ASan and
+      ThreadSanitizer were not run locally on the new pool; the `cpp-sanitizers` job runs them.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

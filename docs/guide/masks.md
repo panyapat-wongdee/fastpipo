@@ -28,7 +28,7 @@ masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Ma
   `"bilinear"` (default, torch), `"nearest"` (torch) or `"nearest_cv2"`.
 - `output="crop"` returns `fpp.CropMasks`, one crop per mask, instead of `(N, H, W)` bool; `resize_masks` then decodes
   only a window around each mask (32× to 49× faster on small masks).
-- A `ResizeCrop` meta needs `outside=`, the value for the part the crop cut off (`False` for masks, a class label for
+- A `ResizeCrop` meta that cut something off needs `outside=`, the value for the part the crop cut off (`False` for masks, a class label for
   maps): those pixels are unknown, so the fill is FastPiPo's own rule
   ([semantics](../semantics.md#outside-for-resizecrop-meta-v012)).
 

@@ -48,7 +48,8 @@ normalization; `pad_value="mean"` pads with a normalized 0.
   `gray_to_3ch=True`.
 - Output: `layout="nchw"` or `"nhwc"`; `dtype="float32"`, `"float16"`, `"uint8"` or `"int8"`; `pre(images, out=buf)`
   fills a preallocated array.
-- `workers=N` processes the images of a batch on N threads (default 1).
+- `workers=N` processes the images of a batch on N threads (default 1). A `Preprocessor` can be used before and after a
+  `fork()`, so also in the workers of a PyTorch `DataLoader`.
 - `pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration; `meta.to_dict()` the metadata.
 - Not included: color-to-gray conversion, GPU tensors, augmentation.
 

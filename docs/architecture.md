@@ -22,7 +22,7 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
                                  src/core/soft_nms.cpp, fusion*.cpp, oriented_fusion.cpp   soft-NMS and fusion
                                  src/core/masks.cpp, pack.cpp    mask kernels, the fused preprocessing kernel
                                  src/core/oks_nms.cpp, heatmaps.cpp   OKS NMS and soft OKS NMS, bicubic heatmap upsampling with argmax
-                                 src/core/checks.hpp             precondition checks every entry point runs (std::invalid_argument)
+                                 src/core/checks.hpp             precondition checks (std::invalid_argument): every entry point that takes an order, a rank or index lists checks them
                                  include/fastpipo/algorithms/    phase 1 per method
                                  include/fastpipo/geometry/      HBB and OBB metrics, polygon clipping
                                  include/fastpipo/spatial/       the grid, the envelope index
@@ -393,7 +393,7 @@ fastpipo/
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/bilinear_avx2.hpp  # v0.11: intrinsic AVX2 + FMA bilinear row kernel (what MSVC dispatches to; tested against the baseline loop on Linux)
 │   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
-│   ├── core/checks.hpp         # internal: O(n) precondition checks every entry point runs (finite scores, ranges, permutations)
+│   ├── core/checks.hpp         # internal: O(n) precondition checks of the entry points (finite scores, ranges, indices, permutations)
 │   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_*, sv_pairs_* / eb_pairs_* / soft_select_* / eb_nms_*, sv_wbf, eb_fuse, seed_neighbors, sv_obb_pairs_*, _eb_iou, EbOrientedFusion, pack_<u8|u16|f32>_<f32|f16|u8|i8>)
 ├── python/fastpipo/            # Python package (import fastpipo as fpp)
 │   ├── __init__.py             # public names; v0.22: the adapters sahi, supervision, ensemble_boxes load on first access (PEP 562)

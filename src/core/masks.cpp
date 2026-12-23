@@ -899,6 +899,7 @@ void append_tight(OwnedCrops& out, const Candidate& cand) {
 
 MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
                     Metric metric, double threshold) {
+    detail::require_permutation(rank, c.n, "rank");
     detail::require_not_nan(threshold, "threshold");
     MaskGroups g;
     g.indptr.push_back(0);

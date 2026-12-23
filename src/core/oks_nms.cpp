@@ -5,6 +5,7 @@
 #include <limits>
 #include <numeric>
 
+#include "checks.hpp"
 #include "fastpipo/detail/parallel.hpp"
 
 namespace fastpipo {
@@ -85,6 +86,7 @@ template <typename T>
 std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, const double* areas,
                                   std::size_t n, double threshold, const OksParams& p,
                                   std::vector<std::int64_t>* suppressed_by) {
+    detail::require_permutation(order, n, "order");
     if (suppressed_by) suppressed_by->assign(n, -1);
     std::vector<std::int64_t> keep;
     std::vector<std::int64_t> queue(order, order + n), next;
@@ -123,6 +125,7 @@ std::vector<std::int64_t> soft_oks_nms(const T* kpts, const std::int64_t* order,
                                        const OksParams& p, std::vector<double>* kept_scores,
                                        std::vector<std::int64_t>* rest,
                                        std::vector<double>* rest_scores) {
+    detail::require_permutation(order, n, "order");
     std::vector<std::int64_t> keep;
     std::vector<std::int64_t> queue(order, order + n);
     std::vector<double> sc(n);

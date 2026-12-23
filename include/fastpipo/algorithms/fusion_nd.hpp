@@ -37,11 +37,12 @@ struct EbFusionNd {
 
 // `boxes` (n * 2), `scores` (n, the reference's `score * weight`) and `weights` (n) are float64
 // rows. `order` lists every input index once: buckets (equal `class_ids`) contiguous in the order
-// they should come out, each bucket in visit order. `conf_max`: the fused score is the maximum
-// member score. `f32_division`: `float32_array /= float64_scalar` divides in float32 (NumPy < 2).
-// `search`: Auto uses the interval index for buckets of at least 64 segments when thr >= 0 and
-// every segment has positive length and every fused row stays finite and ordered; all settings give
-// identical results.
+// they should come out, each bucket in visit order; an `order` that is not a permutation throws
+// std::invalid_argument. Null `class_ids` mean one class. `conf_max`: the fused score is the
+// maximum member score. `f32_division`: `float32_array /= float64_scalar` divides in float32 (NumPy
+// < 2). `search`: Auto uses the interval index for buckets of at least 64 segments when thr >= 0
+// and every segment has positive length and every fused row stays finite and ordered; all settings
+// give identical results.
 //
 // `float32_labels`: a joined cluster stores its label in float32 as the references do, so a label
 // that float32 cannot hold no longer matches a new box (the reference behavior; the drop-in sets

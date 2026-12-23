@@ -7,8 +7,13 @@
 
 #include "../../src/core/checks.hpp"
 #include "fastpipo/algorithms/fusion.hpp"
+#include "fastpipo/algorithms/fusion_nd.hpp"
+#include "fastpipo/algorithms/oks_nms.hpp"
+#include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/geometry/hbb.hpp"
+#include "fastpipo/masks/crops.hpp"
+#include "fastpipo/masks/overlap.hpp"
 #include "fastpipo/merge.hpp"
 
 using namespace fastpipo;
@@ -138,4 +143,78 @@ TEST_CASE("sv_reselect rejects a non-finite score", "[checks]") {
     REQUIRE_THROWS_AS(
         sv_reselect<double>(infinite.data(), rank.data(), 2, i.data(), j.data(), factor.data(), 1),
         std::invalid_argument);
+}
+
+// The threshold 1 keeps every box in its own cluster, so a duplicate index cannot link a box to
+// itself.
+TEST_CASE("eb_fuse_1d and eb_fuse_3d reject an order that is not a permutation", "[checks]") {
+    const std::vector<double> segments = {0.1, 0.5, 0.2, 0.6};
+    const std::vector<double> cubes = {0.1, 0.1, 0.1, 0.5, 0.5, 0.5, 0.2, 0.2, 0.2, 0.6, 0.6, 0.6};
+    const std::vector<double> scores = {0.9, 0.8}, weights = {1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0}, good = {1, 0}, bad = {0, 0};
+    REQUIRE_NOTHROW(eb_fuse_1d(segments.data(), scores.data(), weights.data(), cls.data(),
+                               good.data(), 2, 1.0, false, false));
+    REQUIRE_THROWS_AS(eb_fuse_1d(segments.data(), scores.data(), weights.data(), cls.data(),
+                                 bad.data(), 2, 1.0, false, false),
+                      std::invalid_argument);
+    REQUIRE_NOTHROW(
+        eb_fuse_3d(cubes.data(), scores.data(), cls.data(), good.data(), 2, 1.0, false, false));
+    REQUIRE_THROWS_AS(
+        eb_fuse_3d(cubes.data(), scores.data(), cls.data(), bad.data(), 2, 1.0, false, false),
+        std::invalid_argument);
+}
+
+TEST_CASE("the keypoint and rtmlib NMS reject an order that is not a permutation", "[checks]") {
+    const std::vector<double> kpts = {1.0, 1.0, 50.0, 50.0}, areas = {4.0, 4.0},
+                              scores = {0.9, 0.8};
+    const std::vector<double> vars = {0.01};
+    const OksParams p{vars.data(), 1, 2, false, 0.0, false};
+    const std::vector<std::int64_t> good = {1, 0}, bad = {0, 0};
+    REQUIRE(oks_nms<double>(kpts.data(), good.data(), areas.data(), 2, 0.5, p, nullptr).size() ==
+            2);
+    REQUIRE_THROWS_AS(oks_nms<double>(kpts.data(), bad.data(), areas.data(), 2, 0.5, p, nullptr),
+                      std::invalid_argument);
+    REQUIRE(soft_oks_nms<double>(kpts.data(), good.data(), scores.data(), false, areas.data(), 2,
+                                 0.5, -1, p, nullptr)
+                .size() == 2);
+    REQUIRE_THROWS_AS(soft_oks_nms<double>(kpts.data(), bad.data(), scores.data(), false,
+                                           areas.data(), 2, 0.5, -1, p, nullptr),
+                      std::invalid_argument);
+    const std::vector<double> boxes = {0, 0, 4, 4, 20, 20, 24, 24};
+    REQUIRE(rtmlib_nms<double>(boxes.data(), good.data(), 2, 0.5).size() == 2);
+    REQUIRE_THROWS_AS(rtmlib_nms<double>(boxes.data(), bad.data(), 2, 0.5), std::invalid_argument);
+}
+
+TEST_CASE("mask_nmm rejects a rank that is not a permutation", "[checks]") {
+    const std::vector<std::uint8_t> dense = {1, 1, 0, 0, 0, 0, 1, 1};
+    const masks::OwnedCrops crops = masks::dense_to_crops(dense.data(), 2, 1, 4);
+    const std::vector<std::int64_t> good = {1, 0}, bad = {0, 0};
+    REQUIRE(
+        masks::mask_nmm(crops.view(1, 4), good.data(), nullptr, Metric::IoU, 0.5).indices.size() ==
+        2);
+    REQUIRE_THROWS_AS(masks::mask_nmm(crops.view(1, 4), bad.data(), nullptr, Metric::IoU, 0.5),
+                      std::invalid_argument);
+}
+
+TEST_CASE("eb_fuse_1d and eb_fuse_3d accept null class ids as one class", "[checks]") {
+    const std::vector<double> segments = {0.1, 0.5, 0.12, 0.5};
+    const std::vector<double> cubes = {0.1, 0.1, 0.1, 0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.5, 0.5, 0.52};
+    const std::vector<double> scores = {0.9, 0.8}, weights = {1.0, 1.0};
+    const std::vector<std::int64_t> cls = {0, 0}, order = {0, 1};
+    const auto a1 = eb_fuse_1d(segments.data(), scores.data(), weights.data(), nullptr,
+                               order.data(), 2, 0.5, false, false);
+    const auto b1 = eb_fuse_1d(segments.data(), scores.data(), weights.data(), cls.data(),
+                               order.data(), 2, 0.5, false, false);
+    REQUIRE(b1.indptr == std::vector<std::int64_t>{0, 2});
+    REQUIRE(a1.indptr == b1.indptr);
+    REQUIRE(a1.boxes == b1.boxes);
+    REQUIRE(a1.class_ids == b1.class_ids);
+    const auto a3 =
+        eb_fuse_3d(cubes.data(), scores.data(), nullptr, order.data(), 2, 0.5, false, false);
+    const auto b3 =
+        eb_fuse_3d(cubes.data(), scores.data(), cls.data(), order.data(), 2, 0.5, false, false);
+    REQUIRE(b3.indptr == std::vector<std::int64_t>{0, 2});
+    REQUIRE(a3.indptr == b3.indptr);
+    REQUIRE(a3.boxes == b3.boxes);
+    REQUIRE(a3.class_ids == b3.class_ids);
 }

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+#include "checks.hpp"
 #include "fastpipo/spatial/envelope_index.hpp"
 #include "parallel_buckets.hpp"
 
@@ -12,7 +13,6 @@ namespace {
 
 constexpr std::size_t kIndexMinBucket = 64;
 
-// np.max of a float64 list: NaN propagates.
 // v0.21: runs (class buckets) of a call run several at once from kParallelTotal items; the
 // clustering of one run stays serial.
 constexpr std::size_t kParallelTotal = 12000;
@@ -39,6 +39,7 @@ EbFusionNd join_parts(const std::vector<EbFusionNd>& parts) {
     return out;
 }
 
+// np.max of a float64 list: NaN propagates.
 inline double max_nan(double a, double b) {
     if (std::isnan(a) || std::isnan(b)) return std::numeric_limits<double>::quiet_NaN();
     return a > b ? a : b;
@@ -106,11 +107,16 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
                       const std::int64_t* class_ids, const std::int64_t* order, std::size_t n,
                       double thr, bool conf_max, bool f32_division, PairSearch search,
                       bool float32_labels) {
+    detail::require_permutation(order, n, "order");
+    // null class ids: one class, like eb_fuse
+    const auto class_of = [&](std::size_t k) -> std::int64_t {
+        return class_ids ? class_ids[order[k]] : 0;
+    };
     // `next` is indexed by input index, which a single run owns; everything else is per run.
     std::vector<std::int64_t> next(n, -1);
     std::vector<std::size_t> run_start{0}, sizes;
     for (std::size_t k = 1; k <= n; ++k)
-        if (k == n || class_ids[order[k]] != class_ids[order[k - 1]]) {
+        if (k == n || class_of(k) != class_of(k - 1)) {
             sizes.push_back(k - run_start.back());
             run_start.push_back(k);
         }
@@ -125,7 +131,7 @@ EbFusionNd eb_fuse_1d(const double* boxes, const double* scores, const double* w
             std::vector<std::int64_t> head, tail, count;
             std::vector<Acc<1>> accs;
             const std::size_t start = run_start[run], end = run_start[run + 1];
-            const std::int64_t cls = class_ids[order[start]];
+            const std::int64_t cls = class_of(start);
             const std::size_t m = end - start;
             const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 
@@ -336,11 +342,16 @@ inline void xy_envelope(const double* b, double* e) {
 EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int64_t* class_ids,
                       const std::int64_t* order, std::size_t n, double thr, bool conf_max,
                       bool f32_division, PairSearch search, bool float32_labels) {
+    detail::require_permutation(order, n, "order");
+    // null class ids: one class, like eb_fuse
+    const auto class_of = [&](std::size_t k) -> std::int64_t {
+        return class_ids ? class_ids[order[k]] : 0;
+    };
     // `next` is indexed by input index, which a single run owns; everything else is per run.
     std::vector<std::int64_t> next(n, -1);
     std::vector<std::size_t> run_start{0}, sizes;
     for (std::size_t k = 1; k <= n; ++k)
-        if (k == n || class_ids[order[k]] != class_ids[order[k - 1]]) {
+        if (k == n || class_of(k) != class_of(k - 1)) {
             sizes.push_back(k - run_start.back());
             run_start.push_back(k);
         }
@@ -355,7 +366,7 @@ EbFusionNd eb_fuse_3d(const double* boxes, const double* scores, const std::int6
             std::vector<std::int64_t> head, tail, count;
             std::vector<Acc<3>> accs;
             const std::size_t start = run_start[run], end = run_start[run + 1];
-            const std::int64_t cls = class_ids[order[start]];
+            const std::int64_t cls = class_of(start);
             const std::size_t m = end - start;
             const bool label_ok_after_join = !float32_labels || label_survives_float32(cls);
 

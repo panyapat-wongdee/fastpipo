@@ -96,4 +96,5 @@ source_pkgs = ["fastpipo"]
 # extension is typed as Any. The CI `lint` job builds the stub (target `_core_stub`), copies it next to the sources and
 # checks against it.
 ignore_missing_imports = true
-files = ["python/fastpipo"]
+files = ["python/fastpipo", "tests/python/typed_user_code.py"]
+mypy_path = "python"

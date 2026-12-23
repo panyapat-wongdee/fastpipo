@@ -249,7 +249,7 @@ class BatchMeta(Sequence):
         scl = np.array([m.scale for m in self._images], dtype=np.float64).reshape(-1, 2)
         return None, offs[idx, 0], offs[idx, 1], scl[idx, 0], scl[idx, 1]
 
-    def to_original(self, boxes: npt.ArrayLike, *, image_index: int | None = None, clip: bool = False) -> np.ndarray:
+    def to_original(self, boxes: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None, clip: bool = False) -> np.ndarray:
         clip = check_bool(clip, "clip")
         a = _prepare(boxes)
         if clip and a.ndim == 3:
@@ -270,7 +270,7 @@ class BatchMeta(Sequence):
         out[:, [1, 3]] = np.clip(out[:, [1, 3]], 0, hh)
         return out
 
-    def to_input(self, boxes: npt.ArrayLike, *, image_index: int | None = None) -> np.ndarray:
+    def to_input(self, boxes: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None) -> np.ndarray:
         a = _prepare(boxes)
         _, ox, oy, sx, sy = self._gather(a, image_index)
         return _map(a, ox, oy, sx, sy, to_original=False)

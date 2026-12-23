@@ -267,7 +267,7 @@ def _ultralytics_tiles(height, width, tile_size, overlap_ratio, overlap_px, orde
 
 
 def tile_grid(
-    image_shape: Sequence[int], tile_size: int | Sequence[int] | None = None, *, overlap_ratio: float | Sequence[float] | None = None, overlap_px: int | Sequence[int] | None = None, order: _types.Order | None = None, semantics: _types.TileSemantics = "sahi"
+    image_shape: Sequence[int], tile_size: int | Sequence[int] | None = None, *, overlap_ratio: _types.Real | Sequence[_types.Real] | None = None, overlap_px: int | Sequence[int] | None = None, order: _types.Order | None = None, semantics: _types.TileSemantics = "sahi"
 ) -> Tiles:
     """Tile layout of an image as SAHI or supervision would cut it.
 

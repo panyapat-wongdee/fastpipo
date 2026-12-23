@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from . import _types
 from ._checks import check_bool, check_option
 
 # name -> (divisor, mean (R, G, B), std (R, G, B)). Values only: presets never bind the channel order.
@@ -90,7 +91,7 @@ class Normalize:
     quantization (the Preprocessor raises ``ValueError`` otherwise).
     """
 
-    def __init__(self, divisor: float = 1.0, mean: Any = 0.0, std: Any = 1.0, *, arithmetic: str = "float32"):
+    def __init__(self, divisor: _types.Real = 1.0, mean: Any = 0.0, std: Any = 1.0, *, arithmetic: str = "float32"):
         self._arithmetic: str = check_option(arithmetic, "arithmetic", _ARITHMETIC)
         d = _clean("divisor", divisor, positive=True)
         if isinstance(d, tuple):
@@ -120,7 +121,7 @@ class Normalize:
         return cls(divisor, tuple(mean[c] for c in colors), tuple(std[c] for c in colors))
 
     @classmethod
-    def per_image(cls, *, per_channel: bool = True, eps: float = 1e-6) -> "Normalize":
+    def per_image(cls, *, per_channel: bool = True, eps: _types.Real = 1e-6) -> "Normalize":
         e = _clean("eps", eps, positive=True)
         if isinstance(e, tuple):
             raise ValueError("eps must be a single number")
@@ -131,7 +132,7 @@ class Normalize:
         return n
 
     @classmethod
-    def transformers(cls, image_mean: Any, image_std: Any, rescale_factor: float = 1 / 255) -> "Normalize":
+    def transformers(cls, image_mean: Any, image_std: Any, rescale_factor: _types.Real = 1 / 255) -> "Normalize":
         """The constants transformers' image processors use: rescale and normalize fused into one float32 step.
 
         ``mean' = float32(float32(mean) * float32(1 / rescale_factor))`` and likewise for the std, applied to raw
@@ -265,7 +266,7 @@ def json_key(d: dict) -> str:
 class Quantize:
     """Affine quantization of the normalized value: ``q = clip(round_half_even(y / scale) + zero_point)``."""
 
-    def __init__(self, scale: float, zero_point: int):
+    def __init__(self, scale: _types.Real, zero_point: int):
         if not _is_real(scale) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"scale must be a finite number greater than 0, got {scale!r}")
         _as_float32("scale", float(scale), positive=True)

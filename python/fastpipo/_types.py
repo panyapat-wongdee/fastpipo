@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal, Union
 
+import numpy as np
+
+Real = Union[float, np.floating[Any], np.integer[Any]]  # what `_checks.check_real` accepts
 Metric = Literal["iou", "ios"]
 TileMetric = Literal["iou", "ios", "oks"]
 SahiSemantics = Literal["sahi", "sahi_0_15", "sahi_0_14_1"]

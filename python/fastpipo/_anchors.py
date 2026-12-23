@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from . import _types
 from ._checks import check_bool, check_int, check_real
 
 
@@ -98,8 +99,8 @@ def ssd_default_boxes(
     feature_sizes: Sequence[Sequence[int]],
     aspect_ratios: Sequence[Sequence[float]],
     *,
-    min_ratio: float = 0.15,
-    max_ratio: float = 0.9,
+    min_ratio: _types.Real = 0.15,
+    max_ratio: _types.Real = 0.9,
     scales: Sequence[float] | None = None,
     steps: Sequence[int] | None = None,
     clip: bool = True,

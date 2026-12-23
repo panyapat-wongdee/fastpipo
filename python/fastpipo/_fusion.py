@@ -86,7 +86,7 @@ def weighted_boxes_fusion(
     scores: npt.ArrayLike,
     class_ids: npt.ArrayLike | None = None,
     *,
-    threshold: float = 0.5,
+    threshold: _types.Real = 0.5,
     metric: _types.Metric | None = None,
     semantics: _types.FusionSemantics | None = None,
     num_models: int | None = None,
@@ -436,7 +436,7 @@ def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overfl
 
 
 def non_maximum_weighted(
-    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *, threshold: float = 0.55, model_ids: npt.ArrayLike | None = None, model_weights: npt.ArrayLike | None = None
+    boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *, threshold: _types.Real = 0.55, model_ids: npt.ArrayLike | None = None, model_weights: npt.ArrayLike | None = None
 ) -> FusionResult:
     """Non-maximum weighted fusion (ensemble-boxes 1.0.11 rule) of ``(N, 4)`` boxes.
 

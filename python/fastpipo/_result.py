@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from . import _types
 from ._masks import CropMasks
 
 
@@ -216,7 +217,7 @@ class ClassifyResult:
         object.__setattr__(r, "_order", order)
         return r
 
-    def above(self, threshold: float) -> MultiLabel:
+    def above(self, threshold: _types.Real) -> MultiLabel:
         """Every class with `prob >= threshold`, per row, ranked by score."""
         t = float(threshold)
         if not np.isfinite(t):

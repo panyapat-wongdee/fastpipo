@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import tv_batched_nms
 from ._checks import check_int, check_threshold
@@ -224,8 +225,8 @@ def decode_retinanet(
     level_sizes: Sequence[int],
     image_sizes: Sequence[Sequence[int]],
     *,
-    score_threshold: float = 0.05,
-    iou_threshold: float = 0.5,
+    score_threshold: _types.Real = 0.05,
+    iou_threshold: _types.Real = 0.5,
     max_det: int = 300,
     topk_candidates: int = 1000,
     original_sizes: Sequence[Sequence[int]] | None = None,
@@ -272,8 +273,8 @@ def decode_fcos(
     level_sizes: Sequence[int],
     image_sizes: Sequence[Sequence[int]],
     *,
-    score_threshold: float = 0.2,
-    iou_threshold: float = 0.6,
+    score_threshold: _types.Real = 0.2,
+    iou_threshold: _types.Real = 0.6,
     max_det: int = 100,
     topk_candidates: int = 1000,
     original_sizes: Sequence[Sequence[int]] | None = None,
@@ -311,8 +312,8 @@ def decode_ssd(
     default_boxes: Any,
     image_sizes: Sequence[Sequence[int]],
     *,
-    score_threshold: float = 0.01,
-    iou_threshold: float = 0.45,
+    score_threshold: _types.Real = 0.01,
+    iou_threshold: _types.Real = 0.45,
     max_det: int = 200,
     topk_candidates: int = 400,
     original_sizes: Sequence[Sequence[int]] | None = None,
@@ -487,8 +488,8 @@ def decode_faster_rcnn(
     proposals: Sequence[npt.ArrayLike],
     image_sizes: Sequence[Sequence[int]],
     *,
-    score_threshold: float = 0.05,
-    iou_threshold: float = 0.5,
+    score_threshold: _types.Real = 0.05,
+    iou_threshold: _types.Real = 0.5,
     max_det: int = 100,
     original_sizes: Sequence[Sequence[int]] | None = None,
     meta: ImageMeta | BatchMeta | None = None,

@@ -24,3 +24,21 @@ def test_classify_logits():
     native, swapped = (fpp.classify(logits.astype(t), activation="none", top_k=3) for t in ("<f8", ">f8"))
     assert swapped.scores.dtype == native.scores.dtype
     assert np.array_equal(swapped.indices, native.indices) and np.array_equal(swapped.scores, native.scores)
+
+
+@pytest.mark.parametrize("mode", ["blend", "center"])
+def test_merge_tile_maps(mode):
+    maps = [np.arange(16, dtype="<f4").reshape(4, 4) + k for k in range(2)]
+    windows = np.array([[0, 0, 4, 4], [2, 0, 6, 4]])
+    native = fpp.merge_tile_maps(maps, windows, mode=mode, image_shape=(4, 6))
+    swapped = fpp.merge_tile_maps([m.astype(">f4") for m in maps], windows, mode=mode, image_shape=(4, 6))
+    assert swapped.dtype == native.dtype and np.array_equal(swapped, native)
+
+
+def test_weight_boxes_of_oriented_boxes():
+    corners = np.array([[[0, 0], [10, 0], [10, 5], [0, 5]], [[1, 0], [11, 0], [11, 5], [1, 5]]], np.float32)
+    weights = np.array([[0, 0, 10, 5], [1, 0, 11, 5]], "<f4")
+    scores = np.array([0.9, 0.8], np.float32)
+    native, swapped = (fpp.greedy_nmm(corners, scores, threshold=0.5, weight_boxes=w) for w in (weights, weights.astype(">f4")))
+    assert swapped.xyxy.dtype == native.xyxy.dtype == np.float32
+    assert np.array_equal(swapped.xyxy, native.xyxy) and np.array_equal(swapped.scores, native.scores)

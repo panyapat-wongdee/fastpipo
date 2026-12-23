@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._checks import check_bool, check_int, check_real, check_real_type, check_threshold
 from ._meta import BatchMeta, ImageMeta
@@ -219,8 +220,8 @@ def _fast_nms(
 def decode_yolo(
     prediction: npt.ArrayLike,
     *,
-    score_threshold: float = 0.25,
-    iou_threshold: float = 0.5,
+    score_threshold: _types.Real = 0.25,
+    iou_threshold: _types.Real = 0.5,
     classes: npt.ArrayLike | None = None,
     class_agnostic: bool = False,
     multi_label: bool = False,
@@ -358,7 +359,7 @@ def decode_yolo(
 def decode_end2end(
     prediction: npt.ArrayLike,
     *,
-    score_threshold: float = 0.25,
+    score_threshold: _types.Real = 0.25,
     classes: npt.ArrayLike | None = None,
     max_det: int = 1000,
     meta: ImageMeta | BatchMeta | None = None,
@@ -439,7 +440,7 @@ def decode_detr(
     logits: npt.ArrayLike,
     boxes: npt.ArrayLike,
     *,
-    score_threshold: float = 0.5,
+    score_threshold: _types.Real = 0.5,
     target_sizes: npt.ArrayLike | None = None,
     meta: ImageMeta | BatchMeta | None = None,
 ) -> list[DetectionResult]:
@@ -482,7 +483,7 @@ def decode_detr_topk(
     logits: npt.ArrayLike,
     boxes: npt.ArrayLike,
     *,
-    score_threshold: float = 0.5,
+    score_threshold: _types.Real = 0.5,
     top_k: int | None = None,
     target_sizes: npt.ArrayLike | None = None,
     meta: ImageMeta | BatchMeta | None = None,
@@ -542,9 +543,9 @@ def decode_rtmo(
     det_outputs: npt.ArrayLike,
     pose_outputs: npt.ArrayLike,
     *,
-    threshold: float = 0.45,
-    score_threshold: float = 0.7,
-    ratio: float | Sequence[float] | None = None,
+    threshold: _types.Real = 0.45,
+    score_threshold: _types.Real = 0.7,
+    ratio: npt.ArrayLike | None = None,
     meta: ImageMeta | BatchMeta | None = None,
 ) -> list[DetectionResult]:
     """Decode the outputs of an RTMO model (rtmlib 0.0.16 ``RTMO.postprocess``), one ``DetectionResult`` per image.

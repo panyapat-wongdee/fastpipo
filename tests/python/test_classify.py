@@ -80,3 +80,16 @@ def test_int_logits_are_converted(caplog):
         r = fpp.classify(np.array([[1, 2]], np.int64), activation="none")
     assert r.probs.dtype == np.float32
     assert any("logits" in m for m in caplog.messages)
+
+
+@pytest.mark.parametrize("activation", ["softmax", "sigmoid", "none"])
+def test_memory_layout_does_not_change_the_bits(activation):
+    x = np.random.default_rng(0).normal(size=(50, 1000)).astype(np.float32)
+    want = fpp.classify(x, activation=activation).probs
+    for same_values in (np.asfortranarray(x), x[:, ::-1].copy()[:, ::-1]):
+        assert np.array_equal(fpp.classify(same_values, activation=activation).probs, want)
+
+
+def test_a_scalar_is_not_a_row_of_classes():
+    with pytest.raises(ValueError, match="logits must have shape"):
+        fpp.classify(np.float32(1.0), activation="none")

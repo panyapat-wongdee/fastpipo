@@ -127,3 +127,9 @@ def test_render_refuses_a_macos_home_path(gen, monkeypatch):
     monkeypatch.setattr(gen, "render_name", lambda q: real(q) + ["see /Users/someone/x"])
     with pytest.raises(ValueError, match="unstable"):
         gen.render()
+
+
+def test_real_numbers_are_shown_as_float(pages):
+    """`_types.Real` also admits NumPy scalars for type checkers; the reader needs `float`."""
+    assert "_types.Real" not in "".join(pages.values())
+    assert "threshold: float = 0.5" in pages["merge.md"]

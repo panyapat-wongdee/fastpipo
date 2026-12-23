@@ -251,7 +251,7 @@ _METHOD_ONLY = {"sigma": "soft_nms", "num_models": "wbf"}
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["nms"] | None = None, image_shape: tuple[int, int] | None = None,
-    threshold: float | None = None, metric: Literal["iou"] | None = None, class_agnostic: bool = False,
+    threshold: _types.Real | None = None, metric: Literal["iou"] | None = None, class_agnostic: bool = False,
     semantics: Literal["ultralytics"], sigma: None = None, num_models: None = None,
     masks: Sequence | None = None, keypoints: ArrayLike | None = None, sigmas: None = None,
     visibility_threshold: None = None, max_det: int | None = None,
@@ -262,10 +262,10 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["greedy_nmm", "nmm", "nms"] | None = None,
-    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: _types.TileMetric | None = None,
+    image_shape: tuple[int, int] | None = None, threshold: _types.Real | None = None, metric: _types.TileMetric | None = None,
     class_agnostic: bool = False, semantics: _types.Semantics | None = None,
     sigma: None = None, num_models: None = None, masks: Sequence | None = None,
-    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: _types.Real | None = None, max_det: None = None,
 ) -> MergeResult: ...
 
 
@@ -274,9 +274,9 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["soft_nms"], image_shape: tuple[int, int] | None = None,
     threshold: None = None, metric: _types.TileMetric | None = None, class_agnostic: bool = False,
-    semantics: _types.SoftSemantics | None = None, sigma: float | None = None,
+    semantics: _types.SoftSemantics | None = None, sigma: _types.Real | None = None,
     num_models: None = None, masks: Sequence | None = None,
-    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: _types.Real | None = None, max_det: None = None,
 ) -> SoftNmsResult: ...
 
 
@@ -284,10 +284,10 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["wbf"], image_shape: tuple[int, int] | None = None,
-    threshold: float | None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
+    threshold: _types.Real | None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
     semantics: _types.FusionSemantics | None = None, sigma: None = None,
     num_models: int | None = None, masks: Sequence | None = None,
-    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: _types.Real | None = None, max_det: None = None,
 ) -> FusionResult: ...
 
 
@@ -295,21 +295,21 @@ def merge_tiles(
 def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: str, image_shape: tuple[int, int] | None = None,
-    threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
-    semantics: str | None = None, sigma: float | None = None,
+    threshold: _types.Real | None = None, metric: str | None = None, class_agnostic: bool = False,
+    semantics: str | None = None, sigma: _types.Real | None = None,
     num_models: int | None = None, masks: Sequence | None = None,
-    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
+    keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: _types.Real | None = None, max_det: None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult: ...
 
 
 def merge_tiles(
     boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *,
     tile_counts: npt.ArrayLike, tiles: Tiles | npt.ArrayLike, method: str | None = None,
-    image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
+    image_shape: tuple[int, int] | None = None, threshold: _types.Real | None = None, metric: str | None = None,
     class_agnostic: bool = False, semantics: str | None = None,
-    sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
+    sigma: _types.Real | None = None, num_models: int | None = None, masks: Sequence | None = None,
     keypoints: npt.ArrayLike | None = None, sigmas: npt.ArrayLike | None = None,
-    visibility_threshold: float | None = None, max_det: int | None = None,
+    visibility_threshold: _types.Real | None = None, max_det: int | None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult:
     """Shift per-tile detections to full-image coordinates and merge them.
 

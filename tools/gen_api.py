@@ -122,6 +122,7 @@ def _annotation(ann) -> str:
     if ann is inspect.Parameter.empty:
         return ""
     text = ann if isinstance(ann, str) else inspect.formatannotation(ann)
+    text = text.replace("_types.Real", "float")  # also admits NumPy scalars, which only a type checker needs to know
     return text[1:-1] if len(text) > 1 and text[0] == text[-1] and text[0] in "'\"" else text
 
 

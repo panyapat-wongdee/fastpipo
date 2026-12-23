@@ -2,6 +2,7 @@
 
 import inspect
 import pathlib
+import runpy
 import types
 import typing
 
@@ -93,3 +94,8 @@ def test_package_passes_mypy():
         pytest.skip("not a source tree (installed wheel)")
     out, err, status = api.run(["--config-file", str(root / "pyproject.toml"), str(root / "python" / "fastpipo")])
     assert status == 0, out + err
+
+
+def test_documented_calls_run():
+    """`python -m mypy` checks the same file (`files` in pyproject.toml), so the annotations accept these calls."""
+    runpy.run_path(str(pathlib.Path(__file__).with_name("typed_user_code.py")))

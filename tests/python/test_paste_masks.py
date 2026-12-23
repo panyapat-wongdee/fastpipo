@@ -117,3 +117,13 @@ def test_validation():
         fpp.paste_masks(m, b, (20, 20), threshold=float("nan"))
     with pytest.raises(ValueError):
         fpp.paste_masks(m, np.array([[0, 0, 1e12, 5]] * 2, np.float32), (20, 20), threshold=0.5)
+
+
+def test_image_shape_from_the_meta_of_one_image():
+    meta = fpp.ImageMeta((30, 40), (30, 40), (1.0, 1.0), (0, 0), (0, 0, 0, 0), (0, 0), (30, 40))
+    masks, boxes = np.ones((1, 4, 4), np.float32), np.array([[2, 3, 12, 13]], np.float32)
+    want = fpp.paste_masks(masks, boxes, (30, 40), threshold=0.5)
+    for shape in (meta, fpp.BatchMeta([meta])):
+        assert np.array_equal(fpp.paste_masks(masks, boxes, shape, threshold=0.5), want)
+    with pytest.raises(ValueError, match="batch of 2"):
+        fpp.paste_masks(masks, boxes, fpp.BatchMeta([meta, meta]), threshold=0.5)

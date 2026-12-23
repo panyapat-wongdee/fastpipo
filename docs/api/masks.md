@@ -80,7 +80,7 @@ an int32 label map, `C == 1` needs `threshold` and gives `value > threshold`. `m
 of every resize in the chain: `"bilinear"` (torch, default), `"nearest"` (torch `interpolate(mode="nearest")`)
 or `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`).
 
-`outside` is for a `ResizeCrop` meta (`meta.crop != (0, 0)`): the value of every pixel of the original image
+`outside` is for a `ResizeCrop` meta that cut something off: the value of every pixel of the original image
 that the crop cut off (a `bool` for one channel, an int32 label for `C >= 2`). `None` raises for such a meta.
 The visible part is the crop window mapped through the meta (see `docs/semantics.md`); a meta without a crop
 ignores `outside`. `chain="direct"` has no crop rule and raises.
@@ -144,7 +144,7 @@ image; for the others, call once per image.
 paste_masks(
     masks: npt.ArrayLike,
     boxes: npt.ArrayLike,
-    image_shape: Sequence[int] | npt.NDArray | ImageMeta,
+    image_shape: Sequence[int] | npt.NDArray | ImageMeta | BatchMeta,
     *,
     threshold: float,
     output: _types.MaskOutput = 'dense',
@@ -154,8 +154,8 @@ paste_masks(
 Mask R-CNN masks pasted into the image (torchvision `paste_masks_in_image`, padding 1).
 
 `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image. `image_shape` is
-`(height, width)` as a length-2 sequence or 1-D array of positive integers, or the `ImageMeta` of the image
-(its `orig_shape` is used).
+`(height, width)` as a length-2 sequence or 1-D array of positive integers, or the meta of the image (its
+`orig_shape` is used).
 
 Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
 image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per

@@ -11,7 +11,8 @@ import numpy.typing as npt
 
 from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_bool, check_int, check_option, check_real, native_order
+from ._api import _as_numeric
+from ._checks import check_bool, check_int, check_option, check_real
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 
@@ -39,10 +40,18 @@ def _check_mode(mode: str) -> int:
     return _MODES[check_option(mode, "mode", tuple(_MODES))]
 
 
+def _cropped(meta: ImageMeta) -> bool:
+    """Whether the model input shows only a part of the resized image (`ResizeCrop`).
+
+    The offset alone does not tell: a crop that cuts off one pixel has the offset `round(0.5) == 0`.
+    """
+    return tuple(meta.crop) != (0, 0) or any(r > o for r, o in zip(meta.resized_shape, meta.output_shape))
+
+
 def _image_meta(meta, outside=None, chain: str = "two_step") -> ImageMeta:
     """One `ImageMeta`, from an `ImageMeta` or a one-image `BatchMeta`.
 
-    A `ResizeCrop` meta (`crop != (0, 0)`) is accepted only with `outside=`, which fills the part of the
+    A `ResizeCrop` meta that cut something off is accepted only with `outside=`, which fills the part of the
     image the crop cut off.
     """
     if isinstance(meta, BatchMeta):
@@ -51,11 +60,11 @@ def _image_meta(meta, outside=None, chain: str = "two_step") -> ImageMeta:
         meta = meta[0]
     if not isinstance(meta, ImageMeta):
         raise TypeError(f"meta must be an ImageMeta or BatchMeta, got {type(meta).__name__}")
-    if tuple(meta.crop) != (0, 0) and chain == "direct":
+    if _cropped(meta) and chain == "direct":
         raise ValueError(_DIRECT_CROP)
-    if tuple(meta.crop) != (0, 0) and outside is None:
+    if _cropped(meta) and outside is None:
         raise ValueError(
-            "mask decoding of a ResizeCrop meta (meta.crop is not (0, 0)) needs outside=: the pixels the crop "
+            "mask decoding of a ResizeCrop meta needs outside=: the pixels the crop "
             "cut off are unknown, so pass outside=True or outside=False (a label for multi-class "
             "semantic_masks) to fill the part of the image that is not visible"
         )
@@ -70,7 +79,7 @@ def _valid_region(meta: ImageMeta) -> tuple[int, int, int, int]:
     """
     top, left = int(meta.pad[1]), int(meta.pad[0])
     oh, ow = (int(v) for v in meta.output_shape)
-    if tuple(meta.crop) != (0, 0):
+    if _cropped(meta):
         h, w = oh - top - int(meta.pad[3]), ow - left - int(meta.pad[2])
         rh, rw = (int(v) for v in meta.resized_shape)
         cx, cy = (int(v) for v in meta.crop)
@@ -95,8 +104,11 @@ def _visible_rect(meta: ImageMeta) -> tuple[int, int, int, int]:
     return y0, x0, y1 - y0, x1 - x0
 
 
-def _float_maps(a, name: str) -> np.ndarray:
+def _float_maps(a, name: str, *, binary: bool = False) -> np.ndarray:
+    """`a` as finite C-contiguous float32. Non-numeric arrays raise ``TypeError``; `binary` also takes bool masks."""
     x = np.asarray(a)
+    if not (binary and x.dtype == np.bool_):
+        x = _as_numeric(x, name)
     if x.dtype != np.float32:
         _log.debug("%s: converting dtype %s to float32", name, x.dtype)
         x = x.astype(np.float32)
@@ -128,7 +140,7 @@ def _geometry(meta: ImageMeta, chain: str, map_hw: tuple[int, int]) -> tuple[_Wi
     out_h, out_w = (int(v) for v in meta.orig_shape)
     if out_h < 1 or out_w < 1:
         raise ValueError("meta.orig_shape must be positive")
-    cropped = tuple(meta.crop) != (0, 0)
+    cropped = _cropped(meta)
     if chain == "direct":
         if cropped:
             raise ValueError(_DIRECT_CROP)
@@ -178,7 +190,7 @@ def _semantic_one(maps: np.ndarray, meta, threshold, chain: str, mode: int, outs
     return _core.decode_argmax(maps, *g, mode, *place, label or 0)
 
 
-def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float | None = None, chain: _types.Chain = "two_step", mode: _types.ResizeMode = "bilinear", outside: bool | int | None = None) -> np.ndarray | list[np.ndarray]:
+def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: _types.Real | None = None, chain: _types.Chain = "two_step", mode: _types.ResizeMode = "bilinear", outside: bool | int | None = None) -> np.ndarray | list[np.ndarray]:
     """Class labels (or a boolean mask for one channel) in the original image.
 
     `logits` is `(C, h, w)` for one image or `(B, C, h, w)` with one meta per image. `C >= 2` gives
@@ -186,7 +198,7 @@ def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, thresh
     of every resize in the chain: `"bilinear"` (torch, default), `"nearest"` (torch `interpolate(mode="nearest")`)
     or `"nearest_cv2"` (`cv2.resize` with `INTER_NEAREST`).
 
-    `outside` is for a `ResizeCrop` meta (`meta.crop != (0, 0)`): the value of every pixel of the original image
+    `outside` is for a `ResizeCrop` meta that cut something off: the value of every pixel of the original image
     that the crop cut off (a `bool` for one channel, an int32 label for `C >= 2`). `None` raises for such a meta.
     The visible part is the crop window mapped through the meta (see `docs/semantics.md`); a meta without a crop
     ignores `outside`. `chain="direct"` has no crop rule and raises.
@@ -211,7 +223,7 @@ def semantic_masks(logits: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, thresh
     return [_semantic_one(x[i], metas[i], threshold, chain, code, outside) for i in range(x.shape[0])]
 
 
-def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: float, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense", mode: _types.ResizeMode = "bilinear", outside: bool | None = None) -> np.ndarray | CropMasks:
+def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold: _types.Real, chain: _types.Chain = "two_step", output: _types.MaskOutput = "dense", mode: _types.ResizeMode = "bilinear", outside: bool | None = None) -> np.ndarray | CropMasks:
     """Resize `(N, h, w)` instance maps to the original image and keep `value > threshold`.
 
     `mode` is the resize rule of every resize in the chain and `outside` the value of the part of the image a
@@ -239,7 +251,7 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
         return CropMasks.from_dense(np.zeros((0, out_h, out_w), np.bool_))
     if h < 1 or w < 1:
         raise ValueError("masks must not be empty")
-    x = _float_maps(x, "masks")
+    x = _float_maps(x, "masks", binary=True)
     g, place = _geometry(m, chain, (h, w))
     if output == "dense":
         return _core.decode_threshold(x, *g, thr, 0, n, None, code, *place, bool(fill)).view(np.bool_)
@@ -297,7 +309,7 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
     m = _image_meta(meta, fill)
     pr = np.asarray(protos)
     co = np.asarray(coefficients)
-    bx = native_order(np.asarray(boxes))
+    bx = _as_numeric(boxes, "boxes")
     if pr.ndim != 3 or min(pr.shape) < 1:
         raise ValueError(f"protos must have shape (P, mh, mw), got {pr.shape}")
     if co.ndim != 2 or co.shape[1] != pr.shape[0]:
@@ -333,7 +345,7 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
     bounds[:, 1] = np.clip(np.ceil(b[:, 1]), 0, H)
     bounds[:, 2] = np.clip(np.ceil(b[:, 2]), 0, W)
     bounds[:, 3] = np.clip(np.ceil(b[:, 3]), 0, H)
-    if tuple(m.crop) != (0, 0):
+    if _cropped(m):
         y0, x0, rect_h, rect_w = _visible_rect(m)
         geo = (mh * f, mw * f, top // g, left // g, rh // g, rw // g, rect_h, rect_w)
         place = (y0, x0, H, W)
@@ -354,8 +366,12 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
 
 
 def _image_shape(image_shape) -> tuple[int, int]:
-    """`(height, width)` from a length-2 sequence or 1-D integer array of positive integers, or an `ImageMeta`."""
-    if isinstance(image_shape, ImageMeta):
+    """`(height, width)` from a length-2 sequence or 1-D integer array of positive integers, or the meta of one image."""
+    if isinstance(image_shape, BatchMeta):
+        if len(image_shape) != 1:
+            raise ValueError(f"expected the meta of one image, got a batch of {len(image_shape)}")
+        image_shape = image_shape[0].orig_shape
+    elif isinstance(image_shape, ImageMeta):
         image_shape = image_shape.orig_shape
     elif isinstance(image_shape, np.ndarray) and image_shape.ndim == 1:
         image_shape = image_shape.tolist()
@@ -382,12 +398,12 @@ def _expand_boxes(boxes: np.ndarray, scale: float) -> np.ndarray:
     return out.astype(np.int64)
 
 
-def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequence[int] | npt.NDArray | ImageMeta, *, threshold: float, output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
+def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequence[int] | npt.NDArray | ImageMeta | BatchMeta, *, threshold: _types.Real, output: _types.MaskOutput = "dense") -> np.ndarray | CropMasks:
     """Mask R-CNN masks pasted into the image (torchvision `paste_masks_in_image`, padding 1).
 
     `masks` is `(N, M, M)` or `(N, 1, M, M)`, `boxes` `(N, 4)` xyxy in the original image. `image_shape` is
-    `(height, width)` as a length-2 sequence or 1-D array of positive integers, or the `ImageMeta` of the image
-    (its `orig_shape` is used).
+    `(height, width)` as a length-2 sequence or 1-D array of positive integers, or the meta of the image (its
+    `orig_shape` is used).
 
     Batch rule: the mask decoders work on one image and its meta (an `ImageMeta`, or a `BatchMeta` of one
     image). `semantic_masks` alone also takes a batch `(B, C, h, w)` with a `BatchMeta` and returns one result per
@@ -403,7 +419,7 @@ def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequenc
         mk = mk[:, 0]
     if mk.ndim != 3 or mk.shape[1] != mk.shape[2] or mk.shape[1] < 1:
         raise ValueError(f"masks must be square, shape (N, M, M) or (N, 1, M, M), got {np.shape(masks)}")
-    bx = native_order(np.asarray(boxes))
+    bx = _as_numeric(boxes, "boxes")
     if bx.ndim != 2 or bx.shape != (mk.shape[0], 4):
         raise ValueError(f"boxes must have shape ({mk.shape[0]}, 4), got {bx.shape}")
     if bx.dtype not in (np.float32, np.float64):
@@ -411,7 +427,7 @@ def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequenc
         bx = bx.astype(np.float32)
     if not np.isfinite(bx).all():
         raise ValueError("boxes contain NaN or inf")
-    mk = _float_maps(mk, "masks")
+    mk = _float_maps(mk, "masks", binary=True)
     n, m_size = mk.shape[0], mk.shape[1]
     if n == 0:
         if output == "dense":

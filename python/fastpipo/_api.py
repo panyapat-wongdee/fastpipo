@@ -253,7 +253,7 @@ def _prepare_weight_xyxy(weight_boxes, n, oriented):
         return None
     if not oriented:
         raise ValueError("weight_boxes= is only used with oriented boxes (N, 4, 2)")
-    arr = np.asarray(weight_boxes)
+    arr = _as_numeric(weight_boxes, "weight_boxes")
     if arr.shape != (n, 4):
         raise ValueError(f"weight_boxes must have shape ({n}, 4), got {arr.shape}")
     if arr.dtype not in (np.float32, np.float64):
@@ -399,7 +399,7 @@ def greedy_nmm(
     scores: npt.ArrayLike,
     class_ids: npt.ArrayLike | None = None,
     *,
-    threshold: float = 0.5,
+    threshold: _types.Real = 0.5,
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.Semantics | None = None,
@@ -458,7 +458,7 @@ def nmm(
     scores: npt.ArrayLike,
     class_ids: npt.ArrayLike | None = None,
     *,
-    threshold: float = 0.5,
+    threshold: _types.Real = 0.5,
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.Semantics | None = None,
@@ -576,7 +576,7 @@ def nms(
     scores: npt.ArrayLike,
     class_ids: npt.ArrayLike | None = None,
     *,
-    threshold: float = 0.5,
+    threshold: _types.Real = 0.5,
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.NmsSemantics | None = None,

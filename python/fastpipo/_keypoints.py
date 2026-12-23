@@ -7,6 +7,7 @@ import logging
 import numpy as np
 import numpy.typing as npt
 
+from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
 from ._checks import check_int, check_real, check_real_type, check_threshold
@@ -136,10 +137,10 @@ def oks_nms(
     keypoints: npt.ArrayLike,
     scores: npt.ArrayLike,
     *,
-    threshold: float = 0.9,
+    threshold: _types.Real = 0.9,
     areas: npt.ArrayLike | None = None,
     sigmas: npt.ArrayLike | None = None,
-    visibility_threshold: float | None = None,
+    visibility_threshold: _types.Real | None = None,
 ) -> MergeResult:
     """OKS NMS of one image's pose instances, equal to mmpose 1.3.2 ``oks_nms``.
 
@@ -196,11 +197,11 @@ def soft_oks_nms(
     keypoints: npt.ArrayLike,
     scores: npt.ArrayLike,
     *,
-    sigma: float = 0.9,
+    sigma: _types.Real = 0.9,
     max_det: int | None = 20,
     areas: npt.ArrayLike | None = None,
     sigmas: npt.ArrayLike | None = None,
-    visibility_threshold: float | None = None,
+    visibility_threshold: _types.Real | None = None,
 ) -> SoftNmsResult:
     """Soft OKS NMS of one image's pose instances, equal to mmpose 1.3.2 ``soft_oks_nms``.
 

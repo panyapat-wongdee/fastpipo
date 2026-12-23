@@ -113,7 +113,7 @@ decode_rtmo(
     *,
     threshold: float = 0.45,
     score_threshold: float = 0.7,
-    ratio: float | Sequence[float] | None = None,
+    ratio: npt.ArrayLike | None = None,
     meta: ImageMeta | BatchMeta | None = None,
 ) -> list[DetectionResult]
 ```

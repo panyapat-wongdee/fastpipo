@@ -187,3 +187,36 @@ def test_thresholds_beyond_the_float_range_behave_as_infinity():
         lo = lo.to_dense() if out == "crop" else lo
         assert not hi.any()
         assert lo[:, :, 2:6].all() and not lo[:, :, :2].any()
+
+
+# `ResizeCrop(4, 4)` of a 4 x 5 image: one column is cut off, and the crop offset round(0.5) is 0
+ONE_COLUMN = fpp.ImageMeta((4, 5), (4, 5), (1.0, 1.0), (0, 0), (0, 0, 0, 0), (0, 0), (4, 4))
+
+
+def test_a_crop_at_offset_zero_is_a_crop():
+    pytest.importorskip("cv2")
+    pre = fpp.Preprocessor(resize=fpp.ResizeCrop(4, 4), normalize="none", input_order="rgb", output_order="rgb")
+    _, meta = pre([np.zeros((4, 5, 3), np.uint8)])
+    assert meta[0] == ONE_COLUMN
+
+
+@pytest.mark.parametrize("fill", [False, True])
+def test_a_crop_at_offset_zero_fills_the_cut_off_column(fill):
+    x = ramp()
+    want = np.full((1, 4, 5), fill)
+    want[:, :, :4] = x > 0.0
+    for output in ("dense", "crop"):
+        got = fpp.resize_masks(x, ONE_COLUMN, threshold=0.0, outside=fill, output=output)
+        assert np.array_equal(got if output == "dense" else got.to_dense(), want)
+    boxes = np.array([[0, 0, 5, 4]], np.float32)
+    got = fpp.masks_from_prototypes(x, np.ones((1, 1), np.float32), boxes, ONE_COLUMN, outside=fill)
+    assert np.array_equal(got, want)
+    labels = fpp.semantic_masks(np.concatenate([x, -x]), ONE_COLUMN, outside=9)
+    assert np.array_equal(labels[:, :4], (-x > x)[0]) and (labels[:, 4] == 9).all()
+
+
+def test_a_crop_at_offset_zero_needs_outside_and_has_no_direct_chain():
+    with pytest.raises(ValueError, match="needs outside="):
+        fpp.resize_masks(ramp(), ONE_COLUMN, threshold=0.0)
+    with pytest.raises(ValueError, match="no crop rule"):
+        fpp.semantic_masks(ramp(2), ONE_COLUMN, chain="direct", outside=9)

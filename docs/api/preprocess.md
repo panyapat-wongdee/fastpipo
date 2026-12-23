@@ -81,10 +81,10 @@ Letterbox(
     *,
     square: bool = True,
     stride: int = 32,
-    pad_value: float | str = 114,
+    pad_value: float | Sequence[float] | str = 114,
     center: bool = True,
     scaleup: bool = True,
-    interpolation: str | None = None,
+    interpolation: int | None = None,
     rounding: str = 'round',
 )
 ```
@@ -129,7 +129,7 @@ to_dict() -> dict
 ## fpp.Resize
 
 ```python
-Resize(size: int | Sequence[int], *, interpolation: str | None = None)
+Resize(size: int | Sequence[int], *, interpolation: int | None = None)
 ```
 
 Stretch to `size` (an int, or `(h, w)`).
@@ -171,8 +171,8 @@ ResizeShorter(
     *,
     max_size: int | None = None,
     stride: int = 1,
-    pad_value: float | str = 0,
-    interpolation: str | None = None,
+    pad_value: float | Sequence[float] | str = 0,
+    interpolation: int | None = None,
 )
 ```
 
@@ -213,7 +213,7 @@ to_dict() -> dict
 ## fpp.ResizeCrop
 
 ```python
-ResizeCrop(short: int, crop: int | Sequence[int], *, interpolation: str | None = None)
+ResizeCrop(short: int, crop: int | Sequence[int], *, interpolation: int | None = None)
 ```
 
 Resize the shorter side to `short`, then center-crop `crop` (torchvision `Resize` + `CenterCrop`).
@@ -250,7 +250,7 @@ to_dict() -> dict
 ## fpp.NoResize
 
 ```python
-NoResize(*, stride: int = 1, pad_value: float | str = 0)
+NoResize(*, stride: int = 1, pad_value: float | Sequence[float] | str = 0)
 ```
 
 Keep the size. Images of different sizes are padded when batched, using `stride` and `pad_value`.
@@ -538,7 +538,7 @@ to_dict() -> dict
 ### BatchMeta.to_input
 
 ```python
-to_input(boxes: npt.ArrayLike, *, image_index: int | None = None) -> np.ndarray
+to_input(boxes: npt.ArrayLike, *, image_index: npt.ArrayLike | None = None) -> np.ndarray
 ```
 
 
@@ -548,7 +548,7 @@ to_input(boxes: npt.ArrayLike, *, image_index: int | None = None) -> np.ndarray
 to_original(
     boxes: npt.ArrayLike,
     *,
-    image_index: int | None = None,
+    image_index: npt.ArrayLike | None = None,
     clip: bool = False,
 ) -> np.ndarray
 ```

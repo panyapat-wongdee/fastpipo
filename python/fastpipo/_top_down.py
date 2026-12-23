@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
 from ._checks import check_int, check_option, check_real, check_real_type
@@ -169,7 +170,7 @@ class TopDownMeta:
         *,
         input_size: int | tuple[int, int],
         rule: TopDownRule,
-        padding: float = 1.25,
+        padding: _types.Real = 1.25,
         box_format: BoxFormat = "xyxy",
     ) -> "TopDownMeta":
         """Geometry of ``boxes`` for a model input of ``input_size`` ``(h, w)`` (an int is square).
@@ -286,7 +287,7 @@ def top_down_crop(
     *,
     input_size: int | tuple[int, int],
     rule: TopDownRule,
-    padding: float = 1.25,
+    padding: _types.Real = 1.25,
     box_format: BoxFormat = "xyxy",
     out: np.ndarray | None = None,
 ) -> tuple[np.ndarray, TopDownMeta]:
@@ -391,7 +392,7 @@ def _row_argmax_finite(a: np.ndarray, name: str) -> tuple[np.ndarray, np.ndarray
     return kernel(a, name)
 
 
-def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMeta, *, split_ratio: float = 2.0) -> PoseResult:
+def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMeta, *, split_ratio: _types.Real = 2.0) -> PoseResult:
     """Decode SimCC outputs (RTMPose, RTMW, DWPose) to image coordinates, as rtmlib 0.0.16 does.
 
     ``simcc_x`` ``(N, K, Wx)`` and ``simcc_y`` ``(N, K, Wy)`` are float32 or float64 (both the same dtype), one row per
@@ -579,7 +580,7 @@ def _transformers_map(coords: np.ndarray, center: np.ndarray, scale: np.ndarray,
 
 
 def decode_vitpose(
-    heatmaps: npt.ArrayLike, meta: TopDownMeta, *, kernel: int = 11, score_threshold: float = 0.0
+    heatmaps: npt.ArrayLike, meta: TopDownMeta, *, kernel: int = 11, score_threshold: _types.Real = 0.0
 ) -> PoseResult:
     """Decode ViTPose heatmaps ``(N, K, H, W)`` to image coordinates (argmax, DARK refinement, map back).
 

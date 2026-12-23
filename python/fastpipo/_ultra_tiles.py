@@ -16,8 +16,8 @@ import numpy.typing as npt
 
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric, _prepare_class_ids, _reject_nd
-from ._checks import check_bool, check_int, check_threshold
-from ._types import MapMode
+from ._checks import check_bool, check_int, check_threshold, native_order
+from ._types import MapMode, Real
 from ._decode_detect import _fast_nms
 from ._keypoints import _carried
 from ._result import MergeResult, with_keeper
@@ -144,8 +144,8 @@ def _move_masks(masks, counts, windows, shape):
     except ValueError as err:
         if "has size" in str(err):
             raise ValueError(
-                f"{err}. merge_tiles(masks=) takes masks at window resolution; Ultralytics' lower-resolution "
-                "box-local masks (stride > 1) are merged by fastpipo.ultralytics.merge_tiles_payloads"
+                f"{err}. merge_tiles(masks=) takes masks at window resolution, not Ultralytics' "
+                "lower-resolution masks (stride > 1): decode or resize them to the window first (fpp.resize_masks)"
             ) from None
         raise
     height, width = shape
@@ -168,7 +168,7 @@ def merge(
     tile_counts,
     tiles,
     image_shape=None,
-    threshold: float | None = None,
+    threshold: Real | None = None,
     class_agnostic: bool = False,
     max_det: int | None = None,
     keypoints=None,
@@ -301,7 +301,7 @@ def merge_tile_maps(
     windows, shape = resolve_windows(tiles, image_shape, None)
     if len(maps) != windows.shape[0]:
         raise ValueError(f"maps has {len(maps)} entries, there are {windows.shape[0]} windows")
-    arrays = [np.asarray(m) for m in maps]
+    arrays = [native_order(np.asarray(m)) for m in maps]
     if not arrays:
         raise ValueError("maps is empty: at least one window is required")
     dtype = arrays[0].dtype

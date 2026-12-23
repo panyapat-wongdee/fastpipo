@@ -208,3 +208,39 @@ def test_zero_scores_follow_reference(semantics):
         nmw_ref = eb.non_maximum_weighted([boxes], [scores], [np.zeros(3)], iou_thr=0.5)
         nmw_got = fpp.non_maximum_weighted(boxes, scores, None, threshold=0.5)
     assert np.array_equal(nmw_got.boxes, nmw_ref[0], equal_nan=True)
+
+
+# ---- the same dtypes in the decoders of class scores and masks (v0.24) ----
+
+_MAPS = np.ones((2, 10, 10), np.float32)
+_CORNERS = np.array([[[0, 0], [10, 0], [10, 5], [0, 5]], [[1, 0], [11, 0], [11, 5], [1, 5]]], np.float32)
+_NUMERIC_ARGUMENTS = {
+    "logits-classify": (np.ones(3), lambda a: fpp.classify(a, activation="softmax")),
+    "logits-semantic": (_MAPS, lambda a: fpp.semantic_masks(a, _meta())),
+    "masks-resize": (_MAPS, lambda a: fpp.resize_masks(a, _meta(), threshold=0.5)),
+    "masks-paste": (_MAPS, lambda a: fpp.paste_masks(a, BOXES[:2], (10, 10), threshold=0.5)),
+    "boxes-paste": (BOXES[:2], lambda a: fpp.paste_masks(_MAPS, a, (10, 10), threshold=0.5)),
+    "protos": (_MAPS, lambda a: fpp.masks_from_prototypes(a, np.ones((2, 2)), BOXES[:2], _meta())),
+    "coefficients": (np.ones((2, 2)), lambda a: fpp.masks_from_prototypes(_MAPS, a, BOXES[:2], _meta())),
+    "boxes-protos": (BOXES[:2], lambda a: fpp.masks_from_prototypes(_MAPS, np.ones((2, 2)), a, _meta())),
+    "weight_boxes": (BOXES[:2], lambda a: fpp.greedy_nmm(_CORNERS, SCORES[:2], weight_boxes=a)),
+}
+_BINARY_MASKS = ("masks-resize", "masks-paste")
+
+
+@pytest.mark.parametrize("name", _NUMERIC_ARGUMENTS)
+def test_non_numeric_arrays_raise(name):
+    good, call = _NUMERIC_ARGUMENTS[name]
+    call(good)
+    bad = [good + 0j, np.full(good.shape, "1.0"), good.astype(object), np.zeros(good.shape, "M8[s]")]
+    if name not in _BINARY_MASKS:
+        bad.append(good > 0)
+    for values in bad:
+        with pytest.raises(TypeError, match=name.split("-")[0]):
+            call(values)
+
+
+@pytest.mark.parametrize("name", _BINARY_MASKS)
+def test_binary_masks_may_be_bool(name):
+    good, call = _NUMERIC_ARGUMENTS[name]
+    assert np.array_equal(call(good > 0), call(good))

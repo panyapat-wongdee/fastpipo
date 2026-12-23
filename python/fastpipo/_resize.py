@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from . import _types
 from ._checks import check_bool, check_option
 
 _log = logging.getLogger("fastpipo")
@@ -168,7 +169,7 @@ class Resize(_Mode):
 
     kind = "resize"
 
-    def __init__(self, size: int | Sequence[int], *, interpolation: str | None = None) -> None:
+    def __init__(self, size: int | Sequence[int], *, interpolation: int | None = None) -> None:
         self.size = _hw("size", size)
         self.interpolation = _interpolation(interpolation)
         self.stride = 1
@@ -197,8 +198,8 @@ class Letterbox(_Mode):
 
     kind = "letterbox"
 
-    def __init__(self, size: int | Sequence[int], *, square: bool = True, stride: int = 32, pad_value: float | str = 114, center: bool = True, scaleup: bool = True,
-                 interpolation: str | None = None, rounding: str = "round") -> None:
+    def __init__(self, size: int | Sequence[int], *, square: bool = True, stride: int = 32, pad_value: _types.Real | Sequence[_types.Real] | str = 114, center: bool = True, scaleup: bool = True,
+                 interpolation: int | None = None, rounding: str = "round") -> None:
         self.size = _hw("size", size)
         self.rounding = check_option(rounding, "rounding", ("round", "floor"))
         self.square = check_bool(square, "square")
@@ -247,7 +248,7 @@ class ResizeShorter(_Mode):
 
     kind = "resize_shorter"
 
-    def __init__(self, short: int, *, max_size: int | None = None, stride: int = 1, pad_value: float | str = 0, interpolation: str | None = None) -> None:
+    def __init__(self, short: int, *, max_size: int | None = None, stride: int = 1, pad_value: _types.Real | Sequence[_types.Real] | str = 0, interpolation: int | None = None) -> None:
         self.short = _positive_int("short", short)
         self.max_size = None if max_size is None else _positive_int("max_size", max_size)
         if self.max_size is not None and self.max_size < self.short:
@@ -280,7 +281,7 @@ class ResizeCrop(_Mode):
 
     kind = "resize_crop"
 
-    def __init__(self, short: int, crop: int | Sequence[int], *, interpolation: str | None = None) -> None:
+    def __init__(self, short: int, crop: int | Sequence[int], *, interpolation: int | None = None) -> None:
         self.short = _positive_int("short", short)
         self.crop = _hw("crop", crop)
         self.interpolation = _interpolation(interpolation)
@@ -312,7 +313,7 @@ class NoResize(_Mode):
 
     kind = "no_resize"
 
-    def __init__(self, *, stride: int = 1, pad_value: float | str = 0) -> None:
+    def __init__(self, *, stride: int = 1, pad_value: _types.Real | Sequence[_types.Real] | str = 0) -> None:
         self.stride = _positive_int("stride", stride)
         self.pad_value = _pad_value(pad_value)
 

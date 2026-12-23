@@ -87,6 +87,12 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   float32 `weight_boxes` made `xyxy` float64.
 - The error of `merge_tiles(semantics="ultralytics", masks=)` for masks at a lower resolution named a module that does not
   exist.
+- `fastpipo.supervision.with_nmm` and `greedy_nmm` with masks or oriented boxes: when every group merged and the boxes of
+  one had no area, float64 confidences were rounded to float32. That group now keeps its best confidence in the input
+  dtype, as in supervision.
+- C++: `eb_fuse_1d`, `eb_fuse_3d`, `oks_nms`, `soft_oks_nms`, `rtmlib_nms` and `masks::mask_nmm` throw
+  `std::invalid_argument` for an `order` or `rank` that is not a permutation; most crashed. The two fusions also take null
+  `class_ids` as one class, like `eb_fuse`. The Python functions always passed a valid order.
 - `docs/guide/top-down-pose.md` warns about OpenCV 5.1.0, whose `warpAffine` can return wrong pixels when several threads
   call it at once.
 

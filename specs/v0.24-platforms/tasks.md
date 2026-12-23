@@ -120,6 +120,24 @@ Every fix has a test that failed before it.
       clang-format, clang-tidy (`parallel.cpp`), mypy, `gen_api --check` and `mkdocs build --strict` passed. ASan and
       ThreadSanitizer were not run locally on the new pool; the `cpp-sanitizers` job runs them.
 
+## Task 9: fixes from the fourth audit — done locally 23 Dec 2026
+
+The audit found no serious bug. Every fix has a test that failed before it.
+
+- [x] `with_nmm` and `greedy_nmm` with masks or oriented boxes: the score dtype when a merged group has no box area
+      (`test_adapter_supervision_masks.py`, `test_mask_merge_cases.py`, `test_obb_cases.py`).
+- [x] The C++ entry points that take an `order` or `rank` check it (`tests/cpp/test_checks.cpp`). `rtmlib_nms` is now defined
+      in its source file, where it can use the internal checks.
+- [x] `docs/guide/threads.md`: Python 3.11 and 3.12 abort when they exit while a daemon thread is in a call.
+- [x] Audit, on `679e544`: ThreadSanitizer on the C++ tests and ASan + UBSan on the C++ and Python tests (7,536 passed)
+      reported nothing. Random comparisons with SAHI 0.14.1, 0.15.0 and 0.16.0, supervision 0.32.3 and 0.34.2,
+      ensemble-boxes, Ultralytics and torchvision found only the score dtype above and documented differences. All nine
+      notebooks ran.
+- [x] Checks after the fixes. Python 3.12, NumPy 2.5.5: unit tests and goldens on the new pins, SAHI goldens on 0.15.0
+      (2,990 passed, 8 skipped), wallclock tests. Goldens on SAHI 0.14.1 and supervision 0.32.3. Python 3.11, NumPy 1.26.4:
+      the full suite. C++: 251 test cases. The rtmlib and mmpose tests ran separately in each environment. All passed.
+      clang-format, clang-tidy (changed files), mypy, `gen_api --check` and `mkdocs build --strict` passed.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

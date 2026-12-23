@@ -58,6 +58,10 @@ on one thread; different classes and images run at once.
   `masks_from_prototypes`); `OPENBLAS_NUM_THREADS=1` removes the contention.
 - **Processes.** With many worker processes (multiprocessing, `DataLoader` workers), set `FASTPIPO_NUM_THREADS=1` in
   the workers.
+- **Daemon threads at exit.** On Python 3.11 and 3.12 the process aborts (`terminate called without an active
+  exception`) when the interpreter exits while a daemon thread is inside a FastPiPo call, at any thread count. Python
+  stops such threads in a way C++ code cannot survive, and torch and OpenCV abort too. Join the threads before exit;
+  Python 3.13 and 3.14 did not abort.
 - Worker threads use the calling thread's floating-point environment (rounding, flush-to-zero), so the bits stay the
   same at every count.
 

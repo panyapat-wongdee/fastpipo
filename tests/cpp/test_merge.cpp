@@ -61,62 +61,47 @@ TEST_CASE("NMS: sahi output is score descending across classes, supervision is i
 
 TEST_CASE("greedy NMM (sahi): A/B/C example gives one box", "[merge][greedy]") {
     const std::vector<float> boxes = {0, 0, 10, 10, 0, 0, 20, 10, 0, 0, 8, 10};
-    auto r = run(Method::GreedyNmm, Semantics::Sahi, boxes, {0.9f, 0.8f, 0.7f}, 0.5);
-    REQUIRE(r.keep == V{0});
-    REQUIRE(members(r, 0) == V{1, 2});
-    REQUIRE(r.boxes == std::vector<float>{0, 0, 20, 10});
-    REQUIRE(r.scores == std::vector<float>{0.9f});
-    REQUIRE(r.merged == std::vector<std::uint8_t>{1, 0});  // C no longer matches the grown box
+    for (Semantics rule : {Semantics::Sahi, Semantics::Sahi015, Semantics::Sahi0141}) {
+        auto r = run(Method::GreedyNmm, rule, boxes, {0.9f, 0.8f, 0.7f}, 0.5);
+        REQUIRE(r.keep == V{0});
+        REQUIRE(members(r, 0) == V{1, 2});
+        REQUIRE(r.boxes == std::vector<float>{0, 0, 20, 10});
+        REQUIRE(r.scores == std::vector<float>{0.9f});
+        // C no longer matches the grown box: dropped until SAHI 0.15.0, merged from 0.16.0 on.
+        const std::uint8_t c_merges = rule == Semantics::Sahi ? 1 : 0;
+        REQUIRE(r.merged == std::vector<std::uint8_t>{1, c_merges});
+    }
 }
 
-TEST_CASE("greedy NMM (sahi): phase 2 drops a member that no longer matches the grown box",
-          "[merge][greedy]") {
-    const std::vector<float> boxes = {0, 0, 10, 10, 0, 0, 20, 10, 0, 0, 10, 5};
-    auto r = run(Method::GreedyNmm, Semantics::Sahi, boxes, {0.9f, 0.8f, 0.7f}, 0.5);
-    REQUIRE(r.merged == std::vector<std::uint8_t>{1, 0});
-}
-
-TEST_CASE("NMM (sahi): chain joins phase 1, phase 2 drops the far member", "[merge][nmm]") {
-    auto r = run(Method::Nmm, Semantics::Sahi, kChain, kChainScores, 0.5);
-    REQUIRE(r.keep == V{0});
-    REQUIRE(members(r, 0) == V{1, 2});
-    REQUIRE(r.merged == std::vector<std::uint8_t>{1, 0});
-    REQUIRE(r.boxes == std::vector<float>{0, 0, 13, 10});
+TEST_CASE("NMM (sahi): chain joins phase 1, the 0.14.1 rule drops the far member", "[merge][nmm]") {
+    for (Semantics rule : {Semantics::Sahi, Semantics::Sahi015}) {
+        auto r = run(Method::Nmm, rule, kChain, kChainScores, 0.5);
+        REQUIRE(r.keep == V{0});
+        REQUIRE(members(r, 0) == V{1, 2});
+        REQUIRE(r.merged == std::vector<std::uint8_t>{1, 1});
+    }
+    auto old = run(Method::Nmm, Semantics::Sahi0141, kChain, kChainScores, 0.5);
+    REQUIRE(old.keep == V{0});
+    REQUIRE(members(old, 0) == V{1, 2});
+    REQUIRE(old.merged == std::vector<std::uint8_t>{1, 0});
+    REQUIRE(old.boxes == std::vector<float>{0, 0, 13, 10});
     auto g = run(Method::GreedyNmm, Semantics::Sahi, kChain, kChainScores, 0.5);
     REQUIRE(g.keep == V{0, 2});
 }
 
-TEST_CASE("NMM (sahi) without re-check (SAHI PR #1524): every member merges", "[merge][nmm]") {
-    MergeOptions opt;
-    opt.method = Method::Nmm;
-    opt.metric = Metric::IoU;
-    opt.threshold = 0.3;
-    opt.class_agnostic = true;
-    opt.recheck_members = false;
-    // The PR's example: C joins only through B (IoU(A, C) = 0).
-    const std::vector<float> boxes = {0, 0, 10, 10, 5, 0, 15, 10, 10, 0, 20, 10};
-    const std::vector<float> scores = {0.9f, 0.8f, 0.7f};
-    auto r = merge<HbbGeometry<float>, float>(boxes.data(), scores.data(), nullptr, 3, opt);
-    REQUIRE(r.keep == V{0});
-    REQUIRE(r.merged == std::vector<std::uint8_t>{1, 1});
-    REQUIRE(r.boxes == std::vector<float>{0, 0, 20, 10});
-    opt.recheck_members = true;
-    auto old = merge<HbbGeometry<float>, float>(boxes.data(), scores.data(), nullptr, 3, opt);
-    REQUIRE(old.boxes == std::vector<float>{0, 0, 15, 10});
-    opt.method = Method::GreedyNmm;
-    opt.recheck_members = false;
-    auto greedy_without_recheck = [&] {
-        return merge<HbbGeometry<float>, float>(boxes.data(), scores.data(), nullptr, 3, opt);
-    };
-    REQUIRE_THROWS_AS(greedy_without_recheck(), std::invalid_argument);
-}
-
-TEST_CASE("NMM (sahi): equal scores do not claim, exact duplicates do", "[merge][nmm]") {
-    auto eq = run(Method::Nmm, Semantics::Sahi, {0, 0, 10, 10, 3, 0, 13, 10}, {0.9f, 0.9f}, 0.5);
-    REQUIRE(eq.keep == V{0, 1});
-    auto dup = run(Method::Nmm, Semantics::Sahi, {0, 0, 10, 10, 0, 0, 10, 10}, {0.9f, 0.9f}, 0.5);
-    REQUIRE(dup.keep == V{0});
-    REQUIRE(members(dup, 0) == V{1});
+TEST_CASE("NMM (sahi): equal scores claim in coordinate order, only duplicates before 0.16.0",
+          "[merge][nmm]") {
+    const std::vector<float> shifted = {3, 0, 13, 10, 0, 0, 10, 10};
+    auto eq = run(Method::Nmm, Semantics::Sahi, shifted, {0.9f, 0.9f}, 0.5);
+    REQUIRE(eq.keep == V{1});
+    REQUIRE(members(eq, 0) == V{0});
+    auto old = run(Method::Nmm, Semantics::Sahi015, shifted, {0.9f, 0.9f}, 0.5);
+    REQUIRE(old.keep == V{1, 0});
+    for (Semantics rule : {Semantics::Sahi, Semantics::Sahi015, Semantics::Sahi0141}) {
+        auto dup = run(Method::Nmm, rule, {0, 0, 10, 10, 0, 0, 10, 10}, {0.9f, 0.9f}, 0.5);
+        REQUIRE(dup.keep == V{0});
+        REQUIRE(members(dup, 0) == V{1});
+    }
 }
 
 TEST_CASE("NMM (sahi): claims are listed in input index order", "[merge][nmm]") {
@@ -165,14 +150,15 @@ TEST_CASE("grid and brute force agree on a larger bucket", "[merge]") {
         scores.push_back(0.5f + static_cast<float>(i) * 0.001f);
     }
     for (Method m : {Method::Nms, Method::GreedyNmm, Method::Nmm}) {
-        auto a = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr,
-                     PairSearch::Grid);
-        auto b = run(m, Semantics::Sahi, boxes, scores, 0.3, Metric::IoS, true, nullptr,
-                     PairSearch::BruteForce);
-        REQUIRE(a.keep == b.keep);
-        REQUIRE(a.boxes == b.boxes);
-        REQUIRE(a.indices == b.indices);
-        REQUIRE(a.merged == b.merged);
+        for (Semantics rule : {Semantics::Sahi, Semantics::Sahi015, Semantics::Sahi0141}) {
+            auto a = run(m, rule, boxes, scores, 0.3, Metric::IoS, true, nullptr, PairSearch::Grid);
+            auto b = run(m, rule, boxes, scores, 0.3, Metric::IoS, true, nullptr,
+                         PairSearch::BruteForce);
+            REQUIRE(a.keep == b.keep);
+            REQUIRE(a.boxes == b.boxes);
+            REQUIRE(a.indices == b.indices);
+            REQUIRE(a.merged == b.merged);
+        }
     }
 }
 
@@ -187,6 +173,7 @@ TEST_CASE("phase 2 inputs: float64 values decide the re-check and give float64 o
     const std::vector<double> s64 = {0.9, 0.8, 0.7};
     std::vector<float> b32(b64.begin(), b64.end()), s32(s64.begin(), s64.end());
     MergeOptions opt;
+    opt.semantics = Semantics::Sahi015;  // the re-check of SAHI up to 0.15.0
     opt.metric = Metric::IoU;
     opt.threshold = 0.7063324451446533;
     opt.class_agnostic = true;
@@ -372,7 +359,9 @@ TEST_CASE("merge returns the same result at 1 and 7 threads on 50,000 seam boxes
     const Config configs[] = {
         {Method::GreedyNmm, Semantics::Sahi, Metric::IoS, false},
         {Method::GreedyNmm, Semantics::Sahi, Metric::IoU, true},
+        {Method::GreedyNmm, Semantics::Sahi015, Metric::IoS, false},
         {Method::GreedyNmm, Semantics::Supervision, Metric::IoU, false},
+        {Method::Nmm, Semantics::Sahi0141, Metric::IoS, true},
         {Method::Nmm, Semantics::Sahi, Metric::IoU, false},
         {Method::Nmm, Semantics::Sahi, Metric::IoS, true},
         {Method::Nms, Semantics::Sahi, Metric::IoU, false},

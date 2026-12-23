@@ -13,6 +13,7 @@ from numpy.typing import ArrayLike
 
 from . import _types
 from ._api import (
+    _SAHI_SEMANTICS,
     without_classes,
     _as_numeric,
     _check_finite,
@@ -91,7 +92,6 @@ def _merge_tiles_raw(
     metric=None,
     class_agnostic=False,
     semantics=None,
-    recheck_match=True,
     sigma=0.5,
     num_models=None,
     masks=None,
@@ -130,7 +130,7 @@ def _merge_tiles_raw(
         np_counts = np.asarray(tile_counts)
         if np_counts.ndim == 1 and np_counts.shape[0] != len(tiles):
             raise ValueError(f"tile_counts has {np_counts.shape[0]} entries, tiles has {len(tiles)} tiles")
-        if semantics == "sahi":
+        if semantics in _SAHI_SEMANTICS:
             full_shape = tiles.image_shape
         tile_offsets = tiles.offsets
     oriented = _is_oriented(boxes)
@@ -166,7 +166,7 @@ def _merge_tiles_raw(
             ) from None
         raise
     metric_code, threshold, pair_code = _check_options(
-        semantics, metric, threshold, "auto", method, recheck_match
+        semantics, metric, threshold, "auto", method
     )
     b = _prepare_boxes(boxes)
     n = b.shape[0]
@@ -229,7 +229,7 @@ def _merge_tiles_raw(
     w = w64.astype(b.dtype) if b.dtype != np.float64 else w64
 
     r = _run_core(
-        w, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, (w64, s64)
+        w, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, (w64, s64)
     )
     if idx is None:
         return r
@@ -244,7 +244,7 @@ def _merge_tiles_raw(
 
 _TILE_METHODS = ("greedy_nmm", "nmm", "nms", "soft_nms", "wbf")
 # parameter -> the only method that uses it (threshold: every method except soft_nms)
-_METHOD_ONLY = {"recheck_match": "nmm", "sigma": "soft_nms", "num_models": "wbf"}
+_METHOD_ONLY = {"sigma": "soft_nms", "num_models": "wbf"}
 
 
 @overload
@@ -252,7 +252,7 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["nms"] | None = None, image_shape: tuple[int, int] | None = None,
     threshold: float | None = None, metric: Literal["iou"] | None = None, class_agnostic: bool = False,
-    semantics: Literal["ultralytics"], recheck_match: None = None, sigma: None = None, num_models: None = None,
+    semantics: Literal["ultralytics"], sigma: None = None, num_models: None = None,
     masks: Sequence | None = None, keypoints: ArrayLike | None = None, sigmas: None = None,
     visibility_threshold: None = None, max_det: int | None = None,
 ) -> MergeResult: ...
@@ -263,7 +263,7 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["greedy_nmm", "nmm", "nms"] | None = None,
     image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: _types.TileMetric | None = None,
-    class_agnostic: bool = False, semantics: _types.Semantics | None = None, recheck_match: bool | None = None,
+    class_agnostic: bool = False, semantics: _types.Semantics | None = None,
     sigma: None = None, num_models: None = None, masks: Sequence | None = None,
     keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
 ) -> MergeResult: ...
@@ -274,7 +274,7 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["soft_nms"], image_shape: tuple[int, int] | None = None,
     threshold: None = None, metric: _types.TileMetric | None = None, class_agnostic: bool = False,
-    semantics: _types.SoftSemantics | None = None, recheck_match: None = None, sigma: float | None = None,
+    semantics: _types.SoftSemantics | None = None, sigma: float | None = None,
     num_models: None = None, masks: Sequence | None = None,
     keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
 ) -> SoftNmsResult: ...
@@ -285,7 +285,7 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: Literal["wbf"], image_shape: tuple[int, int] | None = None,
     threshold: float | None = None, metric: _types.Metric | None = None, class_agnostic: bool = False,
-    semantics: _types.FusionSemantics | None = None, recheck_match: None = None, sigma: None = None,
+    semantics: _types.FusionSemantics | None = None, sigma: None = None,
     num_models: int | None = None, masks: Sequence | None = None,
     keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
 ) -> FusionResult: ...
@@ -296,7 +296,7 @@ def merge_tiles(
     boxes: ArrayLike, scores: ArrayLike, class_ids: ArrayLike | None = None, *, tile_counts: ArrayLike,
     tiles: Tiles | ArrayLike, method: str, image_shape: tuple[int, int] | None = None,
     threshold: float | None = None, metric: str | None = None, class_agnostic: bool = False,
-    semantics: str | None = None, recheck_match: bool | None = None, sigma: float | None = None,
+    semantics: str | None = None, sigma: float | None = None,
     num_models: int | None = None, masks: Sequence | None = None,
     keypoints: ArrayLike | None = None, sigmas: ArrayLike | None = None, visibility_threshold: float | None = None, max_det: None = None,
 ) -> MergeResult | SoftNmsResult | FusionResult: ...
@@ -306,7 +306,7 @@ def merge_tiles(
     boxes: npt.ArrayLike, scores: npt.ArrayLike, class_ids: npt.ArrayLike | None = None, *,
     tile_counts: npt.ArrayLike, tiles: Tiles | npt.ArrayLike, method: str | None = None,
     image_shape: tuple[int, int] | None = None, threshold: float | None = None, metric: str | None = None,
-    class_agnostic: bool = False, semantics: str | None = None, recheck_match: bool | None = None,
+    class_agnostic: bool = False, semantics: str | None = None,
     sigma: float | None = None, num_models: int | None = None, masks: Sequence | None = None,
     keypoints: npt.ArrayLike | None = None, sigmas: npt.ArrayLike | None = None,
     visibility_threshold: float | None = None, max_det: int | None = None,
@@ -322,12 +322,12 @@ def merge_tiles(
 
     ``method`` is ``"greedy_nmm"``, ``"nmm"``, ``"nms"``, ``"soft_nms"`` or ``"wbf"``; ``None`` (default) resolves to
     ``"greedy_nmm"``, and to ``"nms"`` with ``semantics="ultralytics"``. A parameter that
-    the method does not use raises ``TypeError``: ``recheck_match`` is for ``"nmm"`` (default False, SAHI 0.14.2; True is SAHI 0.14.1), ``sigma``
-    for ``"soft_nms"`` (default 0.5), ``num_models`` for ``"wbf"``, and ``threshold`` (default 0.5) for every
+    the method does not use raises ``TypeError``: ``sigma`` is for ``"soft_nms"`` (default 0.5), ``num_models`` for ``"wbf"``, and ``threshold`` (default 0.5) for every
     method except ``"soft_nms"``. ``metric=None`` is ``"ios"`` for ``greedy_nmm`` and ``nmm`` with SAHI
     semantics and ``"iou"`` otherwise.
 
-    With ``semantics="sahi"`` rows are processed as SAHI does: clamp to ``>= 0``, clamp to ``image_shape``
+    With ``semantics="sahi"`` (the merge rule of SAHI 0.16.0; ``"sahi_0_15"`` and ``"sahi_0_14_1"`` are the older
+    rules, see :func:`fastpipo.greedy_nmm` and :func:`fastpipo.nmm`) rows are processed as SAHI does: clamp to ``>= 0``, clamp to ``image_shape``
     (height, width) while still in tile coordinates (SAHI's behavior), drop boxes that are not ``x1 < x2`` and
     ``y1 < y2``, then add the tile offset. Dropped rows never appear in the result. Matching uses the shifted
     boxes rounded to the boxes dtype (SAHI's float32 postprocess array); merging and the returned boxes and scores
@@ -341,12 +341,12 @@ def merge_tiles(
     ``docs/semantics.md``), and integer boxes are converted to float32 first (FastPiPo's dtype policy).
 
     ``semantics="ultralytics"`` (also the default for a ``Tiles`` from ``tile_grid(semantics="ultralytics")``)
-    reproduces the tile merge of Ultralytics 8.4.231 and 8.4.222 (``model.predict(tile=...)``): ``boxes`` are
+    reproduces the tile merge of Ultralytics 8.4.222 to 8.4.254 (``model.predict(tile=...)``): ``boxes`` are
     ``(N, 4)`` xyxy or ``(N, 5)`` xywhr (radians) in window coordinates, converted to float32; ``tiles`` is a ``Tiles`` or a ``(T, 4)``
     integer array of ``(x1, y1, x2, y2)`` windows with ``image_shape`` (``(T, 2)`` offsets and ``(N, 4, 2)``
     corners raise ``ValueError``: the rule needs the window ends). Boxes cut by an interior window edge that another
     window sees whole are held back, NMS runs with a class offset (``threshold`` default 0.7, ``max_det`` default
-    1000, the Ultralytics 8.4.231 default, and 300 gives 8.4.222; ``max_det`` is valid with this semantics only), held-back boxes that no kept box covers by half are
+    1000, the default since Ultralytics 8.4.231, and 300 gives 8.4.222; ``max_det`` is valid with this semantics only), held-back boxes that no kept box covers by half are
     restored, and NMS runs again. Only ``method="nms"`` exists. ``keypoints=`` are shifted by the window origin.
     ``masks=`` is one dense ``(n_t, h_t, w_t)`` or :class:`fastpipo.CropMasks` entry per window at window
     resolution; ``result.masks`` is a ``CropMasks`` of the result rows moved to the image and clipped (the
@@ -399,12 +399,12 @@ def merge_tiles(
     if isinstance(resolved, str) and resolved == "ultralytics":
         return _merge_tiles_ultralytics(
             boxes, scores, class_ids, tile_counts, tiles, method, image_shape, threshold, metric, class_agnostic,
-            recheck_match, sigma, num_models, masks, keypoints, sigmas, visibility_threshold, max_det,
+            sigma, num_models, masks, keypoints, sigmas, visibility_threshold, max_det,
         )
     if max_det is not None:
         raise TypeError("max_det applies to semantics='ultralytics' only")
     method = check_option("greedy_nmm" if method is None else method, "method", _TILE_METHODS)
-    given = {"recheck_match": recheck_match, "sigma": sigma, "num_models": num_models}
+    given = {"sigma": sigma, "num_models": num_models}
     for name, only in _METHOD_ONLY.items():
         if given[name] is not None and method != only:
             raise TypeError(f"{name} applies to method={only!r} only, not method={method!r}")
@@ -424,7 +424,6 @@ def merge_tiles(
         )
     kp = None if keypoints is None else _carried(keypoints, boxes)
     threshold = 0.5 if threshold is None else threshold
-    recheck_match = method != "nmm" if recheck_match is None else recheck_match  # nmm: SAHI 0.14.2 rule; others ignore it
     sigma = 0.5 if sigma is None else sigma
     sahi_clamp = masks is None and image_shape is not None
     if sahi_clamp:
@@ -434,7 +433,7 @@ def merge_tiles(
         full_shape=image_shape if sahi_clamp else None,
         image_shape=image_shape if masks is not None else None,
         threshold=threshold, method=method, metric=metric, class_agnostic=class_agnostic, semantics=semantics,
-        recheck_match=recheck_match, sigma=sigma, num_models=num_models, masks=masks,
+        sigma=sigma, num_models=num_models, masks=masks,
     )
     r = without_classes(r, class_ids) if isinstance(r, MergeResult) else r
     if kp is not None and not isinstance(r, FusionResult):
@@ -444,7 +443,7 @@ def merge_tiles(
 
 def _merge_tiles_ultralytics(
     boxes, scores, class_ids, tile_counts, tiles, method, image_shape, threshold, metric, class_agnostic,
-    recheck_match, sigma, num_models, masks, keypoints, sigmas, visibility_threshold, max_det,
+    sigma, num_models, masks, keypoints, sigmas, visibility_threshold, max_det,
 ):
     """merge_tiles with semantics="ultralytics": validation of the keywords, then the Ultralytics merge."""
     from . import _ultra_tiles
@@ -453,7 +452,7 @@ def _merge_tiles_ultralytics(
         method = check_option(method, "method", _TILE_METHODS)
         if method != "nms":
             raise ValueError(f"semantics='ultralytics' has only method='nms' (Ultralytics' merge), got {method!r}")
-    for name, value in (("recheck_match", recheck_match), ("sigma", sigma), ("num_models", num_models)):
+    for name, value in (("sigma", sigma), ("num_models", num_models)):
         if value is not None:
             raise TypeError(f"{name} applies to method={_METHOD_ONLY[name]!r}, not to semantics='ultralytics'")
     if sigmas is not None or visibility_threshold is not None:

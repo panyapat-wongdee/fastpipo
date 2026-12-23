@@ -1,7 +1,7 @@
 """Phase 2 must use SAHI's float64 coordinates, not their float32 rounding (bit-exact merge).
 
-SAHI rounds ObjectPrediction coordinates to float32 for phase 1 but re-checks members against the
-grown box with the float64 values. The case below was found by random search: tile-coordinate
+SAHI rounds ObjectPrediction coordinates to float32 for phase 1 but merges the float64 values, and until 0.15.0
+re-checked members against the grown box with them. The case below was found by random search: tile-coordinate
 float32 boxes shifted by an integer offset, where the float64 re-check merges the third box and a
 float32 re-check would drop it.
 """
@@ -14,6 +14,7 @@ pytest.importorskip("sahi")
 import fastpipo as fpp  # noqa: E402
 import fastpipo.sahi as fsahi  # noqa: E402
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 from test_adapter_sahi import as_arrays  # noqa: E402
 
 IMAGE_HW = (3000, 4000)
@@ -39,7 +40,7 @@ def sahi_inputs():
 
 
 def float32_phase2_would_drop_the_third_box(arr):
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=THRESHOLD, metric="iou")
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=THRESHOLD, metric="iou", semantics="sahi_0_15")
     return r.groups.merged.tolist() == [True, True, False]
 
 
@@ -54,7 +55,7 @@ def test_the_case_separates_float32_and_float64_phase2(backend):
 def test_merge_tiles_is_bit_exact(method, backend):
     preds, _ = sahi_inputs()
     expected = ref.sahi_post(method, preds, "iou", THRESHOLD, True)
-    r = fpp.merge_tiles(TILE, SCORES, None, tile_counts=[3], tiles=OFFSETS, image_shape=IMAGE_HW, method=method, threshold=THRESHOLD, metric="iou", class_agnostic=True)
+    r = fpp.merge_tiles(TILE, SCORES, None, tile_counts=[3], tiles=OFFSETS, image_shape=IMAGE_HW, method=method, threshold=THRESHOLD, metric="iou", class_agnostic=True, semantics=versions.sahi_semantics())
     b, s, _, _ = as_arrays(expected)
     assert r.groups.merged.tolist() == [True, True, True]
     assert np.array_equal(r.boxes, b) and np.array_equal(r.scores, s)
@@ -117,5 +118,5 @@ def test_random_shifted_tiles_are_bit_exact(backend):
         for method in ("greedy_nmm", "nmm"):
             expected = ref.sahi_post(method, preds, metric, 0.5, False)
             b, s, c, _ = as_arrays(expected)
-            r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=0.5, metric=metric)
+            r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=0.5, metric=metric, semantics=versions.sahi_semantics())
             assert np.array_equal(r.boxes, b) and np.array_equal(r.scores, s) and np.array_equal(r.class_ids, c)

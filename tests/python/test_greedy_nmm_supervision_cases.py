@@ -51,13 +51,14 @@ def test_no_chaining():
 
 
 def test_every_member_merges_without_recheck():
-    # sahi re-checks against the grown box and would drop the third box; supervision merges it.
+    # SAHI until 0.15.0 re-checks against the grown box and would drop the third box; supervision merges it.
     boxes, scores = [A, [0, 0, 20, 10], [0, 0, 10, 5]], [0.9, 0.8, 0.7]
     r = run(boxes, scores, threshold=0.5)
     assert r.keep.tolist() == [0]
     assert members(r, 0) == [1, 2] and r.groups.merged.tolist() == [True, True, True]
     s = fpp.greedy_nmm(
-        np.array(boxes, np.float32), np.array(scores, np.float32), threshold=0.5, metric="iou"
+        np.array(boxes, np.float32), np.array(scores, np.float32), threshold=0.5, metric="iou",
+        semantics="sahi_0_15",
     )
     assert s.groups.merged.tolist() == [True, True, False]
 

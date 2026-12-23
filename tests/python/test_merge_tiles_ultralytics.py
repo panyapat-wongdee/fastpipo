@@ -35,7 +35,6 @@ def test_threshold_default_is_07():
         ({"method": "bogus"}, ValueError),
         ({"metric": "oks"}, ValueError),
         ({"metric": "ios"}, ValueError),
-        ({"recheck_match": True}, TypeError),
         ({"sigma": 0.5}, TypeError),
         ({"sigmas": [0.1]}, TypeError),
         ({"max_det": 0}, ValueError),

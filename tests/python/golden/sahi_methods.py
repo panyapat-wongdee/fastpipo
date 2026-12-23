@@ -70,8 +70,7 @@ def members_of(result):
 
 def ours(method, arr, metric, threshold, agnostic, **kw):
     # SAHI accepts any threshold (the special cases include negative ones), as the drop-in entry points do
-    if method == "nmm":
-        kw.setdefault("recheck_match", versions.sahi_recheck_match())  # the rule of the installed SAHI
+    kw.setdefault("semantics", versions.sahi_semantics())  # the rule of the installed SAHI
     return _api._merge_impl(
         method,
         arr[:, :4],
@@ -173,8 +172,8 @@ SPECIAL = {
         "ios", 0.0, True,
     ),
     "threshold_zero_equal_scores": (case([[0, 0, 10, 10], [100, 100, 110, 110]], [0.5, 0.5]), "iou", 0.0, True),
-    # SAHI's match-all shortcut (threshold <= 0): boxes tied with the top score stay separate keepers
-    # even when they duplicate each other; only the top box claims.
+    # SAHI's match-all shortcut (threshold <= 0): only the top box claims. Before 0.16.0 the other boxes with the top
+    # score stayed separate keepers, even when they duplicated each other.
     "threshold_zero_tied_duplicates": (
         case([[0, 0, 10, 10], [50, 50, 60, 60], [50, 50, 60, 60], [1, 1, 9, 9], [0, 0, 10, 10]],
              [0.9, 0.9, 0.9, 0.5, 0.9]),

@@ -12,13 +12,14 @@ def f32(rows):
 def test_abc_example():
     boxes = f32([[0, 0, 10, 10], [0, 0, 20, 10], [0, 0, 8, 10]])
     scores = f32([0.9, 0.8, 0.7])
-    r = fpp.greedy_nmm(boxes, scores, threshold=0.5, metric="iou")
-    assert r.boxes.tolist() == [[0, 0, 20, 10]]
-    assert r.scores.tolist() == [np.float32(0.9)]
-    assert r.keep.tolist() == [0]
-    assert r.groups.indptr.tolist() == [0, 3]
-    assert r.groups.indices.tolist() == [0, 1, 2]
-    assert r.groups.merged.tolist() == [True, True, False]  # C is dropped, not merged
+    for rule, c_merges in (("sahi", True), ("sahi_0_15", False)):  # SAHI dropped C until 0.15.0
+        r = fpp.greedy_nmm(boxes, scores, threshold=0.5, metric="iou", semantics=rule)
+        assert r.boxes.tolist() == [[0, 0, 20, 10]]
+        assert r.scores.tolist() == [np.float32(0.9)]
+        assert r.keep.tolist() == [0]
+        assert r.groups.indptr.tolist() == [0, 3]
+        assert r.groups.indices.tolist() == [0, 1, 2]
+        assert r.groups.merged.tolist() == [True, True, c_merges]
 
 
 def test_equal_scores_ordered_by_coordinates():

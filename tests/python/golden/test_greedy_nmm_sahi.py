@@ -1,4 +1,4 @@
-"""Golden tests: FastPiPo greedy NMM vs SAHI 0.14.1 (numpy and numba backends)."""
+"""Golden tests: FastPiPo greedy NMM vs the installed SAHI (numpy and numba backends)."""
 
 import numpy as np
 import pytest
@@ -9,6 +9,7 @@ import fastpipo as fpp  # noqa: E402
 from benchmarks.harness.synthetic import seam, uniform  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 
 GENERATORS = {"uniform": uniform, "seam": seam}
 
@@ -23,7 +24,7 @@ def compare(arr, metric, threshold, agnostic, record_property=None, check_ambigu
     r = fpp.greedy_nmm(
         arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64),
         threshold=threshold if ours_threshold is None else ours_threshold,
-        metric=metric, class_agnostic=agnostic,
+        metric=metric, class_agnostic=agnostic, semantics=versions.sahi_semantics(),
     )
 
     # keepers and their order: exact

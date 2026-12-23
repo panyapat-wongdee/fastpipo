@@ -12,6 +12,7 @@ import numpy as np
 
 from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import (
+    _SAHI_SEMANTICS,
     _METRICS,
     _check_finite,
     _check_options,
@@ -35,7 +36,7 @@ def resolve_semantics(semantics, soft: bool = False) -> str:
         return "supervision"
     if soft and semantics == "supervision_0_32":
         return "supervision_0_32"
-    if semantics in ("sahi", "ensemble_boxes"):
+    if semantics in (*_SAHI_SEMANTICS, "ensemble_boxes"):
         raise ValueError(
             f"masks= follows supervision (pixel overlap); semantics={semantics!r} has no mask rule. "
             f"For SAHI's polygon merge use {_DROP_IN} (FastGreedyNMMPostprocess for greedy NMM)."

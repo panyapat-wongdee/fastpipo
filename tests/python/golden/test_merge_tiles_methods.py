@@ -48,7 +48,7 @@ def test_merge_tiles_matches_sahi(dataset, metric, agnostic, size, method, backe
         preds, metric, threshold, agnostic, method
     )
 
-    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=threshold, metric=metric, class_agnostic=agnostic, **({"recheck_match": versions.sahi_recheck_match()} if method == "nmm" else {}))
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, method=method, threshold=threshold, metric=metric, class_agnostic=agnostic, semantics=versions.sahi_semantics())
     if method == "nms":
         assert r.keep.tolist() == [int(kept[k]) for k in groups]
         assert np.array_equal(r.boxes.astype(np.float64), ref_boxes)

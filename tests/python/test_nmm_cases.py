@@ -1,4 +1,5 @@
-"""Hand-checked transitive NMM cases (SAHI 0.14.1 semantics, no reference library needed)."""
+"""Hand-checked transitive NMM cases (SAHI semantics, no reference library needed). The differences between SAHI releases
+are in test_sahi_rules.py."""
 
 import numpy as np
 import pytest
@@ -20,7 +21,7 @@ A, B, C = [0, 0, 10, 10], [3, 0, 13, 10], [6, 0, 16, 10]
 
 
 def test_chain_joins_phase_1_but_phase_2_drops_the_far_member():
-    r = run([A, B, C], [0.9, 0.8, 0.7], threshold=0.5, recheck_match=True)
+    r = run([A, B, C], [0.9, 0.8, 0.7], threshold=0.5, semantics="sahi_0_14_1")
     assert r.keep.tolist() == [0]
     assert members(r, 0) == [1, 2]  # C joined through B
     assert r.groups.merged.tolist() == [True, True, False]  # SAHI 0.14.1 drops C in phase 2
@@ -35,10 +36,10 @@ def test_greedy_nmm_does_not_chain():
     assert r.keep.tolist() == [0, 2]
 
 
-def test_equal_scores_with_different_boxes_do_not_claim_each_other():
-    r = run([A, B], [0.9, 0.9], threshold=0.5)
-    assert r.keep.tolist() == [0, 1]
-    assert r.groups.indices.tolist() == [0, 1]
+def test_among_equal_scores_the_box_that_sorts_first_claims():
+    r = run([B, A], [0.9, 0.9], threshold=0.5)
+    assert r.keep.tolist() == [1]
+    assert members(r, 0) == [0]
 
 
 def test_exact_duplicate_is_claimed():
@@ -104,33 +105,7 @@ def test_sahi_array_entry_point_and_merge_tiles():
     assert t.keep.tolist() == [0] and t.groups.indices.tolist() == [0, 1, 2]
 
 
-# SAHI PR #1524 example: IoU(A, B) = IoU(B, C) = 1/3, IoU(A, C) = 0.
-PR = [[0, 0, 10, 10], [5, 0, 15, 10], [10, 0, 20, 10]]
-
-
-def test_pr1524_example_under_sahi_0_14_1():
-    r = run(PR, [0.9, 0.8, 0.7], threshold=0.3, recheck_match=True)
-    assert members(r, 0) == [1, 2]
-    assert r.groups.merged.tolist() == [True, True, False]  # the third box is dropped
-    assert r.boxes.tolist() == [[0, 0, 15, 10]]
-
-
-def test_pr1524_example_is_the_default_since_sahi_0_14_2():
-    default = run(PR, [0.9, 0.8, 0.7], threshold=0.3)
-    explicit = run(PR, [0.9, 0.8, 0.7], threshold=0.3, recheck_match=False)
-    assert default.groups.merged.tolist() == explicit.groups.merged.tolist() == [True, True, True]
-    assert default.boxes.tolist() == [[0, 0, 20, 10]]
-
-
-def test_pr1524_example_without_recheck():
-    r = run(PR, [0.9, 0.8, 0.7], threshold=0.3, recheck_match=False)
-    assert r.groups.merged.tolist() == [True, True, True]
-    assert r.boxes.tolist() == [[0, 0, 20, 10]]
-    assert r.scores.tolist() == pytest.approx([0.9])
-
-
-def test_without_recheck_class_follows_the_higher_score_and_the_member_on_ties():
-    r = run(PR, [0.9, 0.9, 0.9], [1, 1, 1], threshold=0.3, recheck_match=False)
-    assert r.keep.tolist() == [0, 1, 2]  # equal scores, different boxes: no claims
-    dup = run([PR[0], PR[0]], [0.5, 0.5], [3, 4], threshold=0.3, class_agnostic=True, recheck_match=False)
+def test_class_follows_the_higher_score_and_the_member_on_ties():
+    dup = run([A, A], [0.5, 0.5], [3, 4], threshold=0.3, class_agnostic=True)
     assert dup.class_ids.tolist() == [4]  # tie: the member's class, as merge_object_prediction_pair
+    assert run([A, A], [0.6, 0.5], [3, 4], threshold=0.3, class_agnostic=True).class_ids.tolist() == [3]

@@ -156,10 +156,16 @@ def _greedy_f64():
     return fpp.greedy_nmm(b, s, c, threshold=0.4, metric="ios")
 
 
-@case("nmm-hbb-recheck")
+@case("nmm-hbb-sahi_0_14_1")
 def _nmm_recheck():
     b, s, c = _clustered(20000)
-    return fpp.nmm(b, s, c, threshold=0.3, recheck_match=True)
+    return fpp.nmm(b, s, c, threshold=0.3, semantics="sahi_0_14_1")
+
+
+@case("greedy_nmm-hbb-sahi_0_15")
+def _greedy_recheck():
+    b, s, c = _clustered(20000)
+    return fpp.greedy_nmm(b, s, c, threshold=0.3, semantics="sahi_0_15")
 
 
 @case("nms-torchvision")

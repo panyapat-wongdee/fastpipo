@@ -112,7 +112,8 @@ def sliced_merge(
         class_ids = raw[:, 5].astype(np.int64)
         tile_counts = np.asarray(counts, dtype=np.int64)
         tile_offsets = np.asarray(offsets, dtype=np.int64)
-        result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=tile_counts, tiles=tile_offsets, image_shape=full_shape, threshold=threshold, metric=metric, class_agnostic=class_agnostic)
+        result = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=tile_counts, tiles=tile_offsets, image_shape=full_shape, threshold=threshold, metric=metric, class_agnostic=class_agnostic,
+                                 semantics=fpp.sahi.installed_semantics())
     if not return_raw:
         return result
     return result, {

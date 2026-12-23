@@ -35,7 +35,8 @@ nms(
 
 Non-maximum suppression. Returns the kept rows and, in `groups`, the boxes each keeper suppressed.
 
-Rows follow the order of SAHI's `batched_nms` in both semantics: score descending across classes,
+`semantics` is `"sahi"` (`"sahi_0_15"` and `"sahi_0_14_1"` give the same NMS), `"supervision"` or
+`"torchvision"`. Rows follow the order of SAHI's `batched_nms` in the first two: score descending across classes,
 ties by class id, then x1, y1, x2, y2 (the envelope for oriented boxes) and input index. Boxes of
 different classes never suppress each other unless `class_agnostic` is true. Use `.keep` for
 the input indices of the kept boxes.
@@ -72,17 +73,20 @@ nmm(
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.Semantics | None = None,
-    recheck_match: bool = False,
 ) -> MergeResult
 ```
 
 Transitive non-maximum merging that matches SAHI's `NMMPostprocess`.
 
-A box joins a group when a box already in the group matches it and has a higher score (or is
-an exact duplicate). With `recheck_match=False` (default, SAHI 0.14.2, PR #1524) phase 2 merges every
-member. `recheck_match=True` is SAHI 0.14.1: phase 2 re-checks each member against the grown keeper
-box, so members that joined only through another member can be dropped. Only
-`semantics="sahi"` exists: supervision has no transitive NMM.
+A box joins a group when a box already in the group matches it and sorts before it (a higher score, or an equal
+score and smaller coordinates). `semantics` picks the SAHI release whose rule applies:
+
+- `"sahi"` (default): SAHI 0.16.0, as above; every member merges.
+- `"sahi_0_15"`: SAHI 0.14.2 to 0.15.0. Among equal scores only exact duplicates join.
+- `"sahi_0_14_1"`: SAHI 0.14.1. As `"sahi_0_15"`, and each member is checked again against the grown keeper
+  box, so members that joined only through another member can be dropped.
+
+supervision has no transitive NMM.
 
 Large coordinates: float32 input is matched in float32 and holds integers exactly only up to `2**24` (16,777,216).
 For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
@@ -106,6 +110,10 @@ greedy_nmm(
 ```
 
 Greedy non-maximum merging that matches SAHI's `GreedyNMMPostprocess`.
+
+A keeper absorbs every box that matches it. `semantics="sahi"` (the default for `(N, 4)` boxes) is SAHI
+0.16.0: every member merges. `"sahi_0_15"` and `"sahi_0_14_1"` are the rule of the releases up to 0.15.0,
+which check each member again against the box grown so far and drop it (`groups.merged` False) on no match.
 
 `boxes` is `(N, 4)` xyxy (float32/float64 C-contiguous input is used
 without a copy). Returns merged boxes, scores and class ids plus the phase 1
@@ -235,8 +243,9 @@ Boxes join the cluster whose first box they overlap most (IoU strictly above `th
 cluster is fused with weights `score * IoU(box, first box)`. The result has float32 boxes and
 scores, as in ensemble-boxes. Weights are divided by their maximum first. Boxes are not clamped.
 
-All-zero weights divide by zero: the fused boxes are NaN and a `RuntimeWarning` is raised, as in
-ensemble-boxes.
+A box without area overlaps nothing, not even itself, and is returned as given (the drop-in skips such boxes, as
+ensemble-boxes does). All-zero weights divide by zero: the fused boxes are NaN and a `RuntimeWarning` is raised,
+as in ensemble-boxes.
 
 ## fpp.box_iou
 

@@ -119,14 +119,13 @@ void keeper_first(MergeResult<T>& r) {
 template <typename T>
 nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
                  std::optional<ClassVec> class_ids, int metric, double threshold,
-                 bool class_agnostic, int pair_search, bool recheck_members,
-                 std::optional<Mat<double>> phase2_boxes, std::optional<Vec<double>> phase2_scores,
-                 bool public_groups, bool check_finite) {
+                 bool class_agnostic, int pair_search, std::optional<Mat<double>> phase2_boxes,
+                 std::optional<Vec<double>> phase2_scores, bool public_groups, bool check_finite) {
     const std::size_t n = boxes.shape(0);
     if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
         throw std::invalid_argument("boxes, scores and class_ids must have the same length");
     if (method < 0 || method > 2) throw std::invalid_argument("invalid method code");
-    if (semantics < 0 || semantics > 1) throw std::invalid_argument("invalid semantics code");
+    if (semantics < 0 || semantics > 3) throw std::invalid_argument("invalid semantics code");
     if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
     if (pair_search < 0 || pair_search > 2) throw std::invalid_argument("invalid pair_search code");
 
@@ -137,7 +136,6 @@ nb::tuple run_py(int method, int semantics, Mat<T> boxes, Vec<T> scores,
     opt.threshold = threshold;
     opt.class_agnostic = class_agnostic;
     opt.pair_search = static_cast<PairSearch>(pair_search);
-    opt.recheck_members = recheck_members;
     if (phase2_boxes.has_value() != phase2_scores.has_value())
         throw std::invalid_argument("phase2_boxes and phase2_scores must be given together");
     if (phase2_boxes && (phase2_boxes->shape(0) != n || phase2_scores->shape(0) != n))
@@ -180,9 +178,11 @@ template <typename T>
 using SahiMat = nb::ndarray<const T, nb::shape<-1, 6>, nb::device::cpu>;
 
 template <typename T>
-nb::tuple run_sahi_py(int method, SahiMat<T> pred, int metric, double threshold,
-                      bool class_agnostic, bool recheck_members) {
+nb::tuple run_sahi_py(int method, int semantics, SahiMat<T> pred, int metric, double threshold,
+                      bool class_agnostic) {
     if (method < 0 || method > 2) throw std::invalid_argument("invalid method code");
+    if (semantics < 0 || semantics > 3 || !is_sahi(static_cast<Semantics>(semantics)))
+        throw std::invalid_argument("invalid semantics code");
     if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
     const std::size_t n = pred.shape(0);
     const std::int64_t rs = pred.stride(0), cs = pred.stride(1);
@@ -192,12 +192,11 @@ nb::tuple run_sahi_py(int method, SahiMat<T> pred, int metric, double threshold,
     };
     MergeOptions opt;
     opt.method = static_cast<Method>(method);
-    opt.semantics = Semantics::Sahi;
+    opt.semantics = static_cast<Semantics>(semantics);
     opt.metric = metric == 0 ? Metric::IoU : Metric::IoS;
     opt.threshold = threshold;
     opt.class_agnostic = class_agnostic;
     opt.pair_search = PairSearch::Auto;
-    opt.recheck_members = recheck_members;
     MergeResult<T> r;
     {
         nb::gil_scoped_release release;
@@ -1577,15 +1576,15 @@ NB_MODULE(_core, m) {
     m.def("run_obb_f32", &run_obb_py<float>, nb::arg("method"), nb::arg("semantics"),
           nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
           nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
-    m.def("run_sahi_f32", &run_sahi_py<float>, nb::arg("method"), nb::arg("predictions"),
-          nb::arg("metric"), nb::arg("threshold"), nb::arg("class_agnostic"),
-          nb::arg("recheck_members"));
-    m.def("run_sahi_f64", &run_sahi_py<double>, nb::arg("method"), nb::arg("predictions"),
-          nb::arg("metric"), nb::arg("threshold"), nb::arg("class_agnostic"),
-          nb::arg("recheck_members"));
+    m.def("run_sahi_f32", &run_sahi_py<float>, nb::arg("method"), nb::arg("semantics"),
+          nb::arg("predictions"), nb::arg("metric"), nb::arg("threshold"),
+          nb::arg("class_agnostic"));
+    m.def("run_sahi_f64", &run_sahi_py<double>, nb::arg("method"), nb::arg("semantics"),
+          nb::arg("predictions"), nb::arg("metric"), nb::arg("threshold"),
+          nb::arg("class_agnostic"));
     m.def("run_f32", &run_py<float>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
-          nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
+          nb::arg("class_agnostic"), nb::arg("pair_search"),
           nb::arg("phase2_boxes").none() = nb::none(), nb::arg("phase2_scores").none() = nb::none(),
           nb::arg("public_groups") = false, nb::arg("check_finite") = false);
     m.def("run_obb_f64", &run_obb_py<double>, nb::arg("method"), nb::arg("semantics"),
@@ -1593,7 +1592,7 @@ NB_MODULE(_core, m) {
           nb::arg("threshold"), nb::arg("class_agnostic"), nb::arg("pair_search"));
     m.def("run_f64", &run_py<double>, nb::arg("method"), nb::arg("semantics"), nb::arg("boxes"),
           nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
-          nb::arg("class_agnostic"), nb::arg("pair_search"), nb::arg("recheck_members") = true,
+          nb::arg("class_agnostic"), nb::arg("pair_search"),
           nb::arg("phase2_boxes").none() = nb::none(), nb::arg("phase2_scores").none() = nb::none(),
           nb::arg("public_groups") = false, nb::arg("check_finite") = false);
 

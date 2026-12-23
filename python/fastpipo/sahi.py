@@ -11,14 +11,15 @@ import numpy.typing as npt
 
 import logging
 
-from ._api import _METHODS, _check_options, _merge_impl
+from ._api import _METHODS, _SEMANTICS, _SAHI_SEMANTICS, _check_options, _merge_impl
+from ._checks import check_option as _check_option
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from . import _result
 
 _log = logging.getLogger("fastpipo")
 
 
-def _fast(method, arr, threshold, metric, class_agnostic, recheck_match=True):
+def _fast(method, arr, threshold, metric, class_agnostic, semantics="sahi"):
     """One core call for float32/float64 ``(N, 6)`` input with N > 0 (any strides), else None.
 
     The core copies the columns and applies the input rules of the general path (``_merge_impl``) in the same
@@ -26,11 +27,11 @@ def _fast(method, arr, threshold, metric, class_agnostic, recheck_match=True):
     """
     if arr.dtype not in (np.float32, np.float64) or arr.shape[0] == 0:
         return None
-    metric_code, threshold, _ = _check_options("sahi", metric, threshold, "auto", method, recheck_match, False)
+    metric_code, threshold, _ = _check_options(semantics, metric, threshold, "auto", method, False)
     _log.debug("predictions: copying the (N, 6) columns to contiguous arrays")
     fn = _core.run_sahi_f32 if arr.dtype == np.float32 else _core.run_sahi_f64
     ob, os_, oc, keep, indptr, indices, merged = fn(
-        _METHODS[method], arr, metric_code, threshold, class_agnostic, recheck_match
+        _METHODS[method], _SEMANTICS[semantics], arr, metric_code, threshold, class_agnostic
     )
     return _result.MergeResult(
         boxes=ob, scores=os_, class_ids=oc, keep=keep,
@@ -42,7 +43,7 @@ __all__ = [
     "FastNMMPostprocess",
     "FastNMSPostprocess",
     "greedy_nmm",
-    "installed_nmm_recheck_match",
+    "installed_semantics",
     "nmm",
     "nms",
     "register",
@@ -56,12 +57,15 @@ def greedy_nmm(
     threshold: float = 0.5,
     metric: _types.Metric = "ios",
     class_agnostic: bool = False,
+    semantics: _types.SahiSemantics = "sahi",
 ) -> _result.MergeResult:
-    """Greedy NMM on SAHI's ``(N, 6)`` ``[x1, y1, x2, y2, score, class_id]`` array."""
+    """Greedy NMM on SAHI's ``(N, 6)`` ``[x1, y1, x2, y2, score, class_id]`` array (``semantics``: see
+    :func:`fastpipo.greedy_nmm`; the default is the rule of SAHI 0.16.0)."""
+    _check_option(semantics, "semantics", _SAHI_SEMANTICS)
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
-    fast = _fast("greedy_nmm", arr, threshold, metric, bool(class_agnostic))
+    fast = _fast("greedy_nmm", arr, threshold, metric, bool(class_agnostic), semantics)
     if fast is not None:
         return fast
     return _merge_impl(
@@ -72,6 +76,7 @@ def greedy_nmm(
         threshold=threshold,
         metric=metric,
         class_agnostic=bool(class_agnostic),
+        semantics=semantics,
         native=False,
     )
 
@@ -82,13 +87,15 @@ def nmm(
     threshold: float = 0.5,
     metric: _types.Metric = "ios",
     class_agnostic: bool = False,
-    recheck_match: bool = False,
+    semantics: _types.SahiSemantics = "sahi",
 ) -> _result.MergeResult:
-    """Transitive NMM on SAHI's ``(N, 6)`` array (``recheck_match``: see :func:`fastpipo.nmm`; the default is SAHI 0.14.2)."""
+    """Transitive NMM on SAHI's ``(N, 6)`` array (``semantics``: see :func:`fastpipo.nmm`; the default is the rule of
+    SAHI 0.16.0)."""
+    _check_option(semantics, "semantics", _SAHI_SEMANTICS)
     arr = np.asarray(predictions)
     if arr.ndim != 2 or arr.shape[1] != 6:
         raise ValueError(f"predictions must have shape (N, 6), got {arr.shape}")
-    fast = _fast("nmm", arr, threshold, metric, bool(class_agnostic), bool(recheck_match))
+    fast = _fast("nmm", arr, threshold, metric, bool(class_agnostic), semantics)
     if fast is not None:
         return fast
     return _merge_impl(
@@ -99,20 +106,24 @@ def nmm(
         threshold=threshold,
         metric=metric,
         class_agnostic=bool(class_agnostic),
-        recheck_match=bool(recheck_match),
+        semantics=semantics,
         native=False,
     )
 
 
-def installed_nmm_recheck_match() -> bool:
-    """Whether the installed SAHI's ``NMMPostprocess`` re-checks members against the grown box.
+def installed_semantics() -> str:
+    """The ``semantics`` whose merge rule the installed SAHI follows.
 
-    SAHI 0.14.1 always does (``True``). SAHI 0.14.2 (PR #1524) adds the class attribute ``_recheck_match``, ``False``
-    for ``NMMPostprocess``; this returns the installed value.
+    ``"sahi"`` for 0.16.0 and later, ``"sahi_0_15"`` for 0.14.2 to 0.15.0 and ``"sahi_0_14_1"`` before. It is read
+    from SAHI's code, not from its version: 0.14.2 to 0.15.0 have the class attribute ``NMMPostprocess._recheck_match``,
+    and the merge loop of 0.14.1 and older calls ``has_match`` without it. 0.16.0 has neither.
     """
-    from sahi.postprocess.combine import NMMPostprocess
+    import sahi.postprocess.combine as combine
 
-    return bool(getattr(NMMPostprocess, "_recheck_match", True))
+    recheck = getattr(combine.NMMPostprocess, "_recheck_match", None)
+    if recheck is None:
+        return "sahi_0_14_1" if hasattr(combine, "has_match") else "sahi"
+    return "sahi_0_14_1" if recheck else "sahi_0_15"
 
 
 def nms(
@@ -257,15 +268,29 @@ class _FastPostprocess:
 class _FastMergePostprocess(_FastPostprocess):
     """Postprocess classes that merge boxes (greedy NMM and NMM)."""
 
+    _default_semantics: str | None = None
+
+    def __init__(
+        self,
+        match_threshold: float = 0.5,
+        match_metric: str = "IOU",
+        class_agnostic: bool = True,
+        semantics: _types.SahiSemantics | None = None,
+    ) -> None:
+        super().__init__(match_threshold, match_metric, class_agnostic)
+        rule = semantics if semantics is not None else self._default_semantics
+        self.semantics = installed_semantics() if rule is None else _check_option(rule, "semantics", _SAHI_SEMANTICS)
+
     def _run(self, arr, phase2):
         return _merge_impl(
-            "greedy_nmm",
+            self._method,
             arr[:, :4],
             arr[:, 4],
             arr[:, 5],
             threshold=self.match_threshold,
             metric=self.match_metric,
             class_agnostic=bool(self.class_agnostic),
+            semantics=self.semantics,
             phase2=phase2,
             native=False,
         )
@@ -327,6 +352,10 @@ class _FastMergePostprocess(_FastPostprocess):
 class FastGreedyNMMPostprocess(_FastMergePostprocess):
     """Drop-in replacement for SAHI's ``GreedyNMMPostprocess`` (boxes and masks).
 
+    ``semantics=None`` (default) follows the installed SAHI (see :func:`installed_semantics`): SAHI 0.16.0 merges every
+    box that matches the keeper, older releases check each one again against the box grown so far and drop it on no
+    match. ``"sahi"``, ``"sahi_0_15"`` or ``"sahi_0_14_1"`` forces one rule (see :func:`fastpipo.greedy_nmm`).
+
     Keepers that absorbed no member are returned as the original input objects; the others become
     new ``ObjectPrediction`` objects. With masks, FastPiPo finds the groups and SAHI's own
     ``merge_object_prediction_pair`` merges them (SAHI's polygon union), so the result equals SAHI's. Use
@@ -340,42 +369,12 @@ class FastGreedyNMMPostprocess(_FastMergePostprocess):
 class FastNMMPostprocess(_FastMergePostprocess):
     """Drop-in replacement for SAHI's ``NMMPostprocess`` (transitive NMM).
 
-    ``recheck_match=None`` (default) follows the installed SAHI (see
-    :func:`installed_nmm_recheck_match`): SAHI 0.14.1 re-checks each member against the grown
-    keeper box and drops it on no match; SAHI 0.14.2 (PR #1524) merges every member. ``True`` or ``False``
-    forces one behavior. With masks, SAHI's own ``merge_object_prediction_pair`` merges the groups
-    FastPiPo finds, as for :class:`FastGreedyNMMPostprocess`.
+    ``semantics`` is as for :class:`FastGreedyNMMPostprocess`; the three rules are described in :func:`fastpipo.nmm`.
+    With masks, SAHI's own ``merge_object_prediction_pair`` merges the groups FastPiPo finds.
     """
 
     _method = "nmm"
     _sahi_class_name = "NMMPostprocess"
-    _default_recheck_match = None
-
-    def __init__(
-        self,
-        match_threshold: float = 0.5,
-        match_metric: str = "IOU",
-        class_agnostic: bool = True,
-        recheck_match: bool | None = None,
-    ) -> None:
-        super().__init__(match_threshold, match_metric, class_agnostic)
-        if recheck_match is None:
-            recheck_match = self._default_recheck_match
-        self.recheck_match = installed_nmm_recheck_match() if recheck_match is None else bool(recheck_match)
-
-    def _run(self, arr, phase2):
-        return _merge_impl(
-            "nmm",
-            arr[:, :4],
-            arr[:, 4],
-            arr[:, 5],
-            threshold=self.match_threshold,
-            metric=self.match_metric,
-            class_agnostic=bool(self.class_agnostic),
-            recheck_match=self.recheck_match,
-            phase2=phase2,
-            native=False,
-        )
 
 
 class FastNMSPostprocess(_FastPostprocess):
@@ -406,15 +405,15 @@ _REPLACEMENTS = {
 _saved_originals: dict | None = None
 
 
-def register(nmm_recheck_match: bool | None = None) -> dict:
+def register(semantics: _types.SahiSemantics | None = None) -> dict:
     """Make SAHI use the FastPiPo classes for ``GREEDYNMM``, ``NMM`` and ``NMS``.
 
     Replaces entries of ``sahi.predict.POSTPROCESS_NAME_TO_CLASS`` and returns the original
     classes. Calling it again returns the same originals. SAHI switches to ``NMS`` on its own for
     low model confidence, before this lookup, so that case uses :class:`FastNMSPostprocess` too.
 
-    ``nmm_recheck_match`` sets the ``NMM`` behavior (see :class:`FastNMMPostprocess`): ``None``
-    follows the installed SAHI, ``False`` gives SAHI PR #1524's transitive merge.
+    ``semantics`` is the rule of ``GREEDYNMM`` and ``NMM`` (see :class:`FastGreedyNMMPostprocess`): ``None`` follows
+    the installed SAHI.
     """
     global _saved_originals
     import sahi.predict as predict
@@ -423,12 +422,13 @@ def register(nmm_recheck_match: bool | None = None) -> dict:
     if _saved_originals is None:
         _saved_originals = {name: table[name] for name in _REPLACEMENTS}
     replacements = dict(_REPLACEMENTS)
-    if nmm_recheck_match is not None:
-        replacements["NMM"] = type(
-            "FastNMMPostprocess",
-            (FastNMMPostprocess,),
-            {"_default_recheck_match": bool(nmm_recheck_match), "__module__": __name__},
-        )
+    if semantics is not None:
+        rule = _check_option(semantics, "semantics", _SAHI_SEMANTICS)
+        for name in ("GREEDYNMM", "NMM"):
+            base = _REPLACEMENTS[name]
+            replacements[name] = type(
+                base.__name__, (base,), {"_default_semantics": rule, "__module__": __name__, "__doc__": base.__doc__}
+            )
     table.update(replacements)
     return dict(_saved_originals)
 

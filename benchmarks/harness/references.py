@@ -1,7 +1,7 @@
 """Reference runs and ambiguity checks shared by the golden tests and the benchmarks (moved from bench_common.py).
 
-Everything here uses the installed SAHI (0.15.0 in the goldens, 0.14.2 in the committed benchmark results, 0.14.1 in
-`golden-legacy`) and supervision (0.34.1, 0.33.1 and 0.32.3 the same way) as the reference implementations.
+Everything here uses the installed SAHI (0.16.0 in the goldens, 0.14.2 in the committed benchmark results, 0.14.1 and
+0.15.0 in `golden-legacy`) and supervision (0.34.2, 0.33.1 and 0.32.3 the same way) as the reference implementations.
 """
 
 from __future__ import annotations
@@ -84,30 +84,34 @@ def sahi_post(method, preds, metric, threshold, agnostic):
         return post(list(preds))
 
 
-def sahi_nmm_rule(preds, metric, threshold, agnostic, recheck_match):
-    """SAHI's ``NMMPostprocess`` under one explicit rule, whatever SAHI release is installed.
+def runnable_sahi_rules():
+    """The merge rules (``semantics`` names) the installed SAHI can run: its own first, then an older one it can be
+    switched to. 0.14.2 to 0.15.0 select the NMM re-check with a class attribute; 0.14.1 always re-checks, and runs the
+    later rule when ``has_match`` always matches. 0.16.0 has one rule."""
+    import sahi.postprocess.combine as combine
 
-    ``recheck_match=True`` is SAHI 0.14.1 (a listed member merges only when it matches the grown keeper);
-    ``False`` is the rule of SAHI PR #1524, released in 0.14.2 (every listed member merges). 0.14.2 selects the rule
-    with the class attribute ``NMMPostprocess._recheck_match``; on 0.14.1 the PR's rule is what patching
-    ``has_match`` to always match inside ``sahi.postprocess.combine`` runs.
-    """
+    if hasattr(combine.NMMPostprocess, "_recheck_match"):
+        return ("sahi_0_15", "sahi_0_14_1")
+    return ("sahi_0_14_1", "sahi_0_15") if hasattr(combine, "has_match") else ("sahi",)
+
+
+def sahi_post_rule(method, preds, metric, threshold, agnostic, rule):
+    """:func:`sahi_post` for greedy NMM or NMM under one of :func:`runnable_sahi_rules`."""
     from unittest import mock
 
     import sahi.postprocess.combine as combine
 
-    if hasattr(combine.NMMPostprocess, "_recheck_match"):
-        with mock.patch.object(combine.NMMPostprocess, "_recheck_match", bool(recheck_match)):
-            return sahi_post("nmm", preds, metric, threshold, agnostic)
-    if recheck_match:
-        return sahi_post("nmm", preds, metric, threshold, agnostic)
-    with mock.patch.object(combine, "has_match", lambda *args, **kwargs: True):
-        return sahi_post("nmm", preds, metric, threshold, agnostic)
-
-
-def sahi_nmm_pr1524(preds, metric, threshold, agnostic):
-    """SAHI's ``NMMPostprocess`` with the rule of SAHI PR #1524 (released in SAHI 0.14.2): see :func:`sahi_nmm_rule`."""
-    return sahi_nmm_rule(preds, metric, threshold, agnostic, False)
+    rules = runnable_sahi_rules()
+    if rule not in rules:
+        raise ValueError(f"the installed SAHI cannot run {rule!r}, only {rules}")
+    if method == "nmm" and rule != rules[0]:  # greedy NMM is the same under the two older rules
+        if rules[0] == "sahi_0_15":
+            patch = mock.patch.object(combine.NMMPostprocess, "_recheck_match", True)
+        else:
+            patch = mock.patch.object(combine, "has_match", lambda *args, **kwargs: True)
+        with patch:
+            return sahi_post(method, preds, metric, threshold, agnostic)
+    return sahi_post(method, preds, metric, threshold, agnostic)
 
 
 def sahi_path(method, backend, bucket, metric, threshold):

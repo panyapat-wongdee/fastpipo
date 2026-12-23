@@ -20,11 +20,12 @@ def release(dist: str) -> tuple[int, ...] | None:
 
 
 @functools.lru_cache(maxsize=None)
-def sahi_recheck_match() -> bool:
-    """``NMMPostprocess._recheck_match`` of the installed SAHI: ``False`` on 0.14.2 (PR #1524), ``True`` on 0.14.1."""
-    from sahi.postprocess.combine import NMMPostprocess
-
-    return bool(getattr(NMMPostprocess, "_recheck_match", True))
+def sahi_semantics() -> str:
+    """The ``semantics`` whose merge rule the installed SAHI follows, from its version (the adapter reads SAHI's code)."""
+    rel = release("sahi")
+    if rel is None or rel >= (0, 16, 0):
+        return "sahi"
+    return "sahi_0_15" if rel >= (0, 14, 2) else "sahi_0_14_1"
 
 
 @functools.lru_cache(maxsize=None)

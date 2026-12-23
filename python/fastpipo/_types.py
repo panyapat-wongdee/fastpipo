@@ -6,9 +6,10 @@ from typing import Literal
 
 Metric = Literal["iou", "ios"]
 TileMetric = Literal["iou", "ios", "oks"]
-Semantics = Literal["sahi", "supervision"]
+SahiSemantics = Literal["sahi", "sahi_0_15", "sahi_0_14_1"]
+Semantics = Literal["sahi", "sahi_0_15", "sahi_0_14_1", "supervision"]
 TileSemantics = Literal["sahi", "supervision", "ultralytics"]
-NmsSemantics = Literal["sahi", "supervision", "torchvision"]
+NmsSemantics = Literal["sahi", "sahi_0_15", "sahi_0_14_1", "supervision", "torchvision"]
 SoftSemantics = Literal["supervision", "supervision_0_32", "ensemble_boxes"]
 FusionSemantics = Literal["supervision", "ensemble_boxes"]
 TileMethod = Literal["greedy_nmm", "nmm", "nms", "soft_nms", "wbf"]

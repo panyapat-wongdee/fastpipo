@@ -20,7 +20,8 @@ _log = logging.getLogger("fastpipo")
 _METRICS = {"iou": 0, "ios": 1}
 _PAIR_SEARCH = {"auto": 0, "grid": 1, "brute_force": 2}
 _METHODS = {"nms": 0, "greedy_nmm": 1, "nmm": 2}
-_SEMANTICS = {"sahi": 0, "supervision": 1}
+_SEMANTICS = {"sahi": 0, "supervision": 1, "sahi_0_15": 2, "sahi_0_14_1": 3}
+_SAHI_SEMANTICS = ("sahi", "sahi_0_15", "sahi_0_14_1")  # the rule of SAHI 0.16.0, 0.14.2 to 0.15.0, and 0.14.1
 
 
 def _as_numeric(values, name):
@@ -142,14 +143,12 @@ def resolve_metric(metric, function: str, semantics: str) -> int:
     default does. ``function`` is the public function name; ``semantics`` is already resolved.
     """
     if metric is None:
-        ios = function in ("greedy_nmm", "nmm") and semantics == "sahi"
+        ios = function in ("greedy_nmm", "nmm") and semantics in _SAHI_SEMANTICS
         return _METRICS["ios" if ios else "iou"]
     return _METRICS[check_option(metric, "metric", tuple(_METRICS), lower=True)]
 
 
-def _check_options(
-    semantics, metric, threshold, pair_search="auto", method="greedy_nmm", recheck_match=True, native=True
-):
+def _check_options(semantics, metric, threshold, pair_search="auto", method="greedy_nmm", native=True):
     """Validate shared options. Returns (metric_code, threshold, pair_code).
 
     The native API (``fpp.*``, ``merge_tiles``) takes real booleans, a threshold in [0, 1] and strings of
@@ -158,15 +157,12 @@ def _check_options(
     with ``bool(...)`` before they call a native function; the SAHI drop-in passes ``native=False``,
     which accepts any finite threshold as SAHI does.
     """
-    check_bool(recheck_match, "recheck_match")
     method = check_option(method, "method", tuple(_METHODS))
     semantics = check_option(semantics, "semantics", tuple(_SEMANTICS))
     if semantics == "supervision" and method == "nmm":
         raise ValueError(
             "semantics='supervision' has no transitive NMM; use greedy_nmm(semantics='supervision')"
         )
-    if not recheck_match and not (method == "nmm" and semantics == "sahi"):
-        raise ValueError("recheck_match=False is defined only for nmm with semantics='sahi' (SAHI PR #1524)")
     metric_code = resolve_metric(metric, method, semantics)
     pair_code = _PAIR_SEARCH[check_option(pair_search, "pair_search", tuple(_PAIR_SEARCH))]
     if native:
@@ -202,7 +198,7 @@ def _resolve_semantics(semantics, oriented):
     """``None`` means the default of the box layout: sahi for (N, 4), supervision for (N, 4, 2)."""
     if semantics is None:
         return "supervision" if oriented else "sahi"
-    if oriented and semantics == "sahi":
+    if oriented and semantics in _SAHI_SEMANTICS:
         raise ValueError(
             "oriented boxes (N, 4, 2) support semantics='supervision' only: SAHI has no oriented-box "
             "geometry (it merges the axis-aligned envelopes). Use semantics='supervision', or pass the "
@@ -277,7 +273,6 @@ def _run_core(
     pair_code,
     method="greedy_nmm",
     semantics="sahi",
-    recheck_match=True,
     phase2=None,
     reorder=True,
     check_finite=False,
@@ -308,7 +303,6 @@ def _run_core(
         threshold,
         bool(class_agnostic),
         pair_code,
-        bool(recheck_match),
         p2b,
         p2s,
         True,
@@ -348,7 +342,6 @@ def _merge_raw(
     class_agnostic=False,
     semantics=None,
     pair_search="auto",
-    recheck_match=True,
     phase2=None,
     weight_boxes=None,
     masks=None,
@@ -375,7 +368,7 @@ def _merge_raw(
     oriented = _is_oriented(boxes)
     semantics = _resolve_semantics(semantics, oriented)
     metric_code, threshold, pair_code = _check_options(
-        semantics, metric, threshold, pair_search, method, recheck_match, native
+        semantics, metric, threshold, pair_search, method, native
     )
     b = _prepare_boxes(boxes)
     n = b.shape[0]
@@ -392,7 +385,7 @@ def _merge_raw(
         _prepare_weight_xyxy(weight_boxes, n, False)  # raises: weight_boxes is for oriented boxes only
     # The core checks boxes and scores for NaN and inf (one C++ pass, same messages as _check_finite).
     return _run_core(
-        b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, recheck_match, phase2,
+        b, s, c, metric_code, threshold, class_agnostic, pair_code, method, semantics, phase2,
         reorder, check_finite=True, classes=class_ids is not None,
     )
 
@@ -415,6 +408,10 @@ def greedy_nmm(
     keypoints: npt.ArrayLike | None = None,
 ) -> MergeResult:
     """Greedy non-maximum merging that matches SAHI's ``GreedyNMMPostprocess``.
+
+    A keeper absorbs every box that matches it. ``semantics="sahi"`` (the default for ``(N, 4)`` boxes) is SAHI
+    0.16.0: every member merges. ``"sahi_0_15"`` and ``"sahi_0_14_1"`` are the rule of the releases up to 0.15.0,
+    which check each member again against the box grown so far and drop it (``groups.merged`` False) on no match.
 
     ``boxes`` is ``(N, 4)`` xyxy (float32/float64 C-contiguous input is used
     without a copy). Returns merged boxes, scores and class ids plus the phase 1
@@ -465,15 +462,18 @@ def nmm(
     metric: _types.Metric | None = None,
     class_agnostic: bool = False,
     semantics: _types.Semantics | None = None,
-    recheck_match: bool = False,
 ) -> MergeResult:
     """Transitive non-maximum merging that matches SAHI's ``NMMPostprocess``.
 
-    A box joins a group when a box already in the group matches it and has a higher score (or is
-    an exact duplicate). With ``recheck_match=False`` (default, SAHI 0.14.2, PR #1524) phase 2 merges every
-    member. ``recheck_match=True`` is SAHI 0.14.1: phase 2 re-checks each member against the grown keeper
-    box, so members that joined only through another member can be dropped. Only
-    ``semantics="sahi"`` exists: supervision has no transitive NMM.
+    A box joins a group when a box already in the group matches it and sorts before it (a higher score, or an equal
+    score and smaller coordinates). ``semantics`` picks the SAHI release whose rule applies:
+
+    - ``"sahi"`` (default): SAHI 0.16.0, as above; every member merges.
+    - ``"sahi_0_15"``: SAHI 0.14.2 to 0.15.0. Among equal scores only exact duplicates join.
+    - ``"sahi_0_14_1"``: SAHI 0.14.1. As ``"sahi_0_15"``, and each member is checked again against the grown keeper
+      box, so members that joined only through another member can be dropped.
+
+    supervision has no transitive NMM.
 
     Large coordinates: float32 input is matched in float32 and holds integers exactly only up to 2**24 (16,777,216).
     For pixel coordinates beyond that (mosaics of gigapixel images) pass float64 boxes.
@@ -487,7 +487,6 @@ def nmm(
         metric=metric,
         class_agnostic=class_agnostic,
         semantics=semantics,
-        recheck_match=recheck_match,
     )
 
 
@@ -587,7 +586,8 @@ def nms(
 ) -> MergeResult:
     """Non-maximum suppression. Returns the kept rows and, in ``groups``, the boxes each keeper suppressed.
 
-    Rows follow the order of SAHI's ``batched_nms`` in both semantics: score descending across classes,
+    ``semantics`` is ``"sahi"`` (``"sahi_0_15"`` and ``"sahi_0_14_1"`` give the same NMS), ``"supervision"`` or
+    ``"torchvision"``. Rows follow the order of SAHI's ``batched_nms`` in the first two: score descending across classes,
     ties by class id, then x1, y1, x2, y2 (the envelope for oriented boxes) and input index. Boxes of
     different classes never suppress each other unless ``class_agnostic`` is true. Use ``.keep`` for
     the input indices of the kept boxes.

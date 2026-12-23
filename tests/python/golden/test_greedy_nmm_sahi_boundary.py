@@ -14,6 +14,7 @@ import fastpipo as fpp  # noqa: E402
 from benchmarks.harness.synthetic import uniform  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 from test_greedy_nmm_sahi import _case, compare  # noqa: E402
 
 K = 2**20  # coordinates up to 3 * 2^20 stay exact in float32
@@ -44,7 +45,7 @@ def test_threshold_boundary(metric, where, backend):
     arr = _boundary_case(metric, where)
     compare(arr, metric, 0.5, False, check_ambiguity=False)
     # guard against a vacuous case: the expected outcome is actually produced
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric)
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric, semantics=versions.sahi_semantics())
     assert members_of(r) == ({0: []} if where == "below" else {0: [1]}) | ({1: []} if where == "below" else {})
 
 
@@ -54,7 +55,7 @@ def test_exact_tie_at_non_dyadic_threshold(threshold, backend):
     height = round(threshold * 10)
     arr = _case([[0, 0, 10, 10], [0, 0, 10, height]], [0.9, 0.8])
     compare(arr, "iou", threshold, False, check_ambiguity=False)
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=threshold, metric="iou")
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=threshold, metric="iou", semantics=versions.sahi_semantics())
     assert members_of(r) == {0: [1]}  # equality matches
 
 
@@ -62,7 +63,7 @@ def test_phase2_equality_on_grown_box(backend):
     # B grows the box to [0, 0, 20, 10]; C (a copy of A) then has IoU exactly 0.5 with it.
     arr = _case([[0, 0, 10, 10], [0, 0, 20, 10], [0, 0, 10, 10]], [0.9, 0.8, 0.7])
     compare(arr, "iou", 0.5, False, check_ambiguity=False)
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou")
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou", semantics=versions.sahi_semantics())
     assert r.groups.merged.tolist() == [True, True, True]
     assert r.boxes.tolist() == [[0, 0, 20, 10]]
 
@@ -71,8 +72,9 @@ def test_phase2_member_dropped_just_below_grown_threshold(backend):
     # Same shape, but C is one unit narrower: IoU with the grown box falls below 0.5.
     arr = _case([[0, 0, 10, 10], [0, 0, 20, 10], [0, 0, 9, 10]], [0.9, 0.8, 0.7])
     compare(arr, "iou", 0.5, False, check_ambiguity=False)
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou")
-    assert r.groups.merged.tolist() == [True, True, False]
+    rule = versions.sahi_semantics()
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="iou", semantics=rule)
+    assert r.groups.merged.tolist() == [True, True, rule == "sahi"]  # SAHI 0.16.0 merges it: no re-check
 
 
 # ------------------------------------------------------------ exact-tie stress
@@ -158,7 +160,7 @@ def test_float32_input_follows_sahi_numpy_float32_math(boxes, threshold, backend
     arr = _case(boxes, [0.9, 0.8])
     assert ref.ambiguous_pairs(arr, "iou", threshold, True, near=False).shape[0] == 1  # a real split
     assert compare(arr, "iou", threshold, True, check_ambiguity=False) in (True, False)
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=threshold, metric="iou")
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=threshold, metric="iou", semantics=versions.sahi_semantics())
     assert members_of(r) == {0: [1]}  # float32 metric rounds up to the threshold
 
 
@@ -174,7 +176,7 @@ def test_float64_input_follows_sahi_numba_float64_math(boxes, threshold, backend
     arr = _case(boxes, [0.9, 0.8]).astype(np.float64)
     expected = ref.sahi_groups(arr, "iou", threshold, True)
     assert expected == {0: [], 1: []}  # float64 decision: no match
-    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=threshold, metric="iou")
+    r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], threshold=threshold, metric="iou", semantics=versions.sahi_semantics())
     assert members_of(r) == expected
 
 
@@ -199,6 +201,6 @@ def test_float64_noisy_boxes_match_sahi_groups(metric, agnostic, backend):
     arr = arr[keep]
     expected = ref.sahi_groups(arr, metric, 0.5, agnostic)
     r = fpp.greedy_nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric,
-                       class_agnostic=agnostic)
+                       class_agnostic=agnostic, semantics=versions.sahi_semantics())
     assert r.boxes.dtype == np.float64
     assert members_of(r) == expected

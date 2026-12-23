@@ -11,8 +11,19 @@ enum class Metric { IoU, IoS };
 enum class Method { Nms, GreedyNmm, Nmm };
 
 // Which reference library's behavior is reproduced. See
-// docs/semantics.md.
-enum class Semantics { Sahi, Supervision };
+// docs/semantics.md. Sahi is the newest SAHI rule; the older ones keep their own names:
+//   Sahi      SAHI 0.16.0: every phase 1 member merges; among equal scores the box that sorts first
+//             by coordinates claims the others (NMM).
+//   Sahi015   SAHI 0.14.2 to 0.15.0: greedy NMM re-checks each member against the grown keeper box
+//             and drops it on no match, NMM does not; equal scores claim exact duplicates only
+//             (NMM).
+//   Sahi0141  SAHI 0.14.1: as Sahi015, and NMM re-checks its members too.
+// NMS is the same under the three.
+enum class Semantics { Sahi, Supervision, Sahi015, Sahi0141 };
+
+constexpr bool is_sahi(Semantics s) {
+    return s != Semantics::Supervision;
+}
 
 // Auto uses the grid when threshold > 0 and the bucket has at least 64 boxes, and brute force
 // otherwise. Grid forces the grid.
@@ -26,9 +37,6 @@ struct MergeOptions {
     double threshold = 0.5;
     bool class_agnostic = false;
     PairSearch pair_search = PairSearch::Auto;
-    // Transitive NMM (sahi) only. true: SAHI 0.14.1, phase 2 re-checks each member against the
-    // grown keeper box and drops it on no match. false: SAHI PR #1524, every member merges.
-    bool recheck_members = true;
 };
 
 template <typename T>
@@ -49,9 +57,9 @@ struct MergeResult {
 
 // Optional float64 values for sahi phase 2 and the output, in input order (n * 4 and n). SAHI
 // decides matches in phase 1 on float32 copies of ObjectPrediction coordinates, then grows boxes,
-// re-checks members and picks scores and classes from the float64 coordinates and scores. Passing
-// those values here (with float32-rounded `boxes`/`scores` for phase 1) reproduces SAHI bit for
-// bit.
+// re-checks members (older rules) and picks scores and classes from the float64 coordinates and
+// scores. Passing those values here (with float32-rounded `boxes`/`scores` for phase 1) reproduces
+// SAHI bit for bit.
 struct Phase2Input {
     const double* boxes = nullptr;
     const double* scores = nullptr;

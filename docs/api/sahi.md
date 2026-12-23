@@ -10,12 +10,12 @@
 - [`fastpipo.sahi.greedy_nmm`](#fastpiposahigreedy_nmm)
 - [`fastpipo.sahi.nmm`](#fastpiposahinmm)
 - [`fastpipo.sahi.nms`](#fastpiposahinms)
-- [`fastpipo.sahi.installed_nmm_recheck_match`](#fastpiposahiinstalled_nmm_recheck_match)
+- [`fastpipo.sahi.installed_semantics`](#fastpiposahiinstalled_semantics)
 
 ## fastpipo.sahi.register
 
 ```python
-register(nmm_recheck_match: bool | None = None) -> dict
+register(semantics: _types.SahiSemantics | None = None) -> dict
 ```
 
 Make SAHI use the FastPiPo classes for `GREEDYNMM`, `NMM` and `NMS`.
@@ -24,8 +24,8 @@ Replaces entries of `sahi.predict.POSTPROCESS_NAME_TO_CLASS` and returns the ori
 classes. Calling it again returns the same originals. SAHI switches to `NMS` on its own for
 low model confidence, before this lookup, so that case uses `FastNMSPostprocess` too.
 
-`nmm_recheck_match` sets the `NMM` behavior (see `FastNMMPostprocess`): `None`
-follows the installed SAHI, `False` gives SAHI PR #1524's transitive merge.
+`semantics` is the rule of `GREEDYNMM` and `NMM` (see `FastGreedyNMMPostprocess`): `None` follows
+the installed SAHI.
 
 ## fastpipo.sahi.unregister
 
@@ -42,10 +42,15 @@ FastGreedyNMMPostprocess(
     match_threshold: float = 0.5,
     match_metric: str = 'IOU',
     class_agnostic: bool = True,
+    semantics: _types.SahiSemantics | None = None,
 )
 ```
 
 Drop-in replacement for SAHI's `GreedyNMMPostprocess` (boxes and masks).
+
+`semantics=None` (default) follows the installed SAHI (see `installed_semantics`): SAHI 0.16.0 merges every
+box that matches the keeper, older releases check each one again against the box grown so far and drop it on no
+match. `"sahi"`, `"sahi_0_15"` or `"sahi_0_14_1"` forces one rule (see `fastpipo.greedy_nmm`).
 
 Keepers that absorbed no member are returned as the original input objects; the others become
 new `ObjectPrediction` objects. With masks, FastPiPo finds the groups and SAHI's own
@@ -66,17 +71,14 @@ FastNMMPostprocess(
     match_threshold: float = 0.5,
     match_metric: str = 'IOU',
     class_agnostic: bool = True,
-    recheck_match: bool | None = None,
+    semantics: _types.SahiSemantics | None = None,
 )
 ```
 
 Drop-in replacement for SAHI's `NMMPostprocess` (transitive NMM).
 
-`recheck_match=None` (default) follows the installed SAHI (see
-`installed_nmm_recheck_match`): SAHI 0.14.1 re-checks each member against the grown
-keeper box and drops it on no match; SAHI 0.14.2 (PR #1524) merges every member. `True` or `False`
-forces one behavior. With masks, SAHI's own `merge_object_prediction_pair` merges the groups
-FastPiPo finds, as for `FastGreedyNMMPostprocess`.
+`semantics` is as for `FastGreedyNMMPostprocess`; the three rules are described in `fastpipo.nmm`.
+With masks, SAHI's own `merge_object_prediction_pair` merges the groups FastPiPo finds.
 
 ### FastNMMPostprocess(...)
 
@@ -116,10 +118,12 @@ greedy_nmm(
     threshold: float = 0.5,
     metric: _types.Metric = 'ios',
     class_agnostic: bool = False,
+    semantics: _types.SahiSemantics = 'sahi',
 ) -> _result.MergeResult
 ```
 
-Greedy NMM on SAHI's `(N, 6)` `[x1, y1, x2, y2, score, class_id]` array.
+Greedy NMM on SAHI's `(N, 6)` `[x1, y1, x2, y2, score, class_id]` array (`semantics`: see
+`fastpipo.greedy_nmm`; the default is the rule of SAHI 0.16.0).
 
 ## fastpipo.sahi.nmm
 
@@ -130,11 +134,12 @@ nmm(
     threshold: float = 0.5,
     metric: _types.Metric = 'ios',
     class_agnostic: bool = False,
-    recheck_match: bool = False,
+    semantics: _types.SahiSemantics = 'sahi',
 ) -> _result.MergeResult
 ```
 
-Transitive NMM on SAHI's `(N, 6)` array (`recheck_match`: see `fastpipo.nmm`; the default is SAHI 0.14.2).
+Transitive NMM on SAHI's `(N, 6)` array (`semantics`: see `fastpipo.nmm`; the default is the rule of
+SAHI 0.16.0).
 
 ## fastpipo.sahi.nms
 
@@ -150,13 +155,14 @@ nms(
 
 NMS on SAHI's `(N, 6)` array. Returns kept input indices, in SAHI's output order.
 
-## fastpipo.sahi.installed_nmm_recheck_match
+## fastpipo.sahi.installed_semantics
 
 ```python
-installed_nmm_recheck_match() -> bool
+installed_semantics() -> str
 ```
 
-Whether the installed SAHI's `NMMPostprocess` re-checks members against the grown box.
+The `semantics` whose merge rule the installed SAHI follows.
 
-SAHI 0.14.1 always does (`True`). SAHI 0.14.2 (PR #1524) adds the class attribute `_recheck_match`, `False`
-for `NMMPostprocess`; this returns the installed value.
+`"sahi"` for 0.16.0 and later, `"sahi_0_15"` for 0.14.2 to 0.15.0 and `"sahi_0_14_1"` before. It is read
+from SAHI's code, not from its version: 0.14.2 to 0.15.0 have the class attribute `NMMPostprocess._recheck_match`,
+and the merge loop of 0.14.1 and older calls `has_match` without it. 0.16.0 has neither.

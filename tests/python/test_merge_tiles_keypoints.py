@@ -171,7 +171,6 @@ def test_oks_class_ids_pass_through_when_agnostic():
         (dict(semantics="sahi"), ValueError),
         (dict(semantics="supervision"), ValueError),
         (dict(image_shape=(400, 600)), ValueError),
-        (dict(recheck_match=True), TypeError),
         (dict(metric="oks", sigma=0.5), TypeError),  # sigma belongs to soft_nms
         (dict(visibility_threshold=0.5, keypoints="d2"), ValueError),
     ],

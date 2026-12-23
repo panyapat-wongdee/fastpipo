@@ -41,7 +41,7 @@ shared by every function (dtypes, empty input, NaN, errors) are in the
 
 ## [SAHI adapter (fastpipo.sahi)](sahi.md)
 
-`fastpipo.sahi.register`, `fastpipo.sahi.unregister`, `fastpipo.sahi.FastGreedyNMMPostprocess`, `fastpipo.sahi.FastNMMPostprocess`, `fastpipo.sahi.FastNMSPostprocess`, `fastpipo.sahi.greedy_nmm`, `fastpipo.sahi.nmm`, `fastpipo.sahi.nms`, `fastpipo.sahi.installed_nmm_recheck_match`
+`fastpipo.sahi.register`, `fastpipo.sahi.unregister`, `fastpipo.sahi.FastGreedyNMMPostprocess`, `fastpipo.sahi.FastNMMPostprocess`, `fastpipo.sahi.FastNMSPostprocess`, `fastpipo.sahi.greedy_nmm`, `fastpipo.sahi.nmm`, `fastpipo.sahi.nms`, `fastpipo.sahi.installed_semantics`
 
 ## [supervision adapter (fastpipo.supervision)](supervision.md)
 

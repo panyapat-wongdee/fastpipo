@@ -1,4 +1,4 @@
-"""Golden tests: FastPiPo transitive NMM vs SAHI 0.14.1 (numpy and numba backends)."""
+"""Golden tests: FastPiPo transitive NMM vs the installed SAHI (numpy and numba backends)."""
 
 import numpy as np
 import pytest
@@ -7,6 +7,7 @@ pytest.importorskip("sahi")
 
 import fastpipo as fpp  # noqa: E402
 import sahi_methods as sm  # noqa: E402
+import versions  # noqa: E402
 
 METHOD = "nmm"
 CASES = sm.matrix()
@@ -31,7 +32,7 @@ def test_special_cases_match_sahi(name, backend):
 def test_threshold_boundary(metric, where, backend):
     arr = sm.boundary_case(metric, where)
     sm.compare(METHOD, arr, metric, 0.5, False, check_ambiguity=False)
-    r = fpp.nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric)
+    r = fpp.nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric=metric, semantics=versions.sahi_semantics())
     assert sm.members_of(r) == ({0: [], 1: []} if where == "below" else {0: [1]})  # equality matches
 
 
@@ -64,11 +65,12 @@ def test_dense_cluster_streaming(metric, agnostic, backend):
     sm.compare(METHOD, arr, metric, 0.5, agnostic)
 
 
-def test_tie_rule_equal_scores_do_not_claim(backend):
+def test_tie_rule_equal_scores(backend):
+    """From SAHI 0.16.0 on the box that sorts first claims; before, neither of the two did."""
     arr = sm.case([[0, 0, 10, 10], [3, 0, 13, 10]], [0.9, 0.9])
     sm.compare(METHOD, arr, "iou", 0.5, False, check_ambiguity=False)
-    r = fpp.nmm(arr[:, :4], arr[:, 4], threshold=0.5, metric="iou")
-    assert r.keep.tolist() == [0, 1]
+    r = fpp.nmm(arr[:, :4], arr[:, 4], threshold=0.5, metric="iou", semantics=versions.sahi_semantics())
+    assert r.keep.tolist() == ([0] if versions.sahi_semantics() == "sahi" else [0, 1])
 
 
 def test_postprocess_class_matches_sahi(backend):
@@ -78,5 +80,6 @@ def test_postprocess_class_matches_sahi(backend):
     preds = sm.ref.to_object_predictions(arr)
     for agnostic in (False, True):
         expected = NMMPostprocess(match_threshold=0.5, match_metric="IOS", class_agnostic=agnostic)(list(preds))
-        r = fpp.nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="ios", class_agnostic=agnostic)
+        r = fpp.nmm(arr[:, :4], arr[:, 4], arr[:, 5].astype(np.int64), threshold=0.5, metric="ios", class_agnostic=agnostic,
+                    semantics=versions.sahi_semantics())
         assert len(expected) == len(r.keep)

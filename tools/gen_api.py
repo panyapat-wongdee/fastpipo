@@ -51,7 +51,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
     "threads.md": ("Threads", tuple(f"fastpipo.{n}" for n in ("set_num_threads", "get_num_threads"))),
     "sahi.md": ("SAHI adapter (fastpipo.sahi)", tuple(_SAHI + n for n in (
         "register", "unregister", "FastGreedyNMMPostprocess", "FastNMMPostprocess", "FastNMSPostprocess",
-        "greedy_nmm", "nmm", "nms", "installed_nmm_recheck_match"))),
+        "greedy_nmm", "nmm", "nms", "installed_semantics"))),
     "supervision.md": ("supervision adapter (fastpipo.supervision)", tuple(_SV + n for n in (
         "with_nms", "with_nmm", "with_soft_nms", "box_soft_non_max_suppression",
         "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion", "key_points_with_nms",

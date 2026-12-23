@@ -1,5 +1,5 @@
 """The category (id and name) of a merged row, against SAHI's ``get_merged_category``. (With tied scores SAHI's NMM
-keeps both rows; the comparison covers that too.)"""
+kept both rows until 0.15.0; the comparison covers that too.)"""
 
 import pytest
 

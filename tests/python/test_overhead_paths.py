@@ -180,11 +180,10 @@ def test_sahi_fast_path_equals_the_general_path(name, dtype, agnostic):
         arr = _sahi_arr(n, seed, dtype)
         for view in (arr, np.asfortranarray(arr), np.concatenate([arr, arr], axis=1)[:, :6], arr[::-1]):
             kw = dict(threshold=0.4, metric="iou", class_agnostic=agnostic)
-            if name == "nmm":
-                kw["recheck_match"] = True
-            got = getattr(fpp.sahi, name)(view, **kw)
-            want = _merge_impl(name, view[:, :4], view[:, 4], view[:, 5], native=False, **kw)
-            _same(got, want.keep if name == "nms" else want)
+            for rule in ("sahi",) if name == "nms" else ("sahi", "sahi_0_15", "sahi_0_14_1"):
+                got = getattr(fpp.sahi, name)(view, **kw, **({} if name == "nms" else {"semantics": rule}))
+                want = _merge_impl(name, view[:, :4], view[:, 4], view[:, 5], native=False, semantics=rule, **kw)
+                _same(got, want.keep if name == "nms" else want)
 
 
 @pytest.mark.parametrize("name", SAHI)

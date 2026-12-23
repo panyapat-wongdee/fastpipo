@@ -1,4 +1,4 @@
-"""Tile layouts that match SAHI 0.14.1 to 0.15.0 and supervision 0.32.3 to 0.34.1 exactly (see docs/semantics.md, "Tile layout").
+"""Tile layouts that match SAHI 0.14.1 to 0.16.0 and supervision 0.32.3 to 0.34.2 exactly (see docs/semantics.md, "Tile layout").
 
 Shapes and sizes are ``(height, width)`` everywhere in the public API. The module imports neither
 SAHI nor supervision.
@@ -277,7 +277,7 @@ def tile_grid(
     ``semantics="sahi"`` takes ``overlap_ratio`` (float or a pair, default 0.2).
     ``semantics="supervision"`` takes ``overlap_px`` (int or a pair, default 100).
 
-    ``semantics="ultralytics"`` (Ultralytics 8.4.231 and 8.4.222 ``tile_windows``) needs ``tile_size`` and takes one
+    ``semantics="ultralytics"`` (Ultralytics 8.4.222 to 8.4.254 ``tile_windows``) needs ``tile_size`` and takes one
     ``overlap_ratio`` in ``[0, 1)`` (default 0.2) for both axes; a pair or ``overlap_px`` raises ``ValueError``.
 
     ``order`` says how every pair argument is read: ``"hw"`` is (height, width), ``"wh"`` is (width, height), as

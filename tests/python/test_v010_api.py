@@ -229,7 +229,7 @@ def test_merge_tiles_counts_and_tiles_are_keyword_only():
 
 @pytest.mark.parametrize("method,extra", [
     ("nms", {"sigma": 0.1}), ("nms", {"num_models": 3}), ("soft_nms", {"threshold": 0.01}),
-    ("soft_nms", {"recheck_match": False}), ("greedy_nmm", {"recheck_match": True}), ("wbf", {"sigma": 0.5}),
+    ("wbf", {"sigma": 0.5}),
     ("greedy_nmm", {"num_models": 2}),
 ])
 def test_merge_tiles_rejects_unused(method, extra):

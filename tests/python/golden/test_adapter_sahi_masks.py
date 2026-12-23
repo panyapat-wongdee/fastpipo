@@ -72,11 +72,11 @@ def snapshot(preds):
     return out
 
 
-def run(method, preds_factory, metric, thr, agnostic, recheck=None):
+def run(method, preds_factory, metric, thr, agnostic, rule=None):
     mine = CLASSES[method](match_threshold=thr, match_metric=metric.upper(), class_agnostic=agnostic,
-                           **({"recheck_match": recheck} if method == "nmm" else {}))(preds_factory())
-    if method == "nmm" and recheck is not None:
-        theirs = ref.sahi_nmm_rule(preds_factory(), metric, thr, agnostic, recheck)
+                           **({} if method == "nms" else {"semantics": rule}))(preds_factory())
+    if rule is not None:
+        theirs = ref.sahi_post_rule(method, preds_factory(), metric, thr, agnostic, rule)
     else:
         theirs = ref.sahi_post(method, preds_factory(), metric, thr, agnostic)
     return mine, theirs
@@ -93,9 +93,10 @@ def test_masks_equal_sahi(method, metric, agnostic, n, seed, backend):
     assert any(p.mask is not None for p in mine)
 
 
-@pytest.mark.parametrize("recheck", [True, False])
-def test_nmm_recheck_match_with_masks(recheck, backend):
-    mine, theirs = run("nmm", lambda: make(40, 3), "ios", 0.3, False, recheck)
+@pytest.mark.parametrize("rule", ref.runnable_sahi_rules())
+@pytest.mark.parametrize("method", ["nmm", "greedy_nmm"])
+def test_explicit_rule_with_masks(method, rule, backend):
+    mine, theirs = run(method, lambda: make(40, 3), "ios", 0.3, False, rule)
     assert snapshot(mine) == snapshot(theirs)
 
 

@@ -77,7 +77,9 @@ def test_nmm_threshold_zero_follows_sahi_match_all():
     scores = np.array([0.9, 0.9, 0.9, 0.5], np.float32)
     arr = np.column_stack([boxes, scores, np.zeros(4, np.float32)])
     for thr in (0.0, -1.0):  # SAHI accepts any threshold; the native function takes [0, 1]
-        r = fpp.sahi.nmm(arr, threshold=thr, metric="iou")
+        r = fpp.sahi.nmm(arr, threshold=thr, metric="iou")  # SAHI 0.16.0: the top box absorbs all others
+        assert r.keep.tolist() == [0] and r.groups.indices.tolist() == [0, 1, 2, 3]
+        r = fpp.sahi.nmm(arr, threshold=thr, metric="iou", semantics="sahi_0_15")
         assert r.keep.tolist() == [0, 1, 2]  # tied duplicates 1 and 2 stay separate keepers
         assert r.groups.indptr.tolist() == [0, 2, 3, 4] and r.groups.indices.tolist() == [0, 3, 1, 2]
     r = fpp.nmm(boxes, scores, threshold=1e-3, metric="iou")  # general loop: 1 claims its duplicate 2

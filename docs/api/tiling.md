@@ -30,7 +30,7 @@ for `semantics="sahi"` and selects SAHI's automatic resolution (overlap is then 
 `semantics="sahi"` takes `overlap_ratio` (float or a pair, default 0.2).
 `semantics="supervision"` takes `overlap_px` (int or a pair, default 100).
 
-`semantics="ultralytics"` (Ultralytics 8.4.231 and 8.4.222 `tile_windows`) needs `tile_size` and takes one
+`semantics="ultralytics"` (Ultralytics 8.4.222 to 8.4.254 `tile_windows`) needs `tile_size` and takes one
 `overlap_ratio` in `[0, 1)` (default 0.2) for both axes; a pair or `overlap_px` raises `ValueError`.
 
 `order` says how every pair argument is read: `"hw"` is (height, width), `"wh"` is (width, height), as
@@ -101,7 +101,6 @@ merge_tiles(
     metric: str | None = None,
     class_agnostic: bool = False,
     semantics: str | None = None,
-    recheck_match: bool | None = None,
     sigma: float | None = None,
     num_models: int | None = None,
     masks: Sequence | None = None,
@@ -123,12 +122,12 @@ SAHI's `perform_standard_pred`. `class_ids` is optional (`None` gives `class_ids
 
 `method` is `"greedy_nmm"`, `"nmm"`, `"nms"`, `"soft_nms"` or `"wbf"`; `None` (default) resolves to
 `"greedy_nmm"`, and to `"nms"` with `semantics="ultralytics"`. A parameter that
-the method does not use raises `TypeError`: `recheck_match` is for `"nmm"` (default False, SAHI 0.14.2; True is SAHI 0.14.1), `sigma`
-for `"soft_nms"` (default 0.5), `num_models` for `"wbf"`, and `threshold` (default 0.5) for every
+the method does not use raises `TypeError`: `sigma` is for `"soft_nms"` (default 0.5), `num_models` for `"wbf"`, and `threshold` (default 0.5) for every
 method except `"soft_nms"`. `metric=None` is `"ios"` for `greedy_nmm` and `nmm` with SAHI
 semantics and `"iou"` otherwise.
 
-With `semantics="sahi"` rows are processed as SAHI does: clamp to `>= 0`, clamp to `image_shape`
+With `semantics="sahi"` (the merge rule of SAHI 0.16.0; `"sahi_0_15"` and `"sahi_0_14_1"` are the older
+rules, see `fastpipo.greedy_nmm` and `fastpipo.nmm`) rows are processed as SAHI does: clamp to `>= 0`, clamp to `image_shape`
 (height, width) while still in tile coordinates (SAHI's behavior), drop boxes that are not `x1 < x2` and
 `y1 < y2`, then add the tile offset. Dropped rows never appear in the result. Matching uses the shifted
 boxes rounded to the boxes dtype (SAHI's float32 postprocess array); merging and the returned boxes and scores
@@ -142,12 +141,12 @@ Scores are returned in the shift dtype (for oriented boxes: as `Detections.merge
 `docs/semantics.md`), and integer boxes are converted to float32 first (FastPiPo's dtype policy).
 
 `semantics="ultralytics"` (also the default for a `Tiles` from `tile_grid(semantics="ultralytics")`)
-reproduces the tile merge of Ultralytics 8.4.231 and 8.4.222 (`model.predict(tile=...)`): `boxes` are
+reproduces the tile merge of Ultralytics 8.4.222 to 8.4.254 (`model.predict(tile=...)`): `boxes` are
 `(N, 4)` xyxy or `(N, 5)` xywhr (radians) in window coordinates, converted to float32; `tiles` is a `Tiles` or a `(T, 4)`
 integer array of `(x1, y1, x2, y2)` windows with `image_shape` (`(T, 2)` offsets and `(N, 4, 2)`
 corners raise `ValueError`: the rule needs the window ends). Boxes cut by an interior window edge that another
 window sees whole are held back, NMS runs with a class offset (`threshold` default 0.7, `max_det` default
-1000, the Ultralytics 8.4.231 default, and 300 gives 8.4.222; `max_det` is valid with this semantics only), held-back boxes that no kept box covers by half are
+1000, the default since Ultralytics 8.4.231, and 300 gives 8.4.222; `max_det` is valid with this semantics only), held-back boxes that no kept box covers by half are
 restored, and NMS runs again. Only `method="nms"` exists. `keypoints=` are shifted by the window origin.
 `masks=` is one dense `(n_t, h_t, w_t)` or `fastpipo.CropMasks` entry per window at window
 resolution; `result.masks` is a `CropMasks` of the result rows moved to the image and clipped (the
@@ -222,7 +221,7 @@ the best so far, so the first window wins ties; the output has the maps' dtype (
 zeros where no window covers. `mode="blend"` (depth): `sum(map * weight) / sum(weight)` in window order, the
 sum accumulated in the maps' dtype (float16, float32 or float64; other dtypes raise `TypeError`) and the
 division promoted with the float32 weights, so float16 maps give float32 and float64 stays float64. Both are bit
-for bit what Ultralytics 8.4.231 and 8.4.222 return. A single window equal to the image returns a copy of its map.
+for bit what Ultralytics 8.4.222 to 8.4.254 return. A single window equal to the image returns a copy of its map.
 
 Classification probabilities are not merged here: Ultralytics averages the per-window vectors, and
 `np.mean(probs, axis=0)` gives the same values up to the last bits (torch's float32 sum order matches no NumPy

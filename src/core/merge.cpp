@@ -63,14 +63,21 @@ Slots grow_rows(MergeResult<T>& out, const Phase1& ph, std::size_t stride, bool 
     return s;
 }
 
-// sahi phase 2 (greedy NMM and NMM): float64, each member re-checked against the grown box unless
-// recheck_members is false. With phase 2 inputs the float64 values come from them, else from T.
+// Whether sahi phase 2 re-checks each member against the grown box (see Semantics).
+bool rechecks_members(const MergeOptions& opt) {
+    return opt.semantics == Semantics::Sahi0141 ||
+           (opt.semantics == Semantics::Sahi015 && opt.method == Method::GreedyNmm);
+}
+
+// sahi phase 2 (greedy NMM and NMM): float64. With phase 2 inputs the values come from them, else
+// from T.
 template <class Geometry, typename T>
 void sahi_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T>& rs,
                  const std::vector<std::int64_t>& rc, const std::vector<std::int64_t>& order,
                  const MergeOptions& opt, const Phase2Input& p2, MergeResult<T>& out) {
     constexpr std::size_t S = Geometry::kStride;
     const bool exact = p2.boxes != nullptr;
+    const bool recheck = rechecks_members(opt);
     auto box64 = [&](std::size_t q, std::array<double, 4>& b) {
         if (exact) {
             const double* src = p2.boxes + 4 * static_cast<std::size_t>(order[q]);
@@ -97,9 +104,8 @@ void sahi_phase2(const Phase1& ph, const std::vector<T>& rb, const std::vector<T
                     const std::size_t q = ph.members[i];
                     std::array<double, 4> bq;
                     box64(q, bq);
-                    const bool match =
-                        !opt.recheck_members ||
-                        Geometry::metric64(grown.data(), bq.data(), opt.metric) >= opt.threshold;
+                    const bool match = !recheck || Geometry::metric64(grown.data(), bq.data(),
+                                                                      opt.metric) >= opt.threshold;
                     if (match) {
                         // SAHI: the class of the strictly higher score, else the member's (float64
                         // scores).
@@ -333,18 +339,22 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
 
     if constexpr (!Geometry::kOriented) {
         if (opt.method == Method::Nmm) {
-            // SAHI dominance: c claims q when q has a lower score, or is an exact duplicate of c.
-            // Equal scores with different boxes do not claim each other.
+            // SAHI dominance: c claims a match q that sorts after it (lower score, or an equal
+            // score and coordinates that are not smaller), and candidates are always after c.
+            //
+            // Before SAHI 0.16.0 an equal score was claimed by an exact duplicate only: boxes with
+            // equal scores and different coordinates did not claim each other.
             //
             // Threshold <= 0 is SAHI's `nmm_match_all` shortcut, not its general loop: only the top
-            // box of the bucket claims (every lower score and its own exact duplicates). Other
-            // boxes with the top score stay keepers without members, even when they duplicate each
-            // other, where the general loop would let the first of them claim the rest.
+            // box of the bucket claims. That is every other box since 0.16.0; before, the other
+            // boxes with the top score stayed keepers without members, even when they duplicated
+            // each other, where the general loop would let the first of them claim the rest.
             const bool match_all = opt.threshold <= 0.0;
+            const bool claims_ties = opt.semantics == Semantics::Sahi;
             auto claims = [&](std::size_t c, std::size_t q) {
                 if (match_all && c != 0) return false;
                 if (!(geom.metric(c, q, opt.metric) >= thr)) return false;
-                if (rs[q] < rs[c]) return true;
+                if (claims_ties || rs[q] < rs[c]) return true;
                 return rs[q] == rs[c] &&
                        std::equal(rb.begin() + static_cast<std::ptrdiff_t>(S * c),
                                   rb.begin() + static_cast<std::ptrdiff_t>(S * c + 4),
@@ -482,15 +492,12 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
         if (phase2.boxes != nullptr || phase2.scores != nullptr)
             throw std::invalid_argument("phase 2 inputs are not defined for oriented boxes");
     }
-    const bool implemented = options.method != Method::Nmm || options.semantics == Semantics::Sahi;
+    const bool implemented = options.method != Method::Nmm || is_sahi(options.semantics);
     if (!implemented)
         throw std::invalid_argument("this (method, semantics) combination is not implemented yet");
-    if (!options.recheck_members &&
-        !(options.method == Method::Nmm && options.semantics == Semantics::Sahi))
-        throw std::invalid_argument("recheck_members = false is defined for sahi NMM only");
     if ((phase2.boxes == nullptr) != (phase2.scores == nullptr))
         throw std::invalid_argument("phase 2 inputs need both boxes and scores");
-    if (phase2.boxes && options.semantics != Semantics::Sahi)
+    if (phase2.boxes && !is_sahi(options.semantics))
         throw std::invalid_argument("phase 2 inputs are defined for sahi semantics only");
 
     detail::require_not_nan(options.threshold, "threshold");
@@ -573,7 +580,7 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
         const std::size_t k = out.keep.size();
         std::vector<std::size_t> perm(k);
         std::iota(perm.begin(), perm.end(), std::size_t{0});
-        if (options.semantics == Semantics::Sahi) {
+        if (is_sahi(options.semantics)) {
             if (by_class)
                 std::stable_sort(perm.begin(), perm.end(), [&](std::size_t a, std::size_t b) {
                     return out.scores[a] > out.scores[b];

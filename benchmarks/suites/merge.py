@@ -96,7 +96,7 @@ def _greedy_check(case, adapter):
     arr, preds = case["arr"], case["preds"]
     set_postprocess_backend("numba")
     try:
-        r = fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios")
+        r = fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios", semantics=fpp.sahi.installed_semantics())
         rep = bc.equivalence_report(arr, preds, r.keep, r.groups.indptr, r.groups.indices, r.boxes, r.scores,
                                     r.class_ids, "ios", THRESHOLD, False, "numba")
         out = adapter(list(preds))
@@ -190,10 +190,10 @@ def greedy_kernel_case(case, ctx):
     import fastpipo as fpp
     from sahi.postprocess.combine import batched_greedy_nmm
 
-    arr = case["arr"]
+    arr, rule = case["arr"], fpp.sahi.installed_semantics()
     variants = {
         "sahi_numba_kernel": use_backend("numba", lambda: batched_greedy_nmm(arr, "IOS", THRESHOLD)),
-        "fpp_array": lambda: fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios"),
+        "fpp_array": lambda: fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios", semantics=rule),
     }
     infeasible, _ = _guard(variants, {}, ["sahi_numba_kernel"])
     from fastpipo.sahi import FastGreedyNMMPostprocess
@@ -209,7 +209,7 @@ def greedy_postprocess_case(case, ctx):
     from fastpipo.sahi import FastGreedyNMMPostprocess
     from sahi.postprocess.combine import GreedyNMMPostprocess
 
-    arr, preds = case["arr"], case["preds"]
+    arr, preds, rule = case["arr"], case["preds"], fpp.sahi.installed_semantics()
     adapter = FastGreedyNMMPostprocess(match_threshold=THRESHOLD, match_metric="IOS", class_agnostic=False)
     posts = {b: GreedyNMMPostprocess(match_threshold=THRESHOLD, match_metric="IOS", class_agnostic=False)
              for b in ("numba", "numpy", "auto")}
@@ -217,7 +217,7 @@ def greedy_postprocess_case(case, ctx):
         "sahi_numba_full": use_backend("numba", lambda lst: posts["numba"](lst)),
         "sahi_numpy_full": use_backend("numpy", lambda lst: posts["numpy"](lst)),
         "fpp_adapter": lambda lst: adapter(lst),
-        "fpp_array": lambda: fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios"),
+        "fpp_array": lambda: fpp.sahi.greedy_nmm(arr, threshold=THRESHOLD, metric="ios", semantics=rule),
     }
     sync_names = ()
     if _torch() is not None:  # "vs auto" is torchvision on a GPU machine: a separate, labeled variant

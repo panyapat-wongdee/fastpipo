@@ -10,6 +10,7 @@ from benchmarks.harness.synthetic import seam, uniform  # noqa: E402
 from sahi.slicing import get_slice_bboxes  # noqa: E402
 
 import sahi_reference as ref  # noqa: E402
+import versions  # noqa: E402
 
 IMAGE_HW = (3000, 4000)
 GENERATORS = {"uniform": uniform, "seam": seam}
@@ -65,7 +66,7 @@ def compare_tiles(raw, counts, offsets, metric, threshold, agnostic, record_prop
     ref_boxes, ref_scores, ref_classes = ref.sahi_merged_from_predictions(preds, metric, threshold, agnostic)
     flagged = set()  # phase 2 uses SAHI's float64 coordinates: every keeper must match exactly
 
-    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, threshold=threshold, metric=metric, class_agnostic=agnostic)
+    r = fpp.merge_tiles(boxes, scores, classes, tile_counts=counts, tiles=offsets, image_shape=IMAGE_HW, threshold=threshold, metric=metric, class_agnostic=agnostic, semantics=versions.sahi_semantics())
 
     # SAHI indices refer to `preds`; map them back to input rows.
     assert r.keep.tolist() == [int(kept[k]) for k in groups]

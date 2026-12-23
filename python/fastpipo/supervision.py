@@ -6,8 +6,8 @@ Both functions take the same arguments as ``Detections.with_nms`` / ``with_nmm``
 same result (boxes, confidences, class ids, tracker ids, ``data`` columns and metadata of the
 winners). Masks (dense ``bool`` arrays and ``CompactMask``) are decided on pixels by FastPiPo. Detections that
 FastPiPo does not handle (uint8 masks, masks with oriented boxes, integer boxes or corners, odd dtypes,
-missing confidence or class ids) are passed to supervision's own method, so behavior and error messages stay
-those of supervision. ``supervision`` is imported only when needed.
+missing confidence or class ids, and for ``with_nmm`` native Inference oriented boxes) are passed to supervision's
+own method, so behavior and error messages stay those of supervision. ``supervision`` is imported only when needed.
 
 Typical use with ``InferenceSlicer``::
 
@@ -78,6 +78,13 @@ def _has_obb(detections) -> bool:
     from supervision.config import ORIENTED_BOX_COORDINATES
 
     return ORIENTED_BOX_COORDINATES in detections.data
+
+
+def _has_native_obb(detections) -> bool:
+    """True when a row is a native Inference oriented box (``data["native_obb"]``, supervision 0.33 and later):
+    supervision's NMM keeps the best row of such a group unchanged, or raises, instead of merging it."""
+    flags = detections.data.get("native_obb")
+    return flags is not None and bool(np.any(flags))
 
 
 def _crop_masks(detections):
@@ -217,14 +224,16 @@ def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
     """``detections.with_nmm(...)`` computed by FastPiPo (supervision semantics).
 
     Each group becomes one detection: the union box, the area-weighted confidence, and the class
-    id, tracker id and ``data`` of the highest-scoring member. ``overlap_on``: see :func:`with_nms`.
+    id, tracker id and ``data`` of the highest-scoring member. Native Inference oriented boxes
+    (``data["native_obb"]``) are passed to supervision, which keeps the best member of a group unchanged.
+    ``overlap_on``: see :func:`with_nms`.
     """
     if _overlap_on_to_supervision(detections, overlap_on):
         return _delegate(detections, "with_nmm", _number(threshold), class_agnostic, overlap_metric, overlap_on)
     if len(detections) == 0:
         return detections
     threshold = _number(threshold)
-    if not _fast_path(detections, class_agnostic):
+    if _has_native_obb(detections) or not _fast_path(detections, class_agnostic):
         return _delegate(detections, "with_nmm", threshold, class_agnostic, overlap_metric)
     corners = _corners(detections) if _has_obb(detections) else None
     r = _api.greedy_nmm(

@@ -45,7 +45,9 @@ with_nmm(
 `detections.with_nmm(...)` computed by FastPiPo (supervision semantics).
 
 Each group becomes one detection: the union box, the area-weighted confidence, and the class
-id, tracker id and `data` of the highest-scoring member. `overlap_on`: see `with_nms`.
+id, tracker id and `data` of the highest-scoring member. Native Inference oriented boxes
+(`data["native_obb"]`) are passed to supervision, which keeps the best member of a group unchanged.
+`overlap_on`: see `with_nms`.
 
 ## fastpipo.supervision.with_soft_nms
 

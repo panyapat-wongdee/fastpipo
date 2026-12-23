@@ -81,6 +81,8 @@ Single-machine numbers, not final ones; every case with median and p95 is on the
 
 Limits:
 
+- supervision 0.34 made its own axis-aligned box NMS and NMM much faster, so the `InferenceSlicer` gains above, measured
+  on 0.33.1, are too high for those two filters on 0.34. They will be measured again.
 - The end-to-end gain is large only for dense images with fast inference: at imgsz 1280 and batch 1 it is 1.16× to
   1.21×, and with slow inference there is none.
 - On a CPU, post-processing is at most 1.5% of the total time.

@@ -232,7 +232,7 @@ number to delete. The column "Old result" is the pre-v0.17 source; the v0.19 num
 | 3 | 1.16–1.22× | 1.17×–1.22× | `tiling.sliced_sahi.imgsz1280_bs1` |
 | 4 | 1.06–1.31× | 1.06×–1.35× | both `tiling.sliced_sahi.*` |
 | 5 | (vs auto) | array path 1.18×–1.90× vs SAHI auto | both `tiling.sliced_sahi.*` |
-| 6 | 1.5–4.2×, 8.3×, 1.01–1.47× | 1.45×–6× dense, NMS on the 4×4 mosaic 7.9×–18×, 1.02×–1.52× sparse | `tiling.inference_slicer.supervision` |
+| 6 | 1.5–4.2×, 8.3×, 1.01–1.47× | 1.45×–6× dense, NMS on the 4×4 mosaic 7.9×–18×, 1.02×–1.52× sparse (supervision 0.33.1 only: 0.34 made its own box NMS and NMM much faster, so these are too high for it; to be measured again) | `tiling.inference_slicer.supervision` |
 | 7 | 1.3×–6× vs powerboxes from 1,000 | 1.2×–6.3× from 1,000 boxes; powerboxes faster below (0.43×–0.92× on 210 to 611 boxes); powerboxes vs SAHI numba 1.3×–34× | `merge.nms_kernel.synthetic`, `merge.nms_kernel.real` |
 | 8 | 0.1–0.3 ms | 0.13–0.42 ms (1080p to 8K) | `tiling.tile_grid_crop.synthetic` |
 | 9 | 0.07–0.5 ms, 2–4% | not restated (history: CHANGELOG 0.1.0) | `merge.greedy_nmm_postprocess.real` |

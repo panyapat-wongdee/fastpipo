@@ -28,10 +28,11 @@ SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.23
   SAHI+numba: drop-in 1.06–1.32×, array-native 1.11–1.68× (1.68× densest image, 1.54× 2×2 mosaic). State the limit:
   the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.16–1.21×. The greedy NMM
   postprocess call alone is 5.3–18× faster than SAHI numba from 1,000 synthetic boxes, 5.9–13× on the real sets.
-- supervision users: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` is 1.45–6× faster end to end than
-  the slicer's own filter on dense VisDrone images (1,097 to 8,279 boxes; NMS on the 4×4 mosaic 7.9–18×) and
-  1.02–1.52× on sparse ones, because supervision's filter is slow Python, not because the core differs from the SAHI
-  case.
+- supervision users, against supervision 0.33.1 only: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` was
+  1.45–6× faster end to end than the slicer's own filter on dense VisDrone images (1,097 to 8,279 boxes; NMS on the 4×4
+  mosaic 7.9–18×) and 1.02–1.52× on sparse ones. The gain came from supervision's filter, not from a different core.
+  supervision 0.34 made its box NMS and NMM much faster, so do not quote these figures for 0.34 until they are measured
+  again.
 - Soft-NMS and weighted box fusion: `fastpipo.ensemble_boxes` is a drop-in for the six HBB functions of ensemble-boxes
   1.0.11 and returns the same bits: WBF 4.7–20×, soft-NMS 8.4–19×, NMW up to 790× (the reference is quadratic), NMS
   1.4–3.8× faster at the post-processing level; supervision 0.33's soft-NMS 16–143× and WBF 13–57×. End to end the

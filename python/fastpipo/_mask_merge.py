@@ -166,7 +166,12 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
         keep[g] = mem[winner]
         if c is not None:
             out_classes[g] = c[mem[winner]]
-    score_dtype = np.float32 if np.all(sizes > 1) else np.result_type(np.float32, s.dtype)
+    groups = Groups(
+        indptr=indptr_all,
+        indices=np.ascontiguousarray(members_all, dtype=np.int64),
+        merged=np.ones(len(members_all), dtype=np.bool_),
+    )
+    score_dtype = np.float32 if _obb.weighted_groups(weight, groups).all() else np.result_type(np.float32, s.dtype)
     out_scores = out_scores.astype(score_dtype, copy=False)
     union = CropMasks(u_data.view(np.bool_), u_indptr, u_offsets, u_shapes, crops.image_shape)
     return MergeResult(
@@ -174,7 +179,7 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
         scores=out_scores,
         class_ids=out_classes,
         keep=keep,
-        groups=Groups(indptr=indptr_all, indices=np.ascontiguousarray(members_all, dtype=np.int64), merged=np.ones(len(members_all), dtype=np.bool_)),
+        groups=groups,
         masks=_like_input(union, was_dense),
     )
 

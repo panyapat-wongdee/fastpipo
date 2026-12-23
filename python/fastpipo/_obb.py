@@ -61,6 +61,17 @@ def _merged_score(weight_xyxy: np.ndarray, confidences: np.ndarray, fallback):
     return fallback
 
 
+def weighted_groups(weight_xyxy: np.ndarray, groups: Groups) -> np.ndarray:
+    """Which groups get an area-weighted float32 score: more than one member and a positive total area.
+
+    The other groups keep the keeper's score, which supervision leaves in the input dtype.
+    """
+    coords = weight_xyxy.astype(np.float64, copy=False)
+    areas = (coords[:, 2] - coords[:, 0]) * (coords[:, 3] - coords[:, 1])
+    totals = np.add.reduceat(areas[groups.indices], groups.indptr[:-1])
+    return (np.diff(groups.indptr) > 1) & (totals > 0)
+
+
 def merge_groups(corners, weight_xyxy, scores, result: MergeResult) -> MergeResult:
     """Fill the merged rows of an OBB greedy-NMM core result.
 

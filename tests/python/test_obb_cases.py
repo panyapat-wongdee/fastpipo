@@ -75,3 +75,12 @@ def test_obb_empty():
         r = fpp.greedy_nmm(np.zeros((0, 4, 2), dtype), np.zeros(0, dtype))
         assert r.boxes.shape == (0, 4, 2) and r.xyxy.shape == (0, 4) and r.boxes.dtype == dtype
         assert fpp.nms(np.zeros((0, 4, 2), dtype), np.zeros(0, dtype)).keep.shape == (0,)
+
+
+def test_obb_group_without_weight_area_keeps_the_input_score_dtype():
+    corners = np.array([[[0, 0], [4, 0], [4, 4], [0, 4]]] * 2, np.float64)
+    scores = np.array([19 / 21, 0.5])
+    r = fpp.greedy_nmm(corners, scores, threshold=0.3, weight_boxes=np.full((2, 4), 5.0))
+    assert r.scores.dtype == np.float64
+    assert r.scores.tolist() == [19 / 21]
+    assert fpp.greedy_nmm(corners, scores, threshold=0.3).scores.dtype == np.float32

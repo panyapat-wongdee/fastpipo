@@ -214,8 +214,9 @@ def _run_core_obb(
     """Oriented-box core call plus the NumPy corner merge for greedy NMM (validated inputs).
 
     ``score_dtype`` is the dtype of the caller's scores (default: that of ``s``). The result's scores
-    follow ``Detections.merge``: a merged group has a float32 score, singletons keep the input dtype,
-    and the concatenation is float32 when every group merged, else the promotion with the input dtype.
+    follow ``Detections.merge``: a merged group has a float32 score, singletons and groups without any
+    weight area keep the input dtype, and the concatenation is float32 when every group has a weighted
+    score, else the promotion with the input dtype.
     """
     score_dtype = np.dtype(score_dtype if score_dtype is not None else s.dtype)
     if b.shape[0] == 0:
@@ -234,8 +235,8 @@ def _run_core_obb(
     weight = weight_xyxy if weight_xyxy is not None else _obb.corner_envelope(b)
     if method == "greedy_nmm":
         merged = _obb.merge_groups(b, weight, s, result)
-        sizes = np.diff(merged.groups.indptr) - 1
-        out_dtype = np.dtype(np.float32) if np.all(sizes > 0) else np.result_type(np.float32, score_dtype)
+        weighted = _obb.weighted_groups(weight, merged.groups)
+        out_dtype = np.dtype(np.float32) if weighted.all() else np.result_type(np.float32, score_dtype)
         return dataclasses.replace(merged, scores=merged.scores.astype(out_dtype, copy=False))
     out = MergeResult(
         boxes=result.boxes,

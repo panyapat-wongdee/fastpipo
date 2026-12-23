@@ -23,7 +23,7 @@ import typing
 
 import numpy as np
 
-from . import _api, _masks, _sv_compat, _types
+from . import _api, _masks, _obb, _sv_compat, _types
 from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
 from ._fusion import _sv_fusion_rows
 from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb, _sv_reselect, _sv_reselect_obb
@@ -259,12 +259,14 @@ def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
         # unchanged (the result already holds both, in the corners dtype).
         out.xyxy = r.xyxy
         out.data["xyxyxyxy"] = r.boxes
+    # Masks and corners decide the groups there, so the boxes of a group can have no area; box groups always have some.
+    weighted = merged if corners is None and r.masks is None else _obb.weighted_groups(detections.xyxy, r.groups)
     if merged.any():
-        # supervision gives merged groups float32 confidences and leaves singletons as they are, then
-        # concatenates: float32 when every group merged, else the promotion with the input dtype.
-        conf_dtype = np.float32 if merged.all() else np.result_type(np.float32, _confidence(detections).dtype)
+        # supervision gives weighted groups float32 confidences and leaves the winner's of the others as it is, then
+        # concatenates: float32 when every group is weighted, else the promotion with the input dtype.
+        conf_dtype = np.float32 if weighted.all() else np.result_type(np.float32, _confidence(detections).dtype)
         conf = out.confidence.astype(conf_dtype)
-        conf[merged] = r.scores[merged]
+        conf[weighted] = r.scores[weighted]
         out.confidence = conf
     return out
 

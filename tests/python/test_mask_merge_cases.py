@@ -135,3 +135,14 @@ def test_soft_nms_masks_keep_rows():
     assert r.scores[1] == 0.8 * np.exp(-(iou**2) / 0.5)
     rc = fpp.soft_nms(b, [0.9, 0.8, 0.7], masks=fpp.CropMasks.from_dense(m), score_threshold=0.5)
     assert isinstance(rc.masks, fpp.CropMasks) and np.array_equal(rc.masks.to_dense(), m[[0, 2]])
+
+
+def test_group_without_box_area_keeps_the_input_score_dtype():
+    m = strips(20, [(0, 8), (0, 8), (10, 18), (10, 18)])
+    scores = np.array([19 / 21, 0.5, 0.75, 0.25])
+    boxes = np.array([[5, 5, 5, 5], [5, 5, 5, 5], [0, 0, 2, 2], [0, 0, 2, 2]], np.float64)
+    r = fpp.greedy_nmm(boxes, scores, masks=m, threshold=0.3)
+    assert r.scores.dtype == np.float64
+    assert r.scores.tolist() == [19 / 21, 0.5]
+    r = fpp.greedy_nmm(boxes[2:], scores[2:], masks=m[2:], threshold=0.3)  # every group is weighted
+    assert r.scores.dtype == np.float32

@@ -56,6 +56,32 @@ def test_with_nms_nmm_soft(compact, metric, agnostic, n, seed):
     assert_same(fsv.with_soft_nms(det, 0.7, agnostic), det.with_soft_nms(0.7, agnostic))
 
 
+ZERO, UNIT, INVERTED = [5, 5, 5, 5], [0, 0, 2, 2], [2, 0, 0, 1]
+
+
+@pytest.mark.parametrize("oriented", [False, True])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("rows", [[ZERO] * 4, [ZERO, ZERO, UNIT, UNIT], [INVERTED, INVERTED, UNIT, UNIT],
+                                  [ZERO, UNIT, UNIT, UNIT], [ZERO, ZERO, UNIT]])
+def test_with_nmm_groups_without_box_area(oriented, dtype, rows):
+    # Masks and corners decide the groups, `xyxy` the weights: a group whose boxes have no area keeps the winner's
+    # confidence in the input dtype, so the result is float64 although every group merged.
+    n = len(rows)
+    conf = np.array([19 / 21, 0.5, 0.7, 0.3], dtype)[:n]
+    kw = {}
+    if oriented:
+        square = np.array([[0, 0], [4, 0], [4, 4], [0, 4]], dtype)
+        kw["data"] = {"xyxyxyxy": np.stack([square, square, square + 20, square + 20])[:n]}
+    else:
+        kw["mask"] = np.zeros((n, 4, 8), bool)
+        kw["mask"][:2, :, :4] = True
+        kw["mask"][2:, :, 4:] = True
+    det = sv.Detections(xyxy=np.array(rows, dtype), confidence=conf, class_id=np.zeros(n, int), **kw)
+    a, b = fsv.with_nmm(det, 0.3), det.with_nmm(0.3)
+    assert len(a) == 2
+    assert_same(a, b)
+
+
 def test_nmm_uses_fastpipo(monkeypatch):
     import fastpipo._api as api
 

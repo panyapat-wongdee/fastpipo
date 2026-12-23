@@ -2,7 +2,10 @@
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <cfenv>
+#include <chrono>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -17,7 +20,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <chrono>
 #include <csignal>
 #endif
 
@@ -354,3 +356,37 @@ TEST_CASE("fork while another thread resolves the default does not hang the chil
     CHECK(hung == 0);
 }
 #endif
+
+TEST_CASE("sections of changing width run every item exactly once and return", "[threads]") {
+    // A narrow section leaves some workers out. One that was slow to notice it must not take part
+    // twice in the next, wider section: the caller then returned too early or never (v0.21 to
+    // v0.23).
+    const ThreadsGuard guard(8);
+    std::atomic<bool> stop{false};
+    std::atomic<long> sections{0};
+    std::thread watchdog([&] {  // a hang cannot be reported by the thread that hangs
+        long last = -1;
+        for (int idle = 0; !stop.load();) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            const long now = sections.load();
+            idle = now == last ? idle + 1 : 0;
+            last = now;
+            if (idle < 200) continue;
+            std::fprintf(stderr, "parallel_for did not return after %ld sections\n", now);
+            std::abort();
+        }
+    });
+    long wrong = 0;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    for (long i = 0; std::chrono::steady_clock::now() < end; ++i) {
+        std::vector<std::atomic<int>> hits(i % 2 == 0 ? 32 : 2);
+        fd::parallel_for(hits.size(), 1, [&](std::size_t b, std::size_t e) {
+            for (; b < e; ++b) hits[b].fetch_add(1, std::memory_order_relaxed);
+        });
+        for (const auto& h : hits) wrong += h.load(std::memory_order_relaxed) != 1 ? 1 : 0;
+        sections.fetch_add(1);
+    }
+    stop.store(true);
+    watchdog.join();
+    CHECK(wrong == 0);
+}

@@ -323,7 +323,8 @@ public:
         const std::size_t workers = grow(std::min(threads, chunks) - 1);
         std::vector<std::exception_ptr> errors(chunks);
         // The section's fields are written while no worker reads them: the previous section's
-        // participants all finished (finished_ reached needed_), and the others only read needed_.
+        // participants all finished (finished_ reached their number), and the others read only
+        // ticket_.
         fn_ = fn;
         ctx_ = ctx;
         chunks_ = chunks;
@@ -331,10 +332,11 @@ public:
         errors_ = errors.data();
         finished_.store(0, std::memory_order_relaxed);
         next_.store(0, std::memory_order_relaxed);
-        needed_.store(workers, std::memory_order_relaxed);
         {
             const std::lock_guard<std::mutex> lock(m_);
-            generation_.fetch_add(1, std::memory_order_release);
+            const std::uint64_t section =
+                (ticket_.load(std::memory_order_relaxed) >> kWidthBits) + 1;
+            ticket_.store((section << kWidthBits) | workers, std::memory_order_release);
         }
         if (workers > 0) wake_.notify_all();
         {
@@ -356,7 +358,7 @@ private:
     // Returns how many exist; a thread that cannot be started leaves the pool smaller.
     std::size_t grow(std::size_t wanted) {
         while (workers_.size() < wanted) {
-            const std::uint64_t seen = generation_.load(std::memory_order_acquire);
+            const std::uint64_t seen = ticket_.load(std::memory_order_acquire);
             try {
                 const std::size_t index = workers_.size();
                 workers_.emplace_back([this, index, seen] { work(index, seen); });
@@ -370,17 +372,17 @@ private:
     void work(std::size_t index, std::uint64_t seen) {
         t_in_section = true;
         for (;;) {
-            const auto changed = [&] {
-                return generation_.load(std::memory_order_acquire) != seen;
-            };
+            const auto changed = [&] { return ticket_.load(std::memory_order_acquire) != seen; };
             if (!spin_until(changed, kSpin, kPoll)) {
                 std::unique_lock<std::mutex> lock(m_);
                 wake_.wait(lock, changed);
             }
-            seen = generation_.load(std::memory_order_acquire);
-            // Read once: after this worker's increment the caller may already start the next
-            // section and change needed_.
-            const std::size_t needed = needed_.load(std::memory_order_relaxed);
+            // One load gives the section and its width. A worker the section leaves out must not
+            // read anything else: the caller does not wait for it and may already be writing the
+            // next section, and a width read on its own could belong to that one (the worker then
+            // took part in it twice, and the caller returned too early or waited forever).
+            seen = ticket_.load(std::memory_order_acquire);
+            const std::size_t needed = static_cast<std::size_t>(seen & kWidthMask);
             if (index >= needed) continue;
             const FpEnv own = FpEnv::current();
             env_.apply();
@@ -399,15 +401,18 @@ private:
     std::condition_variable wake_;
     std::condition_variable done_;
     std::vector<std::thread> workers_;
-    // The current section: written by the caller before generation_ is raised (release), read by
-    // the participating workers after they see it (acquire).
-    std::atomic<std::uint64_t> generation_{0};
+    // The current section: its number in the high bits and the number of workers that take part in
+    // the low kWidthBits. The fields below are written by the caller before ticket_ (release) and
+    // read by the participating workers after they see it (acquire).
+    static constexpr unsigned kWidthBits = 16;
+    static constexpr std::uint64_t kWidthMask = (std::uint64_t{1} << kWidthBits) - 1;
+    static_assert(kMaxThreads <= kWidthMask, "the worker count must fit the ticket");
+    std::atomic<std::uint64_t> ticket_{0};
     ChunkFn fn_ = nullptr;
     void* ctx_ = nullptr;
     std::size_t chunks_ = 0;
     std::exception_ptr* errors_ = nullptr;
     FpEnv env_;
-    std::atomic<std::size_t> needed_{0};
     std::atomic<std::size_t> finished_{0};
     std::atomic<std::size_t> next_{0};
 };

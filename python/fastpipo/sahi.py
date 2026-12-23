@@ -141,19 +141,6 @@ def nms(
     ).keep
 
 
-def _last_names(preds, ids):
-    """``{id: name}`` of the last prediction with each id in ``ids`` (what ``{p.category.id: p.category.name for p in
-    preds}`` gives for them), scanning from the end and stopping once every id is found."""
-    names: dict = {}
-    for p in reversed(preds):
-        cat = p.category
-        if cat.id in ids and cat.id not in names:
-            names[cat.id] = cat.name
-            if len(names) == len(ids):
-                break
-    return names
-
-
 def _construct_prediction(box, category_id, category_name, score, shift_amount):
     from sahi.prediction import ObjectPrediction
 
@@ -291,21 +278,33 @@ class _FastMergePostprocess(_FastPostprocess):
         keep = r.keep.tolist()
         if not has_merge.any():
             return [preds[k] for k in keep]
-        if any(p.mask is not None for p in preds):
-            return self._merge_with_masks(preds, r, keep)
+        for p in preds:  # a plain loop: any() over a generator costs twice as much
+            if p.mask is not None:
+                return self._merge_with_masks(preds, r, keep)
 
         boxes = r.boxes.tolist()
         scores = r.scores.tolist()
-        classes = r.class_ids.tolist()
-        merged_rows = np.flatnonzero(has_merge).tolist()
-        name_of = _last_names(preds, {classes[t] for t in merged_rows})
         make = _prediction_factory()
+        category_rows = self._category_rows(r, arr64[:, 4], keep)
         out = [preds[k] for k in keep]
-        for t in merged_rows:
-            c = classes[t]
-            out[t] = make(boxes[t], c, name_of.get(c), scores[t], preds[keep[t]].bbox.shift_amount)
+        for t in np.flatnonzero(has_merge).tolist():
+            keeper = out[t]
+            category = preds[category_rows[t]].category
+            out[t] = make(boxes[t], category.id, category.name, scores[t], keeper.bbox.shift_amount)
         return out
 
+    @staticmethod
+    def _category_rows(r, raw, keep) -> list:
+        """The input row whose category each output row takes, by SAHI's `get_merged_category`: a merged member
+        replaces the category so far unless the score so far (``raw``, float64) is strictly higher. So it is the last
+        merged member at the group's highest score: the keeper, unless a member ties with it in float32."""
+        indptr, indices = r.groups.indptr, r.groups.indices
+        sizes = np.diff(indptr)
+        scores = np.where(r.groups.merged, raw[indices], -np.inf)
+        if np.count_nonzero(scores >= np.repeat(raw[r.keep], sizes)) == len(keep):
+            return keep  # only the keepers themselves
+        top = np.flatnonzero(scores == np.repeat(np.maximum.reduceat(scores, indptr[:-1]), sizes))
+        return indices[top[np.searchsorted(top, indptr[1:]) - 1]].tolist()
 
     @staticmethod
     def _merge_with_masks(preds, r, keep):

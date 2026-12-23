@@ -1,8 +1,7 @@
 """v0.20: the SAHI drop-in builds merged predictions field by field and reads the input in one flat list.
 
-The fast factory must give what the installed SAHI's ``ObjectPrediction`` constructor gives, field by field; the
-category names must be the ones the old ``{id: name}`` comprehension gave; a SAHI whose constructor builds something
-else must get the constructor.
+The fast factory must give what the installed SAHI's ``ObjectPrediction`` constructor gives, field by field; a SAHI
+whose constructor builds something else must get the constructor.
 """
 
 import numpy as np
@@ -38,14 +37,6 @@ def test_fast_factory_equals_the_constructor():
         score = float(rng.random())
         assert _fields(make(box, cid, name, score, shift)) == _fields(
             fs._construct_prediction(box, cid, name, score, shift))
-
-
-def test_names_are_the_last_seen_per_id():
-    preds = [ObjectPrediction(bbox=[0, 0, 1, 1], category_id=c, category_name=n, score=0.5)
-             for c, n in [(1, "a"), (2, "b"), (1, "c"), (3, "d"), (2, "e")]]
-    want = {p.category.id: p.category.name for p in preds}
-    assert fs._last_names(preds, {1, 2}) == {1: want[1], 2: want[2]}
-    assert fs._last_names(preds, set()) == {}
 
 
 def test_a_constructor_that_differs_turns_the_fast_factory_off(monkeypatch):

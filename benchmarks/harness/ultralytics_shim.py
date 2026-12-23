@@ -6,7 +6,7 @@ here because the goldens use it to prove that ``fpp.merge_tiles(semantics="ultra
 equal Ultralytics through the real ``predict``, ``val``, ``Results.merge_tiles`` and ``_loose`` paths.
 
 ``register()`` replaces ``ultralytics.utils.ops.merge_tiles`` with :func:`merge_tiles_payloads`, which returns what
-Ultralytics 8.4.222 and 8.4.231 return (same keys, dtypes and devices; xyxy results bit for bit) but decides on NumPy arrays
+Ultralytics 8.4.222, 8.4.231 and 8.4.254 return (same keys, dtypes and devices; xyxy results bit for bit) but decides on NumPy arrays
 with FastPiPo's kernels. torch and ultralytics are imported inside the functions that need them. Ultralytics is
 AGPL-3.0; this module is written from its behavior and contains none of its code.
 """
@@ -28,7 +28,7 @@ from fastpipo._ultra_tiles import merge_tile_maps as _merge_tile_maps
 __all__ = ["merge_tiles_payloads", "register", "unregister"]
 
 #: The Ultralytics versions whose payload format and merge rules this adapter was written against and tested with.
-SUPPORTED_VERSIONS = ("8.4.222", "8.4.231")
+SUPPORTED_VERSIONS = ("8.4.222", "8.4.231", "8.4.254")
 
 _log = logging.getLogger("fastpipo")
 _original: Callable[..., Any] | None = None
@@ -38,7 +38,7 @@ def register() -> Callable[..., Any]:
     """Make Ultralytics' tiled predict and val use FastPiPo's merge; return the function it replaced.
 
     A second call changes nothing and returns the same original. A warning is logged when the installed Ultralytics
-    is not 8.4.222 or 8.4.231: the payload format is internal to Ultralytics and may differ in other versions.
+    is not one of ``SUPPORTED_VERSIONS``: the payload format is internal to Ultralytics and may differ in other versions.
     """
     global _original
     ultralytics = importlib.import_module("ultralytics")

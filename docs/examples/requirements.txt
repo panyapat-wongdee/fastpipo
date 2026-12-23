@@ -2,12 +2,12 @@
 # (requirements-test.txt, requirements-ml.txt); CPU wheels of torch. rtmlib is not installed: its opencv-contrib-python
 # conflicts with Ultralytics' opencv-python, and the top-down notebook runs the RTMPose ONNX model with onnxruntime.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.15.0+cpu
+torch==2.16.0+cpu
 torchvision==0.29.2+cpu
-ultralytics==8.4.231
-transformers==5.27.0
-sahi==0.15.0
-supervision==0.34.1
+ultralytics==8.4.254
+transformers==5.27.1
+sahi==0.16.0
+supervision==0.34.2
 ensemble-boxes==1.0.11
 opencv-python==5.1.0.95
 onnxruntime==1.32.0

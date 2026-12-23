@@ -1,6 +1,6 @@
 # Everything the full benchmark suite needs (python benchmarks/run.py run --suite full); see benchmarks/README.md.
 # torch 2.11.0 and torchvision 0.26.0 are the newest pair that runs on the driver of the measuring machine (525.85); for a
-# CUDA build install them from https://download.pytorch.org/whl/cu126 first. The golden tests run on torch 2.15.0
+# CUDA build install them from https://download.pytorch.org/whl/cu126 first. The golden tests run on torch 2.16.0
 # (requirements-ml.txt); the benchmarks only run models and compare no FastPiPo result with torch, so the two differ on
 # purpose (docs/decisions.md, 10 Dec 2026). The CPU quick suite needs only benchmarks/requirements-quick.txt.
 supervision==0.33.1

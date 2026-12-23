@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, cast
 
@@ -73,7 +74,7 @@ class Preprocessor:
         if not isinstance(resize, _Mode):
             raise TypeError("resize must be one of fpp.Resize, Letterbox, ResizeShorter, ResizeCrop, NoResize or None")
         self.workers = check_int(workers, "workers", minimum=1)
-        self._pool: ThreadPoolExecutor | None = None
+        self._pool: tuple[int, ThreadPoolExecutor] | None = None  # with the id of the process that made it
         if quantize is not None and not isinstance(quantize, Quantize):
             raise TypeError(f"quantize must be an fpp.Quantize or None, got {type(quantize).__name__}")
 
@@ -330,10 +331,11 @@ class Preprocessor:
         """fn(0..n-1) in order; on a thread pool when workers > 1 (cv2 and the kernel release the GIL)."""
         if self.workers == 1 or n < 2:
             return [fn(i) for i in range(n)]
-        if self._pool is None:
-
-            self._pool = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="fastpipo")
-        return list(self._pool.map(fn, range(n)))
+        pool = self._pool
+        if pool is None or pool[0] != os.getpid():  # after a fork the threads of the parent's pool do not exist
+            pool = os.getpid(), ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="fastpipo")
+            self._pool = pool
+        return list(pool[1].map(fn, range(n)))
 
     def __getstate__(self):
         state = self.__dict__.copy()

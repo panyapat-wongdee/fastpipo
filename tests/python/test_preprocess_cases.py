@@ -1,5 +1,7 @@
 import itertools
 import json
+import multiprocessing
+import sys
 
 import numpy as np
 import pytest
@@ -419,3 +421,28 @@ def test_preprocessor_with_workers_can_be_pickled_and_copied():
     for clone in (copy.deepcopy(pre), pickle.loads(pickle.dumps(pre))):
         assert clone.workers == 2
         same(clone(imgs)[0], pre(imgs)[0])
+
+
+def _preprocess_in_child(pre, images, queue) -> None:
+    queue.put(pre(images)[0].tobytes())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fork start method is POSIX only")
+# Python 3.12 warns that fork() in a multi-threaded process may deadlock: the fork is what this test checks.
+@pytest.mark.filterwarnings("ignore:This process:DeprecationWarning")
+def test_workers_used_before_a_fork_work_in_the_child():
+    """A `DataLoader` worker is a forked child: the threads of the parent's pool do not exist there."""
+    pre = fpp.Preprocessor(resize=None, normalize="unit", input_order="rgb", output_order="rgb", workers=2)
+    images = [make_image("rgb", 20, 20, 1), make_image("rgb", 20, 20, 2)]
+    expected = pre(images)[0].tobytes()  # starts the pool
+    ctx = multiprocessing.get_context("fork")
+    queue = ctx.Queue()
+    child = ctx.Process(target=_preprocess_in_child, args=(pre, images, queue), daemon=True)
+    child.start()
+    try:
+        assert queue.get(timeout=20) == expected
+        child.join(timeout=20)
+        assert child.exitcode == 0
+    finally:
+        child.kill()
+    assert pre(images)[0].tobytes() == expected  # the parent keeps its pool

@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import _types
-from ._checks import check_int, check_option
+from ._checks import check_int, check_option, native_order
 from ._result import ClassifyResult
 
 _log = logging.getLogger("fastpipo")
@@ -23,7 +23,7 @@ def classify(logits: npt.ArrayLike, *, activation: _types.Activation, top_k: int
     """
     activation = check_option(activation, "activation", _ACTIVATIONS)
     top_k = check_int(top_k, "top_k", minimum=1)
-    x = np.asarray(logits)
+    x = native_order(np.asarray(logits))
     if x.dtype not in (np.float32, np.float64):
         _log.debug("logits: converting dtype %s to float32", x.dtype)
         x = x.astype(np.float32)

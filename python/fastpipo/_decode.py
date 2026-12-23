@@ -11,7 +11,7 @@ import numpy.typing as npt
 
 from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_bool, check_int, check_option, check_real
+from ._checks import check_bool, check_int, check_option, check_real, native_order
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
 
@@ -297,7 +297,7 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
     m = _image_meta(meta, fill)
     pr = np.asarray(protos)
     co = np.asarray(coefficients)
-    bx = np.asarray(boxes)
+    bx = native_order(np.asarray(boxes))
     if pr.ndim != 3 or min(pr.shape) < 1:
         raise ValueError(f"protos must have shape (P, mh, mw), got {pr.shape}")
     if co.ndim != 2 or co.shape[1] != pr.shape[0]:
@@ -403,7 +403,7 @@ def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequenc
         mk = mk[:, 0]
     if mk.ndim != 3 or mk.shape[1] != mk.shape[2] or mk.shape[1] < 1:
         raise ValueError(f"masks must be square, shape (N, M, M) or (N, 1, M, M), got {np.shape(masks)}")
-    bx = np.asarray(boxes)
+    bx = native_order(np.asarray(boxes))
     if bx.ndim != 2 or bx.shape != (mk.shape[0], 4):
         raise ValueError(f"boxes must have shape ({mk.shape[0]}, 4), got {bx.shape}")
     if bx.dtype not in (np.float32, np.float64):

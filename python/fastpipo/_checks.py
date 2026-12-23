@@ -19,6 +19,11 @@ _INTEGER = (int, np.integer)
 _BOOL = (bool, np.bool_)
 
 
+def native_order(arr: np.ndarray) -> np.ndarray:
+    """``arr`` in the machine's byte order. A big-endian float64 array is float64, not "another dtype"."""
+    return arr if arr.dtype.isnative else arr.astype(arr.dtype.newbyteorder("="))
+
+
 def check_bool(value, name: str) -> bool:
     """A real boolean: ``"no"`` or ``1`` must not silently count as True."""
     if not isinstance(value, _BOOL):

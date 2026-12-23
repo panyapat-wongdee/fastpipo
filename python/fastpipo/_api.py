@@ -12,7 +12,7 @@ import numpy.typing as npt
 from ._masks import CropMasks
 from . import _types
 from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
-from ._checks import check_bool, check_int, check_option, check_real, check_threshold
+from ._checks import check_bool, check_int, check_option, check_real, check_threshold, native_order
 from ._result import Groups, MergeResult, permute_rows, with_keeper
 
 _log = logging.getLogger("fastpipo")
@@ -33,7 +33,7 @@ def _as_numeric(values, name):
     arr = np.asarray(values)
     if arr.dtype.kind not in "iuf":
         raise TypeError(f"{name} must be a numeric array, got dtype {arr.dtype}")
-    return arr
+    return native_order(arr)
 
 
 def _prepare_boxes(boxes):

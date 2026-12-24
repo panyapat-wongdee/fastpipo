@@ -198,7 +198,8 @@ def test_nms_of_dense_masks_copies_the_kept_masks_once():
     scores = np.linspace(0.1, 0.9, n).astype(np.float32)
     nms = _best(lambda: fpp.nms(boxes, scores, masks=masks))
     soft = _best(lambda: fpp.soft_nms(boxes, scores, masks=masks, semantics="supervision"))  # copies them once
-    assert nms < 1.7 * soft, f"nms {nms * 1e3:.1f} ms, soft_nms {soft * 1e3:.1f} ms"
+    copy = _best(lambda: masks[::-1].copy())  # what the second copy cost
+    assert nms < soft + 0.5 * copy, f"nms {nms * 1e3:.1f} ms, soft_nms {soft * 1e3:.1f} ms, copy {copy * 1e3:.1f} ms"
 
 
 def test_model_aware_confidence_does_not_loop_over_clusters():

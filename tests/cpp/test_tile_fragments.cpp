@@ -1,6 +1,9 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstdint>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -139,4 +142,66 @@ TEST_CASE("lone_fragments: f = 0, k = 0 and bad indices", "[tile_fragments]") {
     const std::int64_t zero = 0;
     REQUIRE_THROWS_AS(lone_fragments(e.data(), off.data(), 1, &zero, 1, &bad, 1, &out),
                       std::invalid_argument);
+}
+
+TEST_CASE("lone_fragments: every size and odd box equals the test of each pair",
+          "[tile_fragments]") {
+    std::mt19937 rng(4);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    // NaN of either side is the result, as in torch
+    const auto lesser = [](float a, float b) {
+        return std::isnan(a) || std::isnan(b) ? NAN : std::min(a, b);
+    };
+    const auto greater = [](float a, float b) {
+        return std::isnan(a) || std::isnan(b) ? NAN : std::max(a, b);
+    };
+    std::size_t covered = 0, total = 0;
+    for (int trial = 0; trial < 500; ++trial) {
+        const std::size_t f = static_cast<std::size_t>(pick(0, 60)),
+                          k = static_cast<std::size_t>(pick(0, 90)), n = f + k;
+        std::vector<float> e, off;
+        for (std::size_t i = 0; i < n; ++i) {
+            const float x = static_cast<float>(pick(0, 200)) / 4,
+                        y = static_cast<float>(pick(0, 800)) / 4;
+            float w = static_cast<float>(pick(1, 80)) / 4, h = static_cast<float>(pick(1, 80)) / 4;
+            if (trial % 4 == 1 && pick(0, 9) == 0) w = -w;  // inverted
+            if (trial % 4 == 1 && pick(0, 9) == 0) h = -h;
+            if (trial % 4 == 2 && pick(0, 9) == 0) h = pick(0, 1) ? 0.0f : 1e9f;  // empty, tall
+            if (trial % 4 == 2 && pick(0, 30) == 0) w = std::numeric_limits<float>::max();
+            e.insert(e.end(), {x, y, x + w, y + h});
+            float o = static_cast<float>(pick(0, 2)) * 1000.0f;
+            if (trial % 4 == 3 && pick(0, 9) == 0) o = pick(0, 1) ? kInf : -kInf;
+            off.push_back(o);
+        }
+        std::vector<std::int64_t> perm(n);
+        for (std::size_t i = 0; i < n; ++i) perm[i] = static_cast<std::int64_t>(i);
+        std::shuffle(perm.begin(), perm.end(), rng);
+        std::vector<std::uint8_t> want(f), got(f, 7);
+        for (std::size_t i = 0; i < f; ++i) {
+            const auto a = static_cast<std::size_t>(perm[i]);
+            float p[4];
+            for (int c = 0; c < 4; ++c) p[c] = e[4 * a + c] + off[a];
+            const float half = ((p[2] - p[0]) * (p[3] - p[1])) / 2.0f;
+            bool cover = false;
+            for (std::size_t j = f; j < n; ++j) {
+                const auto b = static_cast<std::size_t>(perm[j]);
+                float q[4];
+                for (int c = 0; c < 4; ++c) q[c] = e[4 * b + c] + off[b];
+                const float w = greater(lesser(p[2], q[2]) - greater(p[0], q[0]), 0.0f);
+                const float h = greater(lesser(p[3], q[3]) - greater(p[1], q[1]), 0.0f);
+                cover = cover || w * h > half;
+            }
+            want[i] = cover ? 0 : 1;
+            covered += cover;
+            ++total;
+        }
+        lone_fragments(e.data(), off.data(), n, perm.data(), f, perm.data() + f, k, got.data());
+        INFO("trial " << trial << " f " << f << " k " << k);
+        REQUIRE(got == want);
+    }
+    CHECK(covered > total / 20);
+    CHECK(covered < total);
 }

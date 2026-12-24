@@ -100,6 +100,17 @@ def test_torchvision_nms_on_many_spread_boxes_is_not_quadratic():
     assert seconds < 0.1, f"{seconds:.3f} s"
 
 
+def test_tile_merge_does_not_compare_every_cut_box_with_every_kept_box():
+    """Restoring the cut boxes once compared all pairs (0.3 s for these, 2 to 3 ms with the kept boxes sorted)."""
+    from fastpipo import _core
+
+    boxes, _ = _spread_boxes(20000, 10000)
+    rows = np.arange(20000, dtype=np.int64)
+    offsets = np.zeros(20000, np.float32)
+    seconds = min(_timed(lambda: _core.lone_fragments(boxes, offsets, rows[:4000], rows[4000:]))[1] for _ in range(3))
+    assert seconds < 0.05, f"{seconds:.3f} s"
+
+
 def test_rtmlib_nms_on_many_spread_boxes_is_not_quadratic():
     from fastpipo import _core
 

@@ -13,6 +13,17 @@ template <typename T>
 void box_iou_matrix(const T* a, std::size_t n, const T* b, std::size_t m, Metric metric,
                     float* out);
 
+namespace detail {
+// The portable loop, for the tests; box_iou_matrix uses AVX2 where the CPU has it (the same bits).
+template <typename T>
+void box_iou_matrix_baseline(const T* a, std::size_t n, const T* b, std::size_t m, Metric metric,
+                             float* out);
+extern template void box_iou_matrix_baseline<float>(const float*, std::size_t, const float*,
+                                                    std::size_t, Metric, float*);
+extern template void box_iou_matrix_baseline<double>(const double*, std::size_t, const double*,
+                                                     std::size_t, Metric, float*);
+}  // namespace detail
+
 extern template void box_iou_matrix<float>(const float*, std::size_t, const float*, std::size_t,
                                            Metric, float*);
 extern template void box_iou_matrix<double>(const double*, std::size_t, const double*, std::size_t,

@@ -320,9 +320,16 @@ def merge_tile_maps(
             raise ValueError(f"maps[{i}] has shape {m.shape}, its window is {(h, w)} (height, width)")
     if windows.shape[0] == 1 and tuple(windows[0]) == (0, 0, shape[1], shape[0]):
         return arrays[0].copy()
+    output = np.zeros(shape, dtype)
+    if mode == "center" and dtype.itemsize <= 8:  # a longdouble map takes the loop below
+        _core.tile_maps_center([np.ascontiguousarray(m) for m in arrays], np.ascontiguousarray(windows), output)
+        return output
+    if mode == "blend" and dtype != np.float16:  # float16 rounds after every window: the loop below
+        blend = _core.tile_maps_blend_f32 if dtype == np.float32 else _core.tile_maps_blend_f64
+        blend([np.ascontiguousarray(m) for m in arrays], np.ascontiguousarray(windows), output)
+        return output
     y, x = np.arange(h), np.arange(w)
     weight = np.minimum(np.minimum(y + 1, h - y)[:, None], np.minimum(x + 1, w - x)[None]).astype(np.float32)
-    output = np.zeros(shape, dtype)
     weights = np.zeros(shape, np.float32)
     for m, (x1, y1, x2, y2) in zip(arrays, windows.tolist()):
         if mode == "center":

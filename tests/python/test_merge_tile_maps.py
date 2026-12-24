@@ -94,3 +94,43 @@ def test_window_array_with_image_shape_and_inputs_unchanged():
     assert np.allclose(out, 5.0) and all(np.array_equal(a, b) for a, b in zip(maps, before))
     with pytest.raises(ValueError):
         fpp.merge_tile_maps(maps, TILES, mode="blend", image_shape=SHAPE)
+
+
+def _plain(maps, tiles, mode):
+    """The rule window by window in NumPy, the loop the kernels replaced (v0.24)."""
+    windows, (H, W) = tiles.xyxy, tiles.image_shape
+    h, w = maps[0].shape
+    y, x = np.arange(h), np.arange(w)
+    weight = np.minimum(np.minimum(y + 1, h - y)[:, None], np.minimum(x + 1, w - x)[None]).astype(np.float32)
+    out, weights = np.zeros((H, W), maps[0].dtype), np.zeros((H, W), np.float32)
+    for m, (x1, y1, x2, y2) in zip(maps, windows.tolist()):
+        at = np.s_[y1:y2, x1:x2]
+        if mode == "center":
+            out[at] = np.where(weight > weights[at], m, out[at])
+            weights[at] = np.maximum(weight, weights[at])
+        else:
+            out[at] += m * weight
+            weights[at] += weight
+    return out if mode == "center" else out / weights
+
+
+@pytest.mark.parametrize("dtype", ["i1", "u1", "i2", "u2", "i4", "u4", "i8", "u8", "f2", "f4", "f8", "g"])
+@pytest.mark.parametrize("shape, tile, overlap", [((100, 150), 80, 0.2), ((97, 211), 33, 0.6), ((64, 300), 200, 0.1)])
+def test_every_dtype_equals_the_plain_loop(dtype, shape, tile, overlap):
+    rng = np.random.default_rng(9)
+    tiles = fpp.tile_grid(shape, tile, overlap_ratio=overlap, semantics="ultralytics")
+    maps = [(rng.random((y2 - y1, x2 - x1)) * 100).astype(dtype) for x1, y1, x2, y2 in tiles.xyxy]
+    maps[0] = np.asfortranarray(maps[0])  # a layout the kernels do not take as it is
+    modes = ["center"] + (["blend"] if dtype in ("f2", "f4", "f8") else [])
+    for mode in modes:
+        got, want = fpp.merge_tile_maps(maps, tiles, mode=mode), _plain(maps, tiles, mode)
+        assert got.dtype == want.dtype and got.flags.c_contiguous and np.array_equal(got, want), mode
+
+
+def test_pixels_no_window_covers():
+    windows = np.array([[0, 0, 10, 10], [12, 5, 22, 15]])
+    maps = [np.full((10, 10), v, np.float32) for v in (3, 5)]
+    blend = fpp.merge_tile_maps(maps, windows, mode="blend", image_shape=(20, 25))
+    center = fpp.merge_tile_maps(maps, windows, mode="center", image_shape=(20, 25))
+    assert np.isnan(blend[0, 11]) and np.isnan(blend[19]).all() and blend[7, 14] == 5
+    assert center[0, 11] == 0 and not center[19].any() and center[7, 14] == 5

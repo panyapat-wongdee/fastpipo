@@ -27,6 +27,7 @@ add_library(fastpipo STATIC
   src/core/pose.cpp
   src/core/rtmlib_nms.cpp
   src/core/tile_fragments.cpp
+  src/core/tile_maps.cpp
   src/core/near_pairs.cpp
   src/core/parallel.cpp
   src/core/pairwise.cpp

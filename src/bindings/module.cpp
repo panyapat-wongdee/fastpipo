@@ -28,6 +28,7 @@
 #include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tile_fragments.hpp"
+#include "fastpipo/algorithms/tile_maps.hpp"
 #include "fastpipo/algorithms/tv_nms.hpp"
 #include "fastpipo/decode/heatmaps.hpp"
 #include "fastpipo/decode/pose.hpp"
@@ -649,6 +650,57 @@ nb::ndarray<nb::numpy, bool> lone_fragments_py(Mat<float> extents, Vec<float> of
                        kept.shape(0), out.data());
     }
     return wrap_bool(std::move(out));
+}
+
+using AnyMap = nb::ndarray<nb::ro, nb::ndim<2>, nb::c_contig, nb::device::cpu>;
+using Windows = nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>;
+
+// The data pointers of the maps, one per window. Every map must have the size of its window, all
+// windows one size inside the (H, W) output, and every array the dtype of `out`.
+template <typename Out>
+std::vector<const void*> map_pointers(const std::vector<AnyMap>& maps, const Windows& windows,
+                                      const Out& out) {
+    const std::size_t t = maps.size();
+    if (t == 0 || windows.shape(0) != t)
+        throw std::invalid_argument("tile maps: needs one window per map, at least one");
+    const std::int64_t* q = windows.data();
+    const std::int64_t w = q[2] - q[0], h = q[3] - q[1];
+    std::vector<const void*> data;
+    for (std::size_t i = 0; i < t; ++i, q += 4) {
+        if (q[0] < 0 || q[1] < 0 || q[2] > static_cast<std::int64_t>(out.shape(1)) ||
+            q[3] > static_cast<std::int64_t>(out.shape(0)) || q[2] - q[0] != w ||
+            q[3] - q[1] != h || w < 1 || h < 1)
+            throw std::invalid_argument("tile maps: windows must be equal and inside the output");
+        if (static_cast<std::int64_t>(maps[i].shape(0)) != h ||
+            static_cast<std::int64_t>(maps[i].shape(1)) != w || maps[i].dtype() != out.dtype())
+            throw std::invalid_argument("tile maps: a map has the wrong size or dtype");
+        data.push_back(maps[i].data());
+    }
+    return data;
+}
+
+// Writes the covered pixels of `out` (the caller passes zeros).
+void tile_maps_center_py(const std::vector<AnyMap>& maps, Windows windows,
+                         nb::ndarray<nb::ndim<2>, nb::c_contig, nb::device::cpu> out) {
+    const std::vector<const void*> data = map_pointers(maps, windows, out);
+    const std::size_t item = out.itemsize();
+    if (item != 1 && item != 2 && item != 4 && item != 8)
+        throw std::invalid_argument("tile maps: unsupported dtype");
+    nb::gil_scoped_release release;
+    tile_maps_center(data.data(), item, windows.data(), data.size(),
+                     static_cast<std::int64_t>(out.shape(0)),
+                     static_cast<std::int64_t>(out.shape(1)), out.data());
+}
+
+template <typename T>
+void tile_maps_blend_py(const std::vector<AnyMap>& maps, Windows windows,
+                        nb::ndarray<T, nb::ndim<2>, nb::c_contig, nb::device::cpu> out) {
+    std::vector<const T*> data;
+    for (const void* p : map_pointers(maps, windows, out)) data.push_back(static_cast<const T*>(p));
+    nb::gil_scoped_release release;
+    tile_maps_blend<T>(data.data(), windows.data(), data.size(),
+                       static_cast<std::int64_t>(out.shape(0)),
+                       static_cast<std::int64_t>(out.shape(1)), out.data());
 }
 
 template <typename T>
@@ -1573,6 +1625,12 @@ NB_MODULE(_core, m) {
           nb::arg("windows"), nb::arg("width"), nb::arg("height"));
     m.def("lone_fragments", &lone_fragments_py, nb::arg("extents"), nb::arg("offsets"),
           nb::arg("lone"), nb::arg("kept"));
+    m.def("tile_maps_center", &tile_maps_center_py, nb::arg("maps"), nb::arg("windows"),
+          nb::arg("out"));
+    m.def("tile_maps_blend_f32", &tile_maps_blend_py<float>, nb::arg("maps"), nb::arg("windows"),
+          nb::arg("out"));
+    m.def("tile_maps_blend_f64", &tile_maps_blend_py<double>, nb::arg("maps"), nb::arg("windows"),
+          nb::arg("out"));
     m.def("oks_nms_f32", &oks_nms_py<float>, nb::arg("kpts"), nb::arg("order"), nb::arg("areas"),
           nb::arg("vars"), nb::arg("threshold"), nb::arg("visibility_threshold").none(),
           nb::arg("area_f32"));

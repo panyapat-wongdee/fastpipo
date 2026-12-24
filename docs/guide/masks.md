@@ -61,7 +61,8 @@ r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, m
 - `box_iou` and `mask_iou` follow supervision, not `torchvision.ops.box_iou`; inverted boxes count as zero area.
 - Greedy NMM on masks grows with the square of the mask count: 5,000 masks took 0.15 to 0.26 s spread over a 1080p
   image and up to 1.9 s packed into 300 × 300 pixels.
-- `semantic_masks` keeps every class at the model-input size in float32 (150 classes at 1280 × 1280 is about 1 GB).
+- `semantic_masks` is fast on maps with clear regions, where most of the image is decided on the logits themselves.
+  Noisy maps, and images less than 8 times larger than the maps, are resized class by class, 2 to 4 times slower.
 
 The rules are in [semantics](../semantics.md#v08-classification-and-mask-rules). Where FastPiPo is not faster: the
 SAHI drop-in with masks is 1.03× to 1.04× (SAHI's polygon merge dominates), and supervision's slicer end to end

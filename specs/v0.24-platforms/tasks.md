@@ -184,6 +184,27 @@ Each kernel has a test that compares it with its plain version, ties, signed zer
       files), mypy, `gen_api --check` and `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI
       only.
 
+## Task 12: score order, regions and NumPy paths with the same bits — done locally 24 Dec 2026
+
+- [x] Score order: a radix sort behind `nms`, `nmm`, `greedy_nmm`, the torchvision NMS, supervision's WBF and the NMS of
+      ensemble-boxes; class ids counted instead of sorted (`test_score_order.cpp`, against `std::sort`).
+- [x] Masks: `semantic_masks` decided per block, dense masks written inside their window, crops appended without zeroed
+      growth, NMS on dense masks copied once (`test_masks.cpp`, guards in `test_performance_guards.py` that failed before).
+- [x] NumPy paths: ensemble-boxes preparation and rescale, 3D and 1D order, corner envelopes, rtmlib crop geometry, softmax
+      rows (`test_batched_paths.py`, against the loops they replaced).
+- [x] Errors made on purpose (a tighter softmax bound, the argmax bound without its absolute slack, a window one row short,
+      a mask not cleared) each fail a test. No test needs the relative slack of the argmax bound.
+- [x] `test_a_large_value_elsewhere_does_not_widen_the_windows` compared crops with dense masks, which are now nearly as
+      fast, and failed once on a busy machine. It now compares crops with and without the large value, as a wallclock test.
+- [x] Measured and left out: the compacting single-class NMS, a 32-bit grid, an AVX2 finite check (decision log).
+- [x] Old and new builds on the same random input: 5,520 results of the kernels and decoders and 4,500 of the drop-ins,
+      oriented boxes, masks and crops have identical bits.
+- [x] Checks. Python 3.12, NumPy 2.5.5: 7,840 passed, 15 skipped; wallclock 17 passed. SAHI goldens on 0.15.0: 2,990
+      passed, 8 skipped. SAHI 0.14.1 and supervision 0.32.3: 4,842 passed, 173 skipped (no torch). Python 3.11, NumPy
+      1.26.4: 7,153 passed, 176 skipped. C++: 285 test cases, also with ASan and UBSan. clang-format, clang-tidy (changed
+      files), mypy, `gen_api --check` and `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI
+      only.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

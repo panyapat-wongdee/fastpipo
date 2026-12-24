@@ -71,6 +71,19 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   - The heatmap step of `decode_keypoint_rcnn` another 3× to 6× on maps with a clear peak, and 5% to 13% slower on pure
     noise.
   - `soft_nms(semantics="supervision")` 1.4× to 2.1× from 2,000 boxes. The ensemble-boxes rule did not change.
+  - `nms`, `greedy_nmm` and `nmm`, also behind `fastpipo.supervision`, 1.1× to 1.2× at 1,000 boxes and 1.2× to 1.5× from
+    5,000. The NMS step of the decoders another 1.1× to 1.4× on one class and 1.2× on 30,000 candidates in 80 classes;
+    3,000 candidates in 80 classes did not change. `weighted_boxes_fusion(semantics="supervision")` 1.2× from 5,000 boxes.
+  - Masks at 1,920 x 1,080: `nms` on dense masks 3.5× to 8×; the dense output of `resize_masks` and
+    `masks_from_prototypes` another 5× to 16× for small objects and 2× to 5× for medium ones; crops of medium and large
+    objects another 1.7× to 2.2×, crops of very small ones about 10% slower. `paste_masks` did not change.
+    `semantic_masks` on maps with clear regions another 2× to 4× for 19 classes and 6× to 10× for 150. Dense masks that
+    fill the image are 3% to 4% slower.
+  - `fastpipo.ensemble_boxes.weighted_boxes_fusion` and `non_maximum_weighted` 1.3× to 1.6×;
+    `conf_type="box_and_model_avg"` and `"absent_model_aware_avg"` 4× at 1,000 boxes and 6× at 5,000, with fewer than 8
+    models. 3D fusion 1.7× to 2.3× and 1D fusion 1.3× to 1.5× from 1,000 boxes. NMS on oriented boxes 1.2× to 1.3×.
+  - `TopDownMeta.from_boxes(rule="rtmlib")` 10× for 32 boxes. `decode_ssd` another 2.6×, `decode_detr` 1.8× and
+    `decode_faster_rcnn` 1.5× when most rows are background; about 10% slower when none is.
 - The preprocessing guide recommends one reused `out=` array for batches in a loop.
 - `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
   equal-area boxes, and NaN or inf confidences.

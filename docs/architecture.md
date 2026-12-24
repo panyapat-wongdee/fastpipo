@@ -160,7 +160,7 @@ One C++ call per function clusters every label (the v0.4 design: neither referen
 | `classify`: activation in NumPy, stable top-k (v0.24: a partition, with a full sort only for rows tied at the cut), `MultiLabel` CSR | `python/fastpipo/_classify.py` |
 | `CropMasks`, dense <-> crops, validation of `masks=` input (`_as_crops`) | `python/fastpipo/_masks.py`, `include/fastpipo/masks/crops.hpp` |
 | Bilinear kernel (torch's float32 formula with `std::fma`), axis tables; nearest rules as a degenerate axis (`nearest_axis`, v0.12) | `include/fastpipo/masks/bilinear.hpp` |
-| Decode pipelines: optional upsample, window cut, resize (bilinear or nearest), placement in a larger canvas with a fill (`outside=`), then argmax or threshold, box-limited output, one-window-per-mask crops (`decode_threshold_crops`), paste | `include/fastpipo/masks/decode.hpp` |
+| Decode pipelines: optional upsample, window cut, resize (bilinear or nearest), placement in a larger canvas with a fill (`outside=`), then argmax or threshold, box-limited output, one-window-per-mask crops (`decode_threshold_crops`), paste. Since v0.24 bounds on the source map decide what is resized at all: the window of a mask, and per block of the image the classes that can win the argmax | `include/fastpipo/masks/decode.hpp` |
 | Mask overlap (supervision's count and quotient types), `cross_overlaps` for `fpp.mask_iou`, transitive merge with union crops | `include/fastpipo/masks/overlap.hpp` |
 | All of the above compiled at `-O3` (nanobind builds the module at `-Os`) | `src/core/masks.cpp` |
 | Geometry from `ImageMeta` (valid region, upsample factor of `masks_from_prototypes`), box expansion of `paste_masks`, chunking | `python/fastpipo/_decode.py` |
@@ -186,7 +186,7 @@ classes call SAHI's own `merge_object_prediction_pair` for the groups FastPiPo f
 | Box coders (`BoxCoder`, `BoxLinearCoder`), clipping, `remove_small_boxes`, `resize_boxes`, per-level and per-class selection of Faster R-CNN, RetinaNet, FCOS and SSD | `python/fastpipo/_decode_torchvision.py` |
 
 C++ scans the raw tensors where they are large and returns only candidates; NumPy runs everything on the candidate rows in the
-reference's float32 operation order (`+ - * /`, `sqrt` and `exp` of NumPy). The softmax of DETR, SSD and Faster R-CNN is NumPy's;
+reference's float32 operation order (`+ - * /`, `sqrt` and `exp` of NumPy). The softmax of DETR, SSD and Faster R-CNN is NumPy's, on the rows that can pass the threshold (v0.24);
 the sigmoid of the dense heads is `1 / (1 + exp(-x))` in C++. Neither activation is bit-exact with torch (docs/semantics.md
 gives the measured bound), so the tests compare scores within it and count near-ties as ambiguous.
 
@@ -209,7 +209,7 @@ reference, loaded from its pinned wheel in the tests only.
 
 | Piece | Where |
 | --- | --- |
-| Crop geometry of both references (rtmlib `bbox_xyxy2cs` / `top_down_affine`, transformers `box_to_center_and_scale` / `get_warp_matrix`) run per box with the references' operand types; `TopDownMeta`; `top_down_crop` (lazy `cv2.warpAffine`, the transformers out-of-image mask) | `python/fastpipo/_top_down.py` |
+| Crop geometry of both references (rtmlib `bbox_xyxy2cs` / `top_down_affine`, transformers `box_to_center_and_scale` / `get_warp_matrix`) run with the references' operand types (transformers per box, rtmlib on all boxes with one `cv2.getAffineTransform` each since v0.24); `TopDownMeta`; `top_down_crop` (lazy `cv2.warpAffine`, the transformers out-of-image mask) | `python/fastpipo/_top_down.py` |
 | `row_argmax` (first maximum per row: SimCC axes, flattened heatmaps) and `gaussian_reflect` (scipy's reflect-mode Gaussian, centre tap then pairs from the outermost, float64 accumulation, float32 storage per axis; 16 columns at a time with AVX2 since v0.24; `gaussian_reflect_at` computes chosen pixels only, for the DARK refinement of `decode_vitpose`) | `include/fastpipo/decode/pose.hpp`, `src/core/pose.cpp` |
 | `decode_simcc`, `decode_vitpose` (the DARK step runs per box with the references' NumPy calls and shapes) | `python/fastpipo/_top_down.py` |
 | rtmlib's NMS (`+ 1` areas, `ovr <= threshold` in T; v0.24: a grid of the boxes grown by one pixel from 256 rows) and `decode_rtmo` | `include/fastpipo/algorithms/rtmlib_nms.hpp`, `src/core/rtmlib_nms.cpp`, `python/fastpipo/_decode_detect.py` |

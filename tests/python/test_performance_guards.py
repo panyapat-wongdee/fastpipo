@@ -237,3 +237,12 @@ def test_ssd_softmax_skips_background_rows():
 
     fast, slow = run(background), run(logits)
     assert fast < 0.2 * slow, f"background {fast * 1e3:.1f} ms, no background {slow * 1e3:.1f} ms"
+
+
+def test_torchvision_nms_does_not_loop_over_classes():
+    """Above 1,000 boxes every class once went through its own round of small NumPy calls."""
+    boxes, scores = _spread_boxes(3000, 6000)
+    many = np.arange(3000) % 300
+    one = _best(lambda: fpp.nms(boxes, scores, np.zeros(3000, np.int64), semantics="torchvision"))
+    seconds = _best(lambda: fpp.nms(boxes, scores, many, semantics="torchvision"))
+    assert seconds < 2.5 * one, f"300 classes {seconds * 1e3:.2f} ms, one class {one * 1e3:.2f} ms"

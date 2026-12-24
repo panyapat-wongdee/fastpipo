@@ -24,6 +24,16 @@ std::vector<std::int64_t> tv_nms(const T* boxes, const T* scores, std::size_t n,
                                  std::vector<std::int64_t>* suppressed_by = nullptr,
                                  PairSearch search = PairSearch::Auto);
 
+// tv_nms on the rows of each class id alone, in one call (v0.24). Returns the kept input indices of
+// all classes by score descending, equal scores in input order, as torchvision's `batched_nms` does
+// above 1,000 boxes. A null `class_ids` is one class.
+template <typename T>
+std::vector<std::int64_t> tv_nms_by_class(const T* boxes, const T* scores,
+                                          const std::int64_t* class_ids, std::size_t n,
+                                          double threshold,
+                                          std::vector<std::int64_t>* suppressed_by = nullptr,
+                                          PairSearch search = PairSearch::Auto);
+
 // tv_nms on `count` independent inputs (the images of a batch, v0.21): input b is boxes[b] (n[b]
 // rows) and scores[b]. The inputs run several at once when they hold at least 4,096 rows in all;
 // each one is the serial kernel, so result b equals tv_nms on input b alone.
@@ -41,6 +51,15 @@ extern template std::vector<std::int64_t> tv_nms<float>(const float*, const floa
 extern template std::vector<std::int64_t> tv_nms<double>(const double*, const double*, std::size_t,
                                                          double, std::vector<std::int64_t>*,
                                                          PairSearch);
+extern template std::vector<std::int64_t> tv_nms_by_class<float>(const float*, const float*,
+                                                                 const std::int64_t*, std::size_t,
+                                                                 double, std::vector<std::int64_t>*,
+                                                                 PairSearch);
+extern template std::vector<std::int64_t> tv_nms_by_class<double>(const double*, const double*,
+                                                                  const std::int64_t*, std::size_t,
+                                                                  double,
+                                                                  std::vector<std::int64_t>*,
+                                                                  PairSearch);
 extern template std::vector<std::vector<std::int64_t>> tv_nms_many<float>(const float* const*,
                                                                           const float* const*,
                                                                           const std::size_t*,

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import fastpipo as fpp
-from fastpipo import _decode_detect, _fusion, _fusion_nd, _obb, ensemble_boxes
+from fastpipo import _api, _decode_detect, _fusion, _fusion_nd, _obb, ensemble_boxes
 
 
 def same_bits(a, b):
@@ -407,3 +407,33 @@ def test_softmax_of_the_rows_that_can_pass_equals_the_whole_softmax(threshold, b
         passed = np.flatnonzero(_decode_detect._softmax(x)[:, 1 if first else 0] > np.float32(p))
         rows, _ = _decode_detect._softmax_above(x, p, slice(1, None) if first else slice(0, -1))
         assert 100 < len(passed) < 300 and set(passed) <= set(rows)
+
+
+def torchvision_nms_one_class_at_a_time(b, s, c, threshold):
+    keep_mask, by = np.zeros(len(b), np.bool_), np.full(len(b), -1, np.int64)
+    for cls in np.unique(c):
+        idx = np.flatnonzero(c == cls)
+        keep_c, by_c = _api._tv_core(np.ascontiguousarray(b[idx]), np.ascontiguousarray(s[idx]), threshold)
+        keep_mask[idx[keep_c]] = True
+        sup = by_c >= 0
+        by[idx[sup]] = idx[by_c[sup]]
+    kept = np.flatnonzero(keep_mask)
+    return kept[np.argsort(-s[kept], kind="stable")].astype(np.int64), by
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("palette", [[4], range(80), [-5, 2**62, 0], range(0, 10**7, 9973)])
+def test_torchvision_nms_equals_one_class_at_a_time(palette, dtype):
+    rng = np.random.default_rng(6)
+    for n in (1001, 3000):
+        for grid in (False, True):
+            xy, wh = rng.random((n, 2)) * 400, rng.random((n, 2)) * 60
+            boxes = np.hstack([xy, xy + wh]).astype(dtype)
+            scores = rng.random(n).astype(dtype)
+            if grid:  # equal boxes, boxes without area and tied scores
+                boxes, scores = np.round(boxes / 20) * 20, np.round(scores, 1)
+            classes = rng.choice(np.array(palette, np.int64), n)
+            for threshold in (0.0, 0.5, 1.0):
+                got = _api._tv_batched(boxes, scores, classes, threshold)
+                want = torchvision_nms_one_class_at_a_time(boxes, scores, classes, threshold)
+                assert all(same_bits(g, w) for g, w in zip(got, want))

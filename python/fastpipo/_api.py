@@ -491,12 +491,12 @@ def nmm(
     )
 
 
-def _tv_core(b, s, threshold):
-    """torchvision's NMS kernel on validated arrays: ``(keep, suppressed_by)``, both int64."""
+def _tv_core(b, s, threshold, c=None):
+    """torchvision's NMS kernel on validated arrays, each class of `c` alone: ``(keep, suppressed_by)``, both int64."""
     if b.shape[0] == 0:
         return np.zeros(0, np.int64), np.zeros(0, np.int64)
     fn = _core.tv_nms_f32 if b.dtype == np.float32 else _core.tv_nms_f64
-    return fn(b, s, threshold)
+    return fn(b, s, threshold, c)
 
 
 def _tv_batched(b, s, c, threshold):
@@ -512,17 +512,7 @@ def _tv_batched(b, s, c, threshold):
     if b.size <= 4000:
         offsets = c.astype(b.dtype) * (b.max() + b.dtype.type(1))
         return _tv_core(np.ascontiguousarray(b + offsets[:, None]), s, threshold)
-    keep_mask = np.zeros(n, np.bool_)
-    by = np.full(n, -1, np.int64)
-    for cls in np.unique(c):
-        idx = np.flatnonzero(c == cls)
-        keep_c, by_c = _tv_core(np.ascontiguousarray(b[idx]), np.ascontiguousarray(s[idx]), threshold)
-        keep_mask[idx[keep_c]] = True
-        sup = by_c >= 0
-        by[idx[sup]] = idx[by_c[sup]]
-    kept = np.flatnonzero(keep_mask)
-    order = np.argsort(-s[kept], kind="stable")
-    return kept[order].astype(np.int64), by
+    return _tv_core(b, s, threshold, np.ascontiguousarray(c, dtype=np.int64))
 
 
 def tv_batched_nms(boxes, scores, class_ids, threshold) -> np.ndarray:

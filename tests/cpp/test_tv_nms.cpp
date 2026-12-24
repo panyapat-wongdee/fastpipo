@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <random>
+#include <set>
 #include <vector>
 
 #include "fastpipo/algorithms/tv_nms.hpp"
@@ -143,4 +145,79 @@ TEST_CASE("tv_nms with boxes the grid cannot index equals the plain scan", "[tv_
     // a threshold below 0 suppresses boxes that do not touch
     const auto apart = scene<float>(n, 0, rng);
     require_same_as_brute_force<float>(apart, scores, -0.5);
+}
+
+namespace {
+
+// torchvision's rule above 1,000 boxes: one NMS per class, the keepers by score descending with
+// ties by input index.
+template <typename T>
+std::vector<std::int64_t> one_nms_per_class(const std::vector<T>& boxes,
+                                            const std::vector<T>& scores,
+                                            const std::vector<std::int64_t>& classes,
+                                            double threshold, std::vector<std::int64_t>& by) {
+    std::vector<std::int64_t> keep;
+    by.assign(scores.size(), -1);
+    for (const std::int64_t c : std::set<std::int64_t>(classes.begin(), classes.end())) {
+        std::vector<std::int64_t> row, by_class;
+        std::vector<T> b, s;
+        for (std::size_t i = 0; i < classes.size(); ++i) {
+            if (classes[i] != c) continue;
+            row.push_back(static_cast<std::int64_t>(i));
+            b.insert(b.end(), &boxes[4 * i], &boxes[4 * i] + 4);
+            s.push_back(scores[i]);
+        }
+        for (const std::int64_t k :
+             tv_nms<T>(b.data(), s.data(), s.size(), threshold, &by_class, PairSearch::BruteForce))
+            keep.push_back(row[static_cast<std::size_t>(k)]);
+        for (std::size_t k = 0; k < row.size(); ++k)
+            if (by_class[k] >= 0)
+                by[static_cast<std::size_t>(row[k])] = row[static_cast<std::size_t>(by_class[k])];
+    }
+    std::sort(keep.begin(), keep.end(), [&](std::int64_t x, std::int64_t y) {
+        const T a = scores[static_cast<std::size_t>(x)], b = scores[static_cast<std::size_t>(y)];
+        return a != b ? a > b : x < y;
+    });
+    return keep;
+}
+
+template <typename T>
+void compare_classes() {
+    std::mt19937_64 rng(23);
+    const std::int64_t far = std::int64_t{1} << 62;
+    const std::vector<std::vector<std::int64_t>> palettes = {
+        {7}, {0, 1, 2}, {-far, -1, 0, far}, {0, 0, 0, 0, 0, 0, 0, 0, 0, 5}};
+    for (std::size_t n : {1u, 40u, 300u, 2500u})
+        for (int kind = 0; kind < 4; ++kind)
+            for (double threshold : {-0.5, 0.0, 0.5}) {
+                auto boxes = scene<T>(n, kind, rng);
+                // a box without width: every pair of its class is compared
+                if (n == 300) boxes[4 * 17 + 2] = boxes[4 * 17];
+                std::uniform_int_distribution<int> level(-3, kind == 1 ? 5 : 100000);
+                std::vector<T> scores(n);
+                for (auto& s : scores) s = static_cast<T>(level(rng)) / T(100000);
+                for (const auto& palette : palettes) {
+                    std::uniform_int_distribution<std::size_t> pick(0, palette.size() - 1);
+                    std::vector<std::int64_t> classes(n);
+                    for (auto& c : classes) c = palette[pick(rng)];
+                    std::vector<std::int64_t> want_by, by;
+                    const auto want =
+                        one_nms_per_class<T>(boxes, scores, classes, threshold, want_by);
+                    REQUIRE(tv_nms_by_class<T>(boxes.data(), scores.data(), classes.data(), n,
+                                               threshold, &by) == want);
+                    REQUIRE(by == want_by);
+                    REQUIRE(tv_nms_by_class<T>(boxes.data(), scores.data(), classes.data(), n,
+                                               threshold) == want);
+                }
+            }
+    std::vector<std::int64_t> by{1};
+    REQUIRE(tv_nms_by_class<T>(nullptr, nullptr, nullptr, 0, 0.5, &by).empty());
+    REQUIRE(by.empty());
+}
+
+}  // namespace
+
+TEST_CASE("tv_nms_by_class equals one tv_nms per class", "[tv_nms]") {
+    compare_classes<float>();
+    compare_classes<double>();
 }

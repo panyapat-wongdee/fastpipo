@@ -7,16 +7,20 @@
 #include <numeric>
 #include <utility>
 
+#include "buckets.hpp"
 #include "fastpipo/spatial/grid.hpp"
 #include "parallel_buckets.hpp"
 #include "score_order.hpp"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define FASTPIPO_TV_RESTRICT __restrict__
+#define FASTPIPO_TV_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
 #define FASTPIPO_TV_RESTRICT __restrict
+#define FASTPIPO_TV_NOINLINE __declspec(noinline)
 #else
 #define FASTPIPO_TV_RESTRICT
+#define FASTPIPO_TV_NOINLINE
 #endif
 
 namespace fastpipo {
@@ -28,24 +32,30 @@ namespace {
 constexpr std::size_t kStripMinRows = 64;
 constexpr std::size_t kGridMinRows = 512;
 
-// over[q] = double(IoU(i, q)) > threshold for q in [first, n), the arithmetic of torchvision's
-// kernel. A free function with restrict pointers: the byte stores would otherwise be assumed to
-// alias the coordinates and the loop would stay scalar.
+// IoU of two boxes > limit, the arithmetic of torchvision's kernel.
 template <typename T>
-void tv_overlaps(const T* FASTPIPO_TV_RESTRICT x1, const T* FASTPIPO_TV_RESTRICT y1,
-                 const T* FASTPIPO_TV_RESTRICT x2, const T* FASTPIPO_TV_RESTRICT y2,
-                 const T* FASTPIPO_TV_RESTRICT area, unsigned char* FASTPIPO_TV_RESTRICT over,
-                 std::size_t first, std::size_t n, T ix1, T iy1, T ix2, T iy2, T iarea, T limit) {
-    for (std::size_t q = first; q < n; ++q) {
-        const T xx1 = std::max(ix1, x1[q]);
-        const T yy1 = std::max(iy1, y1[q]);
-        const T xx2 = std::min(ix2, x2[q]);
-        const T yy2 = std::min(iy2, y2[q]);
-        const T w = std::max(T(0), xx2 - xx1);
-        const T h = std::max(T(0), yy2 - yy1);
-        const T inter = w * h;
-        over[q] = static_cast<unsigned char>((inter / (iarea + area[q] - inter)) > limit);
-    }
+inline bool tv_overlap(T ax1, T ay1, T ax2, T ay2, T a_area, T bx1, T by1, T bx2, T by2, T b_area,
+                       T limit) {
+    const T w = std::max(T(0), std::min(ax2, bx2) - std::max(ax1, bx1));
+    const T h = std::max(T(0), std::min(ay2, by2) - std::max(ay1, by1));
+    const T inter = w * h;
+    return (inter / (a_area + b_area - inter)) > limit;
+}
+
+// over[q] = tv_overlap(i, q) for q in [first, n). Restrict pointers: the byte stores would
+// otherwise be assumed to alias the coordinates. Never inlined: GCC drops the restrict then, and
+// the loop stays scalar (2x slower on 300 boxes).
+template <typename T>
+FASTPIPO_TV_NOINLINE void tv_overlaps(const T* FASTPIPO_TV_RESTRICT x1,
+                                      const T* FASTPIPO_TV_RESTRICT y1,
+                                      const T* FASTPIPO_TV_RESTRICT x2,
+                                      const T* FASTPIPO_TV_RESTRICT y2,
+                                      const T* FASTPIPO_TV_RESTRICT area,
+                                      unsigned char* FASTPIPO_TV_RESTRICT over, std::size_t first,
+                                      std::size_t n, T ix1, T iy1, T ix2, T iy2, T iarea, T limit) {
+    for (std::size_t q = first; q < n; ++q)
+        over[q] = static_cast<unsigned char>(
+            tv_overlap<T>(ix1, iy1, ix2, iy2, iarea, x1[q], y1[q], x2[q], y2[q], area[q], limit));
 }
 
 // The rows in slots, one array per field: the pair loop then runs over contiguous memory. Slots
@@ -111,22 +121,24 @@ struct Slots {
             grid.for_each_candidate(k, [&](std::size_t c) {
                 const std::size_t q = first + c;
                 if (dead[q]) return;
-                unsigned char hit = 0;
-                tv_overlaps<T>(&x1[q], &y1[q], &x2[q], &y2[q], &area[q], &hit, 0, 1, x1[p], y1[p],
-                               x2[p], y2[p], area[p], limit);
-                if (hit) suppress(q, p);
+                if (tv_overlap<T>(x1[p], y1[p], x2[p], y2[p], area[p], x1[q], y1[q], x2[q], y2[q],
+                                  area[q], limit))
+                    suppress(q, p);
             });
         }
     }
 };
 
-// Groups the rows of `order` into strips: maximal sets of boxes whose x ranges touch each other in
-// a chain (the class offset of the decoders puts every class in its own strips). The rows of a
-// strip become consecutive and keep their order; `start` receives the strip boundaries.
+// Groups rows[first, last), which are in rank order, into strips: maximal sets of boxes whose x
+// ranges touch each other in a chain (the class offset of the decoders puts every class in its own
+// strips). The rows of a strip become consecutive and keep their order; the end of every strip is
+// appended to `ends`.
 template <typename T>
-std::vector<std::int64_t> split_into_strips(const T* boxes, const std::vector<std::int64_t>& order,
-                                            std::vector<std::size_t>& start) {
-    const std::size_t n = order.size();
+void split_into_strips(const T* boxes, std::vector<std::int64_t>& rows, std::size_t first,
+                       std::size_t last, std::vector<std::size_t>& ends) {
+    const std::size_t n = last - first;
+    const std::vector<std::int64_t> order(rows.begin() + static_cast<std::ptrdiff_t>(first),
+                                          rows.begin() + static_cast<std::ptrdiff_t>(last));
     const auto left_edge = [&](std::size_t p) {
         return boxes[4 * static_cast<std::size_t>(order[p])];
     };
@@ -141,19 +153,18 @@ std::vector<std::int64_t> split_into_strips(const T* boxes, const std::vector<st
         strip[p] = count;
     }
     ++count;
-    start.assign(count + 1, 0);
-    for (std::size_t p = 0; p < n; ++p) ++start[strip[p] + 1];
-    for (std::size_t c = 0; c < count; ++c) start[c + 1] += start[c];
-    std::vector<std::size_t> fill(start.begin(), start.end() - 1);
-    std::vector<std::int64_t> rows(n);
+    std::vector<std::size_t> fill(count + 1, first);
+    for (std::size_t p = 0; p < n; ++p) ++fill[strip[p] + 1];
+    for (std::size_t c = 0; c < count; ++c) fill[c + 1] += fill[c] - first;
+    ends.insert(ends.end(), fill.begin() + 1, fill.end());
     for (std::size_t p = 0; p < n; ++p) rows[fill[strip[p]]++] = order[p];
-    return rows;
 }
 
 template <typename T>
-bool all_have_extent(const T* boxes, std::size_t n) {
-    for (std::size_t i = 0; i < n; ++i) {
-        const T* b = boxes + 4 * i;
+bool all_have_extent(const T* boxes, const std::vector<std::int64_t>& rows, std::size_t first,
+                     std::size_t last) {
+    for (std::size_t s = first; s < last; ++s) {
+        const T* b = boxes + 4 * static_cast<std::size_t>(rows[s]);
         if (!(b[2] > b[0] && b[3] > b[1])) return false;
     }
     return true;
@@ -164,6 +175,15 @@ bool all_have_extent(const T* boxes, std::size_t n) {
 template <typename T>
 std::vector<std::int64_t> tv_nms(const T* boxes, const T* scores, std::size_t n, double threshold,
                                  std::vector<std::int64_t>* suppressed_by, PairSearch search) {
+    return tv_nms_by_class<T>(boxes, scores, nullptr, n, threshold, suppressed_by, search);
+}
+
+template <typename T>
+std::vector<std::int64_t> tv_nms_by_class(const T* boxes, const T* scores,
+                                          const std::int64_t* class_ids, std::size_t n,
+                                          double threshold,
+                                          std::vector<std::int64_t>* suppressed_by,
+                                          PairSearch search) {
     std::vector<std::int64_t> keep;
     if (suppressed_by) suppressed_by->assign(n, -1);
     if (n == 0) return keep;
@@ -179,30 +199,50 @@ std::vector<std::int64_t> tv_nms(const T* boxes, const T* scores, std::size_t n,
     if (static_cast<double>(limit) > threshold)
         limit = std::nextafter(limit, -std::numeric_limits<T>::infinity());
 
+    // The rows class by class, each class in rank order.
+    std::vector<std::int64_t> rows = order;
+    std::vector<std::size_t> class_start{0, n};
+    if (class_ids != nullptr) {
+        std::vector<std::int64_t> class_of_rank(n);
+        for (std::size_t p = 0; p < n; ++p)
+            class_of_rank[p] = class_ids[static_cast<std::size_t>(order[p])];
+        detail::Buckets classes = detail::make_buckets(class_of_rank.data(), n);
+        for (std::size_t s = 0; s < n; ++s)
+            rows[s] = order[static_cast<std::size_t>(classes.idx[s])];
+        class_start = std::move(classes.start);
+    }
+
     // Two boxes of positive width and height that do not overlap have intersection 0, so their IoU
     // is 0 or NaN and never above a limit of at least 0: only neighbors need the comparison.
-    const bool neighbors =
-        limit >= T(0) &&
-        (search == PairSearch::Grid || (search == PairSearch::Auto && n >= kStripMinRows)) &&
-        all_have_extent(boxes, n);
-    if (!neighbors) {
-        Slots<T> slots(boxes, std::move(order));
-        slots.scan(0, n, limit);
-        for (std::size_t p = 0; p < n; ++p) {
-            if (!slots.dead[p]) keep.push_back(slots.row[p]);
-            if (suppressed_by)
-                (*suppressed_by)[static_cast<std::size_t>(slots.row[p])] = slots.by[p];
+    struct Set {  // the slots up to `end` that are compared with each other
+        std::size_t end;
+        bool neighbors;
+    };
+    std::vector<Set> sets;
+    std::vector<std::size_t> ends;
+    for (std::size_t c = 0; c + 1 < class_start.size(); ++c) {
+        const std::size_t first = class_start[c], last = class_start[c + 1];
+        const bool split = limit >= T(0) &&
+                           (search == PairSearch::Grid ||
+                            (search == PairSearch::Auto && last - first >= kStripMinRows)) &&
+                           all_have_extent(boxes, rows, first, last);
+        if (!split) {
+            sets.push_back({last, false});
+            continue;
         }
-        return keep;
+        ends.clear();
+        split_into_strips(boxes, rows, first, last, ends);
+        for (const std::size_t end : ends) sets.push_back({end, true});
     }
-    std::vector<std::size_t> start;
-    Slots<T> slots(boxes, split_into_strips(boxes, order, start));
+    Slots<T> slots(boxes, std::move(rows));
     const std::size_t grid_min = search == PairSearch::Grid ? 2 : kGridMinRows;
-    for (std::size_t c = 0; c + 1 < start.size(); ++c) {
-        if (start[c + 1] - start[c] >= grid_min)
-            slots.search(start[c], start[c + 1], limit);
+    std::size_t first = 0;
+    for (const Set& set : sets) {
+        if (set.neighbors && set.end - first >= grid_min)
+            slots.search(first, set.end, limit);
         else
-            slots.scan(start[c], start[c + 1], limit);
+            slots.scan(first, set.end, limit);
+        first = set.end;
     }
     std::vector<unsigned char> dead(n);  // by input row
     for (std::size_t s = 0; s < n; ++s) {
@@ -219,6 +259,13 @@ template std::vector<std::int64_t> tv_nms<float>(const float*, const float*, std
                                                  std::vector<std::int64_t>*, PairSearch);
 template std::vector<std::int64_t> tv_nms<double>(const double*, const double*, std::size_t, double,
                                                   std::vector<std::int64_t>*, PairSearch);
+
+template std::vector<std::int64_t> tv_nms_by_class<float>(const float*, const float*,
+                                                          const std::int64_t*, std::size_t, double,
+                                                          std::vector<std::int64_t>*, PairSearch);
+template std::vector<std::int64_t> tv_nms_by_class<double>(const double*, const double*,
+                                                           const std::int64_t*, std::size_t, double,
+                                                           std::vector<std::int64_t>*, PairSearch);
 
 template <typename T>
 std::vector<std::vector<std::int64_t>> tv_nms_many(const T* const* boxes, const T* const* scores,

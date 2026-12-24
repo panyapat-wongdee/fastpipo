@@ -549,14 +549,16 @@ nb::tuple scan_topk_py(
 }
 
 template <typename T>
-nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold) {
+nb::tuple tv_nms_py(Mat<T> boxes, Vec<T> scores, double threshold,
+                    std::optional<ClassVec> class_ids) {
     const std::size_t n = boxes.shape(0);
-    if (scores.shape(0) != n)
-        throw std::invalid_argument("boxes and scores must have the same length");
+    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
+        throw std::invalid_argument("boxes, scores and class_ids must have the same length");
+    const std::int64_t* classes = class_ids ? class_ids->data() : nullptr;
     std::vector<std::int64_t> keep, by;
     {
         nb::gil_scoped_release release;
-        keep = tv_nms<T>(boxes.data(), scores.data(), n, threshold, &by);
+        keep = tv_nms_by_class<T>(boxes.data(), scores.data(), classes, n, threshold, &by);
     }
     const std::size_t k = keep.size();
     return nb::make_tuple(wrap(std::move(keep), {k}), wrap(std::move(by), {n}));
@@ -1632,9 +1634,9 @@ NB_MODULE(_core, m) {
     m.def("scan_topk", &scan_topk_py, nb::arg("logits"), nb::arg("aux").none(),
           nb::arg("activation"), nb::arg("threshold").none(), nb::arg("k"));
     m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
-          nb::arg("threshold"));
+          nb::arg("threshold"), nb::arg("class_ids") = nb::none());
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
-          nb::arg("threshold"));
+          nb::arg("threshold"), nb::arg("class_ids") = nb::none());
     m.def("tv_nms_many_f32", &tv_nms_many_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
     m.def("near_pairs", &near_pairs_py, nb::arg("x"), nb::arg("y"), nb::arg("size"),

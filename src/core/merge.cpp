@@ -7,12 +7,14 @@
 #include <stdexcept>
 #include <vector>
 
+#include "buckets.hpp"
 #include "checks.hpp"
 #include "fastpipo/algorithms/greedy_nmm.hpp"
 #include "fastpipo/algorithms/nmm.hpp"
 #include "fastpipo/detail/parallel.hpp"
 #include "fastpipo/spatial/grid.hpp"
 #include "parallel_sort.hpp"
+#include "score_order.hpp"
 
 namespace fastpipo {
 namespace {
@@ -245,7 +247,8 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
 
     // Rank: score desc, then the geometry's tie key (x1, y1, x2, y2 for HBB, the envelope for OBB)
     // asc, then input index asc.
-    // The order is total (input index last), so the parallel sort returns std::sort's order.
+    // The order is total (input index last), so both sorts return std::sort's order. One thread is
+    // faster than the parallel comparison sort unless many scores are tied.
     const std::size_t m = order.size();
     const bool parallel = m >= kParallelBucket && detail::planned_threads(m, kChunk) > 1;
     const auto rank = [&](std::int64_t a, std::int64_t b) {
@@ -258,10 +261,8 @@ void process_bucket(const T* boxes, const T* scores, const std::int64_t* class_i
             if (ka[k] != kb[k]) return ka[k] < kb[k];
         return a < b;
     };
-    if (parallel)
+    if (!detail::order_by_score(order, scores, rank, parallel ? m / 4 : m))
         detail::parallel_sort_total(order, rank, kChunk);
-    else
-        std::sort(order.begin(), order.end(), rank);
 
     std::vector<T> rb(m * S), rs(m);
     std::vector<std::int64_t> rc(m, 0);
@@ -510,26 +511,11 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
     out.indptr.push_back(0);
     if (n == 0) return out;
 
-    std::vector<std::int64_t> idx(n);
-    std::iota(idx.begin(), idx.end(), std::int64_t{0});
-    const bool by_class = class_ids != nullptr && !options.class_agnostic;
-    if (by_class) {
-        std::stable_sort(idx.begin(), idx.end(), [&](std::int64_t a, std::int64_t b) {
-            return class_ids[a] < class_ids[b];
-        });
-    }
-
     // Class buckets, in ascending class order.
-    std::vector<std::size_t> bounds{0};
-    for (std::size_t start = 0; start < n;) {
-        std::size_t end = n;
-        if (by_class) {
-            end = start + 1;
-            while (end < n && class_ids[idx[end]] == class_ids[idx[start]]) ++end;
-        }
-        bounds.push_back(end);
-        start = end;
-    }
+    const bool by_class = class_ids != nullptr && !options.class_agnostic;
+    const detail::Buckets grouped = detail::make_buckets(by_class ? class_ids : nullptr, n);
+    const std::vector<std::int64_t>& idx = grouped.idx;
+    const std::vector<std::size_t>& bounds = grouped.start;
     const std::size_t buckets = bounds.size() - 1;
     auto bucket_order = [&](std::size_t b) {
         return std::vector<std::int64_t>(idx.begin() + static_cast<std::ptrdiff_t>(bounds[b]),
@@ -578,16 +564,21 @@ MergeResult<T> merge(const T* boxes, const T* scores, const std::int64_t* class_
         // Output order. sahi: all keepers by score descending, stable over (bucket, rank) order, as
         // torchvision batched_nms does. supervision: ascending input index (a boolean mask).
         const std::size_t k = out.keep.size();
-        std::vector<std::size_t> perm(k);
-        std::iota(perm.begin(), perm.end(), std::size_t{0});
-        if (is_sahi(options.semantics)) {
-            if (by_class)
-                std::stable_sort(perm.begin(), perm.end(), [&](std::size_t a, std::size_t b) {
-                    return out.scores[a] > out.scores[b];
-                });
+        std::vector<std::size_t> perm;
+        if (!is_sahi(options.semantics)) {
+            constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+            std::vector<std::size_t> row_of(n, kNone);
+            for (std::size_t r = 0; r < k; ++r) row_of[static_cast<std::size_t>(out.keep[r])] = r;
+            perm.reserve(k);
+            for (const std::size_t r : row_of)
+                if (r != kNone) perm.push_back(r);
+        } else if (by_class) {
+            const auto order =
+                detail::stable_score_order<T>(k, [&](std::size_t r) { return out.scores[r]; });
+            perm.assign(order.begin(), order.end());
         } else {
-            std::sort(perm.begin(), perm.end(),
-                      [&](std::size_t a, std::size_t b) { return out.keep[a] < out.keep[b]; });
+            perm.resize(k);
+            std::iota(perm.begin(), perm.end(), std::size_t{0});
         }
         reorder_rows(out, perm, Geometry::kStride);
     }

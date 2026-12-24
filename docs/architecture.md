@@ -391,12 +391,13 @@ fastpipo/
 │   ├── core/parallel.cpp       # v0.21: the pool (workers, busy lock, nesting flag, fork check), physical-core detection (affinity, cgroup quota, macOS, Windows)
 │   ├── core/parallel_buckets.hpp # v0.21 internal: for_each_bucket (independent buckets on the pool, the largest alone)
 │   ├── core/parallel_sort.hpp  # v0.21 internal: parallel_sort_total (chunk sort + merge-path merges, equal to std::sort for a total order)
+│   ├── core/score_order.hpp    # v0.24 internal: rows by descending score with a radix sort, ties by the rule of the caller
 │   ├── core/pairwise.cpp       # v0.21: box_iou_matrix<float|double>
 │   ├── core/pack.cpp           # the twelve instantiations of preprocess::pack (compiled with -O3; nanobind compiles module.cpp with -Os)
 │   ├── core/bilinear_avx2.hpp  # v0.11: intrinsic AVX2 + FMA row kernels of the bilinear resize (across, down, threshold, argmax) on every compiler since v0.24; tested against the baseline loops
 │   ├── core/overlap_avx2.hpp   # v0.24: overlap of a box with four boxes (box_iou_matrix, supervision soft-NMS pairs)
 │   ├── core/tile_maps.cpp      # v0.24: center and blend merges of tile maps
-│   ├── core/buckets.hpp        # internal: class buckets shared by the two drivers above
+│   ├── core/buckets.hpp        # internal: class buckets shared by the merge, soft-NMS and fusion drivers
 │   ├── core/checks.hpp         # internal: O(n) precondition checks of the entry points (finite scores, ranges, indices, permutations)
 │   └── bindings/module.cpp     # nanobind module only (_core.run_f32 / run_f64, run_obb_*, sv_pairs_* / eb_pairs_* / soft_select_* / eb_nms_*, sv_wbf, eb_fuse, seed_neighbors, sv_obb_pairs_*, _eb_iou, EbOrientedFusion, pack_<u8|u16|f32>_<f32|f16|u8|i8>)
 ├── python/fastpipo/            # Python package (import fastpipo as fpp)

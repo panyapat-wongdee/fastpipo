@@ -13,6 +13,7 @@
 #include "fastpipo/spatial/grid.hpp"
 #include "overlap_avx2.hpp"
 #include "parallel_buckets.hpp"
+#include "score_order.hpp"
 
 namespace fastpipo {
 namespace {
@@ -773,14 +774,15 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores,
             if (visit != nullptr) {
                 order.assign(visit + bk.start[b], visit + bk.start[b + 1]);
             } else {
-                std::stable_sort(order.begin(), order.end(), [&](std::int64_t x, std::int64_t y) {
+                const auto rank = [&](std::int64_t x, std::int64_t y) {
                     if (scores[x] != scores[y]) return scores[x] > scores[y];
                     const T* a = boxes + 4 * static_cast<std::size_t>(x);
                     const T* c = boxes + 4 * static_cast<std::size_t>(y);
                     for (int k = 0; k < 4; ++k)
                         if (a[k] != c[k]) return a[k] < c[k];
-                    return false;
-                });
+                    return x < y;
+                };
+                detail::order_by_score(order, scores, rank, m);
             }
             // Boxes in rank order, so that local index == rank.
             const std::vector<T> local = gather<T, T>(boxes, order.data(), m);

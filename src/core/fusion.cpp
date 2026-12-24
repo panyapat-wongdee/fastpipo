@@ -9,6 +9,7 @@
 #include "fastpipo/spatial/envelope_index.hpp"
 #include "fastpipo/spatial/grid.hpp"
 #include "parallel_buckets.hpp"
+#include "score_order.hpp"
 
 namespace fastpipo {
 namespace {
@@ -69,8 +70,10 @@ SvFusion sv_wbf(const double* boxes, const double* scores, const std::int64_t* c
             // argsort(-scores, kind="stable"): descending score, input order on ties.
             order.assign(bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b]),
                          bk.idx.begin() + static_cast<std::ptrdiff_t>(bk.start[b + 1]));
-            std::stable_sort(order.begin(), order.end(),
-                             [&](std::int64_t x, std::int64_t y) { return scores[x] > scores[y]; });
+            const auto rank = [&](std::int64_t x, std::int64_t y) {
+                return scores[x] != scores[y] ? scores[x] > scores[y] : x < y;
+            };
+            detail::order_by_score(order, scores, rank, m);
 
             const bool use_index =
                 thr >= 0.0 && (search == PairSearch::Grid ||

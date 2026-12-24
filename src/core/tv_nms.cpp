@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numeric>
 #include <utility>
 
 #include "fastpipo/spatial/grid.hpp"
 #include "parallel_buckets.hpp"
+#include "score_order.hpp"
 
 #if defined(__GNUC__) || defined(__clang__)
 #define FASTPIPO_TV_RESTRICT __restrict__
@@ -125,15 +127,16 @@ template <typename T>
 std::vector<std::int64_t> split_into_strips(const T* boxes, const std::vector<std::int64_t>& order,
                                             std::vector<std::size_t>& start) {
     const std::size_t n = order.size();
-    std::vector<std::pair<T, std::size_t>> left(n);
-    for (std::size_t p = 0; p < n; ++p)
-        left[p] = {boxes[4 * static_cast<std::size_t>(order[p])], p};
-    std::sort(left.begin(), left.end());
+    const auto left_edge = [&](std::size_t p) {
+        return boxes[4 * static_cast<std::size_t>(order[p])];
+    };
+    const std::vector<std::uint32_t> by_left =
+        detail::stable_score_order<T>(n, left_edge, /*ascending=*/true);
     std::vector<std::size_t> strip(n);
     std::size_t count = 0;
-    T reach = left[0].first;
-    for (const auto& [x, p] : left) {
-        if (x > reach) ++count;
+    T reach = left_edge(by_left[0]);
+    for (const std::size_t p : by_left) {
+        if (left_edge(p) > reach) ++count;
         reach = std::max(reach, boxes[4 * static_cast<std::size_t>(order[p]) + 2]);
         strip[p] = count;
     }
@@ -166,8 +169,10 @@ std::vector<std::int64_t> tv_nms(const T* boxes, const T* scores, std::size_t n,
     if (n == 0) return keep;
     std::vector<std::int64_t> order(n);
     std::iota(order.begin(), order.end(), std::int64_t{0});
-    std::stable_sort(order.begin(), order.end(),
-                     [scores](std::int64_t a, std::int64_t b) { return scores[a] > scores[b]; });
+    const auto rank = [scores](std::int64_t a, std::int64_t b) {
+        return scores[a] != scores[b] ? scores[a] > scores[b] : a < b;
+    };
+    detail::order_by_score(order, scores, rank, n);
     // double(ovr) > threshold for a T-valued ovr is the same as ovr > the largest T not above the
     // threshold.
     T limit = static_cast<T>(threshold);

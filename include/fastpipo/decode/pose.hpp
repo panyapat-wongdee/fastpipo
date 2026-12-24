@@ -49,4 +49,10 @@ void row_argmax_baseline(const double* a, std::size_t rows, std::size_t cols, st
 void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t h, std::size_t w,
                       const double* weights, std::size_t radius);
 
+namespace detail {
+// The portable loop gaussian_reflect dispatches to without AVX2 (for the tests).
+void gaussian_reflect_baseline(const float* in, float* out, std::size_t maps, std::size_t h,
+                               std::size_t w, const double* weights, std::size_t radius);
+}  // namespace detail
+
 }  // namespace fastpipo

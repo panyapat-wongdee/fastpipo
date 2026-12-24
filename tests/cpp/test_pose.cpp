@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -104,6 +105,26 @@ TEST_CASE("gaussian_reflect matches the naive reflect loop, radius above the sid
             for (int i = 0; i < h * w; ++i)
                 REQUIRE(out[static_cast<std::size_t>(m * h * w + i)] == want[i]);
         }
+    }
+}
+
+TEST_CASE("gaussian_reflect has the bits of the portable loop at every width and radius",
+          "[pose]") {
+    for (std::size_t radius : {0u, 1u, 5u, 20u}) {
+        std::vector<double> wt(radius + 1);
+        for (std::size_t j = 0; j <= radius; ++j)
+            wt[j] = std::exp(-0.03 * static_cast<double>(j * j)) / 7.3;
+        for (std::size_t w : {1u, 3u, 15u, 16u, 17u, 31u, 32u, 48u, 50u})
+            for (std::size_t h : {1u, 7u, 64u}) {
+                std::vector<float> in(2 * h * w);
+                for (std::size_t i = 0; i < in.size(); ++i)
+                    in[i] = static_cast<float>((i * 2654435761u) % 100003) / 77777.f - 0.4f;
+                std::vector<float> out(in.size()), want(in.size());
+                gaussian_reflect(in.data(), out.data(), 2, h, w, wt.data(), radius);
+                detail::gaussian_reflect_baseline(in.data(), want.data(), 2, h, w, wt.data(),
+                                                  radius);
+                REQUIRE(std::memcmp(out.data(), want.data(), out.size() * sizeof(float)) == 0);
+            }
     }
 }
 

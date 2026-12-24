@@ -378,12 +378,73 @@ FASTPIPO_POSE_INLINE void gaussian_impl(const float* in, float* out, std::size_t
 }
 
 #ifdef FASTPIPO_POSE_AVX2
-// The same loops compiled for AVX2 without FMA (-ffp-contract=off holds), so the bits are the
-// same as the baseline build's; chosen at run time.
+// One output row: centre * w0, then (up[j] + down[j]) * wj from j = radius to 1, per column. The
+// sums of 16 columns stay in registers over every tap. The operations and their order are those of
+// blur_rows, without FMA, so the bits are the same.
+FASTPIPO_TARGET("avx2")
+void blur_row_avx2(const double* centre, const double* const* up, const double* const* down,
+                   const double* weights, std::size_t radius, std::size_t w, float* dst) {
+    std::size_t x = 0;
+    for (; x + 16 <= w; x += 16) {
+        const __m256d w0 = _mm256_set1_pd(weights[0]);
+        __m256d acc[4];
+        for (int b = 0; b < 4; ++b) acc[b] = _mm256_mul_pd(_mm256_loadu_pd(centre + x + 4 * b), w0);
+        for (std::size_t j = radius; j >= 1; --j) {
+            const __m256d wj = _mm256_set1_pd(weights[j]);
+            const double* u = up[j] + x;
+            const double* d = down[j] + x;
+            for (int b = 0; b < 4; ++b)
+                acc[b] = _mm256_add_pd(
+                    acc[b],
+                    _mm256_mul_pd(
+                        _mm256_add_pd(_mm256_loadu_pd(u + 4 * b), _mm256_loadu_pd(d + 4 * b)), wj));
+        }
+        for (int b = 0; b < 4; ++b) _mm_storeu_ps(dst + x + 4 * b, _mm256_cvtpd_ps(acc[b]));
+    }
+    for (; x < w; ++x) {
+        double acc = centre[x] * weights[0];
+        for (std::size_t j = radius; j >= 1; --j) acc += (up[j][x] + down[j][x]) * weights[j];
+        dst[x] = static_cast<float>(acc);
+    }
+}
+
+// gaussian_impl for radius >= 1 with the rows converted to double once per map and per axis.
 FASTPIPO_TARGET("avx2")
 void gaussian_avx2(const float* in, float* out, std::size_t maps, std::size_t h, std::size_t w,
                    const double* weights, std::size_t radius) {
-    gaussian_impl(in, out, maps, h, w, weights, radius);
+    const auto reflected = [radius](std::size_t n) {  // index of every extended row or column
+        std::vector<std::size_t> at(n + 2 * radius);
+        for (std::size_t i = 0; i < at.size(); ++i)
+            at[i] = fold(static_cast<std::int64_t>(i) - static_cast<std::int64_t>(radius),
+                         static_cast<std::int64_t>(n));
+        return at;
+    };
+    const std::vector<std::size_t> lines = reflected(h), columns = reflected(w);
+    std::vector<double> image(h * w), line(w + 2 * radius);
+    std::vector<float> mid(w * h);
+    std::vector<const double*> up(radius + 1), down(radius + 1);
+    for (std::size_t m = 0; m < maps; ++m) {
+        const float* src = in + m * h * w;
+        for (std::size_t i = 0; i < h * w; ++i) image[i] = static_cast<double>(src[i]);
+        for (std::size_t y = 0; y < h; ++y) {
+            for (std::size_t j = 1; j <= radius; ++j) {
+                up[j] = &image[lines[y + radius - j] * w];
+                down[j] = &image[lines[y + radius + j] * w];
+            }
+            blur_row_avx2(&image[y * w], up.data(), down.data(), weights, radius, w, &mid[y * w]);
+        }
+        for (std::size_t j = 1; j <= radius; ++j) {
+            up[j] = &line[radius - j];
+            down[j] = &line[radius + j];
+        }
+        for (std::size_t y = 0; y < h; ++y) {
+            const float* row = &mid[y * w];
+            for (std::size_t i = 0; i < line.size(); ++i)
+                line[i] = static_cast<double>(row[columns[i]]);
+            blur_row_avx2(&line[radius], up.data(), down.data(), weights, radius, w,
+                          out + (m * h + y) * w);
+        }
+    }
 }
 #endif
 
@@ -394,7 +455,7 @@ void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t
     // v0.21: maps are independent; chunks of maps run on the pool, the CPU dispatch is decided
     // once before.
 #ifdef FASTPIPO_POSE_AVX2
-    const bool avx2 = detail::cpu_features().avx2;
+    const bool avx2 = radius >= 1 && detail::cpu_features().avx2;
 #endif
     const std::size_t plane = h * w;
     const std::size_t per_chunk =
@@ -423,6 +484,11 @@ bool row_argmax_finite(const double* a, std::size_t rows, std::size_t cols, std:
 }
 
 namespace detail {
+void gaussian_reflect_baseline(const float* in, float* out, std::size_t maps, std::size_t h,
+                               std::size_t w, const double* weights, std::size_t radius) {
+    gaussian_impl(in, out, maps, h, w, weights, radius);
+}
+
 bool row_argmax_finite_baseline(const float* a, std::size_t rows, std::size_t cols,
                                 std::int64_t* index, float* value) {
     return cols == 0 || row_argmax_finite_impl<float, 16>(a, rows, cols, index, value);

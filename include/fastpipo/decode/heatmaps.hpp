@@ -21,4 +21,12 @@ namespace fastpipo {
 void heatmap_argmax(const float* maps, std::int64_t nk, std::int64_t h, std::int64_t w,
                     std::int64_t out_h, std::int64_t out_w, std::int64_t* pos, float* value);
 
+namespace detail {
+// The portable loop heatmap_argmax dispatches to without AVX2 and FMA (for the tests that compare
+// the two).
+void heatmap_argmax_baseline(const float* maps, std::int64_t nk, std::int64_t h, std::int64_t w,
+                             std::int64_t out_h, std::int64_t out_w, std::int64_t* pos,
+                             float* value);
+}  // namespace detail
+
 }  // namespace fastpipo

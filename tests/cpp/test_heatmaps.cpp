@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <limits>
+#include <random>
 #include <vector>
 
 #include "fastpipo/decode/heatmaps.hpp"
@@ -98,4 +101,50 @@ TEST_CASE("heatmap_argmax handles several maps", "[heatmaps]") {
     CHECK(pos[1] == 10);
     CHECK(pos[2] == 15);
     CHECK(val[2] == 3.0f);
+}
+
+namespace {
+
+// Same position and same bits as the portable loop.
+void require_same_as_baseline(const std::vector<float>& maps, std::int64_t h, std::int64_t w,
+                              std::int64_t oh, std::int64_t ow) {
+    const std::int64_t nk = static_cast<std::int64_t>(maps.size()) / (h * w);
+    std::vector<std::int64_t> pos(nk, -1), want_pos(nk, -2);
+    std::vector<float> value(nk), want(nk);
+    heatmap_argmax(maps.data(), nk, h, w, oh, ow, pos.data(), value.data());
+    detail::heatmap_argmax_baseline(maps.data(), nk, h, w, oh, ow, want_pos.data(), want.data());
+    REQUIRE(pos == want_pos);
+    for (std::int64_t k = 0; k < nk; ++k)
+        if (!(std::isnan(value[k]) && std::isnan(want[k])))
+            REQUIRE(std::memcmp(&value[k], &want[k], sizeof(float)) == 0);
+}
+
+}  // namespace
+
+TEST_CASE("heatmap_argmax has the bits of the portable loop at every width", "[heatmaps]") {
+    std::mt19937 rng(1);
+    std::uniform_real_distribution<float> u(-4.0f, 9.0f);
+    for (std::int64_t ow : {1, 2, 7, 8, 9, 15, 16, 17, 40, 131})
+        for (std::int64_t oh : {1, 5, 64})
+            for (int kind = 0; kind < 3; ++kind) {
+                std::vector<float> maps(3 * 14 * 11);
+                for (auto& v : maps)
+                    v = kind == 0 ? u(rng) : kind == 1 ? std::floor(u(rng)) : -0.0f;
+                require_same_as_baseline(maps, 14, 11, oh, ow);
+            }
+}
+
+TEST_CASE("heatmap_argmax skips NaN after the first element like the plain comparison",
+          "[heatmaps]") {
+    // maps are finite, but the cubic of huge values overflows: inf - inf is NaN
+    std::mt19937 rng(2);
+    std::uniform_int_distribution<int> at(0, 14 * 11 - 1);
+    const float huge = std::numeric_limits<float>::max();
+    for (int trial = 0; trial < 60; ++trial) {
+        std::vector<float> map(14 * 11, 1.0f);
+        for (int k = 0; k < 1 + trial % 9; ++k)
+            map[static_cast<std::size_t>(at(rng))] = k % 2 ? -huge : huge;
+        if (trial % 4 == 0) map[0] = huge, map[1] = -huge, map[11] = huge;
+        require_same_as_baseline(map, 14, 11, 40, 33);
+    }
 }

@@ -327,15 +327,17 @@ def top_down_crop(
     result = out if out is not None else np.empty(shape, img.dtype)
     if rule == "transformers" and n:
         height, width = img.shape[:2]
-        xs, ys = np.meshgrid(np.arange(in_w), np.arange(in_h))
+        xs, ys = np.arange(in_w), np.arange(in_h)
     for i in range(n):
         crop = cv2.warpAffine(img, meta.matrices[i], (in_w, in_h), flags=cv2.INTER_LINEAR)
         crop = crop.reshape(shape[1:])
         if rule == "transformers":
+            # this rule never rotates: the source x depends on the column alone and the source y on the row
             inv = cv2.invertAffineTransform(meta.matrices[i])
-            sx = inv[0, 0] * xs + inv[0, 1] * ys + inv[0, 2]
-            sy = inv[1, 0] * xs + inv[1, 1] * ys + inv[1, 2]
-            crop[(sx < 0) | (sx > width - 1) | (sy < 0) | (sy > height - 1)] = 0
+            sx = inv[0, 0] * xs + inv[0, 2]
+            sy = inv[1, 1] * ys + inv[1, 2]
+            crop[:, (sx < 0) | (sx > width - 1)] = 0
+            crop[(sy < 0) | (sy > height - 1)] = 0
         result[i] = crop
     return result, meta
 

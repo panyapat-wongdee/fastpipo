@@ -35,7 +35,7 @@ Result of `classify`.
 | `probs` | `np.ndarray` | input shape, float32 or float64. |
 | `indices` | `np.ndarray` | `(k,)` or `(B, k)` int64, top-k classes by score descending. |
 | `scores` | `np.ndarray` | `(k,)` or `(B, k)`. |
-| `_order` | `np.ndarray` |  |
+| `_order` | `np.ndarray \| None` |  |
 
 ### ClassifyResult.above
 

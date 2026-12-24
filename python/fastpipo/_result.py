@@ -209,7 +209,8 @@ class ClassifyResult:
     probs: np.ndarray
     indices: np.ndarray
     scores: np.ndarray
-    _order: np.ndarray = field(init=False, repr=False)  # full ranking, same leading shape as probs
+
+    _order: np.ndarray | None = field(init=False, repr=False, default=None)  # full ranking like probs, if known
 
     @classmethod
     def _build(cls, probs, indices, scores, order) -> "ClassifyResult":
@@ -223,13 +224,23 @@ class ClassifyResult:
         if not np.isfinite(t):
             raise ValueError(f"threshold must be finite, got {threshold!r}")
         p2 = self.probs.reshape(-1, self.probs.shape[-1])
-        o2 = self._order.reshape(-1, self._order.shape[-1])
-        ranked = np.take_along_axis(p2, o2, axis=1)
-        mask = ranked >= t
-        counts = mask.sum(axis=1)
+        above = p2 >= t
+        counts = above.sum(axis=1)
         indptr = np.zeros(p2.shape[0] + 1, np.int64)
         np.cumsum(counts, out=indptr[1:])
-        return MultiLabel(indptr, o2[mask].astype(np.int64), ranked[mask])
+        # both sorts are stable: ties by ascending class index
+        order = self._order
+        if order is None and 20 * indptr[-1] > p2.size:
+            order = np.argsort(-p2, axis=1, kind="stable")
+        if order is not None:
+            order = order.reshape(p2.shape)
+            first = np.arange(p2.shape[1]) < counts[:, None]  # the classes above rank first
+            classes = order[first].astype(np.int64)
+            return MultiLabel(indptr, classes, p2[np.repeat(np.arange(p2.shape[0]), counts), classes])
+        rows, classes = np.nonzero(above)
+        values = p2[rows, classes]
+        by_score = np.lexsort((-values, rows))
+        return MultiLabel(indptr, classes[by_score].astype(np.int64), values[by_score])
 
 
 def permute_rows(r: MergeResult, order: np.ndarray) -> MergeResult:

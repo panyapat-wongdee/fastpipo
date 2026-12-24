@@ -78,6 +78,18 @@ def _rescale_3d_cluster(k, joined, allows_overflow, row_scores, indptr, weights)
     return float(np.float32(result)) if joined[k] else float(np.float64(result))
 
 
+def _rescale_3d(joined, allows_overflow, row_scores, sizes, weights):
+    """`_rescale_3d_cluster` of every cluster at once, for float64 weights, without its warnings."""
+    total = weights.sum()
+    rows32 = row_scores.astype(np.float32)
+    # the count is a Python int in the reference: float32 * int stays float32 from NumPy 2 on and is float64 before
+    by_size = rows32.astype(np.float64) * sizes if _F32_DIVISION else rows32 * sizes.astype(np.float32)
+    capped = np.zeros(len(sizes), np.bool_) if allows_overflow else total <= sizes  # min(total, size) is the total
+    joined_scores = np.where(capped, rows32.astype(np.float64) * total, by_size.astype(np.float64)) / total
+    exact_scores = row_scores * np.where(capped, total, sizes) / total
+    return np.where(joined, joined_scores.astype(np.float32), exact_scores)
+
+
 def _replay_weighted_box(dim, members, coords, s_eff, w_eff, labels, conf_type):
     """The reference's `get_weighted_box` on `members` (a join the core flagged as not plain finite arithmetic),
     for the `RuntimeWarning`s it raises; the result is discarded. The operations and their order are the reference's
@@ -142,17 +154,18 @@ def _fuse_rows(
     )
     joined = joined.astype(bool)
 
-    if dim == 1:
-        # silent vectorized rescale; the scalar path (with the reference's warnings) runs when anything is not finite
-        with warnings.catch_warnings(), np.errstate(all="ignore"):
-            warnings.simplefilter("ignore")
+    # silent vectorized rescale; the scalar path (with the reference's warnings) runs when anything is not finite
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        if dim == 1:
             final_scores = _eb_rescale(
                 conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights
             )
-        scalar = len(replay_cluster) > 0 or not np.all(np.isfinite(final_scores))
-    else:
-        final_scores = np.zeros(len(row_scores))
-        scalar = True  # the 3D rescale is one scalar expression per cluster, in the row's own dtype
+        else:
+            final_scores = _rescale_3d(joined, allows_overflow, row_scores, np.diff(indptr), weights)
+    scalar = (
+        len(replay_cluster) > 0 or not np.all(np.isfinite(final_scores)) or (dim == 3 and weights.dtype != np.float64)
+    )
     if scalar:
         final_scores = np.array(final_scores)
         bounds = np.concatenate([[0], np.flatnonzero(label_k[1:] != label_k[:-1]) + 1, [len(label_k)]])

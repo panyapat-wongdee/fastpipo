@@ -16,6 +16,17 @@ _log = logging.getLogger("fastpipo")
 _ACTIVATIONS = ("softmax", "sigmoid", "none")
 
 
+def _top_classes(probs: np.ndarray, k: int) -> np.ndarray:
+    """`np.argsort(-probs, kind="stable")[:, :k]` of `(B, K)` values, sorting only the k largest of a row."""
+    picked = np.sort(np.argpartition(-probs, k - 1, axis=-1)[:, :k], axis=-1)
+    values = np.take_along_axis(probs, picked, axis=-1)
+    top = np.take_along_axis(picked, np.argsort(-values, axis=-1, kind="stable"), axis=-1)
+    # a tie at the cut leaves the partition a choice; the stable sort takes the lowest class index
+    tied = np.count_nonzero(probs >= values.min(axis=-1, keepdims=True), axis=-1) > k
+    top[tied] = np.argsort(-probs[tied], axis=-1, kind="stable")[:, :k]
+    return top
+
+
 def classify(logits: npt.ArrayLike, *, activation: _types.Activation, top_k: int = 5) -> ClassifyResult:
     """Apply `activation` to `(K,)` or `(B, K)` logits and rank the classes.
 
@@ -43,7 +54,12 @@ def classify(logits: npt.ArrayLike, *, activation: _types.Activation, top_k: int
     else:
         probs = x.copy()
     probs = probs.astype(x.dtype, copy=False)
-    order = np.argsort(-probs, axis=-1, kind="stable").astype(np.int64)
     k = min(int(top_k), x.shape[-1])
-    idx = np.ascontiguousarray(order[..., :k])
+    order = None
+    if 4 * k >= x.shape[-1] or x.size < 2000:  # a plain sort is as fast, and `above` can use it
+        order = np.argsort(-probs, axis=-1, kind="stable").astype(np.int64)
+        top = order[..., :k]
+    else:
+        top = _top_classes(probs.reshape(-1, x.shape[-1]), k).astype(np.int64).reshape(x.shape[:-1] + (k,))
+    idx = np.ascontiguousarray(top)
     return ClassifyResult._build(probs, idx, np.take_along_axis(probs, idx, axis=-1), order)

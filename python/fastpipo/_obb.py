@@ -4,7 +4,8 @@ The C++ core finds the groups (keeper and members). The merge itself runs here w
 the same functions and shapes as supervision 0.32.3 and 0.33 (`_merge_detection_group`,
 `_merge_obb_corners`): `np.arctan2` and small matmuls differ from libm and from hand-written
 multiply-adds in the last bits, so reproducing them in C++ would not be bit-exact across NumPy
-builds and CPUs.
+builds and CPUs. Groups of equal size are merged together: a stacked matmul runs the same small
+product once per group, so the bits are those of one group at a time.
 """
 
 from __future__ import annotations
@@ -23,30 +24,25 @@ def corner_envelope(corners: np.ndarray) -> np.ndarray:
     return np.stack([x_min, y_min, x_max, y_max], axis=-1)
 
 
-def _merge_corners(corner_rows: np.ndarray) -> np.ndarray:
-    """supervision's `_merge_obb_corners`; the first row is the winner."""
-    dtype = corner_rows.dtype
-    origin = corner_rows[0][0]
-    all_corners = corner_rows.reshape(-1, 2).astype(np.float64, copy=False) - origin.astype(
-        np.float64, copy=False
-    )
-    winner_edge = all_corners[1] - all_corners[0]
-    angle = float(np.arctan2(float(winner_edge[1]), float(winner_edge[0])))
-    cos, sin = float(np.cos(angle)), float(np.sin(angle))
-
-    to_local = np.array([[cos, -sin], [sin, cos]], dtype=np.float64)
-    local_corners = all_corners @ to_local
-    x_min = float(local_corners[:, 0].min())
-    x_max = float(local_corners[:, 0].max())
-    y_min = float(local_corners[:, 1].min())
-    y_max = float(local_corners[:, 1].max())
-
-    to_world = np.array([[cos, sin], [-sin, cos]], dtype=np.float64)
-    merged = (
-        np.array([[x_min, y_min], [x_max, y_min], [x_max, y_max], [x_min, y_max]], dtype=np.float64)
-        @ to_world
-    )
-    return (merged + origin).astype(dtype)
+def _merge_corners(corners: np.ndarray) -> np.ndarray:
+    """supervision's `_merge_obb_corners` for G groups of M boxes, `(G, M, 4, 2)` to `(G, 4, 2)`; the first box of a
+    group is its winner."""
+    groups = len(corners)
+    origin = corners[:, 0, 0]
+    local = corners.reshape(groups, -1, 2).astype(np.float64) - origin[:, None].astype(np.float64)
+    edge = local[:, 1] - local[:, 0]
+    angle = np.arctan2(edge[:, 1], edge[:, 0])
+    cos, sin = np.cos(angle), np.sin(angle)
+    to_local, to_world, box = np.empty((groups, 2, 2)), np.empty((groups, 2, 2)), np.empty((groups, 4, 2))
+    to_local[:, 0, 0] = to_local[:, 1, 1] = to_world[:, 0, 0] = to_world[:, 1, 1] = cos
+    to_local[:, 1, 0] = to_world[:, 0, 1] = sin
+    to_local[:, 0, 1] = to_world[:, 1, 0] = -sin
+    turned = local @ to_local
+    box[:, 0] = turned.min(axis=1)
+    box[:, 2] = turned.max(axis=1)
+    box[:, 1, 0], box[:, 1, 1] = box[:, 2, 0], box[:, 0, 1]
+    box[:, 3, 0], box[:, 3, 1] = box[:, 0, 0], box[:, 2, 1]
+    return (box @ to_world + origin[:, None]).astype(corners.dtype)
 
 
 def _merged_score(weight_xyxy: np.ndarray, confidences: np.ndarray, fallback):
@@ -87,13 +83,22 @@ def merge_groups(corners, weight_xyxy, scores, result: MergeResult) -> MergeResu
     xyxy_dtype = np.result_type(weight_xyxy.dtype, corners.dtype)
     xyxy = np.ascontiguousarray(weight_xyxy[keep], dtype=xyxy_dtype)
     sizes = np.diff(indptr)
-    for k in np.nonzero(sizes > 1)[0]:
-        members = indices[indptr[k] : indptr[k + 1]]
-        confidences = scores[members].astype(np.float64)
-        out_scores[k] = _merged_score(weight_xyxy[members], confidences, out_scores[k])
-        merged = _merge_corners(corners[members])
-        boxes[k] = merged
-        xyxy[k] = corner_envelope(merged[np.newaxis])[0]
+    joined = sizes > 1
+    if joined.any():
+        coords = weight_xyxy.astype(np.float64, copy=False)
+        areas = (coords[:, 2] - coords[:, 0]) * (coords[:, 3] - coords[:, 1])
+        confidences = scores.astype(np.float64, copy=False)
+    for size in sorted(set(sizes[joined].tolist())):
+        rows = np.flatnonzero(sizes == size)
+        members = indices[indptr[rows][:, None] + np.arange(size)]  # (G, size)
+        weights = areas[members]
+        totals = weights.sum(axis=1)
+        weighted = totals > 0  # `_merged_score`: the others keep the keeper's score
+        dots = np.matmul(weights[:, None, :], confidences[members][:, :, None])[:, 0, 0]
+        out_scores[rows[weighted]] = (dots[weighted] / totals[weighted]).astype(np.float32)
+        boxes[rows] = _merge_corners(corners[members])
+    if joined.any():
+        xyxy[joined] = corner_envelope(boxes[joined])
     return MergeResult(
         boxes=boxes,
         scores=out_scores,

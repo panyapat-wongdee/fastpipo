@@ -48,6 +48,10 @@ normalization; `pad_value="mean"` pads with a normalized 0.
   `gray_to_3ch=True`.
 - Output: `layout="nchw"` or `"nhwc"`; `dtype="float32"`, `"float16"`, `"uint8"` or `"int8"`; `pre(images, out=buf)`
   fills a preallocated array.
+- In a loop over batches of one shape, reuse the output array: `buf = np.empty(pre.output_shape(images), np.float32)`
+  once, then `pre(images, out=buf)`. The memory of a new large array has to be prepared by the operating system on every
+  call; with 8 images of 640 x 640 in float32, reuse took a call from 21 to 13 ms. Finish with `buf` (run the model, or copy
+  it) before the next call overwrites it.
 - `workers=N` processes the images of a batch on N threads (default 1). A `Preprocessor` can be used before and after a
   `fork()`, so also in the workers of a PyTorch `DataLoader`.
 - `pre.to_dict()` / `Preprocessor.from_dict()` save and restore the configuration; `meta.to_dict()` the metadata.

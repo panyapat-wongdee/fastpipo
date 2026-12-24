@@ -160,6 +160,30 @@ Algorithmic changes have a test that failed before them; the others have one tha
       clang-format, clang-tidy (changed files), mypy, `gen_api --check` and `mkdocs build --strict` passed.
       ThreadSanitizer was not run locally; the `cpp-sanitizers` job runs it.
 
+## Task 11: faster masks, tile maps, pairwise IoU and decoders with the same bits — done locally 24 Dec 2026
+
+Each kernel has a test that compares it with its plain version, ties, signed zeros and values next to a threshold included.
+
+- [x] Masks: row kernels of the bilinear resize on every x86-64 compiler, source rows resized once, windows found on the
+      source map also when it is resized twice, crop outputs without a dense mask in between (`test_masks.cpp`,
+      `test_crop_windows.py`).
+- [x] `box_iou` four pairs at a time, `merge_tile_maps` in C++ (float16 blends stay in NumPy), and `lone_fragments` with the
+      kept boxes sorted by their top edge (`test_pairwise.cpp`, `test_tile_maps.cpp`, `test_tile_fragments.cpp`).
+- [x] `decode_vitpose` (transformers rule) blurs only the pixels the refinement reads; `decode_ssd` transposes the scores
+      once; `scan_topk` keeps a bounded list; `heatmap_argmax` skips rows that cannot hold the maximum. A bound made too
+      tight on purpose fails `test_heatmaps.cpp`.
+- [x] Score order: scores alone are sorted, tied rows go through the other keys (`test_score_order.py`). The pairs of the
+      supervision soft-NMS are computed four at a time.
+- [x] The preprocessing guide recommends one reused `out=` array.
+- [x] Measured and left out: the ensemble-boxes rule of `soft_nms`, a packed grid, `decode_yolo` (decision log).
+- [x] Old and new builds on the same random input: 4,600 results of 23 functions and options and 19 groups of mask and IoU
+      results have identical bits.
+- [x] Checks. Python 3.12, NumPy 2.5.5: 7,764 passed, 15 skipped; wallclock 10 passed. SAHI goldens on 0.15.0: 2,990
+      passed, 8 skipped. SAHI 0.14.1 and supervision 0.32.3: 4,842 passed, 173 skipped (no torch). Python 3.11, NumPy
+      1.26.4: 7,077 passed, 176 skipped. C++: 280 test cases, also with ASan and UBSan. clang-format, clang-tidy (changed
+      files), mypy, `gen_api --check` and `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI
+      only.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

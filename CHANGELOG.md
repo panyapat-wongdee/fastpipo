@@ -60,6 +60,18 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   - The heatmap step of `decode_keypoint_rcnn` 4× to 7×, the Gaussian blur of `decode_vitpose` 1.3×, and
     `top_down_crop(rule="transformers")` 6× to 8× for 32 crops.
   - `classify` 4.5× for a batch of 32 or more images with 1,000 classes; followed by `above()` it is 7% to 10% slower.
+  - Masks, on 100 objects in a 1,280 x 720 image: `masks_from_prototypes` and `paste_masks` 4× to 5× with `output="dense"`
+    and 17× to 24× with `"crop"`; `resize_masks` 2.4× to 2.7×, 9× for crops of small objects; `semantic_masks` 3.7× to
+    4.7×.
+  - `box_iou` 6× to 10× from 300 x 300 boxes; `merge_tile_maps` 2.6× to 5×; the search for cut boxes in
+    `merge_tiles(semantics="ultralytics")` no longer compares every cut box with every kept box (340 ms to 2.4 ms for 4,000
+    and 16,000).
+  - `decode_vitpose(rule="transformers")` 1.9× for one box and 4.7× for 32; `decode_ssd` 2.7×; `decode_retinanet` and
+    `decode_fcos` select their candidates 1.3× faster.
+  - The heatmap step of `decode_keypoint_rcnn` another 3× to 6× on maps with a clear peak, and 5% to 13% slower on pure
+    noise.
+  - `soft_nms(semantics="supervision")` 1.4× to 2.1× from 2,000 boxes. The ensemble-boxes rule did not change.
+- The preprocessing guide recommends one reused `out=` array for batches in a loop.
 - `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
   equal-area boxes, and NaN or inf confidences.
 

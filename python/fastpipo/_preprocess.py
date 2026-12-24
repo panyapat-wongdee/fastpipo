@@ -254,8 +254,8 @@ class Preprocessor:
         ``batch`` has the shape ``output_shape(images)`` and the configured ``dtype`` and ``layout``; images
         smaller than the batch are padded right and bottom (``ImageMeta.batch_pad``). ``meta`` maps boxes and
         points between the batch and each original image. ``out=`` writes into a preallocated C-contiguous array
-        of that shape and dtype, which must not share memory with an input. Nothing is written before every
-        image has been checked and resized.
+        of that shape and dtype, which must not share memory with an input; reusing one array for every batch is
+        faster than allocating a new one. Nothing is written before every image has been checked and resized.
         """
         arrays, labels = self._inspect(images)
         if self._f64 and arrays and arrays[0].dtype != np.uint8:

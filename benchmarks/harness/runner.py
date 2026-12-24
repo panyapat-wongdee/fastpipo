@@ -305,6 +305,11 @@ def _open_update(out_dir: Path, mode: str, allow_other_commit: bool) -> dict:
         what = f"commit {here}" + (" with a dirty working tree" if dirty else "")
         raise SystemExit(f"{out_dir} measured commit {measured}; this is {what}. Rerun from that commit, or pass "
                          "--allow-other-commit (the update record names the commit)")
+    env = env_info()
+    for key in ("cpu", "logical_cpus", "gpu"):  # times of two machines never share a run
+        if env.get(key) != run["environment"].get(key):
+            raise SystemExit(f"{out_dir} was measured on {key} {run['environment'].get(key)!r}; this machine has "
+                             f"{env.get(key)!r}. Rerun everything here into another --out")
     return run
 
 
@@ -314,7 +319,9 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
     reference mismatch or an error, 0 otherwise; a skipped benchmark is not an error).
 
     With ``update`` the run directory must exist: the selected benchmarks' JSON files and run.json entries are
-    replaced (an error or a skip leaves the earlier record) and run.json gains an ``updates`` entry."""
+    replaced (an error or a skip leaves the earlier record) and run.json gains an ``updates`` entry. An update that
+    only adds benchmarks the run lacks, from the same clean commit, continues the run instead (a long run made in
+    parts): no ``updates`` entry. A machine with another CPU or GPU is refused."""
     out_dir = Path(out_dir)
     check_cli_params(selected, cli_params)
     previous = None
@@ -372,11 +379,21 @@ def run_benchmarks(selected, *, out_dir, mode, device, cli_params, update: bool 
                     "errors": errors, "inputs": [_input_record(i) for i in used]}, out_dir / "run.json")
         return code
     done = {b["name"] for b in ran}
+    reruns = done & {b["name"] for b in previous["benchmarks"]}
+    continues = not reruns and not env["git_dirty"] and env["git_commit"] == previous["environment"].get("git_commit")
     for key in ("benchmarks", "skipped", "errors"):
         previous[key] = [e for e in previous.get(key, []) if e["name"] not in done]
     previous["benchmarks"] = sorted(previous["benchmarks"] + ran, key=lambda b: b["name"])
     known = {i["id"] for i in previous.get("inputs", [])}
     previous.setdefault("inputs", []).extend(_input_record(i) for i in used if i not in known)
+    if continues:
+        now = {e["name"] for e in skipped + errors}
+        for key, new in (("skipped", skipped), ("errors", errors)):
+            previous[key] = [e for e in previous[key] if e["name"] not in now] + new
+        previous["finished"] = time.time()
+        previous["environment"]["loadavg_end"] = env["loadavg_end"]
+        write_json(previous, out_dir / "run.json")
+        return code
     previous.setdefault("updates", []).append({
         "names": sorted(done), "skipped": skipped, "errors": errors, "device": device, "cli_params": cli_params,
         "started": started, "finished": time.time(), "git_commit": env["git_commit"], "git_dirty": env["git_dirty"],

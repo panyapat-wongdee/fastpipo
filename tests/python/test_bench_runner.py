@@ -530,6 +530,41 @@ def test_update_refuses_other_commit(reg, tmp_path, monkeypatch, commit, dirty):
     assert json.loads((out / "run.json").read_text())["updates"][0]["git_commit"] == commit
 
 
+def test_update_with_benchmarks_the_run_lacks_continues_it(reg, tmp_path, monkeypatch):
+    """A long run made in parts (one VM session after another) is one run, not a run with reruns."""
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "out"
+    run = dict(out_dir=out, mode="smoke", device="cpu", cli_params={})
+    assert runner.run_benchmarks(runner.select(["toy.u1"]), **run) == 0
+    first = json.loads((out / "run.json").read_text())
+    assert runner.run_benchmarks(runner.select(["toy.u2"]), update=True, **run) == 0
+    both = json.loads((out / "run.json").read_text())
+    assert [b["name"] for b in both["benchmarks"]] == ["toy.u1", "toy.u2"]
+    assert "updates" not in both and both["started"] == first["started"] and both["finished"] >= first["finished"]
+    assert runner.run_benchmarks(runner.select(["toy.u2"]), update=True, **run) == 0  # this one is a rerun
+    assert [u["names"] for u in json.loads((out / "run.json").read_text())["updates"]] == [["toy.u2"]]
+
+
+@pytest.mark.parametrize("field, value", [("cpu", "Another CPU"), ("logical_cpus", 1234), ("gpu", "Another GPU")])
+def test_update_refuses_another_machine(reg, tmp_path, monkeypatch, field, value):
+    from benchmarks.harness import report
+
+    monkeypatch.setattr(report, "_git", _fixed_git())
+    _two_toys()
+    out = tmp_path / "out"
+    run = dict(out_dir=out, mode="smoke", device="cpu", cli_params={})
+    assert runner.run_benchmarks(runner.select(["toy.u1"]), **run) == 0
+    record = json.loads((out / "run.json").read_text())
+    record["environment"][field] = value
+    (out / "run.json").write_text(json.dumps(record))
+    with pytest.raises(SystemExit, match=str(value)):
+        runner.run_benchmarks(runner.select(["toy.u2"]), update=True, **run)
+    assert not (out / "toy.u2.json").exists()
+
+
 def test_update_needs_an_existing_run(reg, tmp_path):
     _two_toys()
     with pytest.raises(SystemExit, match="run.json"):

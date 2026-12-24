@@ -43,7 +43,8 @@ struct KeyedRow {
 template <typename K>
 void sort_keyed(std::vector<KeyedRow<K>>& rows) {
     const std::size_t n = rows.size();
-    constexpr std::size_t kRadixMin = 256;  // below, the counters cost more than the comparisons
+    // below, the counters cost more than the comparisons
+    constexpr std::size_t kRadixMin = sizeof(K) == 4 ? 32 : 64;
     if (n < kRadixMin) {
         std::sort(rows.begin(), rows.end(), [](const KeyedRow<K>& a, const KeyedRow<K>& b) {
             return a.key != b.key ? a.key < b.key : a.at < b.at;

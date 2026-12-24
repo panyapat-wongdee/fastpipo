@@ -35,7 +35,7 @@ std::vector<T> make_scores(std::mt19937& gen, std::size_t n, int kind) {
 template <typename T>
 void check_order() {
     std::mt19937 gen(5);
-    for (const std::size_t n : {0u, 1u, 2u, 23u, 24u, 100u, 255u, 256u, 257u, 5000u})
+    for (const std::size_t n : {0u, 1u, 2u, 23u, 24u, 31u, 32u, 33u, 63u, 64u, 65u, 257u, 5000u})
         for (int kind = 0; kind < 7; ++kind) {
             const std::vector<T> s = make_scores<T>(gen, n, kind);
             std::vector<int> key(n);  // a second key with ties, so the rank below needs the index

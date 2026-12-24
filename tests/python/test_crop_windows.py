@@ -1,5 +1,7 @@
 """`resize_masks(output="crop")` decodes one window per mask and returns the crops of the dense result."""
 
+import time
+
 import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
@@ -112,32 +114,37 @@ def test_empty_input_gives_empty_crops():
     assert len(crop) == 0 and crop.image_shape == (30, 40)
 
 
-def test_a_large_value_elsewhere_does_not_widen_the_windows():
-    """One sentinel pixel (-1e9) must not turn every window into the whole image."""
-    import time
-
-    n, size, h, w = 40, 160, 1080, 1920
-    m = meta((h, w), (h, w), (h, w))
-    x = np.full((n, size, size), -5.0, np.float32)
+def _one_object(n, sentinel):
+    x = np.full((n, 160, 160), -5.0, np.float32)
     x[:, 60:80, 60:80] = 5.0
-    x[:, 0, 0] = -1e9
-    fpp.resize_masks(x[:2], m, threshold=0.0, chain="direct", output="crop")  # warm up
+    if sentinel:
+        x[:, 0, 0] = -1e9
+    return x, meta((1080, 1920), (1080, 1920), (1080, 1920))
 
-    def best(fn):
+
+def test_crops_next_to_a_large_value_equal_the_dense_masks():
+    x, m = _one_object(4, sentinel=True)
+    same_crops(
+        fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop"),
+        fpp.CropMasks.from_dense(fpp.resize_masks(x, m, threshold=0.0, chain="direct")),
+    )
+
+
+@pytest.mark.wallclock
+def test_a_large_value_elsewhere_does_not_widen_the_windows():
+    """One sentinel pixel (-1e9) must not turn every window into the whole image (about 20 times slower)."""
+
+    def best(sentinel):
+        x, m = _one_object(40, sentinel)
         times = []
-        for _ in range(3):
-            t0 = time.perf_counter()
-            fn()
-            times.append(time.perf_counter() - t0)
+        for _ in range(6):  # the first one warms up
+            t0 = time.thread_time()
+            fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop")
+            times.append(time.thread_time() - t0)
         return min(times)
 
-    crop = best(lambda: fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop"))
-    dense = best(lambda: fpp.resize_masks(x, m, threshold=0.0, chain="direct"))
-    assert crop < 0.5 * dense, (crop, dense)
-    same_crops(
-        fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct", output="crop"),
-        fpp.CropMasks.from_dense(fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct")),
-    )
+    with_sentinel, without = best(True), best(False)
+    assert with_sentinel < 4 * without, (with_sentinel, without)
 
 
 def _no_dense(monkeypatch):

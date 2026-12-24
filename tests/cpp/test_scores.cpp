@@ -1,5 +1,8 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <random>
+#include <utility>
 #include <vector>
 
 #include "fastpipo/decode/scores.hpp"
@@ -163,6 +166,65 @@ TEST_CASE("all_finite on doubles rejects NaN and both infinities anywhere", "[sc
             std::vector<double> w = v;
             w[pos] = bad;
             REQUIRE_FALSE(all_finite(w.data(), w.size()));
+        }
+    }
+}
+
+TEST_CASE("columns_from lists the columns that are not below the floor", "[scores]") {
+    std::mt19937 rng(2);
+    const float inf = std::numeric_limits<float>::infinity();
+    for (std::size_t n = 0; n < 150; ++n) {
+        std::vector<float> row(n);
+        for (auto& v : row)
+            v = static_cast<float>(static_cast<int>(rng() % 9) - 4);  // ties with the floor
+        if (n > 5) row[rng() % n] = std::numeric_limits<float>::quiet_NaN();
+        for (const float floor : {0.0f, 3.0f, 9.0f, -inf}) {
+            std::vector<std::int32_t> want, got(n), base(n);
+            for (std::size_t c = 0; c < n; ++c)
+                if (!(row[c] < floor)) want.push_back(static_cast<std::int32_t>(c));
+            got.resize(detail::columns_from(row.data(), n, floor, got.data()));
+            base.resize(detail::columns_from_baseline(row.data(), n, floor, base.data()));
+            INFO("n " << n << " floor " << floor);
+            REQUIRE(got == want);
+            REQUIRE(base == want);
+        }
+    }
+}
+
+TEST_CASE("scan_topk equals a full stable sort of every score", "[scores]") {
+    std::mt19937 rng(6);
+    for (int trial = 0; trial < 300; ++trial) {
+        // the last trials have enough candidates to cut the list several times
+        const std::int64_t rows = 1 + rng() % 7, cols = trial < 280 ? 1 + rng() % 90 : 9000;
+        std::vector<float> x(static_cast<std::size_t>(rows * cols)),
+            aux(static_cast<std::size_t>(rows));
+        for (auto& v : x) v = static_cast<float>(static_cast<int>(rng() % 41) - 20) / 7.0f;  // ties
+        for (auto& v : aux) v = static_cast<float>(static_cast<int>(rng() % 41) - 20) / 7.0f;
+        for (const Activation act :
+             {Activation::Identity, Activation::Sigmoid, Activation::SqrtSigmoidProduct}) {
+            const bool cut = trial % 3 != 0;
+            const float threshold = trial % 3 == 1 ? 0.5f : x[0];
+            std::vector<std::pair<float, std::int64_t>> all;
+            for (std::int64_t i = 0; i < rows * cols; ++i) {
+                const auto sig = [](float v) { return 1.0f / (1.0f + std::exp(-v)); };
+                float s = x[static_cast<std::size_t>(i)];
+                if (act == Activation::Sigmoid) s = sig(s);
+                if (act == Activation::SqrtSigmoidProduct)
+                    s = std::sqrt(sig(s) * sig(aux[static_cast<std::size_t>(i / cols)]));
+                if (!cut || s > threshold) all.emplace_back(s, i);
+            }
+            std::stable_sort(all.begin(), all.end(),
+                             [](auto& a, auto& b) { return a.first > b.first; });
+            for (const std::int64_t k : {std::int64_t{1}, std::int64_t{13}, rows * cols + 5}) {
+                const TopK t = scan_topk(x.data(), aux.data(), rows, cols, act, cut, threshold, k);
+                const std::size_t keep = std::min(all.size(), static_cast<std::size_t>(k));
+                INFO("trial " << trial << " activation " << static_cast<int>(act) << " k " << k);
+                REQUIRE(t.flat.size() == keep);
+                for (std::size_t i = 0; i < keep; ++i) {
+                    REQUIRE(t.flat[i] == all[i].second);
+                    REQUIRE(t.score[i] == all[i].first);
+                }
+            }
         }
     }
 }

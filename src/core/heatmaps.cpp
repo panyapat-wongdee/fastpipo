@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include "fastpipo/detail/cpu.hpp"
@@ -77,6 +78,19 @@ float row_max(const float* v, std::int64_t n, float m) {
     return m;
 }
 
+// Lowers `lo` and raises `hi` to the range of the row; false when a value is NaN or its magnitude
+// is not below kHuge.
+constexpr float kHuge = 1e30f;
+bool row_range(const float* v, std::int64_t n, float& lo, float& hi) {
+    bool plain = true;
+    for (std::int64_t x = 0; x < n; ++x) {
+        lo = v[x] < lo ? v[x] : lo;
+        hi = v[x] > hi ? v[x] : hi;
+        plain = plain && std::fabs(v[x]) < kHuge;
+    }
+    return plain;
+}
+
 #ifdef FASTPIPO_X86_DISPATCH
 // The same sums with the fused multiply-add of the CPU (std::fma is a library call without it), and
 // eight columns at once: the bits are those of the loops above.
@@ -130,19 +144,92 @@ FASTPIPO_NOINLINE float row_max_avx2(const float* v, std::int64_t n, float m) {
     for (; x < n; ++x) m = v[x] > m ? v[x] : m;
     return m;
 }
+
+FASTPIPO_TARGET("avx2")
+FASTPIPO_NOINLINE bool row_range_avx2(const float* v, std::int64_t n, float& lo, float& hi) {
+    if (n < 8) return row_range(v, n, lo, hi);
+    const __m256 magnitude = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
+    const __m256 huge = _mm256_set1_ps(kHuge);
+    __m256 low = _mm256_set1_ps(lo), high = _mm256_set1_ps(hi);
+    __m256 plain = _mm256_castsi256_ps(_mm256_set1_epi32(-1));
+    for (std::int64_t x = 0; x < n; x += 8) {
+        const __m256 a = _mm256_loadu_ps(v + std::min(x, n - 8));  // the last block may overlap
+        low = _mm256_min_ps(a, low);
+        high = _mm256_max_ps(a, high);
+        plain = _mm256_and_ps(plain, _mm256_cmp_ps(_mm256_and_ps(a, magnitude), huge, _CMP_LT_OQ));
+    }
+    // max(high) and max(-low) over the lanes, together
+    const __m256 sign = _mm256_set1_ps(-0.0f);
+    const __m256 minus_low = _mm256_xor_ps(low, sign);
+    __m256 both =
+        _mm256_max_ps(_mm256_unpacklo_ps(high, minus_low), _mm256_unpackhi_ps(high, minus_low));
+    both = _mm256_max_ps(both, _mm256_permute_ps(both, 0x4E));
+    const __m128 ends = _mm_max_ps(_mm256_castps256_ps128(both), _mm256_extractf128_ps(both, 1));
+    hi = _mm_cvtss_f32(ends);
+    lo = -_mm_cvtss_f32(_mm_movehdup_ps(ends));
+    return _mm256_movemask_ps(plain) == 0xff;
+}
 #endif
 
 struct Loops {
     decltype(&taps_in_row) width;
     decltype(&taps_of_rows) height;
     decltype(&row_max) max;
+    decltype(&row_range) range;
+};
+
+// Upper bounds of the upsampled rows, to leave out rows that cannot hold the maximum.
+//
+// The cubic weights of one position sum to 1 and its negative ones to at least -0.1875 (A = -0.75,
+// lowest halfway between two pixels), so a value of the width pass lies within 0.1875 (hi - lo) of
+// the range [lo, hi] of its input row; `kOvershoot` rounds that up. An upsampled row is a sum of
+// four such rows, each at most its upper end times a positive weight or its lower end times a
+// negative one. The weights and the sums are float32: their relative errors add up to less than 100
+// units of 2^-24 of the largest magnitude, which `kRounding` covers (and 1e-40 covers subnormal
+// results). The bounds are computed in double, whose own errors are far smaller.
+constexpr double kOvershoot = 0.19, kRounding = 1e-5;
+
+struct RowBounds {
+    std::vector<double> low, high;  // of the width pass, per input row
+    std::vector<double> upper;      // per output row
+
+    RowBounds(std::int64_t h, std::int64_t out_h)
+        : low(static_cast<std::size_t>(h)),
+          high(static_cast<std::size_t>(h)),
+          upper(static_cast<std::size_t>(out_h)) {}
+
+    // False when the map has NaN, infinite or huge values, for which the bounds do not hold.
+    bool compute(const float* map, std::int64_t w, const Axis& ay, const Loops& loops) {
+        double largest = 0.0;
+        for (std::size_t y = 0; y < low.size(); ++y) {
+            const float* row = map + static_cast<std::int64_t>(y) * w;
+            float lo = row[0], hi = row[0];
+            if (!loops.range(row, w, lo, hi)) return false;
+            const double over = kOvershoot * (static_cast<double>(hi) - lo);
+            low[y] = lo - over;
+            high[y] = hi + over;
+            largest = std::max({largest, std::fabs(low[y]), std::fabs(high[y])});
+        }
+        for (std::size_t y = 0; y < upper.size(); ++y) {
+            double sum = kRounding * largest + 1e-40;
+            for (std::size_t j = 4 * y; j < 4 * y + 4; ++j) {
+                const auto tap = static_cast<std::size_t>(ay.taps[j]);
+                const double q = ay.weights[j];
+                sum += q * (q > 0.0 ? high[tap] : low[tap]);
+            }
+            upper[y] = sum;
+        }
+        return true;
+    }
 };
 
 void argmax_maps(const float* maps, std::int64_t nk, std::int64_t h, std::int64_t w,
                  std::int64_t out_h, std::int64_t out_w, std::int64_t* pos, float* value,
-                 const Loops& loops) {
+                 const Loops& loops, bool skip_rows) {
     const Axis ay = make_axis(h, out_h);
     const Axis ax = make_axis(w, out_w);
+    // The bounds cost about as much as a few output rows: not worth it when there are few of them.
+    const bool try_skip = skip_rows && out_h >= h;
     // v0.21: maps are independent; each chunk keeps its own width-pass buffer.
     const std::size_t px = static_cast<std::size_t>(out_h) * static_cast<std::size_t>(out_w);
     const std::size_t maps_per_chunk =
@@ -151,19 +238,45 @@ void argmax_maps(const float* maps, std::int64_t nk, std::int64_t h, std::int64_
         static_cast<std::size_t>(nk), maps_per_chunk, [&](std::size_t k_lo, std::size_t k_hi) {
             const std::size_t cols = static_cast<std::size_t>(out_w);
             std::vector<float> wide(static_cast<std::size_t>(h) * cols), up(cols);
+            std::vector<std::size_t> widened(static_cast<std::size_t>(h),
+                                             static_cast<std::size_t>(-1));
+            RowBounds bounds(h, out_h);
+            // After a map without a clear peak, where the bounds saved little, the next few maps
+            // are upsampled in full before the bounds are tried again.
+            std::size_t next_try = k_lo;
             for (std::size_t k = k_lo; k < k_hi; ++k) {
                 const float* map = maps + k * static_cast<std::size_t>(h * w);
-                for (std::int64_t y = 0; y < h; ++y)
-                    loops.width(map + y * w, ax, out_w, &wide[static_cast<std::size_t>(y) * cols]);
-                std::int64_t best_pos = 0;
-                float best = 0.0f;
-                for (std::int64_t y = 0; y < out_h; ++y) {  // height pass fused with the argmax
+                const auto upsample_row = [&](std::int64_t y) {  // to `up`
                     const std::int64_t* t = &ay.taps[static_cast<std::size_t>(y) * 4];
                     const float* rows[4];
-                    for (int j = 0; j < 4; ++j)
-                        rows[j] = &wide[static_cast<std::size_t>(t[j]) * cols];
+                    for (int j = 0; j < 4; ++j) {
+                        const auto r = static_cast<std::size_t>(t[j]);
+                        rows[j] = &wide[r * cols];
+                        if (widened[r] == k) continue;
+                        widened[r] = k;
+                        loops.width(map + t[j] * w, ax, out_w, &wide[r * cols]);
+                    }
                     loops.height(rows, &ay.weights[static_cast<std::size_t>(y) * 4], out_w,
                                  up.data());
+                };
+                // A value the map reaches: the maximum of the row with the largest bound.
+                const float lowest = -std::numeric_limits<float>::infinity();
+                float reached = lowest;
+                const bool skip = try_skip && k >= next_try && bounds.compute(map, w, ay, loops);
+                std::int64_t skipped = 0;
+                if (skip) {
+                    const auto top = std::max_element(bounds.upper.begin(), bounds.upper.end());
+                    upsample_row(top - bounds.upper.begin());
+                    reached = loops.max(up.data(), out_w, lowest);
+                }
+                std::int64_t best_pos = 0;
+                float best = lowest;
+                for (std::int64_t y = 0; y < out_h; ++y) {  // height pass fused with the argmax
+                    if (skip && bounds.upper[static_cast<std::size_t>(y)] < reached) {
+                        ++skipped;
+                        continue;
+                    }
+                    upsample_row(y);
                     if (y == 0) best = up[0];  // also a NaN, which nothing replaces
                     const float m = loops.max(up.data(), out_w, best);
                     if (m > best) {
@@ -172,13 +285,14 @@ void argmax_maps(const float* maps, std::int64_t nk, std::int64_t h, std::int64_
                         best_pos = y * out_w + (at - up.begin());
                     }
                 }
+                if (skip && 4 * skipped < out_h) next_try = k + 16;
                 pos[k] = best_pos;
                 value[k] = best;
             }
         });
 }
 
-constexpr Loops kPortable{taps_in_row, taps_of_rows, row_max};
+constexpr Loops kPortable{taps_in_row, taps_of_rows, row_max, row_range};
 
 }  // namespace
 
@@ -187,18 +301,18 @@ void heatmap_argmax(const float* maps, std::int64_t nk, std::int64_t h, std::int
 #ifdef FASTPIPO_X86_DISPATCH
     if (detail::cpu_features().avx2 && detail::cpu_features().fma) {
         argmax_maps(maps, nk, h, w, out_h, out_w, pos, value,
-                    Loops{taps_in_row_avx2, taps_of_rows_avx2, row_max_avx2});
+                    Loops{taps_in_row_avx2, taps_of_rows_avx2, row_max_avx2, row_range_avx2}, true);
         return;
     }
 #endif
-    argmax_maps(maps, nk, h, w, out_h, out_w, pos, value, kPortable);
+    argmax_maps(maps, nk, h, w, out_h, out_w, pos, value, kPortable, true);
 }
 
 namespace detail {
 void heatmap_argmax_baseline(const float* maps, std::int64_t nk, std::int64_t h, std::int64_t w,
                              std::int64_t out_h, std::int64_t out_w, std::int64_t* pos,
                              float* value) {
-    argmax_maps(maps, nk, h, w, out_h, out_w, pos, value, kPortable);
+    argmax_maps(maps, nk, h, w, out_h, out_w, pos, value, kPortable, false);
 }
 }  // namespace detail
 

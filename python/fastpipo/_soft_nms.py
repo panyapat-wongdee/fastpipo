@@ -25,6 +25,7 @@ from ._api import (
     _reject_nd,
     resolve_metric,
 )
+from ._order import by_score
 from ._checks import check_bool, check_option, check_real, check_real_type, check_threshold
 from ._result import SoftNmsResult
 
@@ -194,7 +195,7 @@ def _sv_decayed(b, s, c, metric_code, sigma, score_dtype):
     scores, int64 classes or None, `n >= 1`. `sigma` is used as given (its type matters to NumPy)."""
     n = len(b)
     # The FastPiPo tie rule stands in for supervision's unstable argsort.
-    order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+    order = by_score(s, (b[:, 3], b[:, 2], b[:, 1], b[:, 0]))
     rank = np.empty(n, dtype=np.int64)
     rank[order] = np.arange(n, dtype=np.int64)
     pairs = (_core.sv_pairs_f32 if b.dtype == np.float32 else _core.sv_pairs_f64)(b, c, metric_code)
@@ -204,7 +205,7 @@ def _sv_decayed(b, s, c, metric_code, sigma, score_dtype):
 
 def _sv_rank(b, s):
     """Position of every row in supervision's score-sorted order (FastPiPo's tie rule stands in for its unstable argsort)."""
-    order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+    order = by_score(s, (b[:, 3], b[:, 2], b[:, 1], b[:, 0]))
     rank = np.empty(len(b), dtype=np.int64)
     rank[order] = np.arange(len(b), dtype=np.int64)
     return rank
@@ -238,7 +239,7 @@ def _sv_decayed_obb(b, s, c, metric_code, sigma):
     n = len(b)
     env = _obb.corner_envelope(b)
     # The FastPiPo tie rule (envelope x1, y1, x2, y2, then input index) stands in for supervision's unstable argsort.
-    order = np.lexsort((env[:, 3], env[:, 2], env[:, 1], env[:, 0], -s))
+    order = by_score(s, (env[:, 3], env[:, 2], env[:, 1], env[:, 0]))
     rank = np.empty(n, dtype=np.int64)
     rank[order] = np.arange(n, dtype=np.int64)
     pairs = (_core.sv_obb_pairs_f32 if b.dtype == np.float32 else _core.sv_obb_pairs_f64)(b, c, metric_code, rank)

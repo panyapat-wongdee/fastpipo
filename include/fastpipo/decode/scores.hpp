@@ -47,6 +47,13 @@ struct TopK {
 TopK scan_topk(const float* logits, const float* aux, std::int64_t rows, std::int64_t cols,
                Activation act, bool has_threshold, float threshold, std::int64_t k);
 
+namespace detail {
+// The columns c of row[0, n) with !(row[c] < floor), ascending, written to `out` (room for n);
+// returns their number. AVX2 where the CPU has it; the baseline loop gives the same list (tests).
+std::size_t columns_from(const float* row, std::size_t n, float floor, std::int32_t* out);
+std::size_t columns_from_baseline(const float* row, std::size_t n, float floor, std::int32_t* out);
+}  // namespace detail
+
 // True when none of the n values is NaN or infinite (exponent bits all ones). Branch-free inside
 // chunks so it vectorizes; stops at the first chunk with a bad value.
 bool all_finite(const float* values, std::size_t n);

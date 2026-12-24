@@ -91,3 +91,16 @@ def test_rtmlib_blur_copies_when_opencv_returns_a_new_array(monkeypatch):
 
     monkeypatch.setattr(td, "_cv2", lambda: Fake())
     assert td._blur(maps, "rtmlib", 11).tobytes() == want.tobytes()
+
+
+@pytest.mark.parametrize("kernel", [1, 3, 11, 31])
+def test_blurring_only_the_read_pixels_equals_blurring_the_maps(kernel):
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        n, k, h, w = rng.integers(1, 6), rng.integers(1, 9), rng.integers(2, 20), rng.integers(2, 20)
+        maps = rng.random((n, k, h, w), np.float32)
+        coords = np.stack([rng.integers(-1, w, (n, k)), rng.integers(-1, h, (n, k))], -1).astype(np.float32)
+        coords[rng.random((n, k)) < 0.2] = -1  # joints without a maximum above the threshold
+        want = td._dark_batch(td._blur(maps, "transformers", kernel), coords)
+        got = td._dark_batch(maps, coords, td._gaussian_weights((kernel - 1) // 2))
+        assert got.tobytes() == want.tobytes(), seed

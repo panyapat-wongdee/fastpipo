@@ -148,3 +148,41 @@ TEST_CASE("heatmap_argmax skips NaN after the first element like the plain compa
         require_same_as_baseline(map, 14, 11, 40, 33);
     }
 }
+
+TEST_CASE("heatmap_argmax skips rows without changing the first maximum", "[heatmaps]") {
+    std::mt19937 rng(8);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    std::uniform_real_distribution<float> u(-1.0f, 1.0f);
+    for (int trial = 0; trial < 1200; ++trial) {
+        const std::int64_t h = pick(1, 20), w = pick(1, 20), oh = pick(1, 70), ow = pick(1, 40);
+        std::vector<float> map(static_cast<std::size_t>(h * w));
+        const float scale = std::pow(10.0f, static_cast<float>(pick(-42, 29)));
+        for (auto& v : map) switch (trial % 6) {
+                case 0:
+                    v = u(rng) * scale;
+                    break;  // noise
+                case 1:
+                    v = pick(0, 30) == 0 ? scale : u(rng) * 0.05f * scale;
+                    break;  // peaks
+                case 2:
+                    v = pick(0, 9) == 0 ? 1.0f : 0.0f;
+                    break;  // equal peaks
+                case 3:
+                    v = -5.0f + 1e-6f * u(rng);
+                    break;  // nearly constant
+                case 4:
+                    v = pick(0, 1) ? 0.0f : -0.0f;
+                    break;
+                default:
+                    v = pick(0, 9) == 0 ? -scale : scale;
+                    break;  // overshoot
+            }
+        if (trial % 40 == 1) map[rng() % map.size()] = std::numeric_limits<float>::infinity();
+        if (trial % 40 == 7) map[rng() % map.size()] = std::numeric_limits<float>::quiet_NaN();
+        if (trial % 40 == 13) map[rng() % map.size()] = 3e38f;  // the cubic overshoot overflows
+        INFO("trial " << trial);
+        require_same_as_baseline(map, h, w, oh, ow);
+    }
+}

@@ -352,30 +352,21 @@ def decode_ssd(
     sizes = _check_image_sizes(image_sizes, batch)
     results = []
     for b in range(batch):
-        prob = _softmax(logits[b])
-        boxes, scores, labels, rows = [], [], [], []
+        prob = np.ascontiguousarray(_softmax(logits[b]).T)  # one row per class
+        scores, labels, rows = [], [], []
         for label in range(1, classes):
-            flat, score = _core.scan_topk(
-                np.ascontiguousarray(prob[:, label])[None, :], None, 0, score_threshold, topk_candidates
-            )
+            flat, score = _core.scan_topk(prob[label : label + 1], None, 0, score_threshold, topk_candidates)
             if flat.shape[0] == 0:
                 continue
-            decoded = _box_decode(
-                np.ascontiguousarray(reg[b][flat]), np.ascontiguousarray(per_anchors[b][flat]), (10.0, 10.0, 5.0, 5.0)
-            )
-            boxes.append(_clip(decoded, sizes[b]))
             scores.append(score)
             labels.append(np.full(flat.shape[0], label, np.int64))
             rows.append(flat)
-        if not boxes:
+        if not rows:
             results.append(_empty(4, None))
             continue
-        results.append(
-            _finish(
-                np.concatenate(boxes), np.concatenate(scores), np.concatenate(labels), np.concatenate(rows),
-                iou_threshold, max_det,
-            )
-        )
+        row = np.concatenate(rows)
+        decoded = _clip(_box_decode(reg[b][row], per_anchors[b][row], (10.0, 10.0, 5.0, 5.0)), sizes[b])
+        results.append(_finish(decoded, np.concatenate(scores), np.concatenate(labels), row, iou_threshold, max_det))
     return _to_output_frame(results, sizes, originals, meta)
 
 

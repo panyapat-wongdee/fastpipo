@@ -7,7 +7,8 @@ namespace fastpipo {
 // Keypoint R-CNN heatmap decoding (torchvision `heatmaps_to_keypoints`): bicubic upsampling of
 // each `h x w` map to `out_h x out_w` (`align_corners=False`, A = -0.75, indices clamped to the
 // border), fused with the argmax over the flattened upsampled map, so no full upsampled map is
-// kept (only the width-pass intermediate, `h x out_w` floats).
+// kept, and rows whose upper bound is below a value already reached are left out (only the
+// width-pass intermediate, `h x out_w` floats).
 //
 // The arithmetic reproduces torch 2.11's CPU kernel bit for bit on x86-64 builds (probe `bicubic`,
 // docs/semantics.md, "v0.14 keypoint rules"): source index `fma(scale, i + 0.5f, -0.5f)` with
@@ -22,8 +23,8 @@ void heatmap_argmax(const float* maps, std::int64_t nk, std::int64_t h, std::int
                     std::int64_t out_h, std::int64_t out_w, std::int64_t* pos, float* value);
 
 namespace detail {
-// The portable loop heatmap_argmax dispatches to without AVX2 and FMA (for the tests that compare
-// the two).
+// Every row upsampled with the portable loops: what heatmap_argmax must equal, which uses AVX2 and
+// FMA where the CPU has them and leaves out rows that cannot hold the maximum (for the tests).
 void heatmap_argmax_baseline(const float* maps, std::int64_t nk, std::int64_t h, std::int64_t w,
                              std::int64_t out_h, std::int64_t out_w, std::int64_t* pos,
                              float* value);

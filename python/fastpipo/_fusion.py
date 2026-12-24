@@ -21,6 +21,7 @@ from ._api import (
 )
 from ._checks import check_bool, check_int, check_option, check_threshold
 from ._fusion_exact import fuse_class_exact, needs_exact
+from ._order import by_score
 from ._result import FusionResult, Groups
 
 _FUSION_SEMANTICS = ("supervision", "ensemble_boxes")
@@ -313,8 +314,14 @@ def _first_seen_codes(c):
 def _tie_order(b, score, *leading):
     """Indices sorted by `leading` keys, then descending score (a NaN score first, as `argsort()[::-1]` puts it),
     then the FastPiPo tie rule."""
-    idx = np.arange(len(score), dtype=np.int64)
-    return np.lexsort((idx, b[:, 3], b[:, 2], b[:, 1], b[:, 0], -score, ~np.isnan(score)) + tuple(reversed(leading)))
+    keys = (b[:, 3], b[:, 2], b[:, 1], b[:, 0])
+    missing = np.isnan(score)
+    if missing.any():
+        return np.lexsort((*keys, -score, ~missing, *reversed(leading)))
+    order = by_score(score, keys)
+    for codes in reversed(leading):
+        order = order[np.argsort(codes[order], kind="stable")]
+    return order
 
 
 def _reference_visit_order(labels, s_eff, columns):

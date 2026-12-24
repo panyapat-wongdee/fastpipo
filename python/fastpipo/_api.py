@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._masks import CropMasks
+from ._order import by_score
 from . import _types
 from . import _core, _obb  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._checks import check_bool, check_int, check_option, check_real, check_threshold, native_order
@@ -106,8 +107,7 @@ def _nms_order(b, s, c, class_agnostic, keep) -> np.ndarray:
     keys = [keep, b[:, 3], b[:, 2], b[:, 1], b[:, 0]]
     if not class_agnostic and c is not None:  # without class ids every row is in class 0
         keys.append(c)
-    keys.append(-s)
-    return np.lexsort(keys).astype(np.int64)
+    return by_score(s, keys)
 
 
 def _nms_reorder(r: MergeResult, class_agnostic) -> MergeResult:

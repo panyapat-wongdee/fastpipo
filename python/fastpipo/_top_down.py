@@ -529,7 +529,7 @@ def _dark_row(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
     return c[0]
 
 
-def _dark_batch(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
+def _dark_batch(blurred: np.ndarray, coords: np.ndarray, weights: np.ndarray | None = None) -> np.ndarray:
     """`_dark_row` for every box at once: `blurred` `(N, K, H, W)`, `coords` `(N, K, 2)` -> `(N, K, 2)`.
 
     The references take the log of every clipped, edge-padded map and read seven values per joint at flat indices of
@@ -539,6 +539,9 @@ def _dark_batch(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
     float32 array, the same SIMD loop as the references' contiguous maps). The rest is the references' arithmetic on
     arrays with a box axis, element by element in the same order, so the bits are equal
     (`tests/python/test_top_down_dark.py`).
+
+    With `weights` (`_gaussian_weights`), `blurred` holds the maps before scipy's blur, and only the pixels read here are
+    blurred.
     """
     n, k, h, w = blurred.shape
     pw, ph = w + 2, h + 2
@@ -555,7 +558,11 @@ def _dark_batch(blurred: np.ndarray, coords: np.ndarray) -> np.ndarray:
     y = np.clip(py - 1, 0, h - 1)
     x = np.clip(px - 1, 0, w - 1)
     box = np.arange(n).reshape(n, 1, 1)
-    picked = np.ascontiguousarray(blurred[box, joint, y, x])
+    if weights is None:
+        picked = np.ascontiguousarray(blurred[box, joint, y, x])
+    else:
+        at = np.stack([box * k + joint, y, x], axis=-1).reshape(-1, 3).astype(np.int64, copy=False)
+        picked = _core.gaussian_reflect_at_f32(blurred.reshape(n * k, h, w), weights, at).reshape(n, k, 7)
     v = np.log(np.clip(picked, 0.001, 50)).reshape(n * k, 7)
     i_, ix1, iy1, ix1y1, ix1_y1_, ix1_, iy1_ = (v[:, j : j + 1] for j in range(7))
     dx = 0.5 * (ix1 - ix1_)
@@ -612,14 +619,14 @@ def decode_vitpose(
         raise ValueError(f"heatmaps has {n} rows but the meta has {len(meta)} boxes")
     if n == 0:
         return PoseResult(np.empty((0, k, 2), np.float32 if meta.rule == "transformers" else np.float64), np.empty((0, k), np.float32))
-    blurred = _blur(maps, meta.rule, kernel)
     coords, scores = _initial_coords(maps, 0.0 if meta.rule == "transformers" else threshold)
-    refined = _dark_batch(blurred, coords)
     if meta.rule == "transformers":
+        refined = _dark_batch(maps, coords, _gaussian_weights((kernel - 1) // 2))
         keypoints = np.stack(
             [_transformers_map(refined[i], meta.centers[i], meta.scales[i], h, w) for i in range(n)]
         )
     else:
+        refined = _dark_batch(_blur(maps, meta.rule, kernel), coords)
         scale, center = meta.scales[:, None, :], meta.centers[:, None, :]
         keypoints = refined / (np.array([w, h]) - 1) * scale
         keypoints = keypoints + center - scale / 2

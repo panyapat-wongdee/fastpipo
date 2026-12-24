@@ -859,6 +859,24 @@ nb::ndarray<nb::numpy, float> gaussian_reflect_py(
     return wrap(std::move(out), {m, h, w});
 }
 
+// Pixels (map, row, column) of the same blur.
+nb::ndarray<nb::numpy, float> gaussian_reflect_at_py(
+    nb::ndarray<const float, nb::ndim<3>, nb::c_contig, nb::device::cpu> maps, Vec<double> weights,
+    nb::ndarray<const std::int64_t, nb::shape<-1, 3>, nb::c_contig, nb::device::cpu> at) {
+    if (weights.shape(0) == 0) throw std::invalid_argument("weights must have radius + 1 entries");
+    const std::size_t count = at.shape(0);
+    for (std::size_t q = 0; q < 3 * count; ++q)
+        if (at.data()[q] < 0 || static_cast<std::size_t>(at.data()[q]) >= maps.shape(q % 3))
+            throw std::invalid_argument("at has a pixel outside the maps");
+    std::vector<float> out(count);
+    {
+        nb::gil_scoped_release release;
+        gaussian_reflect_at(maps.data(), maps.shape(1), maps.shape(2), weights.data(),
+                            weights.shape(0) - 1, at.data(), count, out.data());
+    }
+    return wrap(std::move(out), {count});
+}
+
 template <typename T>
 nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
                                                std::optional<ClassVec> class_ids, double iou_thr,
@@ -1654,6 +1672,8 @@ NB_MODULE(_core, m) {
     m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));
     m.def("row_argmax_f64", &row_argmax_py<double>, nb::arg("a"));
     m.def("gaussian_reflect_f32", &gaussian_reflect_py, nb::arg("maps"), nb::arg("weights"));
+    m.def("gaussian_reflect_at_f32", &gaussian_reflect_at_py, nb::arg("maps"), nb::arg("weights"),
+          nb::arg("at"));
     m.def("heatmap_argmax", &heatmap_argmax_py, nb::arg("maps"), nb::arg("out_h"),
           nb::arg("out_w"));
     m.def("eb_nms_f32", &eb_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),

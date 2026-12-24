@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -259,6 +260,42 @@ TEST_CASE("row_argmax: the AVX2 path and the baseline loop agree, infinities inc
             detail::row_argmax_baseline(d.data(), 4, cols, i2.data(), w2.data());
             REQUIRE(i1 == i2);
             REQUIRE(w1 == w2);
+        }
+    }
+}
+
+TEST_CASE("gaussian_reflect_at reads the pixels of the whole blurred map", "[pose]") {
+    std::mt19937 rng(4);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    for (int trial = 0; trial < 200; ++trial) {
+        const std::size_t maps = static_cast<std::size_t>(pick(1, 4)),
+                          h = static_cast<std::size_t>(pick(1, 20)),
+                          w = static_cast<std::size_t>(pick(1, 20)),
+                          radius = static_cast<std::size_t>(pick(0, 12));
+        std::vector<double> wt(radius + 1);
+        for (std::size_t j = 0; j <= radius; ++j)
+            wt[j] = std::exp(-0.1 * static_cast<double>(j * j)) / 3.1;
+        std::vector<float> in(maps * h * w), whole(in.size());
+        for (auto& v : in) v = pick(0, 5) == 0 ? -0.0f : static_cast<float>(pick(-999, 999)) / 77.f;
+        gaussian_reflect(in.data(), whole.data(), maps, h, w, wt.data(), radius);
+        std::vector<std::int64_t> at;
+        for (int q = 0; q < 60; ++q) {  // runs of one map with many rows, and jumps between maps
+            const std::int64_t m =
+                q % 9 && q % 11 ? at[at.size() - 3] : pick(0, static_cast<int>(maps) - 1);
+            at.insert(at.end(),
+                      {m, pick(0, static_cast<int>(h) - 1), pick(0, static_cast<int>(w) - 1)});
+        }
+        std::vector<float> got(60);
+        gaussian_reflect_at(in.data(), h, w, wt.data(), radius, at.data(), 60, got.data());
+        for (std::size_t q = 0; q < 60; ++q) {
+            const float want = whole[(static_cast<std::size_t>(at[3 * q]) * h +
+                                      static_cast<std::size_t>(at[3 * q + 1])) *
+                                         w +
+                                     static_cast<std::size_t>(at[3 * q + 2])];
+            INFO("trial " << trial << " point " << q);
+            REQUIRE(std::memcmp(&got[q], &want, sizeof(float)) == 0);
         }
     }
 }

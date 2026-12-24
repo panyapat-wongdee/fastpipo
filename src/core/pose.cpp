@@ -347,19 +347,21 @@ FASTPIPO_POSE_INLINE void blur_columns(const float* in, float* out, std::size_t 
     }
 }
 
+// The index inside [0, n) of every row or column of an axis extended by `radius` on both sides.
+std::vector<std::size_t> reflected(std::size_t n, std::size_t radius) {
+    std::vector<std::size_t> at(n + 2 * radius);
+    for (std::size_t i = 0; i < at.size(); ++i)
+        at[i] = fold(static_cast<std::int64_t>(i) - static_cast<std::int64_t>(radius),
+                     static_cast<std::int64_t>(n));
+    return at;
+}
+
 FASTPIPO_POSE_INLINE void gaussian_impl(const float* in, float* out, std::size_t maps,
                                         std::size_t h, std::size_t w, const double* weights,
                                         std::size_t radius) {
     std::vector<float> mid(h * w);
     std::vector<double> line, acc;
-    std::vector<std::size_t> lines(h + 2 * radius);  // reflect index of every extended row
-    for (std::size_t i = 0; i < lines.size(); ++i)
-        lines[i] = fold(static_cast<std::int64_t>(i) - static_cast<std::int64_t>(radius),
-                        static_cast<std::int64_t>(h));
-    std::vector<std::size_t> columns(w + 2 * radius);  // and of every extended column
-    for (std::size_t i = 0; i < columns.size(); ++i)
-        columns[i] = fold(static_cast<std::int64_t>(i) - static_cast<std::int64_t>(radius),
-                          static_cast<std::int64_t>(w));
+    const std::vector<std::size_t> lines = reflected(h, radius), columns = reflected(w, radius);
     for (std::size_t m = 0; m < maps; ++m) {
         const float* src = in + m * h * w;
         float* dst = out + m * h * w;
@@ -412,14 +414,7 @@ void blur_row_avx2(const double* centre, const double* const* up, const double* 
 FASTPIPO_TARGET("avx2")
 void gaussian_avx2(const float* in, float* out, std::size_t maps, std::size_t h, std::size_t w,
                    const double* weights, std::size_t radius) {
-    const auto reflected = [radius](std::size_t n) {  // index of every extended row or column
-        std::vector<std::size_t> at(n + 2 * radius);
-        for (std::size_t i = 0; i < at.size(); ++i)
-            at[i] = fold(static_cast<std::int64_t>(i) - static_cast<std::int64_t>(radius),
-                         static_cast<std::int64_t>(n));
-        return at;
-    };
-    const std::vector<std::size_t> lines = reflected(h), columns = reflected(w);
+    const std::vector<std::size_t> lines = reflected(h, radius), columns = reflected(w, radius);
     std::vector<double> image(h * w), line(w + 2 * radius);
     std::vector<float> mid(w * h);
     std::vector<const double*> up(radius + 1), down(radius + 1);
@@ -471,6 +466,56 @@ void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t
 #endif
         gaussian_impl(src, dst, hi - lo, h, w, weights, radius);
     });
+}
+
+void gaussian_reflect_at(const float* in, std::size_t h, std::size_t w, const double* weights,
+                         std::size_t radius, const std::int64_t* at, std::size_t count,
+                         float* out) {
+    const std::vector<std::size_t> lines = reflected(h, radius), columns = reflected(w, radius);
+    // The first pass of a pixel (y, x) is needed at the columns x - radius to x + radius of row y.
+    // It is kept for the last kRows rows of the current map: line r of `mid` belongs to row_of[r],
+    // and an entry is valid when its stamp is the line's current one.
+    constexpr std::size_t kRows = 3;  // the pixels around one keypoint lie on three rows
+    const std::size_t length = w + 2 * radius;
+    std::vector<double> mid(kRows * length);
+    std::vector<std::size_t> stamp(kRows * length, 0);
+    std::size_t row_of[kRows] = {}, line_stamp[kRows] = {}, last_stamp = 0, next = 0;
+    std::int64_t map = -1;
+    for (std::size_t q = 0; q < count; ++q) {
+        const auto y = static_cast<std::size_t>(at[3 * q + 1]);
+        const auto x = static_cast<std::size_t>(at[3 * q + 2]);
+        if (at[3 * q] != map) {
+            map = at[3 * q];
+            std::fill(line_stamp, line_stamp + kRows, std::size_t{0});
+        }
+        std::size_t r = 0;
+        while (r < kRows && !(line_stamp[r] != 0 && row_of[r] == y)) ++r;
+        if (r == kRows) {
+            r = next;
+            next = (next + 1) % kRows;
+            row_of[r] = y;
+            line_stamp[r] = ++last_stamp;
+        }
+        const float* src = in + static_cast<std::size_t>(map) * h * w;
+        double* line = &mid[r * length];
+        std::size_t* valid = &stamp[r * length];
+        for (std::size_t c = x; c <= x + 2 * radius; ++c) {
+            if (valid[c] == line_stamp[r]) continue;
+            valid[c] = line_stamp[r];
+            const auto tap = [&](std::size_t row) {
+                return static_cast<double>(src[lines[row] * w + columns[c]]);
+            };
+            double acc = tap(y + radius) * weights[0];
+            for (std::size_t j = radius; j >= 1; --j)
+                acc += (tap(y + radius - j) + tap(y + radius + j)) * weights[j];
+            line[c] = static_cast<double>(static_cast<float>(acc));
+        }
+        const double* centre = line + x + radius;
+        double acc = centre[0] * weights[0];
+        for (std::size_t j = radius; j >= 1; --j)
+            acc += (*(centre - j) + *(centre + j)) * weights[j];
+        out[q] = static_cast<float>(acc);
+    }
 }
 
 bool row_argmax_finite(const float* a, std::size_t rows, std::size_t cols, std::int64_t* index,

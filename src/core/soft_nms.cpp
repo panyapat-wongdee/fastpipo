@@ -11,6 +11,7 @@
 #include "fastpipo/geometry/hbb.hpp"
 #include "fastpipo/geometry/obb.hpp"
 #include "fastpipo/spatial/grid.hpp"
+#include "overlap_avx2.hpp"
 #include "parallel_buckets.hpp"
 
 namespace fastpipo {
@@ -33,16 +34,20 @@ constexpr std::size_t kPairChunk = 1024;
 // chunk order, so concatenating them gives the serial order at every thread count. The grid also
 // finds boxes that only share a cell with p; those are dropped before the sort.
 // `local` holds the bucket boxes (m * 4 values of type B).
+//
+// local_pair_rows hands over the q of one p together: emit(out, p, first, count) with `count`
+// ascending indices at `first`.
 template <class Out, typename B, typename F>
-std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSearch search,
-                             F&& emit) {
+std::vector<Out> local_pair_rows(const std::vector<B>& local, std::size_t m, PairSearch search,
+                                 F&& emit) {
     std::vector<Out> parts;
     const bool grid =
         search == PairSearch::Grid || (search == PairSearch::Auto && m >= kGridMinBucket);
     if (!grid) {
         parts.resize(1);
-        for (std::size_t p = 0; p < m; ++p)
-            for (std::size_t q = p + 1; q < m; ++q) emit(parts[0], p, q);
+        std::vector<std::size_t> all(m);
+        std::iota(all.begin(), all.end(), std::size_t{0});
+        for (std::size_t p = 0; p + 1 < m; ++p) emit(parts[0], p, all.data() + p + 1, m - p - 1);
         return parts;
     }
     const UniformGrid<B> g(local.data(), m);
@@ -62,13 +67,92 @@ std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSea
                         cand.push_back(q);
                 });
                 std::sort(cand.begin(), cand.end());
-                for (std::size_t q : cand) emit(out, p, q);
+                if (!cand.empty()) emit(out, p, cand.data(), cand.size());
             }
             parts[c] = std::move(out);
             release_grid_stamps();
         });
     return parts;
 }
+
+template <class Out, typename B, typename F>
+std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSearch search,
+                             F&& emit) {
+    return local_pair_rows<Out>(
+        local, m, search,
+        [&](Out& out, std::size_t p, const std::size_t* first, std::size_t count) {
+            for (std::size_t k = 0; k < count; ++k) emit(out, p, first[k]);
+        });
+}
+
+#ifdef FASTPIPO_X86_DISPATCH
+FASTPIPO_TARGET("avx2")
+inline __m256d load_box(const double* box) {
+    return _mm256_loadu_pd(box);
+}
+FASTPIPO_TARGET("avx2")
+inline __m256d load_box(const float* box) {
+    return _mm256_cvtps_pd(_mm_loadu_ps(box));
+}
+
+// HbbGeometry::metric_sv of box p with the boxes q[0, 4 * (count / 4)), four at a time, to `value`;
+// returns how many it did. `area` holds the clamped areas of the boxes.
+template <typename T>
+FASTPIPO_TARGET("avx2")
+FASTPIPO_NOINLINE std::size_t
+    metric_sv_avx2(const T* boxes, const double* area, std::size_t p, const std::size_t* q,
+                   std::size_t count, bool iou, float* value) {
+    const T* a = boxes + 4 * p;
+    const detail::Boxes4 one{_mm256_set1_pd(a[0]), _mm256_set1_pd(a[1]), _mm256_set1_pd(a[2]),
+                             _mm256_set1_pd(a[3]), _mm256_set1_pd(area[p])};
+    std::size_t k = 0;
+    for (; k + 4 <= count; k += 4) {
+        const __m256d r0 = load_box(boxes + 4 * q[k]), r1 = load_box(boxes + 4 * q[k + 1]);
+        const __m256d r2 = load_box(boxes + 4 * q[k + 2]), r3 = load_box(boxes + 4 * q[k + 3]);
+        const __m256d x01 = _mm256_unpacklo_pd(r0, r1), y01 = _mm256_unpackhi_pd(r0, r1);
+        const __m256d x23 = _mm256_unpacklo_pd(r2, r3), y23 = _mm256_unpackhi_pd(r2, r3);
+        const detail::Boxes4 four{
+            _mm256_permute2f128_pd(x01, x23, 0x20), _mm256_permute2f128_pd(y01, y23, 0x20),
+            _mm256_permute2f128_pd(x01, x23, 0x31), _mm256_permute2f128_pd(y01, y23, 0x31),
+            _mm256_setr_pd(area[q[k]], area[q[k + 1]], area[q[k + 2]], area[q[k + 3]])};
+        _mm_storeu_ps(value + k, _mm256_cvtpd_ps(detail::overlap4(one, four, iou)));
+    }
+    return k;
+}
+#endif
+
+// HbbGeometry::metric_sv of box p with `count` boxes q, for the boxes of one bucket.
+template <typename T>
+class RowMetric {
+public:
+    RowMetric(const std::vector<T>& boxes, std::size_t m, Metric metric)
+        : boxes_(boxes.data()), geometry_(boxes.data(), m), metric_(metric) {
+#ifdef FASTPIPO_X86_DISPATCH
+        if (!detail::cpu_features().avx2) return;
+        area_.resize(m);
+        for (std::size_t k = 0; k < m; ++k) {
+            const T* b = boxes_ + 4 * k;
+            area_[k] = std::max(0.0, static_cast<double>(b[2]) - b[0]) *
+                       std::max(0.0, static_cast<double>(b[3]) - b[1]);
+        }
+#endif
+    }
+
+    void operator()(std::size_t p, const std::size_t* q, std::size_t count, float* value) const {
+        std::size_t k = 0;
+#ifdef FASTPIPO_X86_DISPATCH
+        if (!area_.empty())
+            k = metric_sv_avx2(boxes_, area_.data(), p, q, count, metric_ == Metric::IoU, value);
+#endif
+        for (; k < count; ++k) value[k] = geometry_.metric_sv(p, q[k], metric_);
+    }
+
+private:
+    const T* boxes_;
+    HbbGeometry<T> geometry_;
+    Metric metric_;
+    std::vector<double> area_;  // with AVX2 only
+};
 
 template <typename W>
 void append_pairs(PairList<W>& out, const PairList<W>& part) {
@@ -382,15 +466,24 @@ PairList<float> sv_overlap_pairs(const T* boxes, const std::int64_t* class_ids, 
             if (m < 2) return;
             const std::int64_t* ids = bk.idx.data() + bk.start[b];
             const std::vector<T> local = gather<T, T>(boxes, ids, m);
-            const HbbGeometry<T> g(local.data(), m);
-            parts[b] = join_pairs(local_pairs<PairList<float>>(
-                local, m, search, [&](PairList<float>& out, std::size_t p, std::size_t q) {
-                    const float v = g.metric_sv(p, q, metric);
-                    if (v > 0.0f) {
+            const RowMetric<T> overlaps(local, m, metric);
+            parts[b] = join_pairs(local_pair_rows<PairList<float>>(
+                local, m, search,
+                [&](PairList<float>& out, std::size_t p, const std::size_t* q, std::size_t count) {
+                    // the values go in after the pairs found so far and are then compacted
+                    const std::size_t before = out.value.size();
+                    out.value.resize(before + count);
+                    float* value = out.value.data() + before;
+                    overlaps(p, q, count, value);
+                    std::size_t kept = 0;
+                    for (std::size_t k = 0; k < count; ++k) {
+                        const float v = value[k];
+                        if (!(v > 0.0f)) continue;
+                        value[kept++] = v;
                         out.i.push_back(ids[p]);
-                        out.j.push_back(ids[q]);
-                        out.value.push_back(v);
+                        out.j.push_back(ids[q[k]]);
                     }
+                    out.value.resize(before + kept);
                 }));
         });
     return join_pairs(std::move(parts));

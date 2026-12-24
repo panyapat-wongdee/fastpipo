@@ -23,6 +23,7 @@ from ._api import (
     _prepare_scores,
 )
 from ._masks import CropMasks, _as_crops, _like_input
+from ._order import by_score
 from ._result import Groups, MergeResult, SoftNmsResult, with_keeper
 
 _DROP_IN = "fpp.sahi.FastNMSPostprocess / FastNMMPostprocess / FastGreedyNMMPostprocess"
@@ -46,7 +47,7 @@ def resolve_semantics(semantics, soft: bool = False) -> str:
 
 def _tie_rank(b: np.ndarray, s: np.ndarray) -> np.ndarray:
     n = len(b)
-    order = np.lexsort((b[:, 3], b[:, 2], b[:, 1], b[:, 0], -s))
+    order = by_score(s, (b[:, 3], b[:, 2], b[:, 1], b[:, 0]))
     rank = np.empty(n, dtype=np.int64)
     rank[order] = np.arange(n, dtype=np.int64)
     return rank

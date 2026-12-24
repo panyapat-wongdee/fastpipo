@@ -49,6 +49,12 @@ void row_argmax_baseline(const double* a, std::size_t rows, std::size_t cols, st
 void gaussian_reflect(const float* in, float* out, std::size_t maps, std::size_t h, std::size_t w,
                       const double* weights, std::size_t radius);
 
+// `count` pixels of what gaussian_reflect writes, without the rest of the maps: at[3 q] is the map,
+// at[3 q + 1] the row and at[3 q + 2] the column of pixel q (all inside the input). Neighbouring
+// pixels of one map share their column sums when they follow each other in `at`.
+void gaussian_reflect_at(const float* in, std::size_t h, std::size_t w, const double* weights,
+                         std::size_t radius, const std::int64_t* at, std::size_t count, float* out);
+
 namespace detail {
 // The portable loop gaussian_reflect dispatches to without AVX2 (for the tests).
 void gaussian_reflect_baseline(const float* in, float* out, std::size_t maps, std::size_t h,

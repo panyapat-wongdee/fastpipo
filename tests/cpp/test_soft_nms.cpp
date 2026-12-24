@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fastpipo/algorithms/soft_nms.hpp"
+#include "fastpipo/geometry/hbb.hpp"
 #include "fastpipo/geometry/obb.hpp"
 
 using namespace fastpipo;
@@ -374,4 +375,55 @@ TEST_CASE("the pair searches list the same pairs with and without the grid", "[s
     CHECK(eb.i == eb_all.i);
     CHECK(eb.j == eb_all.j);
     CHECK(eb.value == eb_all.value);
+}
+
+namespace {
+template <typename T>
+void check_pairs_against_the_metric(std::uint32_t seed) {
+    std::mt19937 rng(seed);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    for (int trial = 0; trial < 60; ++trial) {
+        const std::size_t n = static_cast<std::size_t>(pick(0, 200));
+        const float unit = trial % 2 ? 1.0f : 0.37f;  // whole numbers give touching and equal boxes
+        std::vector<T> b(4 * n);
+        for (std::size_t k = 0; k < n; ++k) {
+            const T x = static_cast<T>(static_cast<float>(pick(-20, 90)) * unit),
+                    y = static_cast<T>(static_cast<float>(pick(-20, 90)) * unit);
+            const bool odd = pick(0, 11) == 0;  // inverted or without area
+            b[4 * k] = x;
+            b[4 * k + 1] = y;
+            b[4 * k + 2] = x + static_cast<T>(static_cast<float>(pick(odd ? -9 : 1, 30)) * unit);
+            b[4 * k + 3] = y + static_cast<T>(static_cast<float>(pick(odd ? -9 : 1, 30)) * unit);
+        }
+        std::vector<std::int64_t> cls(n);
+        for (auto& c : cls) c = pick(0, 2);
+        const HbbGeometry<T> g(b.data(), n);
+        for (const Metric metric : {Metric::IoU, Metric::IoS})
+            for (const PairSearch search :
+                 {PairSearch::Auto, PairSearch::Grid, PairSearch::BruteForce}) {
+                const auto got = sv_overlap_pairs<T>(b.data(), cls.data(), n, metric, search);
+                std::size_t at = 0;
+                for (std::int64_t c = 0; c < 3; ++c)
+                    for (std::size_t p = 0; p < n; ++p)
+                        for (std::size_t q = p + 1; q < n; ++q) {
+                            if (cls[p] != c || cls[q] != c) continue;
+                            const float v = g.metric_sv(p, q, metric);
+                            if (!(v > 0.0f)) continue;
+                            REQUIRE(at < got.i.size());
+                            REQUIRE((got.i[at] == static_cast<std::int64_t>(p) &&
+                                     got.j[at] == static_cast<std::int64_t>(q)));
+                            REQUIRE(got.value[at] == v);
+                            ++at;
+                        }
+                REQUIRE(at == got.i.size());
+            }
+    }
+}
+}  // namespace
+
+TEST_CASE("sv_overlap_pairs lists every pair with the value of the box geometry", "[soft_nms]") {
+    check_pairs_against_the_metric<float>(1);
+    check_pairs_against_the_metric<double>(2);
 }

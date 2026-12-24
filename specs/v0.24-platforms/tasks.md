@@ -195,7 +195,8 @@ Each kernel has a test that compares it with its plain version, ties, signed zer
 - [x] Errors made on purpose (a tighter softmax bound, the argmax bound without its absolute slack, a window one row short,
       a mask not cleared) each fail a test. No test needs the relative slack of the argmax bound.
 - [x] `test_a_large_value_elsewhere_does_not_widen_the_windows` compared crops with dense masks, which are now nearly as
-      fast, and failed once on a busy machine. It now compares crops with and without the large value, as a wallclock test.
+      fast, and failed once on a busy machine. It now compares crops with and without the large value, with the other
+      wall-clock guards (its first version used `time.thread_time`, which has steps of 16 ms on Windows, and failed there).
 - [x] Measured and left out: the compacting single-class NMS, a 32-bit grid, an AVX2 finite check (decision log).
 - [x] Old and new builds on the same random input: 5,520 results of the kernels and decoders and 4,500 of the drop-ins,
       oriented boxes, masks and crops have identical bits.

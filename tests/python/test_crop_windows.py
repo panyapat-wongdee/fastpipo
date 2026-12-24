@@ -1,7 +1,5 @@
 """`resize_masks(output="crop")` decodes one window per mask and returns the crops of the dense result."""
 
-import time
-
 import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
@@ -114,37 +112,16 @@ def test_empty_input_gives_empty_crops():
     assert len(crop) == 0 and crop.image_shape == (30, 40)
 
 
-def _one_object(n, sentinel):
-    x = np.full((n, 160, 160), -5.0, np.float32)
-    x[:, 60:80, 60:80] = 5.0
-    if sentinel:
-        x[:, 0, 0] = -1e9
-    return x, meta((1080, 1920), (1080, 1920), (1080, 1920))
-
-
 def test_crops_next_to_a_large_value_equal_the_dense_masks():
-    x, m = _one_object(4, sentinel=True)
+    """That it does not widen the windows is timed in `test_performance_guards.py`."""
+    x = np.full((4, 160, 160), -5.0, np.float32)
+    x[:, 60:80, 60:80] = 5.0
+    x[:, 0, 0] = -1e9
+    m = meta((1080, 1920), (1080, 1920), (1080, 1920))
     same_crops(
         fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop"),
         fpp.CropMasks.from_dense(fpp.resize_masks(x, m, threshold=0.0, chain="direct")),
     )
-
-
-@pytest.mark.wallclock
-def test_a_large_value_elsewhere_does_not_widen_the_windows():
-    """One sentinel pixel (-1e9) must not turn every window into the whole image (about 20 times slower)."""
-
-    def best(sentinel):
-        x, m = _one_object(40, sentinel)
-        times = []
-        for _ in range(6):  # the first one warms up
-            t0 = time.thread_time()
-            fpp.resize_masks(x, m, threshold=0.0, chain="direct", output="crop")
-            times.append(time.thread_time() - t0)
-        return min(times)
-
-    with_sentinel, without = best(True), best(False)
-    assert with_sentinel < 4 * without, (with_sentinel, without)
 
 
 def _no_dense(monkeypatch):

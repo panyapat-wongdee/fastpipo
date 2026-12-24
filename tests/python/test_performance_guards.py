@@ -246,3 +246,19 @@ def test_torchvision_nms_does_not_loop_over_classes():
     one = _best(lambda: fpp.nms(boxes, scores, np.zeros(3000, np.int64), semantics="torchvision"))
     seconds = _best(lambda: fpp.nms(boxes, scores, many, semantics="torchvision"))
     assert seconds < 2.5 * one, f"300 classes {seconds * 1e3:.2f} ms, one class {one * 1e3:.2f} ms"
+
+
+def test_a_large_value_elsewhere_does_not_widen_the_crop_windows():
+    """One sentinel pixel (-1e9) must not turn every window into the whole image (about 20 times slower)."""
+    size = (1080, 1920)
+    m = fpp.ImageMeta(size, size, (1.0, 1.0), (0, 0), (0, 0, 0, 0), (0, 0), size)
+    x = np.full((40, 160, 160), -5.0, np.float32)
+    x[:, 60:80, 60:80] = 5.0
+    sentinel = x.copy()
+    sentinel[:, 0, 0] = -1e9
+
+    def run(masks):
+        return _best(lambda: fpp.resize_masks(masks, m, threshold=0.0, chain="direct", output="crop"), 8)
+
+    with_sentinel, without = run(sentinel), run(x)
+    assert with_sentinel < 6 * without, f"with {with_sentinel * 1e3:.2f} ms, without {without * 1e3:.2f} ms"

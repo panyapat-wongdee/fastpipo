@@ -20,7 +20,7 @@ from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import tv_batched_nms
 from ._checks import check_int, check_threshold
-from ._decode_detect import _MAX_COUNT, _empty, _map_boxes, _prepare_raw
+from ._decode_detect import _MAX_COUNT, _empty, _map_boxes, _prepare_raw, _softmax_above
 from ._meta import BatchMeta, ImageMeta
 from ._result import DetectionResult
 
@@ -116,11 +116,6 @@ def _remove_small(boxes: np.ndarray, min_size: float) -> np.ndarray:
     """Indices of boxes whose width and height are both ``>= min_size`` (``remove_small_boxes``)."""
     ms = np.float32(min_size)
     return np.flatnonzero(((boxes[:, 2] - boxes[:, 0]) >= ms) & ((boxes[:, 3] - boxes[:, 1]) >= ms))
-
-
-def _softmax(x: np.ndarray) -> np.ndarray:
-    e = np.exp(x - x.max(-1, keepdims=True))
-    return e / e.sum(-1, keepdims=True)
 
 
 def _finish(boxes, scores, labels, index, iou_threshold, max_det) -> DetectionResult:
@@ -352,7 +347,8 @@ def decode_ssd(
     sizes = _check_image_sizes(image_sizes, batch)
     results = []
     for b in range(batch):
-        prob = np.ascontiguousarray(_softmax(logits[b]).T)  # one row per class
+        kept, prob = _softmax_above(logits[b], score_threshold, slice(1, None))
+        prob = np.ascontiguousarray(prob.T)  # one row per class
         scores, labels, rows = [], [], []
         for label in range(1, classes):
             flat, score = _core.scan_topk(prob[label : label + 1], None, 0, score_threshold, topk_candidates)
@@ -360,7 +356,7 @@ def decode_ssd(
                 continue
             scores.append(score)
             labels.append(np.full(flat.shape[0], label, np.int64))
-            rows.append(flat)
+            rows.append(kept[flat])
         if not rows:
             results.append(_empty(4, None))
             continue
@@ -523,14 +519,14 @@ def decode_faster_rcnn(
         )
     originals = _check_output_frame(original_sizes, meta, len(props))
     sizes = _check_image_sizes(image_sizes, len(props))
-    prob = _softmax(logits)
     results = []
     start = 0
     for p, size in zip(props, sizes):
         n = p.shape[0]
-        scores_all = np.ascontiguousarray(prob[start : start + n, 1:])
+        kept, prob = _softmax_above(logits[start : start + n], score_threshold, slice(1, None))
+        scores_all = np.ascontiguousarray(prob[:, 1:])
         flat = np.flatnonzero(scores_all.reshape(-1) > np.float32(score_threshold))
-        prop = flat // (classes - 1)
+        prop = kept[flat // (classes - 1)]
         cls = flat % (classes - 1) + 1
         score = scores_all.reshape(-1)[flat]
         rel = reg[start : start + n].reshape(n, classes, 4)[prop, cls]

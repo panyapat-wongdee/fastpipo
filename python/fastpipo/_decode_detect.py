@@ -440,6 +440,29 @@ def decode_end2end(
     return _map_boxes(_split_keypoints(results, keypoint_shape), meta)
 
 
+def _softmax(x: np.ndarray, largest: np.ndarray | None = None) -> np.ndarray:
+    """Softmax over the last axis; `largest` is ``x.max(-1, keepdims=True)`` when the caller has it."""
+    e = np.exp(x - (x.max(-1, keepdims=True) if largest is None else largest))
+    return e / e.sum(-1, keepdims=True)
+
+
+def _softmax_above(x: np.ndarray, threshold: float, counted: slice) -> tuple[np.ndarray, np.ndarray]:
+    """``(rows, _softmax(x)[rows])`` for `x` ``(n, classes)``, without the rows where no `counted` class can have a
+    probability ``> threshold`` (most rows of a detector are background). `counted` leaves out one class.
+
+    A probability is ``exp(d) / sum`` with ``d`` the distance to the largest logit and a sum of at least ``exp(0) = 1``,
+    so it is at most ``exp(d)``; the margin is far above the rounding of ``d`` and ``exp``."""
+    everything = np.arange(len(x), dtype=np.int64)
+    if len(x) == 0 or not np.float32(threshold) > 0:
+        return everything, _softmax(x)
+    best = x[:, counted].max(-1)
+    largest = np.maximum(best, x[:, 0] if counted.start == 1 else x[:, -1])
+    rows = np.flatnonzero(best - largest >= math.log(threshold) - 1e-3).astype(np.int64)
+    if 4 * len(rows) > 3 * len(x):  # the copy would cost more than the skipped rows
+        return everything, _softmax(x, largest[:, None])
+    return rows, _softmax(x[rows], largest[rows, None])
+
+
 def _detr_inputs(logits, boxes, target_sizes, meta, min_channels):
     """Validated ``(logits, boxes, scale)`` of a DETR-family output; `scale` is ``(B, 4)`` or None."""
     lg = _prepare_raw(logits, "logits", 3, " (pass a single image as x[None])")
@@ -500,20 +523,20 @@ def decode_detr(
     """
     score_threshold = check_threshold(score_threshold, "score_threshold")
     lg, bx, scale = _detr_inputs(logits, boxes, target_sizes, meta, 2)
-    shifted = lg - lg.max(-1, keepdims=True)
-    e = np.exp(shifted)
-    prob = (e / e.sum(-1, keepdims=True))[..., :-1]
-    labels = prob.argmax(-1)
-    scores = np.take_along_axis(prob, labels[..., None], -1)[..., 0]
     corners = _center_to_corners(bx, scale)
     results = []
     for i in range(lg.shape[0]):
-        idx = np.flatnonzero(scores[i] > np.float32(score_threshold)).astype(np.int64)
+        rows, prob = _softmax_above(lg[i], score_threshold, slice(0, -1))
+        prob = prob[:, :-1]
+        labels = prob.argmax(-1)
+        scores = prob[np.arange(len(rows)), labels]
+        passed = scores > np.float32(score_threshold)
+        idx = rows[passed]
         results.append(
             DetectionResult(
                 boxes=np.ascontiguousarray(corners[i][idx]),
-                scores=np.ascontiguousarray(scores[i][idx]),
-                class_ids=labels[i][idx].astype(np.int64),
+                scores=np.ascontiguousarray(scores[passed]),
+                class_ids=labels[passed].astype(np.int64),
                 index=idx,
             )
         )

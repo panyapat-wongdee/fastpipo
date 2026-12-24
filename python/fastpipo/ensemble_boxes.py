@@ -122,6 +122,19 @@ _CLAMP_WARNINGS = {
 }
 
 
+def _needs_no_repair(x1, y1, x2, y2, scores):
+    """Whether `_prefilter` would leave these rows as they are: ordered corners in [0, 1], positive area, finite scores.
+    NaN fails every comparison, so such rows take the general path, which raises."""
+    return bool(
+        min(x1.min(), y1.min()) >= 0
+        and max(x2.max(), y2.max()) <= 1
+        and (x2 > x1).all()
+        and (y2 > y1).all()
+        and ((x2 - x1) * (y2 - y1) > 0).all()  # a tiny box may have an area of 0
+        and np.isfinite(scores).all()
+    )
+
+
 def _prefilter(boxes_list, scores_list, labels_list, thr):
     """`prefilter_boxes` of WBF and NMW, vectorized per model. Returns float64 boxes `(m, 4)`, raw scores,
     int64 labels and model indices of the rows that survive, in the reference's iteration order."""
@@ -146,6 +159,13 @@ def _prefilter(boxes_list, scores_list, labels_list, thr):
                 raise ValueError("labels contain NaN or inf")
             larr = np.trunc(larr)
         larr = larr.astype(np.int64)
+
+        if _needs_no_repair(x1, y1, x2, y2, scores[rows]):
+            parts_b.append(np.stack([x1, y1, x2, y2], axis=1))
+            parts_s.append(scores[rows].astype(np.float64))
+            parts_l.append(larr)
+            parts_t.append(np.full(rows.size, t, dtype=np.int64))
+            continue
 
         swap_x, swap_y = x2 < x1, y2 < y1
         x1, x2 = np.where(swap_x, x2, x1), np.where(swap_x, x1, x2)

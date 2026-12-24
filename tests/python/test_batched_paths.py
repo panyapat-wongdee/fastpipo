@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import fastpipo as fpp
-from fastpipo import _decode_detect, _fusion_nd, _obb
+from fastpipo import _decode_detect, _fusion, _fusion_nd, _obb, ensemble_boxes
 
 
 def same_bits(a, b):
@@ -206,3 +206,204 @@ def test_classify_ranks_like_a_stable_sort_of_every_class(activation, dtype):
             assert above.indptr.tolist() == np.cumsum([0] + [len(w) for w in want]).tolist()
             assert same_bits(above.indices, np.array(sum(want, []), dtype=np.int64))
             assert same_bits(above.scores, np.array([r.probs[i, c] for i, w in enumerate(want) for c in w], dtype=dtype))
+
+
+# ---- v0.24, third round: fusion preparation, crop matrices, softmax rows and envelopes ----
+
+
+def test_first_seen_codes_equal_numpy_unique():
+    rng = np.random.default_rng(0)
+    big = 2**62
+    for n in (1, 2, 50, 3000):
+        for palette in ([0], [5, 3, 9], range(80), [-4, 100_000, 7], [-big, big, 0], [2**24 + 1, 2**24]):
+            c = rng.choice(np.array(palette, np.int64), n)
+            uniq, first = np.unique(c, return_index=True)
+            order = uniq[np.argsort(first)]
+            codes, classes = _fusion._first_seen_codes(c)
+            assert same_bits(classes, order)
+            assert codes.dtype == np.int64 and np.array_equal(order[codes], c)
+
+
+def rescale_one_at_a_time(conf_type, row_scores, row_weights, indptr, indices, ids, w_eff, weights):
+    """ensemble-boxes' two rescale rules that look at the models of a cluster, one cluster at a time."""
+    out = row_scores.copy()
+    for k in range(len(row_scores)):
+        members = indices[indptr[k] : indptr[k + 1]]
+        if conf_type == "box_and_model_avg":
+            score = row_scores[k] * len(members) / row_weights[k]
+            _, idx = np.unique(ids[members], return_index=True)
+            out[k] = score * w_eff[members][idx].sum() / weights.sum()
+        else:
+            mask = np.ones(len(weights), dtype=bool)
+            mask[np.unique(ids[members])] = False
+            out[k] = row_scores[k] * len(members) / (row_weights[k] + weights[mask].sum())
+    return out
+
+
+@pytest.mark.parametrize("models", [1, 2, 3, 7, 8, 20])
+@pytest.mark.parametrize("conf_type", ["box_and_model_avg", "absent_model_aware_avg"])
+def test_model_aware_rescale_equals_one_cluster_at_a_time(conf_type, models):
+    rng = np.random.default_rng(models)
+    for clusters in (1, 40, 700):
+        sizes = rng.integers(1, 12, clusters)
+        indptr = np.concatenate([[0], np.cumsum(sizes)])
+        indices = rng.permutation(indptr[-1])
+        ids = rng.integers(0, models, indptr[-1])
+        weights = rng.random(models) + 0.1
+        w_eff = weights[ids]
+        row_scores, row_weights = rng.random(clusters), rng.random(clusters) + 0.1
+        got = _fusion._eb_rescale(conf_type, False, row_scores, row_weights, indptr, indices, ids, w_eff, weights)
+        want = rescale_one_at_a_time(conf_type, row_scores, row_weights, indptr, indices, ids, w_eff, weights)
+        assert same_bits(got, want)
+
+
+@pytest.mark.parametrize("conf_type", ["box_and_model_avg", "absent_model_aware_avg"])
+def test_model_aware_rescale_of_zero_weights_warns_per_cluster(conf_type):
+    """A zero weight sum divides by zero; the scalar expression raises one warning per cluster."""
+    args = (np.array([0.0, 0.5]), np.zeros(2), np.array([0, 1, 2]), np.array([0, 1]), np.zeros(2, np.int64), np.zeros(2),
+            np.zeros(1))
+    with warnings.catch_warnings(record=True) as want:
+        warnings.simplefilter("always")
+        expected = rescale_one_at_a_time(conf_type, *args)
+    with warnings.catch_warnings(record=True) as got:
+        warnings.simplefilter("always")
+        result = _fusion._eb_rescale(conf_type, False, *args)
+    np.testing.assert_array_equal(result, expected)
+    assert [str(w.message) for w in got] == [str(w.message) for w in want] and got
+
+
+def _model_lists(rng, kind):
+    boxes, scores, labels = [], [], []
+    for t in range(3):
+        n = int(rng.integers(0, 60))
+        xy = rng.random((n, 2)) * 0.8
+        b = np.hstack([xy, xy + rng.random((n, 2)) * 0.2 + 1e-3])
+        if n and kind == "dirty" and t != 1:
+            b[rng.integers(0, n)] = b[rng.integers(0, n)][[2, 1, 0, 3]]
+            b[rng.integers(0, n), 0] = -0.1
+            b[rng.integers(0, n), 3] = 1.2
+            b[rng.integers(0, n), 2:] = b[0, :2]
+        if kind == "extra column":
+            b = np.hstack([b, np.ones((n, 1))])
+        boxes.append(b.astype(np.float32) if kind == "float32" else b.tolist() if kind == "lists" else b)
+        scores.append(rng.random(n))
+        labels.append(rng.integers(0, 4, n) + (0.7 if kind == "float labels" else 0))
+    return boxes, scores, labels
+
+
+@pytest.mark.parametrize("kind", ["clean", "dirty", "float32", "lists", "float labels", "extra column"])
+@pytest.mark.parametrize("threshold", [0.0, 0.4, 2.0])
+def test_prefilter_of_clean_boxes_equals_the_general_path(kind, threshold, monkeypatch):
+    rng = np.random.default_rng(5)
+    for _ in range(15):
+        lists = _model_lists(rng, kind)
+
+        def run():
+            with warnings.catch_warnings(record=True) as seen:
+                warnings.simplefilter("always")
+                return ensemble_boxes._prefilter(*lists, threshold), [str(w.message) for w in seen]
+
+        got, got_warnings = run()
+        with monkeypatch.context() as m:
+            m.setattr(ensemble_boxes, "_needs_no_repair", lambda *_: False)
+            want, want_warnings = run()
+        assert got_warnings == want_warnings
+        assert (got is None) == (want is None)
+        if got is not None:
+            assert all(same_bits(a, b) for a, b in zip(got, want))
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("dim", [1, 3])
+def test_nd_tie_order_equals_lexsort_over_every_key(dim, dtype):
+    rng = np.random.default_rng(dim)
+    for n in (1, 40, 2000):
+        for levels in (3, 10**9):
+            coords = rng.integers(0, 3, (n, 2 * dim)).astype(dtype)
+            score = (rng.integers(0, levels, n) / levels).astype(dtype)
+            codes = rng.integers(0, 3, n)
+            for missing in (False, True):
+                if missing:
+                    score[rng.integers(0, n, 3)] = np.nan
+                keys = [np.arange(n), *coords.T[::-1], -score, ~np.isnan(score)]
+                assert np.array_equal(_fusion_nd._tie_order_nd(coords, score), np.lexsort(keys))
+                assert np.array_equal(_fusion_nd._tie_order_nd(coords, score, codes), np.lexsort([*keys, codes]))
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_corner_envelope_equals_the_axis_reductions(dtype):
+    rng = np.random.default_rng(1)
+    for n in (0, 1, 7, 500):
+        c = np.round(rng.normal(0, 30, (n, 4, 2))).astype(dtype)
+        x, y = c[..., 0], c[..., 1]
+        want = np.stack([x.min(-1), y.min(-1), x.max(-1), y.max(-1)], -1)
+        got = _obb.corner_envelope(c)
+        assert got.dtype == dtype and got.shape == (n, 4)
+        np.testing.assert_array_equal(got, want)
+
+
+def rtmlib_matrix(row, in_h, in_w, padding, cv2):
+    """rtmlib 0.0.16's `bbox_xyxy2cs`, aspect fix and `get_warp_matrix(rot=0)` for one box."""
+
+    def third(a, b):
+        direction = a - b
+        return b + np.r_[-direction[1], direction[0]]
+
+    x1, y1, x2, y2 = np.hsplit(row[None, :], [1, 2, 3])
+    center = (np.hstack([x1 + x2, y1 + y2]) * 0.5)[0]
+    scale = (np.hstack([x2 - x1, y2 - y1]) * padding)[0]
+    aspect = in_w / in_h
+    w, h = np.hsplit(scale, [1])
+    scale = np.where(w > h * aspect, np.hstack([w, w / aspect]), np.hstack([h * aspect, h]))
+    shift, sn, cs = np.array((0.0, 0.0)), np.sin(0.0), np.cos(0.0)
+    src, dst = np.zeros((3, 2), np.float32), np.zeros((3, 2), np.float32)
+    src[0] = center + scale * shift
+    src[1] = center + np.array([[cs, -sn], [sn, cs]]) @ np.array([0.0, scale[0] * -0.5]) + scale * shift
+    src[2] = third(src[0], src[1])
+    dst[0] = [in_w * 0.5, in_h * 0.5]
+    dst[1] = np.array([in_w * 0.5, in_h * 0.5]) + np.array([0.0, in_w * -0.5])
+    dst[2] = third(dst[0], dst[1])
+    return center, scale, cv2.getAffineTransform(src, dst)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64, np.int64])
+@pytest.mark.parametrize("input_size", [(256, 192), (192, 256), (321, 97)])
+def test_rtmlib_crop_matrices_equal_one_box_at_a_time(input_size, dtype):
+    cv2 = pytest.importorskip("cv2")
+    rng = np.random.default_rng(2)
+    for n in (1, 3, 200):
+        xy = rng.uniform(-50, 2000, (n, 2))
+        boxes = np.hstack([xy, xy + rng.uniform(1.5, 900, (n, 2))]).astype(dtype)
+        meta = fpp.TopDownMeta.from_boxes(boxes, input_size=input_size, rule="rtmlib")
+        want = [rtmlib_matrix(b, *input_size, 1.25, cv2) for b in boxes]
+        assert same_bits(meta.centers, np.stack([w[0] for w in want]))
+        assert same_bits(meta.scales, np.stack([w[1] for w in want]))
+        assert same_bits(meta.matrices, np.stack([w[2] for w in want]))
+
+
+@pytest.mark.parametrize("threshold", [0.0, 1e-46, 1e-6, 0.05, 0.5, 0.999, 1.0])
+@pytest.mark.parametrize("background", [0, 9])
+@pytest.mark.parametrize("first", [True, False])
+def test_softmax_of_the_rows_that_can_pass_equals_the_whole_softmax(threshold, background, first):
+    """`first` says whether the class that does not count is the first or the last one."""
+    rng = np.random.default_rng(4)
+    for n, classes in ((0, 5), (1, 2), (60, 21), (900, 91)):
+        x = rng.normal(0, 2, (n, classes)).astype(np.float32)
+        x[:, 0 if first else -1] += background
+        x[: n // 3] = np.round(x[: n // 3])
+        whole = _decode_detect._softmax(x)
+        counted = slice(1, None) if first else slice(0, -1)
+        limit = np.float32(threshold)
+        rows, prob = _decode_detect._softmax_above(x, threshold, counted)
+        assert rows.dtype == np.int64 and np.all(np.diff(rows) > 0)
+        assert same_bits(prob, whole[rows])
+        skipped = np.setdiff1d(np.arange(n), rows)
+        assert not (whole[skipped][:, counted] > limit).any()
+    # scores on both sides of the threshold; with a small one the bound is tight
+    for p, step in ((1e-6, 1e-5), (0.05, 6e-8), (0.5, 6e-8)):
+        logit = (np.log(p / (1 - p)) + np.arange(-200, 200) * step).astype(np.float32)
+        x = np.stack([np.zeros(400, np.float32), logit], 1)
+        x = x if first else np.ascontiguousarray(x[:, ::-1])
+        passed = np.flatnonzero(_decode_detect._softmax(x)[:, 1 if first else 0] > np.float32(p))
+        rows, _ = _decode_detect._softmax_above(x, p, slice(1, None) if first else slice(0, -1))
+        assert 100 < len(passed) < 300 and set(passed) <= set(rows)

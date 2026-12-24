@@ -45,36 +45,38 @@ def _cv2():
 # ---- rtmlib rule: pre_processings.bbox_xyxy2cs, top_down_affine and get_warp_matrix -------------------------------
 
 
-def _rtmlib_one(row: np.ndarray, in_h: int, in_w: int, padding: float, cv2) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Center, scale (after the aspect fix) and matrix of one xyxy box, as rtmlib 0.0.16 computes them."""
-    b = row[None, :]
-    x1, y1, x2, y2 = np.hsplit(b, [1, 2, 3])
-    center = (np.hstack([x1 + x2, y1 + y2]) * 0.5)[0]
-    scale = (np.hstack([x2 - x1, y2 - y1]) * padding)[0]
+def _rtmlib_geometry(boxes: np.ndarray, in_h: int, in_w: int, padding: float, cv2) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Centers, scales (after the aspect fix) and matrices of `(N, 4)` xyxy boxes, as rtmlib 0.0.16 computes them one
+    box at a time. Its warp matrix comes from three points with rotation 0: the center, the point half a width above it
+    and the third corner of their right angle; only `cv2.getAffineTransform` still runs per box."""
+    top_left, bottom_right = boxes[:, :2], boxes[:, 2:]
+    centers = (top_left + bottom_right) * 0.5
+    size = (bottom_right - top_left) * padding
     aspect = in_w / in_h
-    b_w, b_h = np.hsplit(scale, [1])
-    scale = np.where(b_w > b_h * aspect, np.hstack([b_w, b_w / aspect]), np.hstack([b_h * aspect, b_h]))
-    # get_warp_matrix(center, scale, rot=0, output_size=(w, h))
-    shift = np.array((0.0, 0.0))
-    rot = np.deg2rad(0)
-    sn, cs = np.sin(rot), np.cos(rot)
-    src_dir = np.array([[cs, -sn], [sn, cs]]) @ np.array([0.0, scale[0] * -0.5])
-    dst_dir = np.array([0.0, in_w * -0.5])
-    src = np.zeros((3, 2), dtype=np.float32)
-    src[0, :] = center + scale * shift
-    src[1, :] = center + src_dir + scale * shift
-    src[2, :] = _third_point(src[0, :], src[1, :])
-    dst = np.zeros((3, 2), dtype=np.float32)
-    dst[0, :] = [in_w * 0.5, in_h * 0.5]
-    dst[1, :] = np.array([in_w * 0.5, in_h * 0.5]) + dst_dir
-    dst[2, :] = _third_point(dst[0, :], dst[1, :])
-    matrix = cv2.getAffineTransform(np.float32(src), np.float32(dst))
-    return center, scale, matrix
+    width, height = size[:, :1], size[:, 1:]
+    scales = np.where(
+        width > height * aspect, np.hstack([width, width / aspect]), np.hstack([height * aspect, height])
+    )
+    src = np.empty((len(boxes), 3, 2), dtype=np.float32)
+    above = np.zeros((len(boxes), 2))  # float64, as the reference's product with the rotation matrix
+    above[:, 1] = scales[:, 0] * -0.5
+    src[:, 0] = centers + 0.0
+    src[:, 1] = centers + above
+    src[:, 2] = _third_point(src[:, 0], src[:, 1])
+    dst = np.empty((1, 3, 2), dtype=np.float32)
+    dst[:, 0] = [in_w * 0.5, in_h * 0.5]
+    dst[:, 1] = np.array([in_w * 0.5, in_h * 0.5]) + np.array([0.0, in_w * -0.5])
+    dst[:, 2] = _third_point(dst[:, 0], dst[:, 1])
+    matrices = np.empty((len(boxes), 2, 3), np.float64)
+    for i, points in enumerate(src):
+        matrices[i] = cv2.getAffineTransform(points, dst[0])
+    return centers, scales, matrices
 
 
 def _third_point(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """The third point of the right angle at each `b` `(N, 2)`, on the side the reference takes."""
     direction = a - b
-    return b + np.r_[-direction[1], direction[0]]
+    return b + np.stack([-direction[:, 1], direction[:, 0]], axis=1)
 
 
 # ---- transformers rule: VitPoseImageProcessor box_to_center_and_scale, get_warp_matrix --------------------------------
@@ -208,15 +210,7 @@ class TopDownMeta:
             raise ValueError(f"box {int(bad[0])} has zero width and height")
         n = arr.shape[0]
         if rule == "rtmlib":
-            dtype = arr.dtype if arr.dtype.kind == "f" else np.dtype(np.float64)
-            centers = np.empty((n, 2), dtype)
-            scales = np.empty((n, 2), dtype)
-            matrices = np.empty((n, 2, 3), np.float64)
-            if n:
-                cv2 = _cv2()
-                for i in range(n):
-                    c, s, m = _rtmlib_one(arr[i], in_h, in_w, pad, cv2)
-                    centers[i], scales[i], matrices[i] = c, s, m
+            centers, scales, matrices = _rtmlib_geometry(arr, in_h, in_w, pad, _cv2() if n else None)
         else:
             centers = np.empty((n, 2), np.float32)
             scales = np.empty((n, 2), np.float32)

@@ -304,6 +304,17 @@ def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
 
 def _first_seen_codes(c):
     """Class codes in first-seen order, and the class id of each code."""
+    n = len(c)
+    low = int(c.min()) if n and c.dtype == np.int64 else 0
+    span = int(c.max()) - low + 1 if n and c.dtype == np.int64 else 0
+    if 0 < span <= 4 * n + 1024:  # small class ids: a table instead of the sort of `np.unique`
+        offset = c - low
+        table = np.full(span, n, dtype=np.int64)
+        table[offset[::-1]] = np.arange(n - 1, -1, -1, dtype=np.int64)  # the last write is the first row of a class
+        present = np.flatnonzero(table < n)
+        present = present[np.argsort(table[present])]
+        table[present] = np.arange(len(present), dtype=np.int64)
+        return table[offset], present + low
     uniq, first, inverse = np.unique(c, return_index=True, return_inverse=True)
     by_first = np.argsort(first, kind="stable")
     rank = np.empty(len(uniq), dtype=np.int64)
@@ -365,10 +376,41 @@ def _permute_groups(indptr, indices, order):
     return Groups(indptr=new_indptr, indices=indices[gather], merged=np.ones(total, dtype=np.bool_))
 
 
+def _model_aware_rescale(conf_type, row_scores, row_weights, sizes, indices, ids, w_eff, weights):
+    """The two rules of `_eb_rescale` that look at the models of each cluster, for all clusters at once, or None when
+    the loop over the clusters has to run: a division by zero (its warnings are part of the reference's behavior), or 8
+    models and more, where `np.sum` no longer adds from left to right."""
+    models = len(weights)
+    if models >= 8 or any(a.dtype != np.float64 for a in (row_scores, row_weights, w_eff, weights)):
+        return None
+    clusters = len(sizes)
+    member_cluster = np.repeat(np.arange(clusters), sizes)[::-1]
+    member_model = ids[indices][::-1].astype(np.int64)
+    present = np.zeros((clusters, models), dtype=np.bool_)
+    present[member_cluster, member_model] = True
+    total = np.zeros(clusters)
+    with np.errstate(all="ignore"):
+        if conf_type == "box_and_model_avg":
+            first = np.zeros((clusters, models))  # w_eff of the first member of each model (the last write)
+            first[member_cluster, member_model] = w_eff[indices][::-1]
+            for m in range(models):
+                total = np.where(present[:, m], total + first[:, m], total)
+            out = row_scores * sizes / row_weights * total / weights.sum()
+        else:
+            for m in range(models):
+                total = np.where(present[:, m], total, total + weights[m])
+            out = row_scores * sizes / (row_weights + total)
+    return out if np.isfinite(out).all() else None
+
+
 def _eb_rescale(conf_type, allows_overflow, row_scores, row_weights, indptr, indices, ids, w_eff, weights):
     """Per-cluster confidence rescale of ensemble-boxes WBF, with the reference's expressions."""
     sizes = np.diff(indptr)
     total = weights.sum()
+    if conf_type in ("box_and_model_avg", "absent_model_aware_avg"):
+        out = _model_aware_rescale(conf_type, row_scores, row_weights, sizes, indices, ids, w_eff, weights)
+        if out is not None:
+            return out
     if conf_type == "box_and_model_avg":
         out = row_scores.copy()
         for k in range(len(sizes)):

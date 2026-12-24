@@ -17,11 +17,12 @@ from ._result import Groups, MergeResult
 
 def corner_envelope(corners: np.ndarray) -> np.ndarray:
     """(N, 4) ``(min x, min y, max x, max y)`` of (N, 4, 2) corners, in the corners' dtype."""
-    x_min = corners[..., 0].min(axis=-1)
-    y_min = corners[..., 1].min(axis=-1)
-    x_max = corners[..., 0].max(axis=-1)
-    y_max = corners[..., 1].max(axis=-1)
-    return np.stack([x_min, y_min, x_max, y_max], axis=-1)
+    # column by column: a reduction over an axis of length 4 runs one short loop per box
+    first, *others = (corners[..., k, :] for k in range(4))
+    low, high = first, first
+    for corner in others:
+        low, high = np.minimum(low, corner), np.maximum(high, corner)
+    return np.concatenate([low, high], axis=-1)
 
 
 def _merge_corners(corners: np.ndarray) -> np.ndarray:

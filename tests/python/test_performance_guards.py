@@ -199,3 +199,41 @@ def test_nms_of_dense_masks_copies_the_kept_masks_once():
     nms = _best(lambda: fpp.nms(boxes, scores, masks=masks))
     soft = _best(lambda: fpp.soft_nms(boxes, scores, masks=masks, semantics="supervision"))  # copies them once
     assert nms < 1.7 * soft, f"nms {nms * 1e3:.1f} ms, soft_nms {soft * 1e3:.1f} ms"
+
+
+def test_model_aware_confidence_does_not_loop_over_clusters():
+    """The two `conf_type` rules that look at the models of a cluster ran a few NumPy calls per cluster."""
+    rng = np.random.default_rng(0)
+    xy = rng.random((3, 7000, 2)) * 0.98
+    boxes, scores, labels = np.concatenate([xy, xy + 0.004], 2), rng.random((3, 7000)), np.zeros((3, 7000))
+
+    def run(conf_type):
+        return _best(lambda: fpp_eb.weighted_boxes_fusion(list(boxes), list(scores), list(labels), conf_type=conf_type), 3)
+
+    plain = run("avg")
+    for conf_type in ("box_and_model_avg", "absent_model_aware_avg"):
+        assert run(conf_type) < 2.5 * plain, conf_type
+
+
+def test_rtmlib_crop_matrices_do_not_loop_over_boxes_in_numpy():
+    """Every box once took about thirty small NumPy calls (0.13 s for 2,000 boxes)."""
+    pytest.importorskip("cv2")
+    boxes, _ = _spread_boxes(2000, 2000)
+    seconds = _best(lambda: fpp.TopDownMeta.from_boxes(boxes, input_size=(256, 192), rule="rtmlib"))
+    assert seconds < 0.04, f"{seconds:.3f} s"
+
+
+def test_ssd_softmax_skips_background_rows():
+    """The softmax of every anchor was computed, most of which is background."""
+    rng = np.random.default_rng(0)
+    logits = rng.normal(0, 1, (1, 8732, 91)).astype(np.float32)
+    background = logits.copy()
+    background[:, 50:, 0] += 12
+    regression = rng.normal(0, 0.2, (1, 8732, 4)).astype(np.float32)
+    anchors, _ = _spread_boxes(8732, 260)
+
+    def run(x):
+        return _best(lambda: fpp.decode_ssd(x, regression, anchors, [(300, 300)], score_threshold=0.05))
+
+    fast, slow = run(background), run(logits)
+    assert fast < 0.2 * slow, f"background {fast * 1e3:.1f} ms, no background {slow * 1e3:.1f} ms"

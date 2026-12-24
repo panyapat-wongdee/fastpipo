@@ -25,6 +25,7 @@ from ._fusion import (
     _reference_final_order,
     _reference_visit_order,
 )
+from ._order import by_score
 from ._result import FusionResult, Groups
 
 _CONF_TYPES_1D = ("avg", "max", "box_and_model_avg", "absent_model_aware_avg")
@@ -36,6 +37,11 @@ def _tie_order_nd(coords, score, *leading):
     then the FastPiPo tie rule: the coordinates in row order, then the input index. `coords` is `(n, k)` or
     `(n, 2, d)`."""
     flat = np.asarray(coords).reshape(len(score), -1)
+    if not np.isnan(score).any():
+        order = by_score(score, [flat[:, k] for k in reversed(range(flat.shape[1]))])
+        for codes in reversed(leading):
+            order = order[np.argsort(codes[order], kind="stable")]
+        return order
     keys = [np.arange(len(score), dtype=np.int64)]
     keys.extend(flat[:, k] for k in reversed(range(flat.shape[1])))
     keys.extend([-score, ~np.isnan(score)])

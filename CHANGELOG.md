@@ -48,6 +48,18 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   raise `TypeError` for complex, string, object and datetime arrays, as the other functions do; they converted them without
   a word. Bool raises too, except in `resize_masks(masks)` and `paste_masks(masks)`, where a binary mask is a valid map.
 - `paste_masks` also takes the `BatchMeta` of one image, as its documentation said.
+- Faster with the same bits (one thread, one shared Xeon Gold 5218, synthetic inputs, 0.24.0 before and after):
+  - NMS with torchvision semantics, also behind `decode_yolo`, `decode_torchvision` and
+    `merge_tiles(semantics="ultralytics")`: 2× to 4× at 2,000 boxes, 4× to 27× at 20,000.
+  - `decode_rtmo` and rtmlib's NMS 6× to 14× at 2,000 boxes; `oks_nms` 5× at 100 poses, 19× at 1,000.
+  - The rotated NMS of `decode_yolo(rotated=True)`: 3.7× to 13× at 2,000 boxes that are spread out, unchanged for one dense
+    cluster.
+  - `greedy_nmm` on oriented boxes: 5.6× to 8× from 300 to 10,000 boxes. A call with 4 boxes takes about 0.04 ms longer.
+  - `fastpipo.ensemble_boxes.nms` 1.4× to 3× at 2,000 boxes and much more for many copies of one box; `soft_nms` up to
+    1.8×, on dense scenes; 3D fusion about 1.1× to 1.3× from 100 boxes.
+  - The heatmap step of `decode_keypoint_rcnn` 4× to 7×, the Gaussian blur of `decode_vitpose` 1.3×, and
+    `top_down_crop(rule="transformers")` 6× to 8× for 32 crops.
+  - `classify` 4.5× for a batch of 32 or more images with 1,000 classes; followed by `above()` it is 7% to 10% slower.
 - `docs/semantics.md` lists two more known differences from supervision: the last bit of a merged confidence in groups of
   equal-area boxes, and NaN or inf confidences.
 

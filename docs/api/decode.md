@@ -50,8 +50,8 @@ Parameter names: `conf_thres -> score_threshold`, `iou_thres -> iou_threshold`, 
 class_agnostic`, `nc -> num_classes`. Not reproduced: `max_time_img` (a machine-dependent time limit).
 
 `rotated=True` decodes YOLO-OBB `(B, 4 + nc + 1, A)` (last channel the angle); `boxes` are then `(K, 5)`
-xywhr and channels between the classes and the angle, if any, come back in `extra`. The rotated NMS compares every
-candidate with every higher-scored one (probiou), so its worst case grows with the square of the number of
+xywhr and channels between the classes and the angle, if any, come back in `extra`. The rotated NMS compares a
+candidate with the higher-scored ones near it (probiou), so its worst case grows with the square of the number of
 candidates (one dense cluster where few boxes survive: 0.15 s for 3,000 candidates, 1.1 s for 8,000, 17 s for the
 default `max_nms=30000`). The scan stops at the first `max_det` survivors, which is milliseconds when the
 boxes are spread out; a lower `max_nms` bounds the worst case. `meta=` (`ImageMeta` for one image, `BatchMeta` for a batch) maps boxes to the original image with

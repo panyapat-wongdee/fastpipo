@@ -138,6 +138,28 @@ The audit found no serious bug. Every fix has a test that failed before it.
       the full suite. C++: 251 test cases. The rtmlib and mmpose tests ran separately in each environment. All passed.
       clang-format, clang-tidy (changed files), mypy, `gen_api --check` and `mkdocs build --strict` passed.
 
+## Task 10: faster kernels with the same bits — done locally 24 Dec 2026
+
+Algorithmic changes have a test that failed before them; the others have one that compares the new path with the old one.
+
+- [x] NMS that skips pairs that cannot pass the threshold: `tv_nms`, `rtmlib_nms`, `oks_nms`, `eb_nms` and the rotated NMS
+      (`near_pairs`), each compared with its full search (`tests/cpp/test_*_nms.cpp`, `test_near_pairs.cpp`,
+      `tests/python/test_batched_paths.py`).
+- [x] `sv_reselect` with one heap per group of connected boxes; pair lists filtered before the sort.
+- [x] AVX2 rows in `heatmap_argmax` and `gaussian_reflect`, compared with the baseline loops.
+- [x] NumPy paths that loop over groups, clusters or pixels: oriented merge, 3D rescale, transformers crop borders, and the
+      ranking of `classify`.
+- [x] Measured and left out: `mask_nmm` passes and the Python layer of supervision-style `merge_tiles` (decision log).
+- [x] Old and new builds on the same input: identical bits on 9,000 NMS, 8,100 merge, 500 soft-NMS and 360 heatmap and blur
+      results. Best of three alternating runs on a shared machine: no kernel more than 1 µs slower on 10 to 100 boxes.
+- [x] Real data: merging the tiles of the two VisDrone mosaics of `ultralytics.e2e.mosaic` through the test shim (CPU, one
+      thread) went from 3.5 to 2.6 ms (1,258 rows) and from 9.2 to 5.9 ms (2,788 rows), with Ultralytics' result.
+- [x] Checks. Python 3.12, NumPy 2.5.5: 7,663 passed, 15 skipped; wallclock 9 passed. SAHI goldens on 0.15.0: 1,946
+      passed, 8 skipped. SAHI 0.14.1 and supervision 0.32.3: 4,828 passed, 173 skipped (no torch). Python 3.11, NumPy
+      1.26.4: goldens 4,506 passed, 168 skipped, and the unit tests. C++: 268 test cases, also with ASan and UBSan.
+      clang-format, clang-tidy (changed files), mypy, `gen_api --check` and `mkdocs build --strict` passed.
+      ThreadSanitizer was not run locally; the `cpp-sanitizers` job runs it.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

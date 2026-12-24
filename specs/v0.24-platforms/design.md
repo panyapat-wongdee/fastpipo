@@ -15,6 +15,9 @@ found two small defects of the native API (findings 9 to 12). The developer aske
 breaking API changes, because nobody uses the library in production yet. The default result of the native merge functions
 changes with SAHI's.
 
+**Third change of scope (24 Dec 2026).** The developer asked what could be faster with results still equal to the
+references, and then for all of the recommended work in v0.24. It changes no result (Task 10).
+
 ## Findings and decisions
 
 | # | Finding | Decision |

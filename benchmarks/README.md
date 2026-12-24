@@ -18,8 +18,7 @@ benchmarks. It does not reproduce the end-to-end numbers, which need a GPU, publ
 ## The full suite
 
 ```bash
-pip install -r requirements-bench.txt          # pins the versions the published numbers come from (plain versions;
-                                               # for CUDA install torch from https://download.pytorch.org/whl/cu126 first)
+pip install -r requirements-bench.txt          # the reference versions of the golden tests, torch with CUDA
 python benchmarks/run.py fetch --all           # shows each license and asks before it downloads (--accept-license in scripts)
 python benchmarks/run.py run --suite full      # benchmarks whose inputs are missing are skipped, with the fetch command
 python benchmarks/run.py run "obb.*" --smoke   # every case once at the smallest size: checks a change, measures nothing
@@ -38,10 +37,35 @@ python benchmarks/run.py run "obb.*" --smoke   # every case once at the smallest
 - A **reference mismatch** (FastPiPo differs from the library it reproduces) fails the run with exit code 1 and names the case;
   a case whose result differs only where the reference orders tied scores unstably is reported as `ambiguous:<n>`.
 
+## On Google Colab
+
+Published numbers are measured on a Google Colab L4 runtime, a machine anyone can rent, and not on a developer's own. The
+driver uses Google's [`colab` command line](https://github.com/googlecolab/google-colab-cli) (Linux and macOS, Python 3.12+):
+
+```bash
+pip install google-colab-cli && colab sessions                                  # signs in on the first call
+python benchmarks/colab.py trial --out trials                                   # the quick suite on three fresh VMs
+python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license # the full suite; read DATA.md first
+```
+
+- The VM gets the committed state of this checkout and builds FastPiPo from it, in its own Python 3.12 environment. The
+  commit need not be pushed. The driver itself needs nothing but the standard library.
+- `trial` says whether the VMs agree: it fails when the hardware differs or when more than one ratio in ten is over 10% from
+  the median of the runs.
+- `full` runs one benchmark at a time and downloads the results after each. After a lost VM the same command goes on with
+  what is missing. A run holds times of one kind of machine only: a VM with another CPU or GPU is refused.
+- VMs use compute units of the signed-in account until they are stopped. The driver stops its VM at the end, also after an
+  error; if it was killed, use `colab sessions` and `colab stop -s NAME`.
+- The sign-in token reaches further than Colab (the `cloud-platform` scope). On a machine you share, sign out with
+  `colab logout` when the run ends.
+- Without the command line: clone the repository in a Colab notebook and run
+  `!python fastpipo/benchmarks/colab_vm.py setup quick` and `!python fastpipo/benchmarks/colab_vm.py bench --suite quick`,
+  then download `out.tar.gz`.
+
 ## Results
 
 `run` writes a directory under `benchmarks/results/` (git-ignored): `run.json` (suite, machine, versions, thread counts, load
-average, the inputs used with their checksums) and one JSON per benchmark (cases, variants, median and p95 in ms, the
+average, the inputs used with their checksums; `FASTPIPO_BENCH_MACHINE` sets a label for the machine) and one JSON per benchmark (cases, variants, median and p95 in ms, the
 equality check, the notes that state each number's limits). `python benchmarks/run.py page <run directory>` renders them;
 `benchmarks/results/README.md` is the page without a run (the list of benchmarks). The timing protocol is the one of the
 original scripts: variants of a case are interleaved (the order rotates each repeat), garbage collection is off inside the
@@ -68,7 +92,7 @@ benchmark is rerun before its numbers are published, into the same directory:
 python benchmarks/run.py run NAME_OR_GLOB... --out benchmarks/results/<run> --update
 ```
 
-`--update` replaces the selected benchmarks' JSON files and run.json entries and appends an `updates` record (names,
+`--update` with benchmarks the run does not have yet continues it (a run made in parts). Otherwise it replaces the selected benchmarks' JSON files and run.json entries and appends an `updates` record (names,
 time, commit); the page lists each rerun. It refuses a commit or a dirty working tree other than the run's unless
 `--allow-other-commit` is given.
 
@@ -109,6 +133,7 @@ the next is built; put the limit of a number in `notes`; add the catalogue entri
 ```text
 benchmarks/
   run.py              the command line: list, fetch, run, page, data
+  colab.py            the suite on a Google Colab VM; colab_vm.py is its part on the VM
   DATA.md             generated: every external input
   requirements-quick.txt
   harness/            timing protocol, report, registry, runner, catalogue, fetch, derived inputs, page, references
@@ -124,7 +149,7 @@ tests/python/reference/   the probes of reference behavior the bit-exact impleme
 Before v0.17 the benchmarks were separate scripts (`benchmarks/python/`) with their results under `benchmarks/results/<version>/`.
 v0.17 rebuilt the suite by feature and removed the old results and scripts; they are in the git history at commit `4feadc5`
 (`git show 4feadc5:benchmarks/results/v0.3/README.md`). Those runs used SAHI 0.14.1, supervision 0.32.3, ensemble-boxes
-1.0.11 and Ultralytics 8.4.222 on one Xeon Gold 5218 machine with a Quadro RTX 8000. Since v0.19 every current number in
+1.0.11 and Ultralytics 8.4.222 on one shared GPU server. Since v0.19 every current number in
 the README, `docs/` and the product description comes from the committed full run `benchmarks/results/v0.19/` (page:
 `docs/benchmarks.md`); older CHANGELOG entries and decision rows keep their numbers as records. v0.20 reran the
 benchmarks whose code it changed into `benchmarks/results/v0.20/`; the page renders that run and v0.19 together. v0.21
@@ -134,7 +159,7 @@ Since v0.18 the benchmarks run on SAHI 0.14.2, supervision 0.33.1 (its module la
 ## The port compared with the old measurements (9 Dec 2026)
 
 Before the old scripts and results were removed, at least one benchmark of every suite file was run in full mode on the
-machine that made the old numbers (Xeon Gold 5218, Quadro RTX 8000, torch 2.11.0, shared, load average about 2) and its
+machine that made the old numbers (torch 2.11.0, shared, load average about 2) and its
 ratios compared with the old JSON (one old run each, so a ratio within 25% counts as consistent). The comparison is a record,
 not a gate. 62 of 65 ratios are within 25%; 3 are not.
 

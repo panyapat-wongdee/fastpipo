@@ -2,6 +2,14 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
+## 0.25.0 - unreleased
+
+### Changed
+
+- The benchmarks use the reference versions of the golden tests (SAHI 0.16.0, supervision 0.34.2, Ultralytics 8.4.254,
+  transformers 5.27.1, torch 2.16.0) and run on a Google Colab L4 runtime: `benchmarks/colab.py`. A run records the CPU,
+  GPU, memory and an optional label of the machine, and no longer its kernel build or the process ids of other programs.
+
 ## 0.24.0 - 2026-12-24
 
 Python and NumPy versions, the merge rule of SAHI 0.16.0 and several fixes (spec `specs/v0.24-platforms/`). The default
@@ -48,7 +56,7 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
   raise `TypeError` for complex, string, object and datetime arrays, as the other functions do; they converted them without
   a word. Bool raises too, except in `resize_masks(masks)` and `paste_masks(masks)`, where a binary mask is a valid map.
 - `paste_masks` also takes the `BatchMeta` of one image, as its documentation said.
-- Faster with the same bits (one thread, one shared Xeon Gold 5218, synthetic inputs, 0.24.0 before and after):
+- Faster with the same bits (one thread, one shared server CPU, synthetic inputs, 0.24.0 before and after):
   - NMS with torchvision semantics, also behind `decode_yolo`, `decode_torchvision` and
     `merge_tiles(semantics="ultralytics")`: 2× to 4× at 2,000 boxes, 4× to 27× at 20,000.
   - `decode_rtmo` and rtmlib's NMS 6× to 14× at 2,000 boxes; `oks_nms` 5× at 100 poses, 19× at 1,000.
@@ -316,7 +324,7 @@ Documentation and one full measurement. No library API changes.
 - `Preprocessor.__call__` has a docstring (the API page showed `object.__call__`'s).
 - Every current speed number (README, `docs/`, the product description) comes from one full run of the benchmark suite on
   the final reference versions, committed as `benchmarks/results/v0.19/` and rendered as `docs/benchmarks.md` (one shared
-  Xeon Gold 5218 and Quadro RTX 8000). Headlines: the array path of tiled detection is 1.72× (densest VisDrone image) and
+  GPU server). Headlines: the array path of tiled detection is 1.72× (densest VisDrone image) and
   1.53× (2×2 mosaic) faster end to end than SAHI 0.14.2 with numba on a GPU (1.12× to 1.43× on the other images, 1.17× to
   1.22× at imgsz 1280 batch 1); the SAHI drop-in 1.06× to 1.35×; `InferenceSlicer(NONE)` + `fastpipo.supervision` 1.45× to
   6× on dense images. Numbers that moved: supervision 0.33's WBF (13× to 57×, was 34× to 86×), the slicer with WBF (1.7×

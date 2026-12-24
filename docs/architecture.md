@@ -454,6 +454,7 @@ fastpipo/
 │       └── property/           # grid vs brute force; hypothesis invariants
 ├── benchmarks/                 # v0.17: the benchmark suite (see benchmarks/README.md)
 │   ├── run.py                  # the command line: list, fetch, run, page, data
+│   ├── colab.py, colab_vm.py   # the suite on a Google Colab VM: the driver here, and its part that runs on the VM
 │   ├── DATA.md                 # generated from harness/catalogue.py: every dataset, model, checkpoint and clone with source, license, citation, sha256
 │   ├── README.md               # how to run, fetch, read and add a benchmark; the claim inventory
 │   ├── requirements-quick.txt  # the CPU references of the quick suite (no torch)

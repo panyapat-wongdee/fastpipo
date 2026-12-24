@@ -337,3 +337,92 @@ TEST_CASE("oks accepts K above the stack buffer", "[oks]") {
         static_cast<float>(pairwise_ref(terms.data(), k) / static_cast<double>(k)));
     CHECK(oks<double>(g.data(), x.data(), 100.0, 100.0, params(vars)) == want);
 }
+
+namespace {
+
+template <typename T>
+void require_same_as_every_pair(const std::vector<T>& k, const std::vector<double>& areas,
+                                double threshold, const OksParams& p) {
+    const std::size_t n = areas.size();
+    const auto order = identity(n);
+    std::vector<std::int64_t> by, by_all;
+    const auto all = oks_nms<T>(k.data(), order.data(), areas.data(), n, threshold, p, &by_all,
+                                PairSearch::BruteForce);
+    CHECK(oks_nms<T>(k.data(), order.data(), areas.data(), n, threshold, p, &by) == all);
+    CHECK(by == by_all);
+}
+
+// `n` poses of `k` joints (x, y, visibility) in groups of near copies.
+template <typename T>
+std::vector<T> poses(std::size_t n, std::size_t k, double extent, std::mt19937_64& rng) {
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    std::vector<T> out(n * k * 3);
+    std::vector<double> base(k * 2);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (i % 3 == 0) {
+            const double cx = u(rng) * extent, cy = u(rng) * extent;
+            for (std::size_t j = 0; j < k; ++j) {
+                base[2 * j] = cx + 40.0 * u(rng);
+                base[2 * j + 1] = cy + 80.0 * u(rng);
+            }
+        }
+        for (std::size_t j = 0; j < k; ++j) {
+            out[(i * k + j) * 3] = static_cast<T>(base[2 * j] + 3.0 * u(rng));
+            out[(i * k + j) * 3 + 1] = static_cast<T>(base[2 * j + 1] + 3.0 * u(rng));
+            out[(i * k + j) * 3 + 2] = static_cast<T>(u(rng));
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("oks_nms that skips distant poses equals the loop over every pair", "[oks_nms]") {
+    std::mt19937_64 rng(8);
+    std::vector<double> vars(17);
+    for (std::size_t j = 0; j < vars.size(); ++j)
+        vars[j] = std::pow(0.05 + 0.01 * static_cast<double>(j % 7), 2);
+    std::uniform_real_distribution<double> area(0.0, 6000.0);
+    for (double extent : {60.0, 300.0, 3000.0})
+        for (double threshold : {0.0, 1e-30, 0.05, 0.5, 0.9, 1.0})
+            for (bool visible : {false, true}) {
+                std::vector<double> areas(240);
+                for (auto& a : areas) a = static_cast<double>(static_cast<float>(area(rng)));
+                areas[7] = 0.0;
+                require_same_as_every_pair<float>(poses<float>(240, 17, extent, rng), areas,
+                                                  threshold, params(vars, 3, visible, 0.4, true));
+                require_same_as_every_pair<double>(poses<double>(240, 17, extent, rng), areas,
+                                                   threshold, params(vars, 3, visible, 0.4));
+            }
+}
+
+TEST_CASE("oks_nms skips no pose whose similarity is not an ordinary number", "[oks_nms]") {
+    std::mt19937_64 rng(9);
+    const double nan = std::nan(""), inf = std::numeric_limits<double>::infinity();
+    const std::vector<double> vars(5, 0.01);
+    const auto base = poses<double>(90, 5, 2000.0, rng);
+    const std::vector<double> areas(90, 900.0);
+    for (double bad : {nan, inf, -inf, 1e200}) {
+        auto k = base;
+        k[30 * 15 + 3] = bad;  // one x of pose 30
+        require_same_as_every_pair<double>(k, areas, 0.5, params(vars, 3));
+    }
+    for (double bad : {nan, inf, -900.0, -5000.0, 1e300}) {
+        auto a = areas;
+        a[4] = a[40] = bad;
+        require_same_as_every_pair<double>(base, a, 0.5, params(vars, 3));
+        require_same_as_every_pair<double>(base, a, 0.5, params(vars, 3, false, 0.0, true));
+    }
+    for (double bad : {nan, inf, 0.0, -0.01, 1e-300}) {
+        std::vector<double> v = vars;
+        v[2] = bad;
+        require_same_as_every_pair<double>(base, areas, 0.5, params(v, 3));
+    }
+    // float32 squares of tiny distances round to 0, and the similarity is then 1
+    std::vector<float> tiny(6 * 2);
+    for (std::size_t i = 0; i < 6; ++i) tiny[2 * i] = static_cast<float>(i) * 1e-30f;
+    require_same_as_every_pair<float>(tiny, std::vector<double>(6, 0.0), 0.5,
+                                      params(std::vector<double>{1e-60}));
+    for (double threshold : {-0.5, 1.5})
+        require_same_as_every_pair<double>(base, areas, threshold, params(vars, 3));
+}

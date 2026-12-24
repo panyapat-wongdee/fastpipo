@@ -21,6 +21,7 @@
 
 #include "fastpipo/algorithms/fusion.hpp"
 #include "fastpipo/algorithms/fusion_nd.hpp"
+#include "fastpipo/algorithms/near_pairs.hpp"
 #include "fastpipo/algorithms/oks_nms.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/pairwise.hpp"
@@ -597,6 +598,26 @@ nb::ndarray<nb::numpy, bool> wrap_bool(std::vector<std::uint8_t>&& bytes) {
                       [](void* p) noexcept { delete static_cast<std::vector<std::uint8_t>*>(p); });
     const std::size_t shape[1] = {n};
     return nb::ndarray<nb::numpy, bool>(reinterpret_cast<bool*>(owned->data()), 1, shape, owner);
+}
+
+// (i, j), or None when there are more than max_pairs pairs.
+std::optional<nb::tuple> near_pairs_py(Vec<double> x, Vec<double> y, Vec<double> size,
+                                       std::int64_t first, std::int64_t last, double reach,
+                                       std::int64_t max_pairs) {
+    const auto n = static_cast<std::int64_t>(x.shape(0));
+    if (y.shape(0) != x.shape(0) || size.shape(0) != x.shape(0))
+        throw std::invalid_argument("x, y and size must have the same length");
+    if (first < 0 || first > last || last > n || max_pairs < 0)
+        throw std::invalid_argument("first and last must be in order and within the points");
+    NearPairs p;
+    {
+        nb::gil_scoped_release release;
+        p = near_pairs(x.data(), y.data(), size.data(), static_cast<std::size_t>(first),
+                       static_cast<std::size_t>(last), reach, static_cast<std::size_t>(max_pairs));
+    }
+    if (!p.complete) return std::nullopt;
+    const std::size_t count = p.i.size();
+    return nb::make_tuple(wrap(std::move(p.i), {count}), wrap(std::move(p.j), {count}));
 }
 
 nb::ndarray<nb::numpy, bool> tile_fragments_py(Mat<float> extents, Vec<std::int64_t> window_of_row,
@@ -1524,6 +1545,8 @@ NB_MODULE(_core, m) {
           nb::arg("threshold"));
     m.def("tv_nms_many_f32", &tv_nms_many_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"));
+    m.def("near_pairs", &near_pairs_py, nb::arg("x"), nb::arg("y"), nb::arg("size"),
+          nb::arg("first"), nb::arg("last"), nb::arg("reach"), nb::arg("max_pairs"));
     m.def("tile_fragments", &tile_fragments_py, nb::arg("extents"), nb::arg("window_of_row"),
           nb::arg("windows"), nb::arg("width"), nb::arg("height"));
     m.def("lone_fragments", &lone_fragments_py, nb::arg("extents"), nb::arg("offsets"),

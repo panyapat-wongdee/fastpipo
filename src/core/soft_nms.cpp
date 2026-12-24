@@ -30,7 +30,8 @@ constexpr std::size_t kPairChunk = 1024;
 
 // Calls emit(out, p, q) for every local pair p < q whose boxes may overlap, p ascending and q
 // ascending for each p, where `out` is the Out of the chunk holding p. Returns the chunk outputs in
-// chunk order, so concatenating them gives the serial order at every thread count.
+// chunk order, so concatenating them gives the serial order at every thread count. The grid also
+// finds boxes that only share a cell with p; those are dropped before the sort.
 // `local` holds the bucket boxes (m * 4 values of type B).
 template <class Out, typename B, typename F>
 std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSearch search,
@@ -54,7 +55,12 @@ std::vector<Out> local_pairs(const std::vector<B>& local, std::size_t m, PairSea
             std::vector<std::size_t> cand;
             for (std::size_t p = lo; p < hi; ++p) {
                 cand.clear();
-                g.for_each_candidate_shared(p, [&](std::size_t q) { cand.push_back(q); });
+                const B* a = &local[4 * p];
+                g.for_each_candidate_shared(p, [&](std::size_t q) {
+                    const B* c = &local[4 * q];
+                    if (a[0] <= c[2] && c[0] <= a[2] && a[1] <= c[3] && c[1] <= a[3])
+                        cand.push_back(q);
+                });
                 std::sort(cand.begin(), cand.end());
                 for (std::size_t q : cand) emit(out, p, q);
             }
@@ -72,7 +78,11 @@ void append_pairs(PairList<W>& out, const PairList<W>& part) {
 }
 
 template <typename W>
-PairList<W> join_pairs(const std::vector<PairList<W>>& parts) {
+PairList<W> join_pairs(std::vector<PairList<W>> parts) {
+    const auto filled = [](const PairList<W>& p) { return !p.i.empty(); };
+    const auto first = std::find_if(parts.begin(), parts.end(), filled);
+    if (first == parts.end()) return {};
+    if (std::none_of(first + 1, parts.end(), filled)) return std::move(*first);
     PairList<W> out;
     std::size_t total = 0;
     for (const auto& p : parts) total += p.i.size();
@@ -383,7 +393,7 @@ PairList<float> sv_overlap_pairs(const T* boxes, const std::int64_t* class_ids, 
                     }
                 }));
         });
-    return join_pairs(parts);
+    return join_pairs(std::move(parts));
 }
 
 template <typename T>
@@ -408,7 +418,7 @@ PairList<double> eb_overlap_pairs(const T* boxes, const std::int64_t* class_ids,
                     }
                 }));
         });
-    return join_pairs(parts);
+    return join_pairs(std::move(parts));
 }
 
 template <typename W>
@@ -456,16 +466,64 @@ std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_
         ++start[static_cast<std::size_t>(j[k]) + 1];
     }
     for (std::size_t x = 0; x < n; ++x) start[x + 1] += start[x];
-    std::vector<std::int64_t> other(2 * pairs);
-    std::vector<std::size_t> edge(2 * pairs);
+    struct Link {
+        double factor;
+        std::size_t other;
+    };
+    std::vector<Link> links(2 * pairs);
     std::vector<std::size_t> fill(start.begin(), start.end() - 1);
+    // No decay can raise a score: scores of at least 0 and factors in [0, 1].
+    bool falling = std::all_of(scores, scores + n, [](S v) { return v >= S(0); });
     for (std::size_t k = 0; k < pairs; ++k) {
         const std::size_t a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
-        other[fill[a]] = j[k];
-        edge[fill[a]++] = k;
-        other[fill[b]] = i[k];
-        edge[fill[b]++] = k;
+        links[fill[a]++] = {factor[k], b};
+        links[fill[b]++] = {factor[k], a};
+        falling = falling && factor[k] >= 0.0 && factor[k] <= 1.0;
     }
+
+    // The selection loop over the `size` boxes items[0], items[1], ... with a max-heap of (score,
+    // rank, item).
+    struct Entry {
+        S score;
+        std::int64_t rank;
+        std::size_t item;
+    };
+    const auto lower = [](const Entry& a, const Entry& b) {
+        return a.score < b.score || (a.score == b.score && a.rank > b.rank);
+    };
+    std::vector<char> done(n, 0);
+    const auto sweep = [&](const std::size_t* items, std::size_t size) {
+        std::vector<Entry> heap;
+        heap.reserve(falling ? size : 2 * size);
+        for (std::size_t k = 0; k < size; ++k)
+            heap.push_back({out[items[k]], rank[items[k]], items[k]});
+        std::make_heap(heap.begin(), heap.end(), lower);
+        while (!heap.empty()) {
+            std::pop_heap(heap.begin(), heap.end(), lower);
+            const Entry e = heap.back();
+            const std::size_t x = e.item;
+            if (falling && e.score != out[x]) {
+                // Scores only fall, so the entry of a box is an upper bound of its score: a decay
+                // leaves the heap alone, and an outdated entry goes back when it reaches the top.
+                heap.back().score = out[x];
+                std::push_heap(heap.begin(), heap.end(), lower);
+                continue;
+            }
+            heap.pop_back();
+            if (done[x] || e.score != out[x]) continue;  // an entry from before a decay
+            done[x] = 1;
+            for (std::size_t p = start[x]; p < start[x + 1]; ++p) {
+                const std::size_t y = links[p].other;
+                if (done[y]) continue;
+                out[y] = static_cast<S>(static_cast<double>(out[y]) * links[p].factor);
+                if (!falling) {
+                    heap.push_back({out[y], rank[y], y});
+                    std::push_heap(heap.begin(), heap.end(), lower);
+                }
+            }
+        }
+    };
+
     // Connected components of the pair graph. A decay only travels along a pair, and the heap
     // order (score, then rank) restricted to one component is the order that component's own heap
     // gives, so every component runs alone with the same result as one heap over all boxes; the
@@ -503,53 +561,9 @@ std::vector<S> sv_reselect(const S* scores, const std::int64_t* rank, std::size_
         }
     }
 
-    // Lazy max-heap of (score, rank, item, stamp) per component: a decayed box is pushed again and
-    // its older entry is skipped.
-    struct Entry {
-        S score;
-        std::int64_t rank;
-        std::size_t item;
-        std::size_t stamp;
-    };
-    const auto lower = [](const Entry& a, const Entry& b) {
-        return a.score < b.score || (a.score == b.score && a.rank > b.rank);
-    };
-    std::vector<std::size_t> stamp(n, 0);
-    std::vector<char> done(n, 0);
     detail::for_each_bucket(
         sizes, kParallelTotal, [](std::size_t) {},
-        [&](std::size_t c) {
-            const std::size_t* items = citems.data() + cstart[roots[c]];
-            const std::size_t size = sizes[c];
-            std::vector<Entry> heap;
-            heap.reserve(2 * size);
-            for (std::size_t k = 0; k < size; ++k) {
-                const std::size_t x = items[k];
-                heap.push_back({out[x], rank[x], x, 0});
-            }
-            std::make_heap(heap.begin(), heap.end(), lower);
-            for (std::size_t round = 0; round + 1 < size; ++round) {
-                std::size_t x;
-                for (;;) {
-                    std::pop_heap(heap.begin(), heap.end(), lower);
-                    const Entry e = heap.back();
-                    heap.pop_back();
-                    if (!done[e.item] && e.stamp == stamp[e.item]) {
-                        x = e.item;
-                        break;
-                    }
-                }
-                done[x] = 1;
-                for (std::size_t p = start[x]; p < start[x + 1]; ++p) {
-                    const std::size_t y = static_cast<std::size_t>(other[p]);
-                    if (done[y]) continue;
-                    out[y] = static_cast<S>(static_cast<double>(out[y]) * factor[edge[p]]);
-                    ++stamp[y];
-                    heap.push_back({out[y], rank[y], y, stamp[y]});
-                    std::push_heap(heap.begin(), heap.end(), lower);
-                }
-            }
-        });
+        [&](std::size_t c) { sweep(citems.data() + cstart[roots[c]], sizes[c]); });
     return out;
 }
 
@@ -584,7 +598,7 @@ PairList<double> sv_obb_overlap_pairs(const T* corners, const std::int64_t* clas
                     }
                 }));
         });
-    return join_pairs(parts);
+    return join_pairs(std::move(parts));
 }
 
 template <typename S>
@@ -695,26 +709,16 @@ std::vector<std::int64_t> eb_nms(const T* boxes, const double* scores,
                 return;
             }
             // Pairs that do not overlap have ovr 0, which is <= iou_thr here, so only grid
-            // neighbors can be suppressed.
-            Adjacency adj;
-            {
-                const PairList<double> pl = join_pairs(local_pairs<PairList<double>>(
-                    local, m, PairSearch::Grid,
-                    [](PairList<double>& out, std::size_t p, std::size_t q) {
-                        out.i.push_back(static_cast<std::int64_t>(p));
-                        out.j.push_back(static_cast<std::int64_t>(q));
-                    }));
-                adj = make_adjacency(pl, m);
-            }
+            // neighbors can be suppressed. Only kept boxes are looked up: many copies of one box
+            // cost one lookup, not every pair.
+            UniformGrid<T> index(local.data(), m);
             for (std::size_t p = 0; p < m; ++p) {
                 if (suppressed[p]) continue;
                 keep.push_back(order[p]);
-                for (std::size_t k = adj.start[p]; k < adj.start[p + 1]; ++k) {
-                    const std::size_t q = static_cast<std::size_t>(adj.other[k]);
-                    if (q > p && !suppressed[q] &&
-                        !(eb_nms_ovr<T>(&local[4 * p], &local[4 * q]) <= iou_thr))
+                index.for_each_candidate(p, [&](std::size_t q) {
+                    if (!suppressed[q] && !(eb_nms_ovr<T>(&local[4 * p], &local[4 * q]) <= iou_thr))
                         suppressed[q] = 1;
-                }
+                });
             }
         });
     std::vector<std::int64_t> keep;

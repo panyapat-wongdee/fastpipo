@@ -76,3 +76,71 @@ def test_oriented_fusion_cost_does_not_grow_with_the_number_of_labels():
         labels = [np.random.default_rng(i).integers(0, 30000, len(b)) for i, b in enumerate(boxes)]
         _, seconds = _timed(lambda: fuse(boxes, scores, labels))
         assert seconds < 6.0, f"{make.__name__}: {seconds:.2f} s"
+
+
+def _spread_boxes(n, extent, seed=0):
+    rng = np.random.default_rng(seed)
+    xy = rng.uniform(0, extent, (n, 2))
+    return np.hstack([xy, xy + rng.uniform(8, 40, (n, 2))]).astype(np.float32), rng.random(n).astype(np.float32)
+
+
+def test_torchvision_nms_on_many_spread_boxes_is_not_quadratic():
+    """Every pair was compared once (0.3 s for the tile merge of 20,000 boxes, 10 ms with the grid)."""
+    boxes, scores = _spread_boxes(20000, 2000)
+    windows = np.array([[x, y, x + 1000, y + 1000] for y in (0, 1000) for x in (0, 1000)])
+    counts = [5000] * 4
+    local = boxes.copy()
+    local[:, 2:] = np.minimum(local[:, 2:] - local[:, :2], 40)
+    local[:, :2] = local[:, :2] % 950 + 5
+    local[:, 2:] += local[:, :2]
+    _, seconds = _timed(
+        lambda: fpp.merge_tiles(local, scores, None, tile_counts=counts, tiles=windows, image_shape=(2000, 2000),
+                                semantics="ultralytics")
+    )
+    assert seconds < 0.1, f"{seconds:.3f} s"
+
+
+def test_rtmlib_nms_on_many_spread_boxes_is_not_quadratic():
+    from fastpipo import _core
+
+    boxes, scores = _spread_boxes(20000, 4000)
+    order = np.argsort(-scores, kind="stable").astype(np.int64)
+    kept, seconds = _timed(lambda: _core.rtmlib_nms_f32(boxes, order, 0.45))
+    assert len(kept) > 5000
+    assert seconds < 0.1, f"{seconds:.3f} s"
+
+
+def test_ensemble_boxes_nms_of_many_duplicates_builds_no_pair_list():
+    """Every overlapping pair was listed first: 32 million pairs for 8,000 copies of one box."""
+    n = 8000
+    boxes = np.tile(np.array([[0.1, 0.1, 0.4, 0.5]]), (n, 1))
+    fpp_eb.nms([boxes[:2]], [np.array([0.9, 0.8])], [np.zeros(2)])  # numba compiles its argsort on the first call
+    result, seconds = _timed(lambda: fpp_eb.nms([boxes], [np.linspace(0.9, 0.2, n)], [np.zeros(n)], iou_thr=0.5))
+    assert len(result[1]) == 1
+    assert seconds < 0.1, f"{seconds:.3f} s"
+
+
+def test_oks_nms_skips_poses_far_apart():
+    """Every pair once took `K` calls of `exp` (0.7 s for 2,000 poses)."""
+    rng = np.random.default_rng(0)
+    n = 2000
+    centers = rng.uniform(0, 8000, (n, 1, 2))
+    keypoints = (centers + rng.uniform(-40, 40, (n, 17, 2))).astype(np.float32)
+    areas = np.full(n, 6400.0, np.float32)
+    kept, seconds = _timed(lambda: fpp.oks_nms(keypoints, rng.random(n), areas=areas, threshold=0.9))
+    assert len(kept.keep) > 1900
+    assert seconds < 0.25, f"{seconds:.3f} s"
+
+
+def test_oriented_greedy_nmm_merges_groups_in_batches():
+    """Every merged group once ran about twenty small NumPy calls (0.2 s for 10,000 boxes)."""
+    rng = np.random.default_rng(0)
+    n = 15000
+    centers = np.repeat(rng.uniform(0, 12000, (n // 3, 1, 2)), 3, axis=0) + rng.uniform(-1, 1, (n, 1, 2))
+    a = np.repeat(rng.uniform(0, np.pi, n // 3), 3)
+    half = np.array([[-20.0, -8.0], [20.0, -8.0], [20.0, 8.0], [-20.0, 8.0]])
+    rot = np.stack([np.stack([np.cos(a), np.sin(a)], -1), np.stack([-np.sin(a), np.cos(a)], -1)], 1)
+    corners = (half @ rot + centers).astype(np.float32)
+    result, seconds = _timed(lambda: fpp.greedy_nmm(corners, rng.random(n).astype(np.float32), threshold=0.5))
+    assert result.groups.merged.sum() > 4000
+    assert seconds < 0.15, f"{seconds:.3f} s"

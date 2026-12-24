@@ -7,8 +7,9 @@ reference's float32 operation order (docs/semantics.md, "v0.13 decoding rules").
 from __future__ import annotations
 
 import dataclasses
-import warnings
 import logging
+import math
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
@@ -167,13 +168,9 @@ def _covariance(boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return a * cos2 + b * sin2, a * sin2 + b * cos2, (a - b) * cos * sin
 
 
-def _probiou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Probabilistic IoU of every pair of xywhr boxes, ``(N, M)`` float32, as ``batch_probiou`` computes it
-    (float32 operations in the reference's order; ``cos``, ``sin``, ``exp`` and ``log`` are NumPy's)."""
-    x1, y1 = a[:, 0:1], a[:, 1:2]
-    x2, y2 = b[:, 0][None], b[:, 1][None]
-    a1, b1, c1 = _covariance(a)
-    a2, b2, c2 = (v[:, 0][None] for v in _covariance(b))
+def _probiou_terms(x1, y1, cov1, x2, y2, cov2) -> np.ndarray:
+    """Probabilistic IoU of boxes given by center and covariance, element by element after broadcasting."""
+    (a1, b1, c1), (a2, b2, c2) = cov1, cov2
     sa, sb, sc = a1 + a2, b1 + b2, c1 + c2
     det = sa * sb - sc * sc
     denom = det + _EPS
@@ -187,6 +184,33 @@ def _probiou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.float32(1) - hd
 
 
+def _probiou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Probabilistic IoU of every pair of xywhr boxes, ``(N, M)`` float32, as ``batch_probiou`` computes it
+    (float32 operations in the reference's order; ``cos``, ``sin``, ``exp`` and ``log`` are NumPy's)."""
+    return _probiou_terms(
+        a[:, 0:1], a[:, 1:2], _covariance(a),
+        b[:, 0][None], b[:, 1][None], [v[:, 0][None] for v in _covariance(b)],
+    )
+
+
+def _probiou_reach(boxes: np.ndarray, threshold: float) -> tuple[np.ndarray, float] | None:
+    """``(size, reach)`` such that a pair with ``distance**2 > reach * (size_i + size_j)`` between its centers has a
+    probiou below ``threshold``, or None when the threshold gives no useful bound.
+
+    probiou is ``1 - sqrt(1 - exp(-bd))`` with ``bd >= distance**2 / (4 * L)``, where ``L``, the largest eigenvalue of the
+    summed covariances, is at most ``(w1**2 + h1**2 + w2**2 + h2**2) / 12``. The 5% margin covers the float32 rounding of
+    boxes with ordinary sides; for the others (under a pixel, over 10,000, or more than 20 times longer than wide) the
+    formula cancels too many digits, and their infinite size makes them near everything.
+    """
+    if not 0.01 <= threshold <= 0.95:
+        return None
+    bd = -math.log(1.0 - (1.0 - threshold) ** 2) * 1.05 + 1e-3
+    sides = np.abs(boxes[:, 2:4].astype(np.float64))
+    short, long = sides.min(1), sides.max(1)
+    ordinary = (short >= 1.0) & (long <= 1e4) & (long <= 20.0 * short)
+    return np.where(ordinary, short * short + long * long, np.inf), bd / 3.0
+
+
 def _fast_nms(
     boxes: np.ndarray, scores: np.ndarray, threshold: float, limit: int | None = None, block: int = 128
 ) -> np.ndarray:
@@ -195,20 +219,37 @@ def _fast_nms(
 
     A box is dropped by any earlier box, suppressed or not, so a box's fate depends only on the boxes before it.
     Columns are processed in blocks against all earlier rows, and the scan stops once `limit` survivors are known
-    (the first `limit` survivors are what a ``max_det`` cut keeps). Memory is ``N * block`` floats.
+    (the first `limit` survivors are what a ``max_det`` cut keeps). Pairs too far apart to reach the threshold are not
+    computed. Memory is ``N * block`` floats.
     """
     n = boxes.shape[0]
     order = np.argsort(-scores, kind="stable")
     sorted_boxes = np.ascontiguousarray(boxes[order])
     thr = np.float32(threshold)
+    bound = _probiou_reach(sorted_boxes, float(threshold))
+    if bound is not None:
+        size, reach = bound
+        x, y = sorted_boxes[:, 0], sorted_boxes[:, 1]
+        x64, y64 = x.astype(np.float64), y.astype(np.float64)
+        cov = [v[:, 0] for v in _covariance(sorted_boxes)]
     survivors: list[np.ndarray] = []
     found = 0
     for start in range(0, n, block):
         stop = min(start + block, n)
-        # element [i, j] is probiou(box i, box j) for i < stop, as batch_probiou(boxes, boxes)[i, j]
-        ious = _probiou(sorted_boxes[:stop], sorted_boxes[start:stop])
-        earlier = np.arange(stop)[:, None] < np.arange(start, stop)[None, :]
-        alive = ~((ious > thr) & earlier).any(0)
+        near = None
+        if bound is not None:
+            near = _core.near_pairs(x64, y64, size, start, stop, reach, stop * (stop - start) // 4)
+        if near is not None:
+            i, j = near
+            ious = _probiou_terms(x[i], y[i], [v[i] for v in cov], x[j], y[j], [v[j] for v in cov])
+            alive = np.ones(stop - start, np.bool_)
+            alive[j[ious > thr] - start] = False
+        else:
+            bound = None  # most boxes are near each other: compute every pair from here on
+            # element [i, j] is probiou(box i, box j) for i < stop, as batch_probiou(boxes, boxes)[i, j]
+            ious = _probiou(sorted_boxes[:stop], sorted_boxes[start:stop])
+            earlier = np.arange(stop)[:, None] < np.arange(start, stop)[None, :]
+            alive = ~((ious > thr) & earlier).any(0)
         survivors.append(order[start:stop][alive])
         found += int(alive.sum())
         if limit is not None and found >= limit:
@@ -248,8 +289,8 @@ def decode_yolo(
     class_agnostic``, ``nc -> num_classes``. Not reproduced: ``max_time_img`` (a machine-dependent time limit).
 
     ``rotated=True`` decodes YOLO-OBB ``(B, 4 + nc + 1, A)`` (last channel the angle); ``boxes`` are then ``(K, 5)``
-    xywhr and channels between the classes and the angle, if any, come back in ``extra``. The rotated NMS compares every
-    candidate with every higher-scored one (probiou), so its worst case grows with the square of the number of
+    xywhr and channels between the classes and the angle, if any, come back in ``extra``. The rotated NMS compares a
+    candidate with the higher-scored ones near it (probiou), so its worst case grows with the square of the number of
     candidates (one dense cluster where few boxes survive: 0.15 s for 3,000 candidates, 1.1 s for 8,000, 17 s for the
     default ``max_nms=30000``). The scan stops at the first ``max_det`` survivors, which is milliseconds when the
     boxes are spread out; a lower ``max_nms`` bounds the worst case. ``meta=`` (``ImageMeta`` for one image, ``BatchMeta`` for a batch) maps boxes to the original image with

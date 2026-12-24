@@ -74,6 +74,62 @@ double oks_scratch(const T* g, const T* x, double area_g, double area_x, const O
     return static_cast<double>(static_cast<float>(mean));
 }
 
+// Skips pairs of poses whose OKS cannot be above the threshold. Every counted term is
+// exp(-sq / var / denom / 2) with sq at least the squared gap between the bounding boxes of the two
+// poses, so the mean is at most exp(-gap^2 / max(var) / denom / 2). The margins below are far
+// larger than the rounding of the similarity (float32 squares and area sums included).
+class DistantPoses {
+public:
+    template <typename T>
+    DistantPoses(const T* kpts, const double* areas, std::size_t n, float thr, const OksParams& p)
+        : areas_(areas) {
+        if (!(thr > 0.0f && thr <= 1.0f)) return;
+        double widest = 0.0;
+        for (std::size_t j = 0; j < p.k; ++j) {
+            if (!(p.vars[j] >= 0.0 && p.vars[j] < kLargest)) return;
+            widest = std::max(widest, p.vars[j]);
+        }
+        scale_ = 2.0 * widest * 1.001 * (1e-3 - std::log(static_cast<double>(thr)));
+        box_.resize(4 * n);
+        for (std::size_t i = 0; i < n; ++i) {
+            double* b = &box_[4 * i];
+            bool plain = areas[i] >= 0.0 && areas[i] < kLargest;
+            for (std::size_t j = 0; j < p.k && plain; ++j) {
+                const T* q = kpts + (i * p.k + j) * p.d;
+                const double x = static_cast<double>(q[0]), y = static_cast<double>(q[1]);
+                plain = std::abs(x) < kFarthest && std::abs(y) < kFarthest;
+                b[0] = j == 0 ? x : std::min(b[0], x);
+                b[1] = j == 0 ? y : std::min(b[1], y);
+                b[2] = j == 0 ? x : std::max(b[2], x);
+                b[3] = j == 0 ? y : std::max(b[3], y);
+            }
+            // A pose with NaN, infinite, negative or huge values is near everything.
+            if (!plain || p.k == 0) {
+                b[0] = b[1] = -std::numeric_limits<double>::infinity();
+                b[2] = b[3] = std::numeric_limits<double>::infinity();
+            }
+        }
+    }
+
+    bool operator()(std::size_t i, std::size_t j) const {
+        if (box_.empty()) return false;
+        const double* a = &box_[4 * i];
+        const double* b = &box_[4 * j];
+        const double gx = std::max(0.0, std::max(a[0] - b[2], b[0] - a[2]));
+        const double gy = std::max(0.0, std::max(a[1] - b[3], b[1] - a[3]));
+        const double gap = gx * gx + gy * gy;
+        // Below 1e-20 a float32 square may round to 0.
+        return gap > 1e-20 && gap > scale_ * ((areas_[i] + areas_[j]) / 2 * 1.001 + 1e-9);
+    }
+
+private:
+    static constexpr double kLargest = 1e30;   // the float32 sum of two areas stays finite
+    static constexpr double kFarthest = 1e15;  // and so do float32 squares
+    const double* areas_;
+    double scale_ = 0.0;
+    std::vector<double> box_;  // (x1, y1, x2, y2) per pose; empty: nothing is skipped
+};
+
 }  // namespace
 
 template <typename T>
@@ -85,7 +141,7 @@ double oks(const T* g, const T* x, double area_g, double area_x, const OksParams
 template <typename T>
 std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, const double* areas,
                                   std::size_t n, double threshold, const OksParams& p,
-                                  std::vector<std::int64_t>* suppressed_by) {
+                                  std::vector<std::int64_t>* suppressed_by, PairSearch search) {
     detail::require_permutation(order, n, "order");
     if (suppressed_by) suppressed_by->assign(n, -1);
     std::vector<std::int64_t> keep;
@@ -93,6 +149,8 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
     const float thr = static_cast<float>(threshold);
     const std::size_t stride = p.k * p.d;
     std::vector<float> value(n);
+    const DistantPoses distant(kpts, areas, search == PairSearch::BruteForce ? 0 : n,
+                               search == PairSearch::BruteForce ? 0.0f : thr, p);
     while (!queue.empty()) {
         const std::size_t i = static_cast<std::size_t>(queue[0]);
         keep.push_back(queue[0]);
@@ -101,6 +159,10 @@ std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, cons
             std::vector<double> terms(p.k);
             for (std::size_t q = lo + 1; q < hi + 1; ++q) {
                 const std::size_t j = static_cast<std::size_t>(queue[q]);
+                if (distant(i, j)) {
+                    value[q] = 0.0f;  // not above the threshold, like the exact value
+                    continue;
+                }
                 value[q] = static_cast<float>(oks_scratch<T>(kpts + i * stride, kpts + j * stride,
                                                              areas[i], areas[j], p, terms.data()));
             }
@@ -180,10 +242,11 @@ template double oks<float>(const float*, const float*, double, double, const Oks
 template double oks<double>(const double*, const double*, double, double, const OksParams&);
 template std::vector<std::int64_t> oks_nms<float>(const float*, const std::int64_t*, const double*,
                                                   std::size_t, double, const OksParams&,
-                                                  std::vector<std::int64_t>*);
+                                                  std::vector<std::int64_t>*, PairSearch);
 template std::vector<std::int64_t> oks_nms<double>(const double*, const std::int64_t*,
                                                    const double*, std::size_t, double,
-                                                   const OksParams&, std::vector<std::int64_t>*);
+                                                   const OksParams&, std::vector<std::int64_t>*,
+                                                   PairSearch);
 
 template std::vector<std::int64_t> soft_oks_nms<float>(const float*, const std::int64_t*,
                                                        const double*, bool, const double*,

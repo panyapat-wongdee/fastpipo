@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "fastpipo/types.hpp"
+
 namespace fastpipo {
 
 // Object keypoint similarity NMS and soft NMS with the rules of mmpose 1.3.2
@@ -31,11 +33,13 @@ double oks(const T* g, const T* x, double area_g, double area_x, const OksParams
 // caller); each instance not yet suppressed is kept and suppresses every later instance whose OKS,
 // as a float32, is above float32(threshold) (rows with OKS <= threshold stay in the queue). Returns
 // the kept indices; `suppressed_by` (optional, n entries) holds the keeper that suppressed each
-// instance, -1 for kept ones.
+// instance, -1 for kept ones. A pair of poses too far apart to reach the threshold is not computed;
+// `search` BruteForce computes every pair, with the same result.
 template <typename T>
 std::vector<std::int64_t> oks_nms(const T* kpts, const std::int64_t* order, const double* areas,
                                   std::size_t n, double threshold, const OksParams& p,
-                                  std::vector<std::int64_t>* suppressed_by);
+                                  std::vector<std::int64_t>* suppressed_by,
+                                  PairSearch search = PairSearch::Auto);
 
 // Soft OKS NMS (Gaussian). `order` is the initial processing order (the caller sorts by score);
 // `scores[i]` are the input scores (exact widenings when `score_f32`). Each step keeps the head of

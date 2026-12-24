@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <random>
 #include <vector>
 
@@ -280,4 +282,96 @@ TEST_CASE("sv_reselect rounds the product to the score type and handles small in
     CHECK_THROWS_AS(
         sv_reselect<float>(scores.data(), bad_rank.data(), 2, i.data(), j.data(), factor.data(), 1),
         std::invalid_argument);
+}
+
+namespace {
+
+// supervision's loop as it is written: argmax over the rows in rank order, then decay.
+template <typename S>
+std::vector<S> plain_reselect(std::vector<S> score, const std::vector<std::int64_t>& rank,
+                              const std::vector<std::int64_t>& i,
+                              const std::vector<std::int64_t>& j,
+                              const std::vector<double>& factor) {
+    const std::size_t n = score.size();
+    std::vector<std::size_t> at(n);
+    for (std::size_t x = 0; x < n; ++x) at[static_cast<std::size_t>(rank[x])] = x;
+    std::vector<char> done(n, 0);
+    for (std::size_t round = 0; round < n; ++round) {
+        std::size_t best = n;
+        for (std::size_t x : at)
+            if (!done[x] && (best == n || score[x] > score[best])) best = x;
+        done[best] = 1;
+        for (std::size_t k = 0; k < i.size(); ++k) {
+            const auto a = static_cast<std::size_t>(i[k]), b = static_cast<std::size_t>(j[k]);
+            if (a != best && b != best) continue;
+            const std::size_t y = a == best ? b : a;
+            if (!done[y]) score[y] = static_cast<S>(static_cast<double>(score[y]) * factor[k]);
+        }
+    }
+    return score;
+}
+
+template <typename S>
+void compare_reselect(double lowest_score, double largest_factor) {
+    std::mt19937_64 rng(21);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    for (int trial = 0; trial < 60; ++trial) {
+        const std::size_t n = 2 + static_cast<std::size_t>(trial) * 3;
+        std::vector<S> score(n);
+        for (auto& s : score) {
+            s = static_cast<S>(lowest_score + (1.0 - lowest_score) * u(rng));
+            if (trial % 2) s = static_cast<S>(std::round(static_cast<double>(s) * 4.0) / 4.0);
+        }
+        std::vector<std::int64_t> rank(n), i, j;
+        std::iota(rank.begin(), rank.end(), std::int64_t{0});
+        std::shuffle(rank.begin(), rank.end(), rng);
+        std::vector<double> factor;
+        for (std::size_t a = 0; a < n; ++a)
+            for (std::size_t b = a + 1; b < n; ++b)
+                if (u(rng) < 4.0 / static_cast<double>(n)) {
+                    i.push_back(static_cast<std::int64_t>(a));
+                    j.push_back(static_cast<std::int64_t>(b));
+                    const double f = largest_factor * u(rng);
+                    factor.push_back(trial % 3 == 0 ? std::round(f * 2.0) / 2.0 : f);
+                }
+        REQUIRE(sv_reselect<S>(score.data(), rank.data(), n, i.data(), j.data(), factor.data(),
+                               i.size()) == plain_reselect<S>(score, rank, i, j, factor));
+    }
+}
+
+}  // namespace
+
+TEST_CASE("sv_reselect equals the plain selection loop, with ties and factors of 0 and 1",
+          "[soft_nms]") {
+    compare_reselect<float>(0.0, 1.0);
+    compare_reselect<double>(0.0, 1.0);
+}
+
+TEST_CASE("sv_reselect equals the plain loop when a decay can raise a score", "[soft_nms]") {
+    compare_reselect<float>(-1.0, 1.0);   // a negative score rises towards 0
+    compare_reselect<double>(0.0, 1.75);  // a factor above 1
+}
+
+TEST_CASE("the pair searches list the same pairs with and without the grid", "[soft_nms]") {
+    std::mt19937_64 rng(4);
+    std::uniform_int_distribution<int> at(0, 40), side(0, 9);
+    const std::size_t n = 400;
+    std::vector<float> boxes(4 * n);
+    for (std::size_t k = 0; k < n; ++k) {  // an integer grid: many boxes only touch
+        boxes[4 * k] = static_cast<float>(at(rng));
+        boxes[4 * k + 1] = static_cast<float>(at(rng));
+        boxes[4 * k + 2] = boxes[4 * k] + static_cast<float>(side(rng));
+        boxes[4 * k + 3] = boxes[4 * k + 1] + static_cast<float>(side(rng));
+    }
+    const auto sv = sv_overlap_pairs<float>(boxes.data(), nullptr, n, Metric::IoS);
+    const auto sv_all =
+        sv_overlap_pairs<float>(boxes.data(), nullptr, n, Metric::IoS, PairSearch::BruteForce);
+    CHECK(sv.i == sv_all.i);
+    CHECK(sv.j == sv_all.j);
+    CHECK(sv.value == sv_all.value);
+    const auto eb = eb_overlap_pairs<float>(boxes.data(), nullptr, n);
+    const auto eb_all = eb_overlap_pairs<float>(boxes.data(), nullptr, n, PairSearch::BruteForce);
+    CHECK(eb.i == eb_all.i);
+    CHECK(eb.j == eb_all.j);
+    CHECK(eb.value == eb_all.value);
 }

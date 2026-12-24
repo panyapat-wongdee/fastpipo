@@ -119,16 +119,17 @@ detail of each version. Principle: correctness before speed.
   CI, actions pinned by SHA, the `upstream` job green. No change to any result.
 - v0.23 (spec `specs/v0.23-maintenance/`, released as 0.23.0): SAHI 0.15.0 and supervision 0.34.1 as the main
   reference pins, the version-string test, mypy against the built stub. No change to any native result.
-- v0.24 (spec `specs/v0.24-platforms/`): Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested weekly in `upstream`,
-  scikit-build-core 1.2.1 and cibuildwheel 4.4.0; SAHI 0.16.0's merge rule as the default (`semantics=` names the older
-  two; `recheck_match` is gone) and the newest reference pins; fixes from the pre-release audits (native oriented boxes in
-  `with_nmm`, the category of merged SAHI rows, NMW on boxes without area, big-endian input); faster NMS, mask, heatmap,
-  tile-map, pairwise IoU, decoder and oriented-merge kernels with the same bits.
+- v0.24 (spec `specs/v0.24-platforms/`, released as 0.24.0): Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested
+  weekly in `upstream`, scikit-build-core 1.2.1 and cibuildwheel 4.4.0; SAHI 0.16.0's merge rule as the default
+  (`semantics=` names the older two; `recheck_match` is gone) and the newest reference pins; fixes from the
+  pre-release audits (native oriented boxes in `with_nmm`, the category of merged SAHI rows, NMW on boxes without
+  area, big-endian input); faster NMS, mask, heatmap, tile-map, pairwise IoU, decoder and oriented-merge kernels with
+  the same bits.
 - v0.25 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
-  version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026. 1.0 when
-  the developer decides. No release until the developer says so.
+  version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026, 0.24.0 on
+  24 Dec 2026. 1.0 when the developer decides. No release until the developer says so.
 
 ## Tech stack and conventions
 

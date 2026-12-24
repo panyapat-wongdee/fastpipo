@@ -230,7 +230,7 @@ Each kernel has a test that compares it with its plain version, ties, signed zer
 
 ## Release (developer)
 
-- [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.
-- [ ] Developer, when releasing: repeat the TestPyPI rehearsal on the new commit; the one in Task 5 built `46442f8`.
-      TestPyPI already has the 0.24.0 files and the workflow skips existing files, so the rerun checks the builds and
-      the tests, but TestPyPI keeps serving the files of `46442f8`.
+- [x] After the push: every required check passed on `cdd268b` (CI run 51585668432; the sanitizers ran on `241c4b3`, which
+      has the same C++ code).
+- [x] Release workflow without publishing on `cdd268b` (run 51602758824): every wheel built and tested, goldens on the
+      Linux x86-64, Windows and macOS wheels. TestPyPI keeps the 0.24.0 files of `46442f8`.

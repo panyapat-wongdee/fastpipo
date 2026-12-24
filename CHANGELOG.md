@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.24.0 - unreleased
+## 0.24.0 - 2026-12-24
 
 Python and NumPy versions, the merge rule of SAHI 0.16.0 and several fixes (spec `specs/v0.24-platforms/`). The default
 result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `semantics="sahi_0_15"` keeps the result of

@@ -177,7 +177,7 @@ classes call SAHI's own `merge_object_prediction_pair` for the groups FastPiPo f
 
 | Piece | Where |
 | --- | --- |
-| torchvision's NMS kernel (stable score order, unclamped areas, `double(IoU) > threshold`), keeper of every suppressed row; v0.24: a kept box is compared only with the boxes of a grid that can touch it (512 rows and more) or with the rows not yet suppressed, 64 rows at a time; instantiated for float and double in a core `.cpp` because nanobind builds the module at `-Os`, which keeps the vectorizable loop scalar (2.5x slower) | `include/fastpipo/algorithms/tv_nms.hpp`, `src/core/tv_nms.cpp` |
+| torchvision's NMS kernel (stable score order, unclamped areas, `double(IoU) > threshold`), keeper of every suppressed row; v0.24: a kept box is compared only with the boxes of a grid that can touch it (512 rows and more) or with every later row of its strip, in a vectorized loop, and `tv_nms_by_class` runs every class in one call; instantiated for float and double in a core `.cpp` because nanobind builds the module at `-Os`, which keeps the vectorizable loop scalar (2.5x slower) | `include/fastpipo/algorithms/tv_nms.hpp`, `src/core/tv_nms.cpp` |
 | `batched_nms` (coordinate trick up to 1,000 boxes, per-class loop above), groups of a torchvision NMS, `max_det` cut | `python/fastpipo/_api.py` (`_tv_batched`, `_tv_groups`, `nms`) |
 | Score scans in the raw layout: best class or every class above the threshold of a channel-major `(C, A)` block (running maximum over class rows in cache-sized chunks, then a look at the few candidates), and activation + threshold + top-k of a `(rows, classes)` matrix (sigmoid with a logit prefilter, `sqrt(sigmoid * sigmoid)` for FCOS), and the chunked exponent-bit check for NaN and inf that every raw input goes through (`all_finite`) | `include/fastpipo/decode/scores.hpp`, `src/core/scores.cpp` |
 | Pairs of points closer than the sum of their reaches (`near_pairs`): the rotated NMS computes probiou in NumPy for these pairs only (v0.24) | `include/fastpipo/algorithms/near_pairs.hpp`, `src/core/near_pairs.cpp`, `python/fastpipo/_decode_detect.py` (`_probiou_reach`, `_fast_nms`) |
@@ -387,7 +387,7 @@ fastpipo/
 │   ├── core/tile_fragments.cpp # v0.16: tile_fragments, lone_fragments (float32, exact)
 │   ├── core/rtmlib_nms.cpp     # v0.15: rtmlib_nms<float|double> (own file: the module's -Os copy would be slow)
 │   ├── core/heatmaps.cpp       # v0.14: heatmap_argmax
-│   ├── core/tv_nms.cpp         # v0.13: tv_nms<float> and tv_nms<double> (compiled with -O3: the module's -Os copy is scalar)
+│   ├── core/tv_nms.cpp         # v0.13: tv_nms and tv_nms_by_class (v0.24), float and double (compiled with -O3: the module's -Os copy is scalar)
 │   ├── core/parallel.cpp       # v0.21: the pool (workers, busy lock, nesting flag, fork check), physical-core detection (affinity, cgroup quota, macOS, Windows)
 │   ├── core/parallel_buckets.hpp # v0.21 internal: for_each_bucket (independent buckets on the pool, the largest alone)
 │   ├── core/parallel_sort.hpp  # v0.21 internal: parallel_sort_total (chunk sort + merge-path merges, equal to std::sort for a total order)

@@ -205,6 +205,17 @@ Each kernel has a test that compares it with its plain version, ties, signed zer
       files), mypy, `gen_api --check` and `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI
       only.
 
+## Task 13: class-wise NMS of the decoders in one call — done locally 24 Dec 2026
+
+- [x] `tv_nms_by_class` replaces the Python loop over the classes above 1,000 boxes (`test_tv_nms.cpp` against one NMS per
+      class, `test_batched_paths.py` against the loop it replaced, a guard that failed before).
+- [x] No size from 5 boxes in one class to 30,000 in 80 classes became slower by more than the noise.
+- [x] Checks. Python 3.12, NumPy 2.5.5: 7,848 passed, 15 skipped; wallclock 18 passed. SAHI goldens on 0.15.0: 2,990
+      passed, 8 skipped. SAHI 0.14.1 and supervision 0.32.3: 4,842 passed, 173 skipped (no torch). Python 3.11, NumPy
+      1.26.4: 7,161 passed, 176 skipped. C++: 286 test cases, also with ASan and UBSan. The 10,020 random results of
+      Task 12 have identical bits. clang-format, clang-tidy (changed files), mypy, `gen_api --check` and
+      `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI only.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

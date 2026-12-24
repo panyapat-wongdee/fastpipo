@@ -72,8 +72,10 @@ result of `greedy_nmm`, `nmm` and `merge_tiles` changes where SAHI's did; `seman
     noise.
   - `soft_nms(semantics="supervision")` 1.4× to 2.1× from 2,000 boxes. The ensemble-boxes rule did not change.
   - `nms`, `greedy_nmm` and `nmm`, also behind `fastpipo.supervision`, 1.1× to 1.2× at 1,000 boxes and 1.2× to 1.5× from
-    5,000. The NMS step of the decoders another 1.1× to 1.4× on one class and 1.2× on 30,000 candidates in 80 classes;
-    3,000 candidates in 80 classes did not change. `weighted_boxes_fusion(semantics="supervision")` 1.2× from 5,000 boxes.
+    5,000. `weighted_boxes_fusion(semantics="supervision")` 1.2× from 5,000 boxes.
+  - The NMS of `decode_ssd`, `decode_faster_rcnn`, `decode_retinanet` and `decode_fcos` runs in one call for all classes:
+    above 1,000 candidates in 80 classes another 12× to 21× (1.6 ms to 0.13 ms for 3,000) and 3× for 30,000; on one class
+    1.1× to 1.7×. `nms(semantics="torchvision")` 3× on 3,000 boxes in 80 classes.
   - Masks at 1,920 x 1,080: `nms` on dense masks 3.5× to 8×; the dense output of `resize_masks` and
     `masks_from_prototypes` another 5× to 16× for small objects and 2× to 5× for medium ones; crops of medium and large
     objects another 1.7× to 2.2×, crops of very small ones about 10% slower. `paste_masks` did not change.

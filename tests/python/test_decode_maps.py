@@ -129,10 +129,7 @@ def test_resize_masks_dense_and_crop_agree():
     assert len(zc) == 0 and zc.image_shape == (480, 640)
 
 
-def test_resize_masks_crop_chunks(monkeypatch):
-    import fastpipo._decode as d
-
-    monkeypatch.setattr(d, "_CHUNK_PIXELS", 480 * 640 * 2)
+def test_resize_masks_crops_restore_the_dense_masks():
     x = np.random.default_rng(6).normal(size=(5, 16, 16)).astype(np.float32)
     got = fpp.resize_masks(x, meta(), threshold=0.0, output="crop")
     assert np.array_equal(got.to_dense(), fpp.resize_masks(x, meta(), threshold=0.0))

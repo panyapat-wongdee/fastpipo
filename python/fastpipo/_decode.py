@@ -19,8 +19,6 @@ from ._meta import BatchMeta, ImageMeta
 _log = logging.getLogger("fastpipo")
 _CHAINS = ("two_step", "direct")
 _MODES = {"bilinear": 0, "nearest": 1, "nearest_cv2": 2}
-# Instances per call when a crop output is built, to bound the dense working set.
-_CHUNK_PIXELS = 1 << 26
 
 
 def _finite(threshold) -> float:
@@ -259,22 +257,6 @@ def resize_masks(masks: npt.ArrayLike, meta: ImageMeta | BatchMeta, *, threshold
     return CropMasks(data.view(np.bool_), indptr, offsets, shapes, (out_h, out_w))
 
 
-def _concat_crops(parts: list[CropMasks], image_shape: tuple[int, int]) -> CropMasks:
-    if len(parts) == 1:
-        return parts[0]
-    data = np.concatenate([p.data for p in parts])
-    lens = np.concatenate([np.diff(p.indptr) for p in parts])
-    indptr = np.zeros(lens.shape[0] + 1, np.int64)
-    np.cumsum(lens, out=indptr[1:])
-    return CropMasks(
-        data,
-        indptr,
-        np.concatenate([p.offsets for p in parts]),
-        np.concatenate([p.shapes for p in parts]),
-        image_shape,
-    )
-
-
 def _proto_plan(meta: ImageMeta, mh: int, mw: int) -> tuple[int, int, int]:
     """`(s, f, g)`: prototype stride, upsample factor and the stride that remains after it (`s // f`)."""
     oh, ow = (int(v) for v in meta.output_shape)
@@ -355,14 +337,8 @@ def masks_from_prototypes(protos: npt.ArrayLike, coefficients: npt.ArrayLike, bo
     fill_px = bool(fill)
     if output == "dense":
         return _core.decode_threshold(logits, *geo, 0.0, 0, n, bounds, 0, *place, fill_px).view(np.bool_)
-    step = max(1, _CHUNK_PIXELS // (H * W))
-    parts = [
-        CropMasks.from_dense(
-            _core.decode_threshold(logits, *geo, 0.0, i0, min(n, i0 + step), bounds, 0, *place, fill_px).view(np.bool_)
-        )
-        for i0 in range(0, n, step)
-    ]
-    return _concat_crops(parts, (H, W))
+    data, indptr, offsets, shapes = _core.decode_threshold_crops(logits, *geo, 0.0, 0, *place, fill_px, bounds)
+    return CropMasks(data.view(np.bool_), indptr, offsets, shapes, (H, W))
 
 
 def _image_shape(image_shape) -> tuple[int, int]:
@@ -438,9 +414,5 @@ def paste_masks(masks: npt.ArrayLike, boxes: npt.ArrayLike, image_shape: Sequenc
     padded[:, 1:-1, 1:-1] = mk
     if output == "dense":
         return _core.paste_threshold(padded, ib, H, W, thr, 0, n).view(np.bool_)
-    step = max(1, _CHUNK_PIXELS // (H * W))
-    parts = [
-        CropMasks.from_dense(_core.paste_threshold(padded, ib, H, W, thr, i0, min(n, i0 + step)).view(np.bool_))
-        for i0 in range(0, n, step)
-    ]
-    return _concat_crops(parts, (H, W))
+    data, indptr, offsets, shapes = _core.paste_threshold_crops(padded, ib, H, W, thr)
+    return CropMasks(data.view(np.bool_), indptr, offsets, shapes, (H, W))

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstdint>
@@ -290,34 +291,243 @@ TEST_CASE("mask_nms_select suppresses with a strict threshold and only along kep
 }
 
 #ifdef FASTPIPO_X86_DISPATCH
-TEST_CASE("the intrinsic bilinear row kernel gives the baseline bits") {
+TEST_CASE("the intrinsic row kernels of the resize give the scalar bits") {
     using namespace fastpipo::detail;
     if (!(cpu_features().avx2 && cpu_features().fma)) SKIP("no AVX2 and FMA on this CPU");
     std::mt19937 rng(7);
-    std::uniform_real_distribution<float> val(-3.0f, 3.0f);
+    std::uniform_real_distribution<float> val(-3.0f, 3.0f), unit(0.0f, 1.0f);
+    const auto same = [](const std::vector<float>& a, const std::vector<float>& b) {
+        return std::memcmp(a.data(), b.data(), a.size() * sizeof(float)) == 0;
+    };
     for (const std::int32_t in : {1, 7, 33}) {
-        for (std::int32_t width = 1; width <= 40; ++width) {
+        for (std::int32_t width = 1; width <= 75; ++width) {
             const Axis x = bilinear_axis(in, width);
-            std::vector<float> p0(in), p1(in);
-            for (auto& v : p0) v = val(rng);
-            for (auto& v : p1) v = val(rng);
-            const float h1 = std::uniform_real_distribution<float>(0.0f, 1.0f)(rng), h0 = 1.0f - h1;
+            std::vector<float> p(in);
+            for (auto& v : p) v = val(rng);
             for (std::int32_t c0 = 0; c0 < 10 && c0 < width; ++c0) {
-                std::vector<float> want(width - c0), got(width - c0);
-                for (std::int32_t c = c0; c < width; ++c) {
-                    const float top = std::fma(x.l0[c], p0[x.i0[c]], x.l1[c] * p0[x.i1[c]]);
-                    const float bot = std::fma(x.l0[c], p1[x.i0[c]], x.l1[c] * p1[x.i1[c]]);
-                    want[c - c0] = std::fma(h0, top, h1 * bot);
-                }
-                fastpipo::masks::bilinear_row_avx2_intrin(p0.data(), p1.data(), h0, h1, x, c0,
-                                                          width, got.data());
+                const std::int32_t n = width - c0;
                 INFO("in " << in << " width " << width << " c0 " << c0);
-                REQUIRE(std::memcmp(want.data(), got.data(), want.size() * sizeof(float)) == 0);
+                std::vector<float> want(n), got(n);
+                for (std::int32_t c = c0; c < width; ++c)
+                    want[c - c0] = std::fma(x.l0[c], p[x.i0[c]], x.l1[c] * p[x.i1[c]]);
+                row_across_avx2(p.data(), x, c0, width, got.data());
+                REQUIRE(same(want, got));
+
+                std::vector<float> top(n), bot(n);
+                for (auto& v : top) v = std::round(val(rng) * 4) / 4;  // ties with `best` below
+                for (auto& v : bot) v = std::round(val(rng) * 4) / 4;
+                const float h1 = width % 3 == 0 ? 0.0f : unit(rng), h0 = 1.0f - h1;
+                for (std::int32_t k = 0; k < n; ++k) want[k] = std::fma(h0, top[k], h1 * bot[k]);
+                row_down_avx2(top.data(), bot.data(), h0, h1, n, got.data());
+                REQUIRE(same(want, got));
+
+                const float thr = want[n / 2];  // one value is equal to the threshold
+                std::vector<std::uint8_t> bits(n + 1, 7), bits_want(n + 1, 7);
+                for (std::int32_t k = 0; k < n; ++k) bits_want[k] = want[k] > thr;
+                row_above_avx2(top.data(), bot.data(), h0, h1, n, thr, bits.data());
+                REQUIRE(bits == bits_want);  // and nothing is written past the end
+
+                std::vector<float> best(n), best_want;
+                std::vector<std::int32_t> lab(n, 2), lab_want(n, 2);
+                for (std::int32_t k = 0; k < n; ++k) best[k] = k % 2 ? want[k] : val(rng);
+                best_want = best;
+                for (std::int32_t k = 0; k < n; ++k)
+                    if (want[k] > best_want[k]) {
+                        best_want[k] = want[k];
+                        lab_want[k] = 5;
+                    }
+                row_argmax_avx2(top.data(), bot.data(), h0, h1, n, best.data(), lab.data(), 5);
+                REQUIRE(same(best, best_want));
+                REQUIRE(lab == lab_want);
             }
         }
     }
 }
 #endif
+
+namespace {
+
+// The decoders written the plain way: resize whole maps with `bilinear`, then compare. `value`
+// holds the (n, out_h, out_w) resized maps.
+std::vector<float> plain_values(const std::vector<float>& maps, std::int32_t n,
+                                const DecodeGeometry& g) {
+    std::vector<float> mid(static_cast<std::size_t>(g.mid_h) * g.mid_w);
+    std::vector<float> value(static_cast<std::size_t>(n) * g.out_h * g.out_w);
+    const Axis my = resize_axis(g.map_h, g.mid_h, g.mode),
+               mx = resize_axis(g.map_w, g.mid_w, g.mode);
+    const Axis y = resize_axis(g.win_h, g.out_h, g.mode), x = resize_axis(g.win_w, g.out_w, g.mode);
+    const auto sample = [](const float* p, std::int32_t stride, const Axis& ay, const Axis& ax,
+                           std::int32_t r, std::int32_t c) {
+        const float* p0 = p + static_cast<std::ptrdiff_t>(ay.i0[r]) * stride;
+        const float* p1 = p + static_cast<std::ptrdiff_t>(ay.i1[r]) * stride;
+        const float top = std::fma(ax.l0[c], p0[ax.i0[c]], ax.l1[c] * p0[ax.i1[c]]);
+        const float bot = std::fma(ax.l0[c], p1[ax.i0[c]], ax.l1[c] * p1[ax.i1[c]]);
+        return std::fma(ay.l0[r], top, ay.l1[r] * bot);
+    };
+    for (std::int32_t i = 0; i < n; ++i) {
+        const float* map = maps.data() + static_cast<std::size_t>(i) * g.map_h * g.map_w;
+        const float* src = map;
+        std::int32_t stride = g.map_w;
+        if (g.mid_h != g.map_h || g.mid_w != g.map_w) {
+            for (std::int32_t r = 0; r < g.mid_h; ++r)
+                for (std::int32_t c = 0; c < g.mid_w; ++c)
+                    mid[static_cast<std::size_t>(r) * g.mid_w + c] =
+                        sample(map, g.map_w, my, mx, r, c);
+            src = mid.data();
+            stride = g.mid_w;
+        }
+        src += static_cast<std::ptrdiff_t>(g.top) * stride + g.left;
+        for (std::int32_t r = 0; r < g.out_h; ++r)
+            for (std::int32_t c = 0; c < g.out_w; ++c)
+                value[(static_cast<std::size_t>(i) * g.out_h + r) * g.out_w + c] =
+                    sample(src, stride, y, x, r, c);
+    }
+    return value;
+}
+
+bool same_crops(const OwnedCrops& a, const OwnedCrops& b) {
+    return a.data == b.data && a.indptr == b.indptr && a.offsets == b.offsets &&
+           a.shapes == b.shapes;
+}
+
+}  // namespace
+
+TEST_CASE("the decoders equal a plain resize followed by the comparison") {
+    std::mt19937 rng(11);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    std::normal_distribution<float> val(0.0f, 1.0f);
+    for (int trial = 0; trial < 400; ++trial) {
+        DecodeGeometry g{};
+        g.map_h = pick(1, 12);
+        g.map_w = pick(1, 12);
+        const bool two = trial % 2 == 0;
+        g.mid_h = two ? pick(1, 40) : g.map_h;
+        g.mid_w = two ? pick(1, 40) : g.map_w;
+        g.top = pick(0, g.mid_h - 1);
+        g.left = pick(0, g.mid_w - 1);
+        g.win_h = pick(1, g.mid_h - g.top);
+        g.win_w = pick(1, g.mid_w - g.left);
+        g.out_h = pick(1, 50);
+        g.out_w = pick(1, 90);
+        g.mode = static_cast<Interp>(trial % 5 < 3 ? 0 : trial % 5 - 2);
+        const bool canvas = trial % 3 == 0;
+        if (canvas) {
+            g.place_top = pick(0, 5);
+            g.place_left = pick(0, 5);
+            g.canvas_h = g.out_h + g.place_top + pick(0, 5);
+            g.canvas_w = g.out_w + g.place_left + pick(0, 5);
+        }
+        const std::int32_t n = pick(1, 4), H = g.cvs_h(), W = g.cvs_w();
+        std::vector<float> maps(static_cast<std::size_t>(n) * g.map_h * g.map_w);
+        for (auto& v : maps) v = trial % 7 == 0 ? std::round(val(rng)) : val(rng);  // tied values
+        const std::vector<float> value = plain_values(maps, n, g);
+        const float thr = trial % 4 == 0 ? value[value.size() / 2] : 0.0f;
+        const std::size_t px = static_cast<std::size_t>(H) * W;
+        std::vector<std::int32_t> bounds(4 * static_cast<std::size_t>(n));
+        for (std::int32_t i = 0; i < n; ++i) {
+            bounds[4 * i] = pick(0, W);
+            bounds[4 * i + 1] = pick(0, H);
+            bounds[4 * i + 2] = pick(0, W);
+            bounds[4 * i + 3] = pick(0, H);
+        }
+        for (const std::uint8_t fill : {std::uint8_t{0}, std::uint8_t{1}}) {
+            for (const bool bounded : {false, true}) {
+                std::vector<std::uint8_t> want(n * px, 0);
+                for (std::int32_t i = 0; i < n; ++i)
+                    for (std::int32_t r = 0; r < H; ++r)
+                        for (std::int32_t c = 0; c < W; ++c) {
+                            const std::int32_t* b = &bounds[4 * i];
+                            if (bounded && (c < b[0] || r < b[1] || c >= b[2] || r >= b[3]))
+                                continue;
+                            const std::int32_t pr = r - g.place_top, pc = c - g.place_left;
+                            const bool in = pr >= 0 && pr < g.out_h && pc >= 0 && pc < g.out_w;
+                            want[i * px + static_cast<std::size_t>(r) * W + c] =
+                                in ? value[(static_cast<std::size_t>(i) * g.out_h + pr) * g.out_w +
+                                           pc] > thr
+                                   : fill;
+                        }
+                for (const bool simd : {true, false}) {
+                    INFO("trial " << trial << " fill " << int(fill) << " bounded " << bounded
+                                  << " simd " << simd);
+                    masks_simd_enabled() = simd;
+                    const std::int32_t* b = bounded ? bounds.data() : nullptr;
+                    std::vector<std::uint8_t> out(n * px, 9), zeroed(n * px, 0);
+                    decode_threshold(maps.data(), 0, n, g, thr, out.data(), b, fill);
+                    decode_threshold(maps.data(), 0, n, g, thr, zeroed.data(), b, fill, true);
+                    const OwnedCrops crops =
+                        decode_threshold_crops(maps.data(), n, g, thr, fill, b);
+                    masks_simd_enabled() = true;
+                    REQUIRE(out == want);
+                    REQUIRE(zeroed == want);
+                    REQUIRE(same_crops(crops, dense_to_crops(want.data(), n, H, W)));
+                }
+            }
+        }
+        std::vector<std::int32_t> labels(px, -7);
+        for (std::int32_t r = 0; r < g.out_h; ++r)
+            for (std::int32_t c = 0; c < g.out_w; ++c) {
+                std::int32_t at = 0;
+                const auto v = [&](std::int32_t i) {
+                    return value[(static_cast<std::size_t>(i) * g.out_h + r) * g.out_w + c];
+                };
+                for (std::int32_t i = 1; i < n; ++i)
+                    if (v(i) > v(at)) at = i;
+                labels[static_cast<std::size_t>(r + g.place_top) * W + c + g.place_left] = at;
+            }
+        for (const bool simd : {true, false}) {
+            INFO("trial " << trial << " argmax simd " << simd);
+            masks_simd_enabled() = simd;
+            std::vector<std::int32_t> out(px, 3);
+            decode_argmax(maps.data(), n, g, out.data(), -7);
+            masks_simd_enabled() = true;
+            REQUIRE(out == labels);
+        }
+    }
+}
+
+TEST_CASE("the bounded decoders write only inside the bounds of a zeroed output") {
+    const std::vector<float> maps(2 * 4 * 4, 1.0f);
+    const DecodeGeometry g{4, 4, 4, 4, 0, 0, 4, 4, 8, 9};
+    const std::int32_t bounds[8] = {2, 1, 5, 4, 3, 3, 3, 8};  // the second is empty
+    std::vector<std::uint8_t> out(2 * 72, 9);
+    decode_threshold(maps.data(), 0, 2, g, 0.0f, out.data(), bounds, 0, /*out_is_zero=*/true);
+    for (int k = 0; k < 144; ++k) {
+        const bool in = k < 72 && k / 9 >= 1 && k / 9 < 4 && k % 9 >= 2 && k % 9 < 5;
+        CHECK(out[k] == (in ? 1 : 9));
+    }
+    const std::int64_t boxes[4] = {2, 1, 4, 3};
+    std::vector<std::uint8_t> pasted(72, 9);
+    paste_threshold(maps.data(), 4, boxes, 0, 1, 8, 9, 0.0f, pasted.data(), /*out_is_zero=*/true);
+    CHECK(std::equal(pasted.begin(), pasted.end(), out.begin()));
+}
+
+TEST_CASE("paste_threshold_crops gives the tight crops of paste_threshold") {
+    std::mt19937 rng(5);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    std::uniform_real_distribution<float> val(0.0f, 1.0f);
+    for (int trial = 0; trial < 150; ++trial) {
+        const std::int32_t n = pick(1, 5), size = pick(1, 9), H = pick(1, 60), W = pick(1, 60);
+        std::vector<float> maps(static_cast<std::size_t>(n) * size * size);
+        for (auto& v : maps) v = val(rng);
+        std::vector<std::int64_t> boxes(4 * static_cast<std::size_t>(n));
+        for (std::int32_t i = 0; i < n; ++i) {
+            boxes[4 * i] = pick(-30, W + 10);
+            boxes[4 * i + 1] = pick(-30, H + 10);
+            boxes[4 * i + 2] = boxes[4 * i] + pick(-2, 50);
+            boxes[4 * i + 3] = boxes[4 * i + 1] + pick(-2, 50);
+        }
+        const float thr = trial % 5 == 0 ? 2.0f : 0.5f;  // 2: every mask is empty
+        std::vector<std::uint8_t> dense(static_cast<std::size_t>(n) * H * W, 9);
+        paste_threshold(maps.data(), size, boxes.data(), 0, n, H, W, thr, dense.data());
+        INFO("trial " << trial);
+        REQUIRE(same_crops(paste_threshold_crops(maps.data(), size, boxes.data(), n, H, W, thr),
+                           dense_to_crops(dense.data(), n, H, W)));
+    }
+}
 
 TEST_CASE("nearest_axis follows the torch and cv2 index rules") {
     // 2 -> 218: the two rules pick a different source at output index 109 (torch 0, cv2 1)
@@ -581,6 +791,55 @@ TEST_CASE("decode_threshold_crops is not widened by a large value elsewhere in t
     CHECK(w.r1 <= 160);
     CHECK(w.c0 >= 80);
     CHECK(w.c1 <= 160);
+}
+
+TEST_CASE("the window of a map resized twice holds every set pixel and stays on the object") {
+    std::mt19937 rng(17);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    for (int trial = 0; trial < 1500; ++trial) {
+        DecodeGeometry g{};
+        g.map_h = pick(1, 14);
+        g.map_w = pick(1, 14);
+        g.mid_h = pick(1, 45);
+        g.mid_w = pick(1, 45);
+        g.top = pick(0, g.mid_h - 1);
+        g.left = pick(0, g.mid_w - 1);
+        g.win_h = pick(1, g.mid_h - g.top);
+        g.win_w = pick(1, g.mid_w - g.left);
+        g.out_h = pick(1, 60);
+        g.out_w = pick(1, 60);
+        g.mode = static_cast<Interp>(trial % 5 < 3 ? 0 : trial % 5 - 2);
+        // Most pixels are far below the threshold; the others are equal to it or one step away.
+        const float thr = std::uniform_real_distribution<float>(-4.0f, 4.0f)(rng);
+        std::vector<float> map(static_cast<std::size_t>(g.map_h) * g.map_w, -1e6f);
+        for (auto& v : map)
+            if (trial % 3 == 0 || pick(0, 5) == 0) {
+                v = thr;
+                if (trial % 7 == 0) v = std::nextafter(v, pick(0, 1) ? 100.0f : -100.0f);
+                if (trial % 7 == 1) v = std::nextafter(v, -100.0f);
+            }
+        const std::vector<float> value = plain_values(map, 1, g);
+        const ThresholdWindow w = decode_threshold_window(map.data(), g, thr);
+        INFO("trial " << trial);
+        for (std::int32_t r = 0; r < g.out_h; ++r)
+            for (std::int32_t c = 0; c < g.out_w; ++c)
+                if (value[static_cast<std::size_t>(r) * g.out_w + c] > thr)
+                    REQUIRE((r >= w.r0 && r < w.r1 && c >= w.c0 && c < w.c1));
+        std::vector<std::uint8_t> dense(value.size());
+        for (std::size_t k = 0; k < value.size(); ++k) dense[k] = value[k] > thr;
+        REQUIRE(same_crops(decode_threshold_crops(map.data(), 1, g, thr),
+                           dense_to_crops(dense.data(), 1, g.out_h, g.out_w)));
+    }
+
+    std::vector<float> map(40 * 40, -5.0f);  // a 3 x 3 object in a map resized 40 -> 160 -> 400
+    for (int y = 10; y < 13; ++y)
+        for (int x = 20; x < 23; ++x) map[y * 40 + x] = 5.0f;
+    map[0] = -1e9f;
+    const DecodeGeometry g{40, 40, 160, 160, 0, 0, 160, 160, 400, 400};
+    const ThresholdWindow w = decode_threshold_window(map.data(), g, 0.0f);
+    CHECK((w.r0 >= 80 && w.r1 <= 145 && w.c0 >= 180 && w.c1 <= 245));
 }
 
 TEST_CASE("overlap_value counts the union exactly, as supervision 0.33 (a + (b - inter))") {

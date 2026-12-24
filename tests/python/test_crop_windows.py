@@ -138,3 +138,63 @@ def test_a_large_value_elsewhere_does_not_widen_the_windows():
         fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct", output="crop"),
         fpp.CropMasks.from_dense(fpp.resize_masks(x[:4], m, threshold=0.0, chain="direct")),
     )
+
+
+def _no_dense(monkeypatch):
+    """`output="crop"` must not build dense masks."""
+
+    def boom(*a, **k):
+        raise AssertionError("no dense mask may be built for output='crop'")
+
+    for name in ("decode_threshold", "paste_threshold", "dense_to_crops"):
+        monkeypatch.setattr(_core, name, boom)
+
+
+@pytest.mark.parametrize("outside", [False, True])
+@pytest.mark.parametrize("kind", ["letterbox", "crop", "stretch"])
+def test_prototype_crops_equal_the_dense_masks(monkeypatch, kind, outside):
+    rng = np.random.default_rng(5)
+    m = {
+        "letterbox": meta((90, 160), (360, 640), (640, 640), pad=(0, 140, 0, 140)),
+        "crop": meta((200, 300), (480, 720), (320, 320), crop=(200, 80)),
+        "stretch": meta((77, 131), (640, 640), (640, 640)),
+    }[kind]
+    H, W = m.orig_shape
+    size = m.output_shape[0] // 4
+    protos = rng.normal(size=(8, size, size)).astype(np.float32)
+    coef = rng.normal(size=(40, 8)).astype(np.float32)
+    p = rng.random((40, 2, 2)) * [W * 1.2, H * 1.2] - [W * 0.1, H * 0.1]
+    boxes = np.concatenate([p.min(1), p.max(1)], 1).astype(np.float32)
+    boxes[3] = [5, 5, 5, 5]  # no pixel
+    boxes[4] = [W + 5, 0, W + 9, H]  # outside the image
+    kw = {"outside": outside} if kind == "crop" else {}
+    want = fpp.CropMasks.from_dense(fpp.masks_from_prototypes(protos, coef, boxes, m, **kw))
+    _no_dense(monkeypatch)
+    same_crops(fpp.masks_from_prototypes(protos, coef, boxes, m, output="crop", **kw), want)
+
+
+def test_pasted_crops_equal_the_dense_masks(monkeypatch):
+    rng = np.random.default_rng(6)
+    H, W = 120, 170
+    p = rng.random((60, 2, 2)) * [W * 1.4, H * 1.4] - [W * 0.2, H * 0.2]
+    boxes = np.concatenate([p.min(1), p.max(1)], 1).astype(np.float32)
+    boxes[0] = [-90, -90, -50, -50]
+    masks = rng.random((60, 28, 28)).astype(np.float32)
+    masks[1] = 0
+    want = fpp.CropMasks.from_dense(fpp.paste_masks(masks, boxes, (H, W), threshold=0.5))
+    _no_dense(monkeypatch)
+    same_crops(fpp.paste_masks(masks, boxes, (H, W), threshold=0.5, output="crop"), want)
+
+
+@pytest.mark.parametrize("simd", [True, False])
+def test_decoders_give_the_same_masks_with_the_baseline_loops(simd):
+    rng = np.random.default_rng(8)
+    m = meta((90, 160), (360, 640), (640, 640), pad=(0, 140, 0, 140))
+    x = rng.normal(size=(5, 160, 160)).astype(np.float32)
+    want = fpp.semantic_masks(x, m), fpp.resize_masks(x, m, threshold=0.1)
+    prev = _core._masks_set_simd(simd)
+    try:
+        got = fpp.semantic_masks(x, m), fpp.resize_masks(x, m, threshold=0.1)
+    finally:
+        _core._masks_set_simd(prev)
+    assert np.array_equal(got[0], want[0]) and np.array_equal(got[1], want[1])

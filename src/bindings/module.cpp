@@ -55,27 +55,31 @@ std::int32_t checked_i32(std::int64_t v, const char* name) {
     return static_cast<std::int32_t>(v);
 }
 
-// An allocator whose resize leaves new elements uninitialized (v0.21): for outputs a kernel fully
-// writes on the pool, so the zero fill does not run first on one thread.
-template <typename T>
-struct UninitAllocator : std::allocator<T> {
-    template <typename U>
-    struct rebind {
-        using other = UninitAllocator<U>;
-    };
-    UninitAllocator() noexcept = default;
-    template <typename U>
-    explicit UninitAllocator(const UninitAllocator<U>&) noexcept {}
-    template <typename U>
-    void construct(U* p) noexcept {
-        ::new (static_cast<void*>(p)) U;  // default-initialization: no value is written
+// An (n, h, w) uint8 result of zeros. calloc: a large block comes from fresh pages the OS zeroes on
+// first touch, so a mostly empty mask result costs only the rows that are written.
+struct ZeroedMasks {
+    std::size_t shape[3];
+    std::uint8_t* data = nullptr;
+    nb::capsule owner;
+
+    ZeroedMasks(std::size_t n, std::size_t h, std::size_t w) : shape{n, h, w} {
+        const std::size_t plane = h * w;  // both fit in 32 bits
+        if (plane != 0 && n > std::numeric_limits<std::size_t>::max() / plane)
+            throw std::invalid_argument("n * h * w masks do not fit in memory");
+        data = static_cast<std::uint8_t*>(std::calloc(std::max<std::size_t>(n * plane, 1), 1));
+        if (data == nullptr) throw std::bad_alloc();
+        try {
+            owner = nb::capsule(data, [](void* p) noexcept { std::free(p); });
+        } catch (...) {
+            std::free(data);
+            throw;
+        }
     }
-    template <typename U, typename... Args>
-    void construct(U* p, Args&&... args) {
-        ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+
+    nb::ndarray<nb::numpy, std::uint8_t> array() const {
+        return nb::ndarray<nb::numpy, std::uint8_t>(data, 3, shape, owner);
     }
 };
-using Bytes = std::vector<std::uint8_t, UninitAllocator<std::uint8_t>>;
 
 // Moves a vector to the heap and returns a NumPy array that owns it (no copy).
 template <typename V>
@@ -1076,6 +1080,13 @@ void def_pack(nb::module_& m, const char* name) {
 
 using BoolCube = nb::ndarray<const bool, nb::shape<-1, -1, -1>, nb::c_contig, nb::device::cpu>;
 
+// Moves `oc` into (data u8, indptr i64, offsets i32 (N, 2), shapes i32 (N, 2)).
+nb::tuple crops_tuple(masks::OwnedCrops&& oc) {
+    const std::size_t nd = oc.data.size(), n = oc.indptr.size() - 1;
+    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
+                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
+}
+
 // Dense (N, H, W) bool masks -> (data u8, indptr i64, offsets i32 (N, 2), shapes i32 (N, 2)).
 nb::tuple dense_to_crops_py(BoolCube dense) {
     const std::size_t n = dense.shape(0), h = dense.shape(1), w = dense.shape(2);
@@ -1087,9 +1098,7 @@ nb::tuple dense_to_crops_py(BoolCube dense) {
         nb::gil_scoped_release release;
         oc = masks::dense_to_crops(p, n, ih, iw);
     }
-    const std::size_t nd = oc.data.size();
-    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
-                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
+    return crops_tuple(std::move(oc));
 }
 
 using I32Pairs = nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
@@ -1128,27 +1137,12 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     std::int64_t h, std::int64_t w) {
     const std::size_t n = offsets.shape(0);
     const masks::CropSet c = crop_set_from(data, indptr, offsets, shapes, h, w);
-    const std::size_t plane = static_cast<std::size_t>(h) * static_cast<std::size_t>(w);
-    if (plane != 0 && n > std::numeric_limits<std::size_t>::max() / plane)
-        throw std::invalid_argument("crops_to_dense: n * h * w does not fit in memory");
-    const std::size_t total = n * plane;
-    // calloc: a large zeroed block comes from fresh pages the OS zeroes on first touch, so only the
-    // rows of the crops are written here (a dense (N, H, W) result is mostly zeros).
-    auto* buf = static_cast<std::uint8_t*>(std::calloc(total > 0 ? total : 1, 1));
-    if (buf == nullptr) throw std::bad_alloc();
-    nb::capsule owner;
-    try {
-        owner = nb::capsule(buf, [](void* p) noexcept { std::free(p); });  // frees it from here on
-    } catch (...) {
-        std::free(buf);
-        throw;
-    }
+    const ZeroedMasks out(n, static_cast<std::size_t>(h), static_cast<std::size_t>(w));
     {
         nb::gil_scoped_release release;
-        if (total > 0) masks::crops_to_dense(c, buf, /*out_is_zero=*/true);
+        if (h > 0 && w > 0) masks::crops_to_dense(c, out.data, /*out_is_zero=*/true);
     }
-    const std::size_t shape[3] = {n, static_cast<std::size_t>(h), static_cast<std::size_t>(w)};
-    return nb::ndarray<nb::numpy, std::uint8_t>(buf, 3, shape, owner);
+    return out.array();
 }
 
 nb::ndarray<nb::numpy, float> bilinear_f32_py(
@@ -1230,13 +1224,24 @@ nb::ndarray<nb::numpy, std::int32_t> decode_argmax_py(
     return wrap(std::move(out), {ch, cw});
 }
 
+using Bounds = nb::ndarray<const std::int32_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>;
+
+// Every row [i0, i1) must lie inside the output; start > end is an empty mask and stays legal.
+void check_bounds(const std::int32_t* b, std::int64_t i0, std::int64_t i1,
+                  const masks::DecodeGeometry& g) {
+    for (std::int64_t i = i0; i < i1; ++i) {
+        const std::int32_t* r = b + 4 * i;
+        if (r[0] < 0 || r[1] < 0 || r[2] > g.cvs_w() || r[3] > g.cvs_h() || r[2] < 0 || r[3] < 0 ||
+            r[0] > g.cvs_w() || r[1] > g.cvs_h())
+            throw std::invalid_argument("decode: bounds outside the output image");
+    }
+}
+
 // Returns (i1 - i0, out_h, out_w) uint8 (0 or 1); Python views it as bool.
 nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     FloatCube maps, std::int64_t mid_h, std::int64_t mid_w, std::int64_t top, std::int64_t left,
     std::int64_t win_h, std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
-    double threshold, std::int64_t i0, std::int64_t i1,
-    std::optional<nb::ndarray<const std::int32_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>>
-        bounds,
+    double threshold, std::int64_t i0, std::int64_t i1, std::optional<Bounds> bounds,
     std::int64_t mode, std::int64_t place_top, std::int64_t place_left, std::int64_t canvas_h,
     std::int64_t canvas_w, bool fill) {
     if (bounds &&
@@ -1247,27 +1252,16 @@ nb::ndarray<nb::numpy, std::uint8_t> decode_threshold_py(
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w, mode,
                                  place_top, place_left, canvas_h, canvas_w);
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
-    if (bounds) {
-        // every row the call reads must lie inside the output; start > end is an empty mask and
-        // stays legal
-        const std::int32_t* b = bounds->data();
-        for (std::int64_t i = i0; i < i1; ++i) {
-            const std::int32_t* r = b + 4 * i;
-            if (r[0] < 0 || r[1] < 0 || r[2] > g.cvs_w() || r[3] > g.cvs_h() || r[2] < 0 ||
-                r[3] < 0 || r[0] > g.cvs_w() || r[1] > g.cvs_h())
-                throw std::invalid_argument("decode: bounds outside the output image");
-        }
-    }
-    const std::size_t n = static_cast<std::size_t>(i1 - i0);
-    const std::size_t ch = static_cast<std::size_t>(g.cvs_h()),
-                      cw = static_cast<std::size_t>(g.cvs_w());
-    Bytes out(n * ch * cw);  // decode_threshold writes every byte
+    if (bounds) check_bounds(bounds->data(), i0, i1, g);
+    const ZeroedMasks out(static_cast<std::size_t>(i1 - i0), static_cast<std::size_t>(g.cvs_h()),
+                          static_cast<std::size_t>(g.cvs_w()));
     {
         nb::gil_scoped_release release;
         masks::decode_threshold(maps.data(), ci0, ci1, g, masks::float_threshold(threshold),
-                                out.data(), bounds ? bounds->data() : nullptr, fill ? 1 : 0);
+                                out.data, bounds ? bounds->data() : nullptr, fill ? 1 : 0,
+                                /*out_is_zero=*/true);
     }
-    return wrap(std::move(out), {n, ch, cw});
+    return out.array();
 }
 
 // Tight crops of every map's `value > threshold` mask -> (data u8, indptr i64, offsets i32 (N, 2),
@@ -1277,26 +1271,30 @@ nb::tuple decode_threshold_crops_py(FloatCube maps, std::int64_t mid_h, std::int
                                     std::int64_t win_w, std::int64_t out_h, std::int64_t out_w,
                                     double threshold, std::int64_t mode, std::int64_t place_top,
                                     std::int64_t place_left, std::int64_t canvas_h,
-                                    std::int64_t canvas_w, bool fill) {
+                                    std::int64_t canvas_w, bool fill,
+                                    std::optional<Bounds> bounds) {
     const auto g = make_geometry(maps, mid_h, mid_w, top, left, win_h, win_w, out_h, out_w, mode,
                                  place_top, place_left, canvas_h, canvas_w);
     const std::size_t n = maps.shape(0);
+    if (bounds) {
+        if (bounds->shape(0) != n)
+            throw std::invalid_argument("decode: bounds needs one row per map");
+        check_bounds(bounds->data(), 0, static_cast<std::int64_t>(n), g);
+    }
     const std::int32_t cn = checked_i32(static_cast<std::int64_t>(n), "map count");
     masks::OwnedCrops oc;
     {
         nb::gil_scoped_release release;
         oc = masks::decode_threshold_crops(maps.data(), cn, g, masks::float_threshold(threshold),
-                                           fill ? 1 : 0);
+                                           fill ? 1 : 0, bounds ? bounds->data() : nullptr);
     }
-    const std::size_t nd = oc.data.size();
-    return nb::make_tuple(wrap(std::move(oc.data), {nd}), wrap(std::move(oc.indptr), {n + 1}),
-                          wrap(std::move(oc.offsets), {n, 2}), wrap(std::move(oc.shapes), {n, 2}));
+    return crops_tuple(std::move(oc));
 }
 
-nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
-    FloatCube padded,
-    nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu> boxes,
-    std::int64_t H, std::int64_t W, double threshold, std::int64_t i0, std::int64_t i1) {
+using PasteBoxes = nb::ndarray<const std::int64_t, nb::shape<-1, 4>, nb::c_contig, nb::device::cpu>;
+
+void check_paste(const FloatCube& padded, const PasteBoxes& boxes, std::int64_t H, std::int64_t W,
+                 std::int64_t i0, std::int64_t i1) {
     const std::int64_t n = static_cast<std::int64_t>(padded.shape(0));
     if (padded.shape(1) != padded.shape(2) || padded.shape(1) < 1)
         throw std::invalid_argument("paste: maps must be square");
@@ -1307,17 +1305,41 @@ nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(
     for (std::int64_t k = 0; k < 4 * n; ++k)
         if (boxes.data()[k] > lim || boxes.data()[k] < -lim)
             throw std::invalid_argument("paste: box too large");
+}
+
+nb::ndarray<nb::numpy, std::uint8_t> paste_threshold_py(FloatCube padded, PasteBoxes boxes,
+                                                        std::int64_t H, std::int64_t W,
+                                                        double threshold, std::int64_t i0,
+                                                        std::int64_t i1) {
+    check_paste(padded, boxes, H, W, i0, i1);
     const std::int32_t psize = checked_i32(static_cast<std::int64_t>(padded.shape(1)), "map size");
     const std::int32_t ci0 = checked_i32(i0, "i0"), ci1 = checked_i32(i1, "i1");
     const std::int32_t cH = checked_i32(H, "H"), cW = checked_i32(W, "W");
-    const std::size_t cnt = static_cast<std::size_t>(i1 - i0);
-    Bytes out(cnt * static_cast<std::size_t>(H) * static_cast<std::size_t>(W));  // fully written
+    const ZeroedMasks out(static_cast<std::size_t>(i1 - i0), static_cast<std::size_t>(H),
+                          static_cast<std::size_t>(W));
     {
         nb::gil_scoped_release release;
         masks::paste_threshold(padded.data(), psize, boxes.data(), ci0, ci1, cH, cW,
-                               masks::float_threshold(threshold), out.data());
+                               masks::float_threshold(threshold), out.data, /*out_is_zero=*/true);
     }
-    return wrap(std::move(out), {cnt, static_cast<std::size_t>(H), static_cast<std::size_t>(W)});
+    return out.array();
+}
+
+// The crops of all the pasted masks, as `dense_to_crops` of the dense result.
+nb::tuple paste_threshold_crops_py(FloatCube padded, PasteBoxes boxes, std::int64_t H,
+                                   std::int64_t W, double threshold) {
+    const std::int64_t n = static_cast<std::int64_t>(padded.shape(0));
+    check_paste(padded, boxes, H, W, 0, n);
+    const std::int32_t psize = checked_i32(static_cast<std::int64_t>(padded.shape(1)), "map size");
+    const std::int32_t cn = checked_i32(n, "map count");
+    const std::int32_t cH = checked_i32(H, "H"), cW = checked_i32(W, "W");
+    masks::OwnedCrops oc;
+    {
+        nb::gil_scoped_release release;
+        oc = masks::paste_threshold_crops(padded.data(), psize, boxes.data(), cn, cH, cW,
+                                          masks::float_threshold(threshold));
+    }
+    return crops_tuple(std::move(oc));
 }
 
 nb::ndarray<nb::numpy, double> mask_pair_overlaps_py(Vec<std::uint8_t> data,
@@ -1635,7 +1657,9 @@ NB_MODULE(_core, m) {
           nb::arg("mid_w"), nb::arg("top"), nb::arg("left"), nb::arg("win_h"), nb::arg("win_w"),
           nb::arg("out_h"), nb::arg("out_w"), nb::arg("threshold"), nb::arg("mode") = 0,
           nb::arg("place_top") = 0, nb::arg("place_left") = 0, nb::arg("canvas_h") = -1,
-          nb::arg("canvas_w") = -1, nb::arg("fill") = false);
+          nb::arg("canvas_w") = -1, nb::arg("fill") = false, nb::arg("bounds").none() = nb::none());
+    m.def("paste_threshold_crops", &paste_threshold_crops_py, nb::arg("padded"), nb::arg("boxes"),
+          nb::arg("h"), nb::arg("w"), nb::arg("threshold"));
     m.def("paste_threshold", &paste_threshold_py, nb::arg("padded"), nb::arg("boxes"), nb::arg("h"),
           nb::arg("w"), nb::arg("threshold"), nb::arg("i0"), nb::arg("i1"));
     m.def("mask_pair_overlaps", &mask_pair_overlaps_py, nb::arg("data"), nb::arg("indptr"),

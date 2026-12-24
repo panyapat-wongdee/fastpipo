@@ -4,6 +4,9 @@ The loops below are the reference's arithmetic one group, one cluster, one crop 
 them on whole arrays."""
 
 import dataclasses
+import os
+import subprocess
+import sys
 import warnings
 
 import numpy as np
@@ -437,3 +440,35 @@ def test_torchvision_nms_equals_one_class_at_a_time(palette, dtype):
                 got = _api._tv_batched(boxes, scores, classes, threshold)
                 want = torchvision_nms_one_class_at_a_time(boxes, scores, classes, threshold)
                 assert all(same_bits(g, w) for g, w in zip(got, want))
+
+
+ORIENTED_SCORES = """
+import numpy as np, fastpipo as fpp
+rng = np.random.default_rng(0)
+wrong = 0
+for size in (2, 3, 5, 7, 9, 31):
+    # 300 stacks of `size` equal boxes, so that each stack is one group and its mean often lies between two float32
+    centers = np.stack([np.arange(300) * 500.0, np.zeros(300)], 1)
+    half = rng.uniform(5, 200, (300, 1, 2))
+    corners = centers[:, None] + half * np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+    corners = np.repeat(corners, size, 0).astype(np.float32)
+    scores = rng.random(len(corners)).astype(np.float32)
+    r = fpp.greedy_nmm(corners, scores, None, threshold=0.5)
+    env = np.concatenate([corners.min(1), corners.max(1)], 1).astype(np.float64)
+    areas = (env[:, 2] - env[:, 0]) * (env[:, 3] - env[:, 1])
+    for k in range(len(r.keep)):
+        m = r.groups.indices[r.groups.indptr[k]:r.groups.indptr[k + 1]]
+        assert len(m) == size
+        wrong += r.scores[k] != np.float32(np.dot(areas[m], scores[m].astype(np.float64)) / areas[m].sum())
+print(wrong)
+"""
+
+
+@pytest.mark.parametrize("kernel", ["", "Prescott"])
+def test_oriented_scores_equal_one_dot_per_group_on_every_blas_kernel(kernel):
+    """OpenBLAS's generic x86 kernel, which it uses on CPUs it does not know, adds in another order when a vector does
+    not start on 16 bytes. Other platforms and libraries ignore the variable."""
+    env = dict(os.environ, OPENBLAS_CORETYPE=kernel) if kernel else dict(os.environ)
+    run = subprocess.run([sys.executable, "-c", ORIENTED_SCORES], env=env, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.split()[-1] == "0"

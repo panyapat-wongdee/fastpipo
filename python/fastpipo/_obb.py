@@ -46,6 +46,18 @@ def _merge_corners(corners: np.ndarray) -> np.ndarray:
     return (box @ to_world + origin[:, None]).astype(corners.dtype)
 
 
+def _group_rows(values: np.ndarray, members: np.ndarray) -> np.ndarray:
+    """``values[members]`` as float64 ``(G, M)`` rows that all start on 16 bytes, as an array of their own would.
+
+    OpenBLAS's generic x86 kernel (CPUs it does not know) adds the products of a dot in another order when a vector
+    starts 8 bytes off, so rows of an odd length would lose the reference's last bit."""
+    groups, size = members.shape
+    padded = np.empty((groups, size + size % 2), dtype=np.float64)
+    rows = padded[:, :size]
+    rows[...] = values[members]
+    return rows
+
+
 def _merged_score(weight_xyxy: np.ndarray, confidences: np.ndarray, fallback):
     """Area-weighted mean of the confidences in float64, cast to float32 (supervision)."""
     coords = weight_xyxy.astype(np.float64, copy=False)
@@ -92,10 +104,10 @@ def merge_groups(corners, weight_xyxy, scores, result: MergeResult) -> MergeResu
     for size in sorted(set(sizes[joined].tolist())):
         rows = np.flatnonzero(sizes == size)
         members = indices[indptr[rows][:, None] + np.arange(size)]  # (G, size)
-        weights = areas[members]
+        weights, group_confidences = _group_rows(areas, members), _group_rows(confidences, members)
         totals = weights.sum(axis=1)
         weighted = totals > 0  # `_merged_score`: the others keep the keeper's score
-        dots = np.matmul(weights[:, None, :], confidences[members][:, :, None])[:, 0, 0]
+        dots = np.matmul(weights[:, None, :], group_confidences[:, :, None])[:, 0, 0]
         out_scores[rows[weighted]] = (dots[weighted] / totals[weighted]).astype(np.float32)
         boxes[rows] = _merge_corners(corners[members])
     if joined.any():

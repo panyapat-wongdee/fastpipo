@@ -217,6 +217,17 @@ Each kernel has a test that compares it with its plain version, ties, signed zer
       Task 12 have identical bits. clang-format, clang-tidy (changed files), mypy, `gen_api --check` and
       `mkdocs build --strict` passed. ThreadSanitizer, Windows, macOS and ARM run in CI only.
 
+## Task 14: what the first CI run of the faster kernels found — 24 Dec 2026
+
+- [x] Merged oriented scores differed from supervision in the last bit on CPUs that OpenBLAS does not know (golden test on
+      Windows, NumPy 1.26): rows of odd groups started 8 bytes off. Reproduced with `OPENBLAS_CORETYPE=Prescott`, tested in
+      `test_batched_paths.py`, fixed in `_obb.py`.
+- [x] Two wall-clock guards failed on Windows without a slowdown: one used a clock with steps of 16 ms, the other a limit
+      without room for the platform.
+- [x] Checks with `OPENBLAS_CORETYPE=Prescott`: Python 3.12 goldens 5,153 passed; Python 3.11, NumPy 1.26.4: 7,163 passed.
+      On the normal kernel: unit tests 2,697 passed, goldens with oriented boxes 1,445 passed, wallclock 18 passed, and the
+      10,020 random results of Task 12 have identical bits.
+
 ## Release (developer)
 
 - [ ] After the push (developer): every required check passes on the new commit. Run 51029943978 does not cover it.

@@ -19,7 +19,7 @@ Two kinds of users:
 - Users of `model.predict(tile=True)` / `model.val(tile=True)`. They get a one-line change, `fastpipo.ultralytics.register()`,
   that makes Ultralytics call FastPiPo's merge.
 
-Measured on this machine (8.4.222, CPU, 32 torch threads, synthetic boxes on a 3840 x 2160 image, 32 tiles of 640,
+Measured on this machine (8.4.222, CPU, synthetic boxes on a 3840 x 2160 image, 32 tiles of 640,
 overlap 0.2): Ultralytics' `ops.merge_tiles` takes 50 ms for 1,600 boxes and 164 ms for 9,600 boxes. That is the
 cost the array path and the adapter remove; the benchmark decides how the README describes the gain.
 

@@ -18,8 +18,9 @@ planning document outside the repository; never add it, or quote its personal se
 
 Every number below comes from the v0.19 full run (10 and 11 Dec 2026, `benchmarks/results/v0.19/`) or, for the
 benchmarks v0.20 changed, from their v0.20 rerun (11 Dec 2026, `benchmarks/results/v0.20/`); page `docs/benchmarks.md`;
-SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231, torch 2.11.0, one shared Xeon Gold
-5218 + Quadro RTX 8000. `benchmarks/README.md` lists each claim with its benchmark.
+SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231, torch 2.11.0, one shared
+GPU server. They will be replaced by a run on a Google Colab L4 runtime with SAHI 0.16.0 and supervision 0.34.2
+(`benchmarks/colab.py`). `benchmarks/README.md` lists each claim with its benchmark.
 
 - Position (decided after spike step 0): array-native merging for tiled detection on GPU. Per-tile model outputs are
   shifted to full-image coordinates and merged with greedy NMM that matches SAHI exactly, returning arrays without
@@ -125,7 +126,8 @@ detail of each version. Principle: correctness before speed.
   pre-release audits (native oriented boxes in `with_nmm`, the category of merged SAHI rows, NMW on boxes without
   area, big-endian input); faster NMS, mask, heatmap, tile-map, pairwise IoU, decoder and oriented-merge kernels with
   the same bits.
-- v0.25 onward: FastPiPo work the developer has not planned yet. Contributions to SAHI and supervision are not part
+- v0.25 (in progress): the benchmarks move to a Google Colab L4 runtime and the current reference versions; the new
+  run replaces v0.19 to v0.21 everywhere. Later versions are not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026, 0.24.0 on
@@ -152,8 +154,8 @@ Reference versions for golden tests (v0.24): SAHI 0.16.0, supervision 0.34.2, to
 Ultralytics 8.4.254, transformers 5.27.1, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
 one), plus the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0)
 in `requirements-legacy.txt` for `golden-legacy`, which also runs the SAHI goldens on SAHI 0.15.0. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels
-(`FASTPIPO_MMPOSE_WHEEL`, `FASTPIPO_RTMLIB_WHEEL`), never installed. The benchmarks keep torch 2.11.0 (the measuring
-machine's driver). Pin them in test requirements and CI.
+(`FASTPIPO_MMPOSE_WHEEL`, `FASTPIPO_RTMLIB_WHEEL`), never installed. The benchmarks use the same reference versions
+(`requirements-bench.txt`). Pin them in test requirements and CI.
 
 ### C++ design
 
@@ -232,6 +234,8 @@ must stay bit-exact with the reference it matches; a golden test is never loosen
 - Datasets: uniform, seam, clustered, mixed-scale, real (VisDrone, SKU-110K). Sizes 500, 1k, 2k, 5k, 20k.
 - Box counts must come from a model trained for the domain (VisDrone-fine-tuned for VisDrone). Measure the
   `ObjectPrediction`-free (array-native) path end to end, not only the postprocess call.
+- Published numbers are measured on a Google Colab L4 runtime with `benchmarks/colab.py`, never on a private machine.
+  Do not write the hardware, host, driver or process list of a developer's machine into the repository.
 - Report median and p95 with machine specs, library versions and thread count. Never present synthetic or
   single-machine numbers as final.
 - Do not add tests unless the developer asks or the task's spec includes them.

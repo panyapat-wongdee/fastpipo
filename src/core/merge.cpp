@@ -19,7 +19,7 @@
 namespace fastpipo {
 namespace {
 
-// v0.21 parallel sections of the driver, measured on the benchmark machine (2 x Xeon Gold 5218):
+// v0.21 parallel sections of the driver, measured on the benchmark machine:
 // - Class buckets run several at once when the call has at least kParallelBuckets boxes. Below
 //   that, the boxes a bucket reads end up in other cores' caches and the serial grid search pays
 //   more to read them back than the threads save (the 4 x 4 VisDrone mosaic, 8,457 boxes in ten

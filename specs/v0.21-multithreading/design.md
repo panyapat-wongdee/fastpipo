@@ -136,7 +136,7 @@ parallelism is `Preprocessor(workers=N)`, a Python thread pool (decision row of 
   reach the calling thread unchanged.
 - Linux x86_64 and aarch64 (glibc and musl), macOS arm64, Windows x86_64 with MSVC stay green, with `-Werror` /
   `/WX`, clang-tidy and ASan/UBSan.
-- The measuring machine is shared (Xeon Gold 5218, 2 × 16 cores, 64 logical): the v0.19 busy rule applies, and
+- The measuring machine is shared: the v0.19 busy rule applies, and
   multithreaded runs are more sensitive to other users' load, so each run header records the load average.
 - The developer pushes; CI results arrive after a push. No release.
 

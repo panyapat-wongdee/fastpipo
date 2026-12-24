@@ -23,7 +23,7 @@ FETCH_HINT = "python benchmarks/run.py fetch {ids} --accept-license"
 
 QUIET_LOADAVG = 4.0
 """A benchmark is published only when the 1-minute load average stayed at or below this at its start and its end
-(chosen on a machine with 64 logical CPUs whose quiet runs were at about 2)."""
+(chosen on a shared server whose quiet runs were at about 2)."""
 
 QUIET_GPU_UTIL = 10
 """Other programs may keep idle processes on a shared GPU (memory held, no compute). The GPU counts as shared when

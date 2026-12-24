@@ -33,7 +33,7 @@ typically batch jobs that call FastPiPo back to back, or calls that take tens of
 
 ## Where threads help
 
-8 threads against 1 on the benchmark machine (2 × Xeon Gold 5218; `benchmarks/results/v0.21/`, on the
+8 threads against 1 on the benchmark machine (`benchmarks/results/v0.21/`, on the
 [benchmark page](../benchmarks.md)):
 
 | Work | 8 threads vs 1 |

@@ -178,7 +178,7 @@ the lint tools and cibuildwheel 4.3.5 are already the newest releases.
 
 ## torch for the benchmarks (developer, 10 Dec 2026: option ก)
 
-The benchmarks keep torch 2.11.0 / torchvision 0.26.0 while the goldens move to 2.15.0 / 0.29.2. The measuring machine (Quadro RTX 8000, driver 525.85, CUDA 12.0) cannot run torch 2.15
+The benchmarks keep torch 2.11.0 / torchvision 0.26.0 while the goldens move to 2.15.0 / 0.29.2. The measuring machine (an older driver) cannot run torch 2.15
 on GPU: the newest cu126 build is 2.14.1, cu130 needs a newer driver, and torch 2.13.0+cu126 already failed there
 (decision log, 2 Dec 2026). The benchmarks compare no FastPiPo result with torch, so torch only runs the models.
 Every result file records the versions it ran on; the `requirements-bench.txt` comment states the reason, and a

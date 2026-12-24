@@ -66,7 +66,7 @@ Every public function: the [API reference](https://github.com/panyapat-wongdee/f
 
 ## Performance
 
-One shared machine (Xeon Gold 5218, Quadro RTX 8000), FastPiPo on one thread against the warmed-up references (SAHI
+One shared GPU server, FastPiPo on one thread against the warmed-up references (SAHI
 0.14.2 with numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231), 10 to 13 Dec 2026.
 Single-machine numbers, not final ones; every case with median and p95 is on the
 [benchmark page](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/benchmarks.md).

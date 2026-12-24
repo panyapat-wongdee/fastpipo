@@ -2,12 +2,14 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <utility>
 
 #include "checks.hpp"
+#include "fastpipo/decode/scores.hpp"
 #include "fastpipo/detail/parallel.hpp"
 #include "fastpipo/masks/bilinear.hpp"
 #include "fastpipo/masks/crops.hpp"
@@ -81,10 +83,20 @@ std::int32_t last_nonzero(const std::uint8_t* row, std::int32_t w) {
 
 namespace {
 
+// Room for a mask of up to `bytes` bytes, the next one of `left` masks after `done` others. When
+// the data has to move, there is room for the masks to come at the mean size so far: moving large
+// crops again and again took longer than computing them.
+void make_room(OwnedCrops& out, std::size_t bytes, std::size_t done, std::size_t left) {
+    const std::size_t need = out.data.size() + bytes;
+    if (need <= out.data.capacity()) return;
+    out.data.reserve(need + need / (done + 1) * (left - 1));
+}
+
 // Appends the tight crop of the h x w mask `m` to `out`, moved by (ox, oy); an empty mask gets a
-// crop of shape {0, 0} at offset {0, 0}. `out.indptr` must hold the start of the first crop.
+// crop of shape {0, 0} at offset {0, 0}. `out.indptr` must hold the start of the first crop. With
+// `is_01` the bytes of `m` are 0 or 1 already.
 void append_tight(OwnedCrops& out, const std::uint8_t* m, std::int32_t h, std::int32_t w,
-                  std::int32_t ox, std::int32_t oy) {
+                  std::int32_t ox, std::int32_t oy, bool is_01 = true) {
     std::int32_t y0 = h, y1 = -1, x0 = w, x1 = -1;
     for (std::int32_t y = 0; y < h; ++y) {
         const std::uint8_t* row = m + static_cast<std::size_t>(y) * w;
@@ -103,12 +115,11 @@ void append_tight(OwnedCrops& out, const std::uint8_t* m, std::int32_t h, std::i
         const std::int32_t ch = y1 - y0 + 1, cw = x1 - x0 + 1;
         out.offsets.insert(out.offsets.end(), {ox + x0, oy + y0});
         out.shapes.insert(out.shapes.end(), {ch, cw});
-        const std::size_t base = out.data.size();
-        out.data.resize(base + static_cast<std::size_t>(ch) * cw);
         for (std::int32_t y = 0; y < ch; ++y) {
             const std::uint8_t* src = m + static_cast<std::size_t>(y0 + y) * w + x0;
-            std::uint8_t* dst = out.data.data() + base + static_cast<std::size_t>(y) * cw;
-            for (std::int32_t x = 0; x < cw; ++x) dst[x] = src[x] != 0;
+            const auto row = out.data.insert(out.data.end(), src, src + cw);
+            if (!is_01)
+                for (std::int32_t x = 0; x < cw; ++x) row[x] = row[x] != 0;
         }
     }
     out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
@@ -125,7 +136,8 @@ OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t
         [&](std::size_t c, std::size_t lo, std::size_t hi) {
             OwnedCrops part;
             part.indptr.assign(1, 0);
-            for (std::size_t i = lo; i < hi; ++i) append_tight(part, dense + i * plane, h, w, 0, 0);
+            for (std::size_t i = lo; i < hi; ++i)
+                append_tight(part, dense + i * plane, h, w, 0, 0, false);
             parts[c] = std::move(part);
         });
     return join_crops(std::move(parts));
@@ -445,103 +457,6 @@ private:
 
 }  // namespace
 
-void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out,
-                   std::int32_t fill) {
-    const std::int32_t cvs_h = g.cvs_h(), cvs_w = g.cvs_w();
-    std::fill(out, out + static_cast<std::size_t>(cvs_h) * cvs_w, fill);
-    if (g.out_h == 0 || g.out_w == 0) return;
-    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
-    const Axes axes(g);
-    const RowKernels kernels = row_kernels();
-    // Output rows are independent: each chunk keeps its own rows of every map.
-    const std::size_t row_cost = static_cast<std::size_t>(g.out_w) * static_cast<std::size_t>(n);
-    detail::parallel_for(static_cast<std::size_t>(g.out_h), items_for(row_cost),
-                         [&](std::size_t r_lo, std::size_t r_hi) {
-                             std::vector<MapRows> rows;
-                             rows.reserve(static_cast<std::size_t>(n));
-                             for (std::int32_t c = 0; c < n; ++c) {
-                                 rows.emplace_back(g, axes, kernels);
-                                 rows.back().start(maps + c * map_px, 0, g.out_w);
-                             }
-                             std::vector<float> best(g.out_w);
-                             for (auto r = static_cast<std::int32_t>(r_lo);
-                                  r < static_cast<std::int32_t>(r_hi); ++r) {
-                                 std::int32_t* lab =
-                                     out + static_cast<std::size_t>(g.place_top + r) * cvs_w +
-                                     g.place_left;
-                                 std::fill(lab, lab + g.out_w, 0);
-                                 for (std::int32_t c = 0; c < n; ++c) {
-                                     const float *t = nullptr, *b = nullptr;
-                                     rows[c].get(r, t, b);
-                                     const float h0 = axes.y.l0[r], h1 = axes.y.l1[r];
-                                     if (c == 0)
-                                         kernels.down(t, b, h0, h1, g.out_w, best.data());
-                                     else
-                                         kernels.argmax(t, b, h0, h1, g.out_w, best.data(), lab, c);
-                                 }
-                             }
-                         });
-}
-
-void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
-                      float threshold, std::uint8_t* out, const std::int32_t* bounds,
-                      std::uint8_t fill, bool out_is_zero) {
-    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
-    const std::int32_t cvs_h = g.cvs_h(), cvs_w = g.cvs_w();
-    const std::size_t out_px = static_cast<std::size_t>(cvs_h) * cvs_w;
-    // The placed rectangle, in canvas coordinates: rows [pr0, pr1), columns [pc0, pc1).
-    const std::int32_t pr0 = g.place_top, pr1 = g.place_top + g.out_h;
-    const std::int32_t pc0 = g.place_left, pc1 = g.place_left + g.out_w;
-    const bool empty = g.out_h == 0 || g.out_w == 0;
-    std::optional<Axes> axes;
-    if (!empty) axes.emplace(g);
-    const RowKernels kernels = row_kernels();
-    // Every mask is independent and writes only its own plane.
-    const std::size_t count = i1 > i0 ? static_cast<std::size_t>(i1 - i0) : 0;
-    detail::parallel_for(count, items_for(out_px), [&](std::size_t lo, std::size_t hi) {
-        std::optional<MapRows> rows;
-        if (!empty) rows.emplace(g, *axes, kernels);
-        for (std::int32_t i = i0 + static_cast<std::int32_t>(lo);
-             i < i0 + static_cast<std::int32_t>(hi); ++i) {
-            std::uint8_t* dst = out + static_cast<std::size_t>(i - i0) * out_px;
-            std::int32_t c0 = 0, r0 = 0, c1 = cvs_w, r1 = cvs_h;
-            if (bounds) {
-                c0 = bounds[4 * i];
-                r0 = bounds[4 * i + 1];
-                c1 = bounds[4 * i + 2];
-                r1 = bounds[4 * i + 3];
-                if (!out_is_zero) std::memset(dst, 0, out_px);
-                if (c1 <= c0 || r1 <= r0) continue;
-            } else if (cvs_h != g.out_h || cvs_w != g.out_w) {
-                std::memset(dst, fill, out_px);  // part of the canvas is not decoded
-            }
-            if (bounds && fill) {  // the fill stays inside the bounds
-                for (std::int32_t r = r0; r < r1; ++r) {
-                    std::uint8_t* d = dst + static_cast<std::size_t>(r) * cvs_w;
-                    if (empty || r < pr0 || r >= pr1) {
-                        std::memset(d + c0, fill, static_cast<std::size_t>(c1 - c0));
-                        continue;
-                    }
-                    for (std::int32_t k = c0; k < std::min(c1, pc0); ++k) d[k] = fill;
-                    for (std::int32_t k = std::max(c0, pc1); k < c1; ++k) d[k] = fill;
-                }
-            }
-            if (empty) continue;
-            // Only the part of the bounds inside the placed rectangle is decoded.
-            const std::int32_t dr0 = std::max(r0, pr0), dr1 = std::min(r1, pr1);
-            const std::int32_t dc0 = std::max(c0, pc0), dc1 = std::min(c1, pc1);
-            if (dr1 <= dr0 || dc1 <= dc0) continue;
-            rows->start(maps + i * map_px, dc0 - pc0, dc1 - pc0);
-            for (std::int32_t r = dr0; r < dr1; ++r) {
-                const float *t = nullptr, *b = nullptr;
-                rows->get(r - pr0, t, b);
-                kernels.above(t, b, axes->y.l0[r - pr0], axes->y.l1[r - pr0], dc1 - dc0, threshold,
-                              dst + static_cast<std::size_t>(r) * cvs_w + dc0);
-            }
-        }
-    });
-}
-
 namespace {
 
 // Conservative window of the placed result where `value > threshold` can hold, as output rows
@@ -624,6 +539,332 @@ ThresholdWindow window_of(const float* map, const DecodeGeometry& g, const Axes&
 }
 
 }  // namespace
+
+namespace {
+
+// decode_argmax decides most of an image on the source maps (v0.24). The output is split into
+// blocks of whole source cells. By the bound above, every value of class c in a block is at most
+// g(largest source value the block reads), and by the same argument from below at least the
+// smallest one minus that margin. A class whose upper bound is below the lower bound of another
+// class cannot win, nor tie, anywhere in the block; when one class is left, it is the label of the
+// block, and otherwise only the classes that are left are resized there.
+struct Block {
+    std::int32_t out0, out1;  // output indices [out0, out1)
+    std::int32_t src0, src1;  // the source indices they read, inclusive
+};
+
+// Consecutive output indices of an axis as blocks of at least `smallest` indices (the last one may
+// be shorter) and fewer than kLongest + smallest.
+std::vector<Block> blocks_of(const Axis& outer, const Axis& mid, bool two_step, std::int32_t start,
+                             std::int32_t smallest) {
+    constexpr std::int32_t kLongest = 64;
+    std::vector<Block> blocks;
+    for (std::int32_t k = 0; k < static_cast<std::int32_t>(outer.i0.size()); ++k) {
+        std::int32_t lo = outer.i0[k] + start, hi = outer.i1[k] + start;
+        if (two_step) {
+            lo = mid.i0[lo];
+            hi = mid.i1[hi];
+        }
+        const std::int32_t size = blocks.empty() ? 0 : k - blocks.back().out0;
+        const bool same = size > 0 && blocks.back().src0 == lo && blocks.back().src1 == hi;
+        if (size > 0 && (size < smallest || (same && size < kLongest))) {
+            blocks.back().out1 = k + 1;
+            blocks.back().src1 = std::max(blocks.back().src1, hi);
+        } else {
+            blocks.push_back({k, k + 1, lo, hi});
+        }
+    }
+    return blocks;
+}
+
+class ArgmaxDecoder {
+public:
+    ArgmaxDecoder(const float* maps, std::int32_t n, const DecodeGeometry& g, const Axes& axes,
+                  const RowKernels& kernels, const std::vector<Block>& columns, std::int32_t* out)
+        : maps_(maps),
+          n_(n),
+          g_(g),
+          axes_(axes),
+          kernels_(kernels),
+          columns_(columns),
+          out_(out),
+          map_px_(static_cast<std::size_t>(g.map_h) * g.map_w) {}
+
+    // Labels of the output rows [r0, r1), every class resized. Ask for rows in ascending order.
+    void every_class(std::int32_t r0, std::int32_t r1) {
+        if (whole_.empty()) {
+            whole_.reserve(static_cast<std::size_t>(n_));
+            for (std::int32_t c = 0; c < n_; ++c) {
+                whole_.emplace_back(g_, axes_, kernels_);
+                whole_.back().start(maps_ + c * map_px_, 0, g_.out_w);
+            }
+        }
+        best_.resize(std::max(best_.size(), static_cast<std::size_t>(g_.out_w)));
+        for (std::int32_t r = r0; r < r1; ++r) {
+            std::int32_t* labels = label_row(r);
+            std::fill(labels, labels + g_.out_w, 0);
+            for (std::int32_t c = 0; c < n_; ++c) {
+                const float *t = nullptr, *b = nullptr;
+                whole_[c].get(r, t, b);
+                if (c == 0)
+                    kernels_.down(t, b, axes_.y.l0[r], axes_.y.l1[r], g_.out_w, best_.data());
+                else
+                    kernels_.argmax(t, b, axes_.y.l0[r], axes_.y.l1[r], g_.out_w, best_.data(),
+                                    labels, c);
+            }
+        }
+    }
+
+    // Labels of a block of rows. Returns false when the bounds left too much open to be worth it.
+    bool decide(const Block& rows) {
+        const std::size_t open = find_candidates(rows);
+        if (2 * open > columns_.size() * static_cast<std::size_t>(n_)) {
+            every_class(rows.out0, rows.out1);
+            return false;
+        }
+        // Decided blocks get their label, and an infinite value that no class can beat.
+        constexpr float kInf = std::numeric_limits<float>::infinity();
+        const std::size_t width = static_cast<std::size_t>(g_.out_w);
+        best_.resize(std::max(best_.size(), width * (rows.out1 - rows.out0)));
+        std::int32_t* first = label_row(rows.out0);
+        for (std::size_t x = 0; x < columns_.size(); ++x) {
+            const bool decided = left_[x] == 1;
+            std::fill(first + columns_[x].out0, first + columns_[x].out1, decided ? last_[x] : 0);
+            std::fill(best_.data() + columns_[x].out0, best_.data() + columns_[x].out1,
+                      decided ? kInf : -kInf);
+        }
+        for (std::int32_t r = rows.out0 + 1; r < rows.out1; ++r) {
+            std::copy(first, first + width, label_row(r));
+            if (open > 0)
+                std::copy(best_.data(), best_.data() + width,
+                          best_.data() + width * (r - rows.out0));
+        }
+        if (open > 0)
+            for (std::int32_t c = 0; c < n_; ++c) resize_candidates(rows, c);
+        return true;
+    }
+
+private:
+    std::int32_t* label_row(std::int32_t r) const {
+        return out_ + static_cast<std::size_t>(g_.place_top + r) * g_.cvs_w() + g_.place_left;
+    }
+
+    bool is_candidate(std::int32_t c, std::size_t x) const {
+        return upper_[static_cast<std::size_t>(c) * columns_.size() + x] >= lower_[x];
+    }
+
+    // Fills upper_, lower_ (the largest lower bound), left_ (classes that may win) and last_ (one
+    // of them) of every column block; returns the (class, block) pairs that have to be resized.
+    std::size_t find_candidates(const Block& rows) {
+        const std::size_t blocks = columns_.size(), w = static_cast<std::size_t>(g_.map_w);
+        high_.resize(w);
+        low_.resize(w);
+        upper_.resize(static_cast<std::size_t>(n_) * blocks);
+        lower_.assign(blocks, -std::numeric_limits<float>::infinity());
+        left_.assign(blocks, 0);
+        last_.assign(blocks, 0);
+        // 2^-18, twice the margin of the threshold windows: these sums are rounded to float. The
+        // absolute part covers subnormal values, where the relative bound does not hold.
+        constexpr float kMargin = 1.0f / 262144.0f, kTiny = 1e-37f;
+        for (std::int32_t c = 0; c < n_; ++c) {
+            const float* row = maps_ + c * map_px_ + static_cast<std::size_t>(rows.src0) * w;
+            std::copy(row, row + w, high_.begin());
+            std::copy(row, row + w, low_.begin());
+            for (std::int32_t r = rows.src0 + 1; r <= rows.src1; ++r) {
+                row += w;
+                for (std::size_t k = 0; k < w; ++k) {
+                    high_[k] = std::max(high_[k], row[k]);
+                    low_[k] = std::min(low_[k], row[k]);
+                }
+            }
+            float* upper = upper_.data() + static_cast<std::size_t>(c) * blocks;
+            for (std::size_t x = 0; x < blocks; ++x) {
+                float hi = high_[columns_[x].src0], lo = low_[columns_[x].src0];
+                for (std::int32_t k = columns_[x].src0 + 1; k <= columns_[x].src1; ++k) {
+                    hi = std::max(hi, high_[k]);
+                    lo = std::min(lo, low_[k]);
+                }
+                upper[x] = hi + std::fabs(hi) * kMargin + kTiny;
+                lower_[x] = std::max(lower_[x], lo - std::fabs(lo) * kMargin - kTiny);
+            }
+        }
+        for (std::int32_t c = 0; c < n_; ++c)
+            for (std::size_t x = 0; x < blocks; ++x) {
+                const bool in = is_candidate(c, x);
+                left_[x] += in;
+                last_[x] = in ? c : last_[x];
+            }
+        std::size_t open = 0;
+        for (const std::int32_t count : left_) open += count > 1 ? count : 0;
+        return open;
+    }
+
+    // Class c against the best value so far, in the undecided blocks where it may win. The runs are
+    // widened to whole vectors and joined over short gaps: more classes than needed never change a
+    // label, because their values are computed as everywhere else.
+    void resize_candidates(const Block& rows, std::int32_t c) {
+        constexpr std::int32_t kGap = 32;
+        runs_.clear();
+        for (std::size_t x = 0; x < columns_.size(); ++x) {
+            if (left_[x] == 1 || !is_candidate(c, x)) continue;
+            const std::int32_t lo = columns_[x].out0 / 8 * 8;
+            const std::int32_t hi = std::min((columns_[x].out1 + 7) / 8 * 8, g_.out_w);
+            if (!runs_.empty() && lo <= runs_.back().second + kGap)
+                runs_.back().second = hi;
+            else
+                runs_.emplace_back(lo, hi);
+        }
+        if (runs_.empty()) return;
+        if (!part_) part_.emplace(g_, axes_, kernels_);
+        const std::size_t width = static_cast<std::size_t>(g_.out_w);
+        for (const auto& [lo, hi] : runs_) {
+            part_->start(maps_ + c * map_px_, lo, hi);
+            for (std::int32_t r = rows.out0; r < rows.out1; ++r) {
+                const float *t = nullptr, *b = nullptr;
+                part_->get(r, t, b);
+                kernels_.argmax(t, b, axes_.y.l0[r], axes_.y.l1[r], hi - lo,
+                                best_.data() + width * (r - rows.out0) + lo, label_row(r) + lo, c);
+            }
+        }
+    }
+
+    const float* maps_;
+    std::int32_t n_;
+    const DecodeGeometry& g_;
+    const Axes& axes_;
+    RowKernels kernels_;
+    const std::vector<Block>& columns_;
+    std::int32_t* out_;
+    std::size_t map_px_;
+    std::vector<MapRows> whole_;   // every class over whole rows
+    std::optional<MapRows> part_;  // one class over a run of columns
+    std::vector<float> best_, high_, low_, upper_, lower_;
+    std::vector<std::int32_t> left_, last_;
+    std::vector<std::pair<std::int32_t, std::int32_t>> runs_;
+};
+
+}  // namespace
+
+void decode_argmax(const float* maps, std::int32_t n, const DecodeGeometry& g, std::int32_t* out,
+                   std::int32_t fill) {
+    const std::int32_t cvs_h = g.cvs_h(), cvs_w = g.cvs_w();
+    std::fill(out, out + static_cast<std::size_t>(cvs_h) * cvs_w, fill);
+    if (g.out_h == 0 || g.out_w == 0) return;
+    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+    const std::size_t out_px = static_cast<std::size_t>(g.out_h) * g.out_w;
+    const Axes axes(g);
+    const RowKernels kernels = row_kernels();
+    // The bounds read every source value once or twice, which pays off when the image is much
+    // larger than the maps. They hold for finite maps and for the weights of a bilinear resize.
+    constexpr std::size_t kMinUpscale = 8;
+    const bool bounded = n > 1 && g.mode == Interp::Bilinear && out_px >= kMinUpscale * map_px &&
+                         all_finite(maps, static_cast<std::size_t>(n) * map_px);
+    constexpr std::int32_t kBlockRows = 8, kBlockColumns = 24;
+    std::vector<Block> rows, columns;
+    if (bounded) {
+        rows = blocks_of(axes.y, axes.mid_y, axes.two_step, g.top, kBlockRows);
+        columns = blocks_of(axes.x, axes.mid_x, axes.two_step, g.left, kBlockColumns);
+    } else {
+        for (std::int32_t r = 0; r < g.out_h; r += kBlockRows)
+            rows.push_back({r, std::min(r + kBlockRows, g.out_h), 0, 0});
+    }
+    // Output rows are independent: each chunk keeps its own rows of every map.
+    const std::size_t block_cost =
+        out_px / std::max<std::size_t>(1, rows.size()) * static_cast<std::size_t>(n);
+    detail::parallel_for(rows.size(), items_for(block_cost), [&](std::size_t lo, std::size_t hi) {
+        ArgmaxDecoder decoder(maps, n, g, axes, kernels, columns, out);
+        // On maps without clear regions the bounds are tried less and less often.
+        std::size_t skip = bounded ? 0 : hi, wait = 1;
+        for (std::size_t k = lo; k < hi; ++k) {
+            if (skip > 0) {
+                --skip;
+                decoder.every_class(rows[k].out0, rows[k].out1);
+            } else if (decoder.decide(rows[k])) {
+                wait = 1;
+            } else {
+                skip = wait;
+                wait = std::min<std::size_t>(2 * wait, 16);
+            }
+        }
+    });
+}
+
+void decode_threshold(const float* maps, std::int32_t i0, std::int32_t i1, const DecodeGeometry& g,
+                      float threshold, std::uint8_t* out, const std::int32_t* bounds,
+                      std::uint8_t fill, bool out_is_zero) {
+    const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+    const std::int32_t cvs_h = g.cvs_h(), cvs_w = g.cvs_w();
+    const std::size_t out_px = static_cast<std::size_t>(cvs_h) * cvs_w;
+    // The placed rectangle, in canvas coordinates: rows [pr0, pr1), columns [pc0, pc1).
+    const std::int32_t pr0 = g.place_top, pr1 = g.place_top + g.out_h;
+    const std::int32_t pc0 = g.place_left, pc1 = g.place_left + g.out_w;
+    const bool empty = g.out_h == 0 || g.out_w == 0;
+    const bool whole = cvs_h == g.out_h && cvs_w == g.out_w;
+    // The search of the window reads the whole map.
+    constexpr std::size_t kMinUpscale = 4;
+    std::optional<Axes> axes;
+    if (!empty) axes.emplace(g);
+    const RowKernels kernels = row_kernels();
+    // Every mask is independent and writes only its own plane.
+    const std::size_t count = i1 > i0 ? static_cast<std::size_t>(i1 - i0) : 0;
+    detail::parallel_for(count, items_for(out_px), [&](std::size_t lo, std::size_t hi) {
+        std::optional<MapRows> rows;
+        if (!empty) rows.emplace(g, *axes, kernels);
+        for (std::int32_t i = i0 + static_cast<std::int32_t>(lo);
+             i < i0 + static_cast<std::int32_t>(hi); ++i) {
+            std::uint8_t* dst = out + static_cast<std::size_t>(i - i0) * out_px;
+            std::int32_t c0 = 0, r0 = 0, c1 = cvs_w, r1 = cvs_h;
+            if (bounds) {
+                c0 = bounds[4 * i];
+                r0 = bounds[4 * i + 1];
+                c1 = bounds[4 * i + 2];
+                r1 = bounds[4 * i + 3];
+                if (!out_is_zero) std::memset(dst, 0, out_px);
+                if (c1 <= c0 || r1 <= r0) continue;
+            } else if (!whole) {  // part of the canvas is not decoded
+                if (fill || !out_is_zero) std::memset(dst, fill, out_px);
+            }
+            // whether the decoded pixels are 0 already
+            const bool zeroed = bounds || (whole ? out_is_zero : fill == 0);
+            if (bounds && fill) {  // the fill stays inside the bounds
+                for (std::int32_t r = r0; r < r1; ++r) {
+                    std::uint8_t* d = dst + static_cast<std::size_t>(r) * cvs_w;
+                    if (empty || r < pr0 || r >= pr1) {
+                        std::memset(d + c0, fill, static_cast<std::size_t>(c1 - c0));
+                        continue;
+                    }
+                    for (std::int32_t k = c0; k < std::min(c1, pc0); ++k) d[k] = fill;
+                    for (std::int32_t k = std::max(c0, pc1); k < c1; ++k) d[k] = fill;
+                }
+            }
+            if (empty) continue;
+            // Only the part of the bounds inside the placed rectangle is decoded.
+            std::int32_t dr0 = std::max(r0, pr0), dr1 = std::min(r1, pr1);
+            std::int32_t dc0 = std::max(c0, pc0), dc1 = std::min(c1, pc1);
+            if (dr1 <= dr0 || dc1 <= dc0) continue;
+            if (static_cast<std::size_t>(dr1 - dr0) * (dc1 - dc0) >= kMinUpscale * map_px) {
+                // and of that, only the window where a pixel can be set (v0.24)
+                if (!zeroed)
+                    for (std::int32_t r = dr0; r < dr1; ++r)
+                        std::memset(dst + static_cast<std::size_t>(r) * cvs_w + dc0, 0,
+                                    static_cast<std::size_t>(dc1 - dc0));
+                const ThresholdWindow w = window_of(maps + i * map_px, g, *axes, threshold);
+                dr0 = std::max(dr0, w.r0 + pr0);
+                dr1 = std::min(dr1, w.r1 + pr0);
+                dc0 = std::max(dc0, w.c0 + pc0);
+                dc1 = std::min(dc1, w.c1 + pc0);
+                if (dr1 <= dr0 || dc1 <= dc0) continue;
+            }
+            rows->start(maps + i * map_px, dc0 - pc0, dc1 - pc0);
+            for (std::int32_t r = dr0; r < dr1; ++r) {
+                const float *t = nullptr, *b = nullptr;
+                rows->get(r - pr0, t, b);
+                kernels.above(t, b, axes->y.l0[r - pr0], axes->y.l1[r - pr0], dc1 - dc0, threshold,
+                              dst + static_cast<std::size_t>(r) * cvs_w + dc0);
+            }
+        }
+    });
+}
 
 ThresholdWindow decode_threshold_window(const float* map, const DecodeGeometry& g,
                                         float threshold) {
@@ -734,6 +975,7 @@ OwnedCrops decode_threshold_crops(const float* maps, std::int32_t n, const Decod
                 }
                 const std::int32_t wh = w.r1 - w.r0, ww = w.c1 - w.c0;
                 plane.resize(static_cast<std::size_t>(wh) * ww);
+                make_room(part, plane.size(), i - lo, hi - i);
                 rows->start(map, w.c0, w.c1);
                 for (std::int32_t r = w.r0; r < w.r1; ++r) {
                     const float *t = nullptr, *b = nullptr;

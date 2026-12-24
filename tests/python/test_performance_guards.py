@@ -155,3 +155,47 @@ def test_oriented_greedy_nmm_merges_groups_in_batches():
     result, seconds = _timed(lambda: fpp.greedy_nmm(corners, rng.random(n).astype(np.float32), threshold=0.5))
     assert result.groups.merged.sum() > 4000
     assert seconds < 0.15, f"{seconds:.3f} s"
+
+
+def _best(fn, repeat=5):
+    return min(_timed(fn)[1] for _ in range(repeat))
+
+
+def _whole_image_meta(h, w, size=640):
+    """An image resized to a square model input, without padding or crop."""
+    return fpp.ImageMeta((h, w), (size, size), (size / w, size / h), (0, 0), (0, 0, 0, 0), (0, 0), (size, size))
+
+
+def test_semantic_masks_decide_uniform_regions_without_resizing_every_class():
+    """Every class was resized over the whole image, so a map with clear regions cost as much as noise."""
+    rng = np.random.default_rng(0)
+    centers = rng.uniform(0, 128, (60, 2, 1, 1))
+    yy, xx = np.mgrid[:128, :128]
+    regions = -np.hypot(yy - centers[:, 0], xx - centers[:, 1]).astype(np.float32)
+    noise = rng.normal(size=regions.shape).astype(np.float32)
+    meta = _whole_image_meta(1024, 2048)
+    fast, slow = (_best(lambda: fpp.semantic_masks(m, meta)) for m in (regions, noise))
+    assert fast < 0.5 * slow, f"regions {fast * 1e3:.1f} ms, noise {slow * 1e3:.1f} ms"
+
+
+def test_dense_masks_of_small_objects_skip_the_background():
+    """A dense mask was computed pixel by pixel over the whole image, whatever the size of the object."""
+    yy, xx = np.mgrid[:160, :160]
+    blob = np.hypot(yy - 80, xx - 80).astype(np.float32)
+    small, full = (np.repeat((r - blob)[None], 30, 0) for r in (8, 400))
+    meta = _whole_image_meta(1080, 1920)
+    fast, slow = (_best(lambda: fpp.resize_masks(m, meta, threshold=0.0)) for m in (small, full))
+    assert fast < 0.5 * slow, f"small {fast * 1e3:.1f} ms, full {slow * 1e3:.1f} ms"
+
+
+def test_nms_of_dense_masks_copies_the_kept_masks_once():
+    """The kept masks were written as dense arrays and then copied again to reorder them."""
+    n = 60
+    masks = np.zeros((n, 1080, 1920), np.bool_)
+    for i in range(n):
+        masks[i, 10 * i : 10 * i + 8, 20 * i : 20 * i + 16] = True
+    boxes = np.array([[20 * i, 10 * i, 20 * i + 16, 10 * i + 8] for i in range(n)], np.float32)
+    scores = np.linspace(0.1, 0.9, n).astype(np.float32)
+    nms = _best(lambda: fpp.nms(boxes, scores, masks=masks))
+    soft = _best(lambda: fpp.soft_nms(boxes, scores, masks=masks, semantics="supervision"))  # copies them once
+    assert nms < 1.7 * soft, f"nms {nms * 1e3:.1f} ms, soft_nms {soft * 1e3:.1f} ms"

@@ -487,6 +487,80 @@ TEST_CASE("the decoders equal a plain resize followed by the comparison") {
     }
 }
 
+TEST_CASE("decode_argmax with regions decided on the source map equals the plain argmax") {
+    std::mt19937 rng(21);
+    const auto pick = [&](int lo, int hi) {
+        return std::uniform_int_distribution<int>(lo, hi)(rng);
+    };
+    std::normal_distribution<float> val(0.0f, 1.0f);
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    for (int trial = 0; trial < 200; ++trial) {
+        DecodeGeometry g{};
+        g.map_h = pick(1, 14);
+        g.map_w = pick(1, 14);
+        const bool two = trial % 2 == 0;
+        g.mid_h = two ? pick(8, 60) : g.map_h;
+        g.mid_w = two ? pick(8, 60) : g.map_w;
+        g.top = pick(0, g.mid_h / 3);
+        g.left = pick(0, g.mid_w / 3);
+        g.win_h = pick(1, g.mid_h - g.top);
+        g.win_w = pick(1, g.mid_w - g.left);
+        g.out_h = pick(60, 200);
+        g.out_w = pick(60, 330);
+        if (trial % 3 == 0) {
+            g.place_top = 3;
+            g.place_left = 2;
+            g.canvas_h = g.out_h + 7;
+            g.canvas_w = g.out_w + 5;
+        }
+        const std::int32_t n = pick(2, 9);
+        const std::size_t map_px = static_cast<std::size_t>(g.map_h) * g.map_w;
+        std::vector<float> maps(n * map_px);
+        const int kind = trial / 2 % 10;
+        for (std::int32_t c = 0; c < n; ++c) {
+            // a region per class, so that one class wins most of the image
+            const int cy = pick(0, g.map_h), cx = pick(0, g.map_w);
+            for (std::int32_t r = 0; r < g.map_h; ++r)
+                for (std::int32_t k = 0; k < g.map_w; ++k) {
+                    float v = -std::hypot(static_cast<float>(r - cy), static_cast<float>(k - cx));
+                    if (kind == 1) v = std::round(v);  // equal classes
+                    if (kind == 2) v = val(rng);       // nothing to decide early
+                    if (kind == 3) v = 1.0f;           // every class ties
+                    // classes one step apart
+                    if (kind == 4) v = 2.0f - std::ldexp(static_cast<float>(5 - c % 3), -23);
+                    // a few subnormal steps: the resize rounds different values to equal ones
+                    if (kind == 5) v = std::ldexp(static_cast<float>(c), -149);
+                    if (kind == 6) v *= 3e37f;  // near the float range
+                    if (kind == 7 && c == 1 && r == k) v = std::nanf("");
+                    if (kind == 8 && (r + c) % 4 == 0) v = c % 2 ? kInf : -kInf;
+                    if (kind == 9) v = (c % 2 ? 0.0f : -0.0f);
+                    maps[c * map_px + static_cast<std::size_t>(r) * g.map_w + k] = v;
+                }
+        }
+        const std::vector<float> value = plain_values(maps, n, g);
+        const std::int32_t H = g.cvs_h(), W = g.cvs_w();
+        std::vector<std::int32_t> want(static_cast<std::size_t>(H) * W, -7);
+        for (std::int32_t r = 0; r < g.out_h; ++r)
+            for (std::int32_t c = 0; c < g.out_w; ++c) {
+                const auto v = [&](std::int32_t i) {
+                    return value[(static_cast<std::size_t>(i) * g.out_h + r) * g.out_w + c];
+                };
+                std::int32_t at = 0;
+                for (std::int32_t i = 1; i < n; ++i)
+                    if (v(i) > v(at)) at = i;
+                want[static_cast<std::size_t>(r + g.place_top) * W + c + g.place_left] = at;
+            }
+        for (const bool simd : {true, false}) {
+            INFO("trial " << trial << " simd " << simd);
+            masks_simd_enabled() = simd;
+            std::vector<std::int32_t> out(want.size(), 3);
+            decode_argmax(maps.data(), n, g, out.data(), -7);
+            masks_simd_enabled() = true;
+            REQUIRE(out == want);
+        }
+    }
+}
+
 TEST_CASE("the bounded decoders write only inside the bounds of a zeroed output") {
     const std::vector<float> maps(2 * 4 * 4, 1.0f);
     const DecodeGeometry g{4, 4, 4, 4, 0, 0, 4, 4, 8, 9};

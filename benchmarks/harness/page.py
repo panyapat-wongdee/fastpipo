@@ -60,7 +60,9 @@ def _machine(run: dict) -> list[str]:
     load = env.get("loadavg")
     load_end = env.get("loadavg_end")
     lines = [
-        f"- machine: {env.get('cpu')}, {env.get('logical_cpus')} logical CPUs"
+        "- machine: " + (f"{env['machine']}: " if env.get("machine") else "")
+        + f"{env.get('cpu')}, {env.get('logical_cpus')} logical CPUs"
+        + (f", {env['memory_gib']} GiB memory" if env.get("memory_gib") else "")
         + (f", GPU {env['gpu']}" if env.get("gpu") else "") + f", {env.get('platform')}, Python {env.get('python')}",
         f"- FastPiPo {env.get('fastpipo_version')} (commit {env.get('git_commit')}"
         + (", working tree dirty" if env.get("git_dirty") else "") + f"); mode `{run['mode']}`, device `{run.get('device')}`",

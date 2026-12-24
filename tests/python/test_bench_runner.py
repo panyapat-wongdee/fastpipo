@@ -454,6 +454,38 @@ def _two_toys():
         return [_toy_case()]
 
 
+def test_written_conditions_hold_no_process_ids(reg, tmp_path, monkeypatch):
+    """Process ids tell a new process from an old one during the run; the files count processes and their memory."""
+    from benchmarks.harness import report
+
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    monkeypatch.setattr(runner, "SETTLE_SECONDS", 0.0)
+    monkeypatch.setattr(runner, "cuda_sync", lambda: None)
+    samples = iter([_cond(1.0, foreign_on=(1,), pid=31337), _cond(1.0, foreign_on=(0, 1), pid=31338)])
+    monkeypatch.setattr(report, "conditions", lambda: next(samples))
+
+    @benchmark(name="toy.pids", level="kernel")
+    def pids(ctx):
+        return [_toy_case()]
+
+    runner.run_benchmarks(runner.select(["toy.pids"]), out_dir=tmp_path / "out", mode="smoke", device="cuda:0",
+                          cli_params={})
+    text = (tmp_path / "out" / "toy.pids.json").read_text()
+    data = json.loads(text)
+    assert "pid" not in text.replace("toy.pids", "") and "3133" not in text
+    assert data["conditions"]["start"]["gpus"][1]["other_processes"] == [{"used_memory_mib": 10}]
+    assert any("started during the benchmark" in r and "10 MiB" in r for r in data["conditions"]["busy"])
+
+
+def test_default_run_directory_does_not_name_the_host(tmp_path, monkeypatch):
+    import hashlib
+    import socket
+
+    name = runner.default_out_dir(tmp_path, "quick").name
+    assert name.endswith("-quick")
+    assert hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8] not in name
+
+
 def test_update_replaces_one_benchmark(reg, tmp_path, monkeypatch):
     import os
     import time as _time

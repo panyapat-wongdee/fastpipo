@@ -44,6 +44,16 @@ def test_page_shows_machine_versions_and_the_one_machine_sentence(tmp_path):
     assert "toy-data" in text and "f" * 12 in text  # the inputs used, by id and checksum prefix
 
 
+def test_page_names_the_machine_label_and_memory(tmp_path):
+    write_run(tmp_path / "r1", benchmarks=BENCH, cpu="Toy CPU", gpu="Toy GPU")
+    path = tmp_path / "r1" / "run.json"
+    run = json.loads(path.read_text())
+    run["environment"].update(machine="Google Colab, L4 runtime", memory_gib=52.9)
+    path.write_text(json.dumps(run))
+    text = page.render_page([tmp_path / "r1"])
+    assert "- machine: Google Colab, L4 runtime: Toy CPU, 8 logical CPUs, 52.9 GiB memory, GPU Toy GPU, " in text
+
+
 def test_page_ratios_from_pairs_and_a_single_reference(tmp_path):
     write_run(tmp_path / "r1", benchmarks=BENCH)
     text = page.render_page([tmp_path / "r1"])

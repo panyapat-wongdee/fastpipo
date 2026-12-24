@@ -147,7 +147,7 @@ def main(argv=None):
     p.add_argument("--suite", choices=("quick", "full"))
     p.add_argument("--smoke", action="store_true", help="every case once at the smallest size; not a measurement")
     p.add_argument("--device", default=None, help="default: cuda:0 when there is a GPU, else cpu; the quick suite uses cpu")
-    p.add_argument("--out", help="run directory (default: benchmarks/results/<timestamp>-<host>-<mode>)")
+    p.add_argument("--out", help="run directory (default: benchmarks/results/<timestamp>-<mode>)")
     p.add_argument("--param", action="append", metavar="KEY=VALUE", help="override a benchmark parameter")
     p.add_argument("--update", action="store_true",
                    help="rerun the selected benchmarks into the existing run directory --out, replacing their results")

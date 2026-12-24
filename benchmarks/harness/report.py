@@ -69,7 +69,20 @@ def _cpu_name():
     return platform.processor() or None
 
 
+def _memory_gib():
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal"):
+                    return round(int(line.split()[1]) / 2**20, 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
 def env_info():
+    """The machine and the versions of a run. The record is published: it names the hardware (and the label the operator
+    gives the machine, ``FASTPIPO_BENCH_MACHINE``), never the host, its kernel build or its users."""
     import importlib.metadata as md
 
     def ver(name):
@@ -79,8 +92,8 @@ def env_info():
             return None
 
     info = {
-        "python": platform.python_version(), "platform": platform.platform(), "os": platform.system(),
-        "cpu": _cpu_name(),
+        "python": platform.python_version(), "platform": f"{platform.system()} {platform.machine()}", "os": platform.system(),
+        "machine": os.environ.get("FASTPIPO_BENCH_MACHINE") or None, "cpu": _cpu_name(), "memory_gib": _memory_gib(),
         "logical_cpus": os.cpu_count(), "loadavg": loadavg(),
         "libs": {n: ver(n) for n in ("sahi", "numba", "numpy", "torch", "torchvision", "ultralytics",
                                      "supervision", "shapely", "powerboxes", "fastpipo")},

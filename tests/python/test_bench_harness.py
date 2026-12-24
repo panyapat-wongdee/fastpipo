@@ -30,6 +30,23 @@ def test_env_info_portable(monkeypatch):
     assert "os" in info and "fastpipo_version" in info
 
 
+def test_env_info_names_the_hardware_class_not_the_host(monkeypatch):
+    """What a published run says about the machine: CPU, GPU, memory and the label its operator gives it. The kernel
+    build and the host name identify a private machine and explain no timing."""
+    import platform
+
+    monkeypatch.setattr(platform, "platform", lambda *a, **k: "Linux-9.9.9-private-build-x86_64")
+    monkeypatch.setattr(platform, "node", lambda: "private-host")
+    monkeypatch.setenv("FASTPIPO_BENCH_MACHINE", "Google Colab, L4 runtime")
+    info = report.env_info()
+    assert info["platform"] == f"{platform.system()} {platform.machine()}"
+    assert info["machine"] == "Google Colab, L4 runtime"
+    assert info["memory_gib"] is None or info["memory_gib"] > 0
+    assert "private" not in str(info)
+    monkeypatch.delenv("FASTPIPO_BENCH_MACHINE")
+    assert report.env_info()["machine"] is None
+
+
 def test_env_info_without_getloadavg_attribute(monkeypatch):
     monkeypatch.delattr(os, "getloadavg", raising=False)
     assert report.env_info()["loadavg"] is None

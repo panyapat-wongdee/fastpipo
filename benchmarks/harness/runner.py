@@ -23,7 +23,7 @@ FETCH_HINT = "python benchmarks/run.py fetch {ids} --accept-license"
 
 QUIET_LOADAVG = 4.0
 """A benchmark is published only when the 1-minute load average stayed at or below this at its start and its end
-(64 logical CPUs on the measuring machine; its earlier runs were at about 2)."""
+(chosen on a machine with 64 logical CPUs whose quiet runs were at about 2)."""
 
 QUIET_GPU_UTIL = 10
 """Other programs may keep idle processes on a shared GPU (memory held, no compute). The GPU counts as shared when
@@ -99,12 +99,8 @@ def check_cli_params(selected, cli_params) -> None:
 
 
 def default_out_dir(root: Path, mode: str) -> Path:
-    import hashlib
-    import socket
-
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    host = hashlib.sha256(socket.gethostname().encode()).hexdigest()[:8]
-    return root / f"{stamp}-{host}-{mode}"
+    return root / f"{stamp}-{mode}"
 
 
 def _input_record(source_id: str) -> dict:
@@ -159,15 +155,25 @@ def busy(start: dict, end: dict, device: str) -> list[str]:
 
     first, last = gpu(start), gpu(end)
     if first and first["other_processes"] and (first["utilization"] or 0) > QUIET_GPU_UTIL:
-        procs = ", ".join(f"pid {p['pid']}" for p in first["other_processes"])
-        reasons.append(f"GPU {index} {first['utilization']}% busy with other processes ({procs}) at the start")
+        reasons.append(f"GPU {index} {first['utilization']}% busy with other processes "
+                       f"({len(first['other_processes'])}) at the start")
     if last:
         before = {p["pid"] for p in first["other_processes"]} if first else set()
         new = [p for p in last["other_processes"] if p["pid"] not in before]
         if new:
-            procs = ", ".join(f"pid {p['pid']} ({p['used_memory_mib']} MiB)" for p in new)
-            reasons.append(f"GPU {index} shared with processes that started during the benchmark: {procs}")
+            procs = ", ".join(f"{p['used_memory_mib']} MiB" for p in new)
+            reasons.append(f"GPU {index} shared with processes that started during the benchmark: {len(new)} ({procs})")
     return reasons
+
+
+def _without_pids(cond: dict) -> dict:
+    """``cond`` as the run directory stores it. Process ids only tell a new process from an old one while the benchmark
+    runs; a published file counts the other processes and their memory."""
+    gpus = cond.get("gpus")
+    if gpus is None:
+        return cond
+    return {**cond, "gpus": [{**g, "other_processes": [{"used_memory_mib": p["used_memory_mib"]}
+                                                       for p in g["other_processes"]]} for g in gpus]}
 
 
 SETTLE_SECONDS = 2.0
@@ -278,7 +284,7 @@ def _run_one(bench: Benchmark, ctx: Context, mode: str, out_dir: Path) -> tuple[
         print(f"BUSY {bench.name}: {'; '.join(reasons)} (rerun it with --update when the machine is quiet)")
     write_json({"benchmark": bench.name, "level": bench.level, "notes": bench.notes, "mode": mode,
                 "config": ctx.params, "cases": cases_out,
-                "conditions": {"start": start, "end": end, "gpu": gpu_index(ctx.device),
+                "conditions": {"start": _without_pids(start), "end": _without_pids(end), "gpu": gpu_index(ctx.device),
                                "gpu_known": _gpu_known(ctx.device, start), "busy": reasons}},
                out_dir / f"{bench.name}.json")
     return ok, {"name": bench.name, "level": bench.level, "cases": len(cases_out), "ok": ok}

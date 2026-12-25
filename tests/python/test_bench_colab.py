@@ -1,6 +1,7 @@
 """The Colab driver (benchmarks/colab.py) against a stand-in for Google's `colab` command: no network, no VM."""
 
 import json
+import shlex
 import sys
 
 import pytest
@@ -29,6 +30,7 @@ if verb == "new":
     if flag("busy"):
         sys.exit("[colab] Backend returned HTTP 503 while allocating L4.")
     vm.mkdir()
+    (state / "new").write_text(" ".join(args))
 elif verb == "sessions":
     print("[fastpipo-full] gpu-l4 | Hardware: L4" if vm.exists() else "[colab] No active sessions found on server.")
 elif verb == "stop":
@@ -55,6 +57,7 @@ from pathlib import Path
 state, archive = Path(os.environ["FAKE_COLAB"]), Path(os.environ["FAKE_COLAB"]) / "vm" / "out.tar.gz"
 with open(state / "ran", "a") as f:
     f.write(sys.argv[-1] + "\\n")
+(state / "machine").write_text(os.environ["FASTPIPO_BENCH_MACHINE"])
 if sys.argv[1] == "setup":
     if (state / "broken").exists():
         sys.exit(1)
@@ -126,6 +129,13 @@ def test_lost_connections_neither_lose_nor_repeat_a_command(fake):
     assert colab.full(state / "out", command, "L4", ["toy.a", "toy.b"]) == 0
     assert colab.recorded(state / "out") == {"toy.a", "toy.b"}
     assert (state / "ran").read_text().split() == ["full", "toy.a", "toy.b"]
+
+
+def test_the_default_runtime_is_a_t4_with_high_ram(fake, monkeypatch):
+    state, command = fake
+    colab.main(["full", "--out", str(state / "out"), "--accept-license", "--colab", shlex.join(command), "toy.a"])
+    assert (state / "new").read_text() == "-s fastpipo-full --gpu T4 --high-mem"
+    assert (state / "machine").read_text() == "Google Colab, T4 High-RAM runtime"
 
 
 def test_waits_for_a_free_gpu_only_when_asked(fake):

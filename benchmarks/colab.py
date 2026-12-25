@@ -63,8 +63,10 @@ print({mark!r} + json.dumps([p for p in logs if not os.path.exists(p[:-4] + ".co
 class Session:
     """One Colab VM. ``colab`` is the command, as a list (options such as ``--auth=adc`` included)."""
 
-    def __init__(self, colab: list[str], name: str, gpu: str, wait: float = 0.0, keep: bool = False):
+    def __init__(self, colab: list[str], name: str, gpu: str, wait: float = 0.0, keep: bool = False,
+                 high_mem: bool = False):
         self.colab, self.name, self.gpu, self.wait, self.keep = colab, name, gpu, wait, keep
+        self.high_mem = high_mem
         self.commands = 0
         self.id = f"{time.time_ns():x}"  # a VM used again holds the files of the earlier commands
 
@@ -77,8 +79,9 @@ class Session:
             return self
         end = time.monotonic() + self.wait * 3600
         while True:
-            new = subprocess.run([*self.colab, "new", "-s", self.name, "--gpu", self.gpu], check=False, text=True,
-                                 errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            command = [*self.colab, "new", "-s", self.name, "--gpu", self.gpu, *["--high-mem"][:self.high_mem]]
+            new = subprocess.run(command, check=False, text=True, errors="replace", stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT)
             print(new.stdout, end="", flush=True)
             if new.returncode == 0:
                 return self
@@ -123,7 +126,7 @@ class Session:
         self.commands += 1
         base = f"{VM}/command-{self.id}-{self.commands}"
         self._answer(_START.format(base=base, command=list(command), mark=MARK,
-                                   machine=f"Google Colab, {self.gpu} runtime"))
+                                   machine=f"Google Colab, {self.gpu}{' High-RAM' * self.high_mem} runtime"))
         text, offset = [], 0
         while True:
             new = self._answer(_READ.format(base=base, offset=offset, mark=MARK))
@@ -200,10 +203,10 @@ def failed(out: Path) -> set[str]:
 
 
 def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0.0,
-         keep: bool = False) -> int:
+         keep: bool = False, high_mem: bool = False) -> int:
     _need_clean_tree()
     code = 0
-    with Session(colab, "fastpipo-full", gpu, wait, keep) as vm:
+    with Session(colab, "fastpipo-full", gpu, wait, keep, high_mem) as vm:
         listed = re.findall(r"^([a-z_0-9]+(?:\.[a-z_0-9]+)+) +(?:kernel|postprocess|end_to_end) ", vm.setup("full"), re.M)
         names = [n for n in listed if (not only or n in only) and n not in recorded(out)]
         print(f"{len(names)} of {len(listed)} benchmarks to run", flush=True)
@@ -225,7 +228,8 @@ def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0
     return code
 
 
-def trial(out: Path, colab: list[str], gpu: str, runs: int, wait: float = 0.0) -> int:
+def trial(out: Path, colab: list[str], gpu: str, runs: int, wait: float = 0.0,
+          high_mem: bool = False) -> int:
     _need_clean_tree()
     dirs = []
     for i in range(1, runs + 1):
@@ -233,7 +237,7 @@ def trial(out: Path, colab: list[str], gpu: str, runs: int, wait: float = 0.0) -
         dirs.append(target)
         if (target / "run.json").is_file():
             continue
-        with Session(colab, f"fastpipo-trial{i}", gpu, wait) as vm:
+        with Session(colab, f"fastpipo-trial{i}", gpu, wait, high_mem=high_mem) as vm:
             vm.setup("quick")
             vm.sh(*vm.vm("bench", "--suite", "quick"))
             if not vm.results(target):
@@ -297,7 +301,9 @@ def main(argv=None) -> int:
     for name in ("trial", "full"):
         p = sub.add_parser(name)
         p.add_argument("--out", type=Path, required=True, help="where the results go")
-        p.add_argument("--gpu", default="L4")
+        p.add_argument("--gpu", default="T4")
+        p.add_argument("--high-mem", action=argparse.BooleanOptionalAction, default=True,
+                       help="the High-RAM shape of the runtime (8 CPUs and 50 GB with a T4)")
         p.add_argument("--colab", type=shlex.split, default=["colab"], help="the command, e.g. 'colab --auth=adc'")
         p.add_argument("--wait", type=float, default=0.0, metavar="HOURS", help="keep asking while no GPU is free")
         if name == "trial":
@@ -313,10 +319,10 @@ def main(argv=None) -> int:
     if args.command == "compare":
         return compare(args.run_dirs)
     if args.command == "trial":
-        return trial(args.out, args.colab, args.gpu, args.runs, args.wait)
+        return trial(args.out, args.colab, args.gpu, args.runs, args.wait, args.high_mem)
     if not args.accept_license:
         raise SystemExit("the full suite downloads datasets and models: read benchmarks/DATA.md, then add --accept-license")
-    return full(args.out, args.colab, args.gpu, args.names, args.wait, args.keep)
+    return full(args.out, args.colab, args.gpu, args.names, args.wait, args.keep, args.high_mem)
 
 
 if __name__ == "__main__":

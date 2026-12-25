@@ -7,7 +7,7 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 ### Changed
 
 - The benchmarks use the reference versions of the golden tests (SAHI 0.16.0, supervision 0.34.2, Ultralytics 8.4.254,
-  transformers 5.27.1, torch 2.16.0) and run on a Google Colab L4 runtime: `benchmarks/colab.py`. A run records the CPU,
+  transformers 5.27.1, torch 2.16.0) and run on a Google Colab T4 (High-RAM) runtime: `benchmarks/colab.py`. A run records the CPU,
   GPU, memory and an optional label of the machine, and no longer its kernel build or the process ids of other programs.
 
 ## 0.24.0 - 2026-12-24

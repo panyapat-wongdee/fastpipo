@@ -39,7 +39,7 @@ python benchmarks/run.py run "obb.*" --smoke   # every case once at the smallest
 
 ## On Google Colab
 
-Published numbers are measured on a Google Colab L4 runtime, a machine anyone can rent, and not on a developer's own. The
+Published numbers are measured on a Google Colab T4 (High-RAM) runtime, a machine anyone can rent, and not on a developer's own. The
 driver uses Google's [`colab` command line](https://github.com/googlecolab/google-colab-cli) (Linux and macOS, Python 3.12+):
 
 ```bash
@@ -54,7 +54,8 @@ python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license 
   the median of the runs.
 - `full` runs one benchmark at a time and downloads the results after each. After a lost VM the same command goes on with
   what is missing. A run holds times of one kind of machine only: a VM with another CPU or GPU is refused.
-- Colab often has no L4 free, and may give an account one GPU at a time. `--wait HOURS` asks again every five minutes;
+- Colab may have no GPU of the wanted kind free (an L4, `--gpu L4`, often is not), and may give an account one GPU at a
+  time. `--wait HOURS` asks again every five minutes;
   waiting costs nothing.
 - Commands run on the VM on their own, and the driver asks for their output, so a dropped connection loses nothing.
   With `full --keep` the VM stays on after an error, and the same command goes on with it.

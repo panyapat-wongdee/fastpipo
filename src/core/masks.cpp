@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <deque>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -1241,57 +1240,49 @@ NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std:
 
 namespace {
 
-// The OR of a group: a growing crop.
-struct Candidate {
-    std::int32_t x = 0, y = 0, h = 0, w = 0;
-    std::vector<std::uint8_t> px;
-    std::int64_t area = 0;
+// The OR of a group: the leader's own crop until a mask joins, then a growing one.
+class Union {
+public:
+    Union(const CropRef& leader, std::int64_t area) : ref_(leader), area_(area) {}
 
-    void init(const CropRef& r) {
-        x = r.x;
-        y = r.y;
-        h = r.h;
-        w = r.w;
-        px.assign(r.data, r.data + static_cast<std::size_t>(h) * w);
-        area = 0;
-        for (auto v : px) area += v != 0;
-    }
-
-    CropRef ref() const { return CropRef{px.data(), x, y, h, w}; }
+    const CropRef& ref() const { return ref_; }
+    std::int64_t area() const { return area_; }
 
     void merge(const CropRef& r) {
         if (r.h == 0 || r.w == 0) return;
-        if (h == 0 || w == 0) {
-            init(r);
-            return;
+        const std::int32_t x = std::min(ref_.x, r.x), y = std::min(ref_.y, r.y);
+        const std::int32_t w = std::max(ref_.x + ref_.w, r.x + r.w) - x;
+        const std::int32_t h = std::max(ref_.y + ref_.h, r.y + r.h) - y;
+        if (px_.empty() || w != ref_.w || h != ref_.h) {
+            std::vector<std::uint8_t> grown(static_cast<std::size_t>(h) * w, 0);
+            for (std::int32_t k = 0; k < ref_.h; ++k)
+                std::memcpy(
+                    grown.data() + static_cast<std::size_t>(k + ref_.y - y) * w + (ref_.x - x),
+                    ref_.data + static_cast<std::size_t>(k) * ref_.w,
+                    static_cast<std::size_t>(ref_.w));
+            px_.swap(grown);
+            ref_ = CropRef{px_.data(), x, y, h, w};
         }
-        const std::int32_t nx = std::min(x, r.x), ny = std::min(y, r.y);
-        const std::int32_t nx2 = std::max(x + w, r.x + r.w), ny2 = std::max(y + h, r.y + r.h);
-        if (nx != x || ny != y || nx2 != x + w || ny2 != y + h) {
-            const std::int32_t nw = nx2 - nx, nh = ny2 - ny;
-            std::vector<std::uint8_t> grown(static_cast<std::size_t>(nh) * nw, 0);
-            for (std::int32_t r0 = 0; r0 < h; ++r0)
-                std::memcpy(grown.data() + static_cast<std::size_t>(r0 + y - ny) * nw + (x - nx),
-                            px.data() + static_cast<std::size_t>(r0) * w,
-                            static_cast<std::size_t>(w));
-            px.swap(grown);
-            x = nx;
-            y = ny;
-            w = nw;
-            h = nh;
-        }
-        for (std::int32_t r0 = 0; r0 < r.h; ++r0) {
-            std::uint8_t* dst = px.data() + static_cast<std::size_t>(r0 + r.y - y) * w + (r.x - x);
-            const std::uint8_t* src = r.data + static_cast<std::size_t>(r0) * r.w;
-            for (std::int32_t k = 0; k < r.w; ++k) {
-                if (src[k] && !dst[k]) ++area;
-                dst[k] = static_cast<std::uint8_t>(dst[k] | (src[k] != 0));
+        for (std::int32_t k = 0; k < r.h; ++k) {
+            std::uint8_t* dst = px_.data() + static_cast<std::size_t>(k + r.y - y) * w + (r.x - x);
+            const std::uint8_t* src = r.data + static_cast<std::size_t>(k) * r.w;
+            std::int32_t added = 0;
+            for (std::int32_t q = 0; q < r.w; ++q) {
+                const std::uint8_t s = src[q] != 0;
+                added += s & static_cast<std::uint8_t>(dst[q] == 0);
+                dst[q] = static_cast<std::uint8_t>(dst[q] | s);
             }
+            area_ += added;
         }
     }
+
+private:
+    CropRef ref_;
+    std::int64_t area_;
+    std::vector<std::uint8_t> px_;
 };
 
-bool rects_overlap(const Candidate& a, const CropRef& b) {
+bool rects_overlap(const CropRef& a, const CropRef& b) {
     return a.h > 0 && a.w > 0 && b.h > 0 && b.w > 0 &&
            std::max(a.x, b.x) < std::min(a.x + a.w, b.x + b.w) &&
            std::max(a.y, b.y) < std::min(a.y + a.h, b.y + b.h);
@@ -1306,90 +1297,71 @@ void append_crop(OwnedCrops& out, const CropRef& r) {
     out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
 }
 
-// Appends the tight crop of the candidate (an empty crop when it has no pixel).
-void append_tight(OwnedCrops& out, const Candidate& cand) {
-    std::int32_t y0 = cand.h, y1 = -1, x0 = cand.w, x1 = -1;
-    for (std::int32_t r = 0; r < cand.h; ++r) {
-        const std::uint8_t* row = cand.px.data() + static_cast<std::size_t>(r) * cand.w;
-        for (std::int32_t k = 0; k < cand.w; ++k)
-            if (row[k]) {
-                y0 = std::min(y0, r);
-                y1 = std::max(y1, r);
-                x0 = std::min(x0, k);
-                x1 = std::max(x1, k);
-            }
-    }
-    if (y1 < 0) {
-        append_crop(out, CropRef{nullptr, 0, 0, 0, 0});
-        return;
-    }
-    const std::int32_t th = y1 - y0 + 1, tw = x1 - x0 + 1;
-    out.offsets.push_back(cand.x + x0);
-    out.offsets.push_back(cand.y + y0);
-    out.shapes.push_back(th);
-    out.shapes.push_back(tw);
-    for (std::int32_t r = 0; r < th; ++r) {
-        const std::uint8_t* row = cand.px.data() + static_cast<std::size_t>(y0 + r) * cand.w + x0;
-        out.data.insert(out.data.end(), row, row + tw);
-    }
-    out.indptr.push_back(static_cast<std::int64_t>(out.data.size()));
-}
-
 }  // namespace
 
 MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
-                    Metric metric, double threshold) {
+                    Metric metric, double threshold, bool copy_singletons) {
     detail::require_permutation(rank, c.n, "rank");
     detail::require_not_nan(threshold, "threshold");
     MaskGroups g;
     g.indptr.push_back(0);
     g.unions.indptr.push_back(0);
+    if (copy_singletons) g.unions.data.reserve(static_cast<std::size_t>(c.indptr[c.n]));
     const CountType t = count_type(c.image_h, c.image_w);
     std::vector<std::int64_t> area(c.n);
     for (std::size_t k = 0; k < c.n; ++k) area[k] = crop_area(c, k);
 
     std::map<std::int64_t, std::vector<std::size_t>> buckets;  // ascending class id
     for (std::size_t k = 0; k < c.n; ++k) buckets[class_ids ? class_ids[k] : 0].push_back(k);
-    for (auto& [cls, ids] : buckets) {
-        std::sort(ids.begin(), ids.end(),
+    // Pixels each remaining mask shares with the union of the current group. They change only when
+    // a mask joins whose rectangle meets that of the remaining one, so a round counts no others
+    // again.
+    std::vector<std::int64_t> shared(c.n);
+    std::vector<std::size_t> joined, rest;
+    for (auto& [cls, order] : buckets) {  // `order`: the remaining masks, best rank first
+        std::sort(order.begin(), order.end(),
                   [&](std::size_t a, std::size_t b) { return rank[a] < rank[b]; });
-        std::deque<std::size_t> order(ids.begin(), ids.end());  // remaining, best rank first
         while (!order.empty()) {
             const std::size_t leader = order.front();
-            order.pop_front();
+            order.erase(order.begin());
             const std::size_t first = g.indices.size();
             g.indices.push_back(static_cast<std::int64_t>(leader));
-            Candidate cand;
-            cand.init(crop_ref(c, leader));
+            const CropRef lead = crop_ref(c, leader);
+            Union u(lead, area[leader]);
+            for (std::size_t m : order) shared[m] = intersect_count(lead, crop_ref(c, m));
             while (!order.empty()) {
-                std::vector<std::size_t> joined;
-                std::deque<std::size_t> rest;
+                joined.clear();
+                rest.clear();
                 for (std::size_t m : order) {
-                    const CropRef r = crop_ref(c, m);
                     bool above = false;
-                    if (rects_overlap(cand, r)) {
-                        const double ov = overlap_value(intersect_count(cand.ref(), r), area[m],
-                                                        cand.area, metric, t);
+                    if (shared[m] > 0) {  // no shared pixel: the overlap is 0, which never joins
+                        const double ov = overlap_value(shared[m], area[m], u.area(), metric, t);
                         above = ov >= threshold && ov > 0.0;
                     }
-                    if (above)
-                        joined.push_back(m);
-                    else
-                        rest.push_back(m);
+                    (above ? joined : rest).push_back(m);
                 }
                 if (joined.empty()) break;
                 for (std::size_t m : joined) {
-                    cand.merge(crop_ref(c, m));
+                    u.merge(crop_ref(c, m));
                     g.indices.push_back(static_cast<std::int64_t>(m));
                 }
                 order.swap(rest);
+                for (std::size_t m : order) {
+                    const CropRef r = crop_ref(c, m);
+                    for (std::size_t q : joined)
+                        if (rects_overlap(crop_ref(c, q), r)) {
+                            shared[m] = intersect_count(u.ref(), r);
+                            break;
+                        }
+                }
             }
             g.indptr.push_back(static_cast<std::int64_t>(g.indices.size()));
-            if (g.indices.size() - first == 1)
-                append_crop(g.unions, crop_ref(c, leader));
-            else
-                append_tight(g.unions,
-                             cand);  // supervision's union crop is the tight box of the union
+            if (g.indices.size() - first == 1) {
+                append_crop(g.unions, copy_singletons ? lead : CropRef{nullptr, 0, 0, 0, 0});
+            } else {  // supervision's union crop is the tight box of the union
+                const CropRef& r = u.ref();
+                append_tight(g.unions, r.data, r.h, r.w, r.x, r.y, true);
+            }
         }
     }
     return g;

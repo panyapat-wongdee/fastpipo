@@ -23,7 +23,7 @@ import typing
 
 import numpy as np
 
-from . import _api, _masks, _obb, _sv_compat, _types
+from . import _api, _mask_merge, _masks, _obb, _sv_compat, _types
 from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
 from ._fusion import _sv_fusion_rows
 from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb, _sv_reselect, _sv_reselect_obb
@@ -213,7 +213,7 @@ def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
         metric=_metric_name(overlap_metric),
         class_agnostic=bool(class_agnostic),
         semantics="supervision",
-        masks=_crop_masks(detections),
+        masks=_turned_crops(detections.mask) if _is_compact(detections.mask) else _crop_masks(detections),
         mask_output=False,
         reorder=False,  # the adapter returns supervision's input order
     )
@@ -236,22 +236,36 @@ def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
     if _has_native_obb(detections) or not _fast_path(detections, class_agnostic):
         return _delegate(detections, "with_nmm", threshold, class_agnostic, overlap_metric)
     corners = _corners(detections) if _has_obb(detections) else None
-    r = _api.greedy_nmm(
-        detections.xyxy if corners is None else corners,
-        _confidence(detections),
-        _class_ids(detections, class_agnostic),
-        threshold=threshold,
-        metric=_metric_name(overlap_metric),
-        class_agnostic=bool(class_agnostic),
-        semantics="supervision",
-        weight_boxes=None if corners is None else detections.xyxy,
-        masks=_crop_masks(detections),
-    )
-    out = _select(detections, r.keep, with_mask=r.masks is None)  # copies, so the winners' columns are safe to edit
+    if compact := _is_compact(detections.mask):
+        r = _mask_merge.run_greedy_nmm(
+            detections.xyxy,
+            _confidence(detections),
+            _class_ids(detections, class_agnostic),
+            _turned_crops(detections.mask),
+            threshold=threshold,
+            metric=_metric_name(overlap_metric),
+            class_agnostic=bool(class_agnostic),
+            semantics="supervision",
+            copy_singletons=False,
+        )
+    else:
+        r = _api.greedy_nmm(
+            detections.xyxy if corners is None else corners,
+            _confidence(detections),
+            _class_ids(detections, class_agnostic),
+            threshold=threshold,
+            metric=_metric_name(overlap_metric),
+            class_agnostic=bool(class_agnostic),
+            semantics="supervision",
+            weight_boxes=None if corners is None else detections.xyxy,
+            masks=_crop_masks(detections),
+        )
+    merged = np.diff(r.groups.indptr) > 1  # the keeper is the first member
+    # copies, so the winners' columns are safe to edit
+    out = _select(detections, r.keep, with_mask=compact or r.masks is None)
     if r.masks is not None:
         crops = typing.cast(_masks.CropMasks, r.masks)  # the input masks were crops, so the merged ones are
-        out.mask = to_compact_mask(crops) if _is_compact(detections.mask) else crops.to_dense()
-    merged = np.diff(r.groups.indptr) > 1  # the keeper is the first member
+        out.mask = _with_turned_unions(out.mask, crops, np.flatnonzero(merged)) if compact else crops.to_dense()
     if corners is None:
         out.xyxy = r.boxes  # singletons are unchanged; merged groups get promote_types(input, float32)
     else:
@@ -548,11 +562,51 @@ def from_compact_mask(cm: _sv.CompactMask) -> _masks.CropMasks:
     return _masks.CropMasks(data, indptr, offsets, shapes, (h, w))
 
 
+def _turned_crops(cm: _sv.CompactMask) -> _masks.CropMasks:
+    """The masks of ``cm`` with x and y exchanged. ``CompactMask`` stores run lengths column by column, so these crops
+    are its runs written out in a row. NMS and greedy NMM on masks count pixels and do not depend on the orientation."""
+    rles, shapes = cm._rles, np.asarray(cm._crop_shapes, np.int32).reshape(-1, 2)
+    n = len(rles)
+    indptr = np.zeros(n + 1, np.int64)
+    np.cumsum(shapes[:, 0].astype(np.int64) * shapes[:, 1], out=indptr[1:])
+    runs = np.concatenate(rles) if n else np.zeros(0, np.int32)
+    first = np.zeros(n + 1, np.int64)  # of the runs of each mask
+    np.cumsum([len(r) for r in rles], out=first[1:])
+    covered = np.concatenate(([0], np.cumsum(runs, dtype=np.int64)))[first]
+    if np.array_equal(covered, indptr) and (runs >= 0).all():
+        is_set = (np.arange(len(runs)) - np.repeat(first[:-1], np.diff(first))) % 2 == 1  # a mask starts with background
+        data = np.repeat(is_set, runs)
+    else:  # counts that do not add up to the crop: as supervision decodes them
+        data = np.concatenate([np.asarray(cm.crop(i), dtype=np.bool_).ravel(order="F") for i in range(n)])
+    offsets = np.asarray(cm.offsets, np.int32).reshape(n, 2)
+    h, w = (int(v) for v in cm.image_shape)
+    return _masks.CropMasks(
+        data, indptr, np.ascontiguousarray(offsets[:, ::-1]), np.ascontiguousarray(shapes[:, ::-1]), (w, h)
+    )
+
+
+def _with_turned_unions(cm: _sv.CompactMask, unions: _masks.CropMasks, rows: np.ndarray) -> _sv.CompactMask:
+    """``cm`` with the masks ``rows`` replaced by those of ``unions``, whose x and y are exchanged. The other masks keep
+    their run lengths."""
+    from supervision import CompactMask
+
+    rles = list(cm._rles)
+    shapes = np.array(cm._crop_shapes, dtype=np.int32).reshape(-1, 2)
+    offsets = np.array(cm.offsets, dtype=np.int32).reshape(-1, 2)
+    for i in rows:
+        rles[i] = _run_lengths(unions.data[unions.indptr[i] : unions.indptr[i + 1]])
+    shapes[rows], offsets[rows] = unions.shapes[rows, ::-1], unions.offsets[rows, ::-1]
+    return CompactMask(rles, shapes, offsets, (int(cm.image_shape[0]), int(cm.image_shape[1])))
+
+
 def _rle_counts(mask_2d: np.ndarray) -> np.ndarray:
     """The run lengths of a 2-D bool mask as ``CompactMask`` stores them: column by column (Fortran order), the first
     count is the number of leading ``False`` pixels (0 when the mask starts with ``True``), int32. supervision's own
     encoder moved between releases (``utils.converters`` to ``shapes.converters``), so it is written out here."""
-    flat = np.asarray(mask_2d, dtype=np.bool_).ravel(order="F")
+    return _run_lengths(np.asarray(mask_2d, dtype=np.bool_).ravel(order="F"))
+
+
+def _run_lengths(flat: np.ndarray) -> np.ndarray:
     if flat.size == 0:
         return np.array([0], dtype=np.int32)
     boundaries = np.flatnonzero(flat[1:] != flat[:-1]) + 1

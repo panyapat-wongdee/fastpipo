@@ -56,6 +56,45 @@ def test_with_nms_nmm_soft(compact, metric, agnostic, n, seed):
     assert_same(fsv.with_soft_nms(det, 0.7, agnostic), det.with_soft_nms(0.7, agnostic))
 
 
+@pytest.mark.parametrize("method", ["with_nms", "with_nmm"])
+def test_compact_masks_are_not_decoded_one_by_one(monkeypatch, method):
+    # supervision 0.34 merges on the run lengths; a decode and an encode per mask made FastPiPo the slower one.
+    det = make(120, 5, True)
+    want = getattr(det, method)(0.3)
+    crops = []
+    orig = CompactMask.crop
+    monkeypatch.setattr(CompactMask, "crop", lambda self, i: crops.append(i) or orig(self, i))
+    assert_same(getattr(fsv, method)(det, 0.3), want)
+    assert not crops
+
+
+def test_with_nmm_keeps_the_run_lengths_of_unmerged_masks():
+    # A valid encoding that is not the shortest one: supervision returns the row unchanged, and so does the adapter.
+    rles = [np.array([2, 0, 0, 2], np.int32), np.array([0, 4], np.int32), np.array([1, 3], np.int32)]
+    shapes, offsets = np.array([[2, 2]] * 3, np.int32), np.array([[0, 0], [10, 10], [10, 10]], np.int32)
+    det = sv.Detections(xyxy=np.array([[0, 0, 2, 2], [10, 10, 12, 12], [10, 10, 12, 12]], np.float32),
+                        confidence=np.array([0.9, 0.8, 0.7], np.float32), class_id=np.zeros(3, int),
+                        mask=CompactMask(rles, shapes, offsets, (20, 30)))
+    got = fsv.with_nmm(det, 0.5)
+    assert len(got) == 2
+    assert_same(got, det.with_nmm(0.5))
+
+
+def test_run_lengths_that_do_not_cover_the_crop_decode_as_supervision_does():
+    # The rest of a crop whose counts stop early is background in supervision.
+    rles = [np.array([0, 3], np.int32), np.array([0, 4], np.int32)]
+    det = sv.Detections(xyxy=np.array([[0, 0, 2, 2], [0, 0, 2, 2]], np.float32),
+                        confidence=np.array([0.9, 0.8], np.float32), class_id=np.zeros(2, int),
+                        mask=CompactMask(rles, np.array([[2, 2]] * 2, np.int32), np.zeros((2, 2), np.int32), (4, 4)))
+    try:
+        want = det.with_nmm(0.7)
+    except Exception as e:  # noqa: BLE001 - a release may refuse such counts
+        with pytest.raises(type(e)):
+            fsv.with_nmm(det, 0.7)
+    else:
+        assert_same(fsv.with_nmm(det, 0.7), want)
+
+
 ZERO, UNIT, INVERTED = [5, 5, 5, 5], [0, 0, 2, 2], [2, 0, 0, 1]
 
 

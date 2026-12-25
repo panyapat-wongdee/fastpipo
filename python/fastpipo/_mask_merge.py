@@ -140,7 +140,9 @@ def run_nms(boxes, scores, class_ids, masks, *, threshold, metric, class_agnosti
     return result
 
 
-def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_agnostic, semantics) -> MergeResult:
+def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_agnostic, semantics,
+                   copy_singletons=True) -> MergeResult:
+    """``copy_singletons=False`` leaves the mask of a group of one empty, for a caller that has the input mask."""
     resolve_semantics(semantics)
     metric_code, threshold, _ = _check_options("supervision", metric, threshold, method="greedy_nmm")
     b, s, c, crops, was_dense = prepare(boxes, scores, class_ids, masks)
@@ -151,7 +153,7 @@ def run_greedy_nmm(boxes, scores, class_ids, masks, *, threshold, metric, class_
     bucket = None if class_agnostic else c
     rank = _tie_rank(b, s)
     indptr_all, members_all, u_data, u_indptr, u_offsets, u_shapes = _core.mask_nmm(
-        *_crop_args(crops), rank, bucket, metric_code, threshold
+        *_crop_args(crops), rank, bucket, metric_code, threshold, copy_singletons
     )
     k = len(indptr_all) - 1
     sizes = np.diff(indptr_all)

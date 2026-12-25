@@ -15,8 +15,20 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   detection with SAHI end to end 1.05× to 1.41× (arrays), `InferenceSlicer` with NMS or NMM on dense images 1.08× to 1.83×,
   1D fusion on THUMOS14 4.0× to 6.6×. Higher (0.24.0 has faster kernels): NMS of the ensemble-boxes drop-in 1.8× to
   23×, oriented `with_nmm` 275× to 425×, the Ultralytics merge on arrays 5.8× to 53×. Slower than the reference:
-  `with_nmm` on compact masks takes 1.4 to 1.7 times as long as supervision 0.34's. The 3D end-to-end benchmark (LUNA16)
-  needs more memory than the T4 has and is no longer published.
+  `with_nmm` of 0.24.0 on compact masks takes 1.4 to 1.7 times as long as supervision 0.34's. The 3D end-to-end benchmark
+  (LUNA16) is not in that run.
+- `fastpipo.supervision.with_nmm` and `with_nms` read the run lengths of a `CompactMask` in one step instead of mask by mask,
+  and greedy NMM on masks no longer copies a mask that nothing joins or counts the pixels of pairs that cannot have
+  changed. The results are the same.
+- The 3D benchmark runs the detector as its MONAI bundle does, with the sliding window for large scans: it needs 11 GB of GPU
+  memory instead of 25 GB. It measures one scan, and the ranking of all 67 scans that chose it is no longer built.
+- `benchmarks/colab.py full --again NAME...` measures benchmarks of an existing run again at the present commit.
+
+### Fixed
+
+- `fastpipo.supervision.with_nmm` returns the compact masks that merged with nothing with the run lengths they came with, as
+  supervision does. It encoded them again, which gave other run lengths (never other pixels) for an encoding with empty
+  runs.
 
 ## 0.24.0 - 2026-12-24
 

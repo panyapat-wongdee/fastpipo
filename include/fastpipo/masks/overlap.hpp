@@ -49,15 +49,17 @@ NmsClaims mask_nms_select(const CropSet& c, const std::int64_t* rank, const std:
 
 struct MaskGroups {
     std::vector<std::int64_t> indptr, indices;  // members of each group, leader first
-    OwnedCrops unions;  // OR of each group's masks (a singleton keeps its crop)
+    OwnedCrops
+        unions;  // OR of each group's masks (a singleton keeps its crop, or has an empty one)
 };
 
 // supervision `mask_non_max_merge`: per class in ascending class id (one bucket when `class_ids` is
 // null), the best-ranked remaining mask leads a group. Each round tests every remaining mask
 // against the OR of the group so far and adds those with `overlap >= thr && overlap > 0`, best rank
 // first; rounds repeat until none joins. `rank[x]` is the position of mask x in the tie-rule order
-// (0 best).
+// (0 best). Without `copy_singletons` the crop of a group of one mask is {0, 0} at {0, 0}, for a
+// caller that has that mask already.
 MaskGroups mask_nmm(const CropSet& c, const std::int64_t* rank, const std::int64_t* class_ids,
-                    Metric metric, double threshold);
+                    Metric metric, double threshold, bool copy_singletons = true);
 
 }  // namespace fastpipo::masks

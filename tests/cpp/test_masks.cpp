@@ -186,6 +186,12 @@ TEST_CASE("mask_nmm merges per class and keeps empty masks alone") {
     // class 2 first (ascending class id), then class 5: {0, 1} and the empty mask {3}
     CHECK(g.indptr == std::vector<std::int64_t>{0, 1, 3, 4});
     CHECK(g.indices == std::vector<std::int64_t>{2, 0, 1, 3});
+    CHECK(g.unions.shapes == std::vector<std::int32_t>{1, 10, 1, 12, 0, 0});
+    // without the crops of single masks: the same groups, and only the merged mask has pixels
+    g = mask_nmm(c, rank, cls, Metric::IoU, 0.5, false);
+    CHECK(g.indices == std::vector<std::int64_t>{2, 0, 1, 3});
+    CHECK(g.unions.shapes == std::vector<std::int32_t>{0, 0, 1, 12, 0, 0});
+    CHECK(g.unions.data == std::vector<std::uint8_t>(12, 1));
 }
 
 #include "fastpipo/masks/decode.hpp"

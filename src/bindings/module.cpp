@@ -1478,7 +1478,8 @@ nb::tuple mask_nms_select_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I
 
 nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
                       I32Pairs shapes, std::int64_t h, std::int64_t w, Vec<std::int64_t> rank,
-                      std::optional<ClassVec> class_ids, int metric, double threshold) {
+                      std::optional<ClassVec> class_ids, int metric, double threshold,
+                      bool copy_singletons) {
     const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
     if (rank.shape(0) != c.n || (class_ids && class_ids->shape(0) != c.n) || metric < 0 ||
         metric > 1)
@@ -1487,7 +1488,7 @@ nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs
     {
         nb::gil_scoped_release release;
         g = masks::mask_nmm(c, rank.data(), class_ids ? class_ids->data() : nullptr,
-                            metric == 0 ? Metric::IoU : Metric::IoS, threshold);
+                            metric == 0 ? Metric::IoU : Metric::IoS, threshold, copy_singletons);
     }
     const std::size_t k = g.indptr.size() - 1, m = g.indices.size(), nd = g.unions.data.size();
     return nb::make_tuple(
@@ -1753,7 +1754,8 @@ NB_MODULE(_core, m) {
           nb::arg("i"), nb::arg("j"), nb::arg("metric"), nb::arg("threshold"));
     m.def("mask_nmm", &mask_nmm_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("rank"),
-          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"));
+          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("threshold"),
+          nb::arg("copy_singletons") = true);
     m.def("shift_crops", &shift_crops_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
           nb::arg("shapes"), nb::arg("src_h"), nb::arg("src_w"), nb::arg("dx"), nb::arg("dy"),
           nb::arg("out_h"), nb::arg("out_w"));

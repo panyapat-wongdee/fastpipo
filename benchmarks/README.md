@@ -57,6 +57,7 @@ python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license 
 - Colab often has no L4 free, and may give an account one GPU at a time. `--wait HOURS` asks again every five minutes;
   waiting costs nothing.
 - Commands run on the VM on their own, and the driver asks for their output, so a dropped connection loses nothing.
+  With `full --keep` the VM stays on after an error, and the same command goes on with it.
 - VMs use compute units of the signed-in account until they are stopped. The driver stops its VM at the end, also after an
   error; if it was killed, use `colab sessions` and `colab stop -s NAME`.
 - The sign-in token reaches further than Colab (the `cloud-platform` scope). On a machine you share, sign out with

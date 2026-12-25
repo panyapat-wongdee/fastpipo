@@ -29,6 +29,8 @@ if verb == "new":
     if flag("busy"):
         sys.exit("[colab] Backend returned HTTP 503 while allocating L4.")
     vm.mkdir()
+elif verb == "sessions":
+    print("[fastpipo-full] gpu-l4 | Hardware: L4" if vm.exists() else "[colab] No active sessions found on server.")
 elif verb == "stop":
     shutil.rmtree(vm)
 elif verb == "upload":
@@ -54,6 +56,8 @@ state, archive = Path(os.environ["FAKE_COLAB"]), Path(os.environ["FAKE_COLAB"]) 
 with open(state / "ran", "a") as f:
     f.write(sys.argv[-1] + "\\n")
 if sys.argv[1] == "setup":
+    if (state / "broken").exists():
+        sys.exit(1)
     print("name   level   suites   needs")
     for n in ("toy.a", "toy.b", "toy.c"):
         print(f"{n:44} kernel       full         cpu", flush=True)
@@ -97,7 +101,7 @@ def test_full_runs_every_benchmark_and_stops_the_vm(fake):
     assert colab.full(state / "out", command, "L4", []) == 1  # toy.c failed; the others are there
     assert colab.recorded(state / "out") == {"toy.a", "toy.b"} and colab.failed(state / "out") == {"toy.c"}
     log = (state / "log").read_text().split()
-    assert log[0] == "new" and log[-1] == "stop" and log.count("download") == 3
+    assert log[:2] == ["sessions", "new"] and log[-1] == "stop" and log.count("download") == 3
 
 
 def test_full_goes_on_after_a_lost_vm(fake):
@@ -131,6 +135,18 @@ def test_waits_for_a_free_gpu_only_when_asked(fake):
         colab.full(state / "out", command, "L4", ["toy.a"])
     assert not (state / "vm").exists()
     assert colab.full(state / "out", command, "L4", ["toy.a"], wait=1.0) == 0
+
+
+def test_keep_leaves_the_vm_on_after_an_error_and_uses_it_again(fake):
+    state, command = fake
+    (state / "broken").touch()
+    with pytest.raises(SystemExit, match="setup full failed"):
+        colab.full(state / "out", command, "L4", ["toy.a"], keep=True)
+    assert (state / "vm").exists()
+    (state / "broken").unlink()
+    assert colab.full(state / "out", command, "L4", ["toy.a"], keep=True) == 0
+    assert (state / "log").read_text().split().count("new") == 1
+    assert not (state / "vm").exists()  # stopped when the run is complete
 
 
 def _run(path, ours, cpu="CPU"):

@@ -208,7 +208,7 @@ def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0
     code = 0
     with Session(colab, "fastpipo-full", gpu, wait, keep, high_mem) as vm:
         listed = re.findall(r"^([a-z_0-9]+(?:\.[a-z_0-9]+)+) +(?:kernel|postprocess|end_to_end) ", vm.setup("full"), re.M)
-        names = [n for n in listed if (not only or n in only) and n not in recorded(out)]
+        names = [n for n in only or listed if n in listed and n not in recorded(out)]
         print(f"{len(names)} of {len(listed)} benchmarks to run", flush=True)
         if (out / "run.json").is_file():
             with tempfile.TemporaryDirectory() as tmp:
@@ -309,7 +309,7 @@ def main(argv=None) -> int:
         if name == "trial":
             p.add_argument("--runs", type=int, default=3)
         else:
-            p.add_argument("names", nargs="*", metavar="NAME", help="only these benchmarks (default: the full suite)")
+            p.add_argument("names", nargs="*", metavar="NAME", help="only these, in this order (default: the full suite)")
             p.add_argument("--keep", action="store_true", help="leave the VM on after an error, to go on with it")
             p.add_argument("--accept-license", action="store_true",
                            help="you have read and accept the licenses and terms in benchmarks/DATA.md")

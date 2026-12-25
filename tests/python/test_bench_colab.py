@@ -131,6 +131,12 @@ def test_lost_connections_neither_lose_nor_repeat_a_command(fake):
     assert (state / "ran").read_text().split() == ["full", "toy.a", "toy.b"]
 
 
+def test_named_benchmarks_run_in_the_given_order(fake):
+    state, command = fake
+    colab.full(state / "out", command, "L4", ["toy.b", "toy.a"])
+    assert (state / "ran").read_text().split() == ["full", "toy.b", "toy.a"]
+
+
 def test_the_default_runtime_is_a_t4_with_high_ram(fake, monkeypatch):
     state, command = fake
     colab.main(["full", "--out", str(state / "out"), "--accept-license", "--colab", shlex.join(command), "toy.a"])

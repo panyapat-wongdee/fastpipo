@@ -40,7 +40,7 @@ def _image(ctx: Context, entry):
     quick_params={"shapes": ("1080x1920", "2160x3840"), "warmup": 3, "repeats": 50},
     smoke_params={"shapes": ("540x960",)},
     notes=("Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes "
-           "about 0.1 to 0.3 ms per image: it is not where the time goes. What is left is the Python loop of the layout and one "
+           "a fraction of a millisecond per image: it is not where the time goes. What is left is the Python loop of the layout and one "
            "slice per tile. Single-threaded, random uint8 images."),
 )
 def tile_grid_crop(ctx: Context):
@@ -245,8 +245,8 @@ def _same_detections(ref, got):
     params={"image_size": 640, "conf": 0.1, "warmup": 3, "repeats": 20}, smoke_params={"images": 1},
     notes=("supervision's InferenceSlicer with its own overlap filter (NMS, IoU 0.5; NMM, IoS 0.5; batch 1 and 8) against the "
            "same slicer with overlap_filter=NONE followed by fastpipo.supervision.with_nms / with_nmm. The gain comes from "
-           "supervision's filter being slow Python, not from a different core; the gain is large on dense images (most for NMS "
-           "on the 4x4 mosaic) and small on sparse ones. supervision runs no full-image pass and tiles slightly "
+           "the filter alone, so it is largest on dense images at batch 8 (most for NMS on the 4x4 mosaic) and close to none on "
+           "sparse ones. supervision runs no full-image pass and tiles slightly "
            "differently from SAHI, so box counts are not comparable to SAHI's."),
 )
 def inference_slicer(ctx: Context):

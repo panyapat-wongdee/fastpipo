@@ -19,12 +19,11 @@ from . import registry
 _FPP = re.compile(r"(^|_)(fpp|fastpipo)(_|$)", re.I)
 HEADER = """# Benchmark results
 
-All numbers on this page come from **a single machine** per run (named in each run's header, shared with other users'
-processes unless stated) and are **not final**: one machine, one small set of models and inputs, medians of a few to a few
-dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
-*postprocess* is the whole post-processing call, *end to end* includes model inference. Runs from v0.21 time every FastPiPo
-variant at 1 thread and at a second thread count, 8 on the benchmark machine (each row says which; earlier runs are
-single-threaded; FastPiPo's default is 1 thread); thread counts of the references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
+All numbers on this page come from **a single machine** per run (named in each run's header) and are **not final**: one
+machine, one small set of models and inputs, medians of a few to a few dozen runs. Synthetic sets are not evidence about real data. Every number carries its level: *kernel* is the algorithm core,
+*postprocess* is the whole post-processing call, *end to end* includes model inference. Every FastPiPo variant is timed
+at 1 thread and at a second thread count (each row says which; FastPiPo's default is 1 thread); thread counts of the
+references are in each run header. Inputs and their licenses: [`DATA.md`]({data_link}). A `†` marks a case
 whose p95 is more than three times its median (a noisy measurement). The sentence under a benchmark's heading is its
 current description from the registry; the table is what this run measured.
 
@@ -134,7 +133,7 @@ def _benchmark_section(data: dict, smoke: bool) -> list[str]:
             lines.append(f"| {case['name']} | {case['check']} | | | |")
             continue
         pairs = _pairs(case)
-        threads = case.get("fastpipo_threads")  # v0.21 runs: FastPiPo rows at 1 thread and at a second count
+        threads = case.get("fastpipo_threads")  # FastPiPo rows at 1 thread and at a second count
         more = case.get("stats_default_threads") or {}
         rows = []
         for variant, s in stats.items():

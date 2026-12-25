@@ -1,0 +1,848 @@
+{
+  "benchmark": "top_down.full.synthetic",
+  "level": "postprocess",
+  "notes": "fpp.top_down_crop + Preprocessor against rtmlib's per-box preprocess and transformers' VitPoseImageProcessor; decode_simcc against rtmlib's per-box RTMPose.postprocess; decode_vitpose (both rules) against ViTPose.postprocess and keypoints_from_heatmaps per box; decode_rtmo against RTMO.postprocess. The rtmlib rule of decode_vitpose calls cv2.GaussianBlur once per map, as rtmlib does, and that blur is most of its time; at one box the fixed cost of a call is the rest, so the one-box rows gain least.",
+  "mode": "full",
+  "config": {
+    "warmup": 2,
+    "repeats": 10,
+    "slow_repeats": 5
+  },
+  "cases": [
+    {
+      "name": "rtmlib input N=1, 256x192",
+      "config": {
+        "n": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 0.971646499237977,
+          "p95_ms": 1.051646951236762,
+          "mean_ms": 0.9792606997507391,
+          "min_ms": 0.9189749980578199,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 1.741468500767951,
+          "p95_ms": 1.9156695996571216,
+          "mean_ms": 1.768494600764825,
+          "min_ms": 1.6916790009418037,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 0.9668250004324364,
+          "p95_ms": 1.048263051052345,
+          "mean_ms": 0.9770200002094498,
+          "min_ms": 0.9117529989453033,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "transformers input N=1, 256x192",
+      "config": {
+        "n": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 1.1654819991235854,
+          "p95_ms": 1.2367087012535194,
+          "mean_ms": 1.164869299827842,
+          "min_ms": 1.092303999030264,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 9.872047501630732,
+          "p95_ms": 13.427033198968275,
+          "mean_ms": 10.735957499491633,
+          "min_ms": 9.227020997059299,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 1.1617044983722735,
+          "p95_ms": 1.2423246003891109,
+          "mean_ms": 1.1616104005952366,
+          "min_ms": 1.0629669995978475,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib input N=8, 256x192",
+      "config": {
+        "n": 8
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 3.7581825017696247,
+          "p95_ms": 5.974345599861408,
+          "mean_ms": 4.428522200032603,
+          "min_ms": 3.4129870000469964,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 15.959315001964569,
+          "p95_ms": 17.06709404970752,
+          "mean_ms": 15.513960900352686,
+          "min_ms": 14.019938000274124,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 3.704549499161658,
+          "p95_ms": 5.522391849626729,
+          "mean_ms": 4.22913479997078,
+          "min_ms": 3.431187000387581,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "transformers input N=8, 256x192",
+      "config": {
+        "n": 8
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 3.9817340002628043,
+          "p95_ms": 5.956625649923808,
+          "mean_ms": 4.482979699969292,
+          "min_ms": 3.778672999033006,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 68.72109449795971,
+          "p95_ms": 70.73663399914949,
+          "mean_ms": 68.80885989958188,
+          "min_ms": 66.54264600001625,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 3.8636980007140664,
+          "p95_ms": 5.980040000031295,
+          "mean_ms": 4.470322000270244,
+          "min_ms": 3.78206300229067,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib input N=32, 256x192",
+      "config": {
+        "n": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 13.036439999268623,
+          "p95_ms": 17.460224300702976,
+          "mean_ms": 13.68545159966743,
+          "min_ms": 10.887059001106536,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 61.55009949907253,
+          "p95_ms": 72.23292239905277,
+          "mean_ms": 62.311319199579884,
+          "min_ms": 51.32868500004406,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 12.752844999340596,
+          "p95_ms": 17.41782770222926,
+          "mean_ms": 13.485375200252747,
+          "min_ms": 11.123643998871557,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "transformers input N=32, 256x192",
+      "config": {
+        "n": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 12.304983998546959,
+          "p95_ms": 13.507118899724446,
+          "mean_ms": 12.472118300502189,
+          "min_ms": 11.936805000004824,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 261.70047400046315,
+          "p95_ms": 283.71727094981907,
+          "mean_ms": 264.91996299992024,
+          "min_ms": 251.8861200005631,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 12.265633999049896,
+          "p95_ms": 13.972664950051694,
+          "mean_ms": 12.471935099893017,
+          "min_ms": 11.641496999800438,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib input N=128, 256x192",
+      "config": {
+        "n": 128
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 59.825789501701365,
+          "p95_ms": 65.9813595997548,
+          "mean_ms": 60.23946130007971,
+          "min_ms": 54.3496669997694,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_preprocess_loop": {
+          "median_ms": 244.1052465019311,
+          "p95_ms": 280.33971399981965,
+          "mean_ms": 249.86565849976614,
+          "min_ms": 234.00756399860256,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 57.62413599950378,
+          "p95_ms": 61.23882744977891,
+          "mean_ms": 58.1129134985531,
+          "min_ms": 54.84717999934219,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "transformers input N=128, 256x192",
+      "config": {
+        "n": 128
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 58.64586850111664,
+          "p95_ms": 65.03605840116506,
+          "mean_ms": 60.17474680011219,
+          "min_ms": 56.66642500000307,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_processor": {
+          "median_ms": 1072.755112498271,
+          "p95_ms": 1108.5253178995117,
+          "mean_ms": 1072.422128099788,
+          "min_ms": 1031.6894959978526,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_crop_normalize": {
+          "median_ms": 57.927173998905346,
+          "p95_ms": 63.19666964827775,
+          "mean_ms": 58.75175329965714,
+          "min_ms": 56.122661000699736,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=1, K=133",
+      "config": {
+        "n": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 0.3310709980723914,
+          "p95_ms": 0.3438170999288559,
+          "mean_ms": 0.3260605997638777,
+          "min_ms": 0.2969630004372448,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 0.35056449996773154,
+          "p95_ms": 0.3643135005404474,
+          "mean_ms": 0.35021180046896916,
+          "min_ms": 0.32566699883318506,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 0.32624349842080846,
+          "p95_ms": 0.35452834781608544,
+          "mean_ms": 0.32555889993091114,
+          "min_ms": 0.2941090024251025,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=8, K=133",
+      "config": {
+        "n": 8
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 0.7551005001005251,
+          "p95_ms": 0.8846644002915125,
+          "mean_ms": 0.7716935000644298,
+          "min_ms": 0.7193929995992221,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 1.6248384999926202,
+          "p95_ms": 1.7461755996919237,
+          "mean_ms": 1.6414217996498337,
+          "min_ms": 1.5631030000804458,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 0.749269500374794,
+          "p95_ms": 0.7945849016323336,
+          "mean_ms": 0.76120580015413,
+          "min_ms": 0.7385339995380491,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=32, K=133",
+      "config": {
+        "n": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 2.0756425001309253,
+          "p95_ms": 2.237138200143818,
+          "mean_ms": 2.087578300415771,
+          "min_ms": 1.8938450011773966,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 5.786512499980745,
+          "p95_ms": 6.073070302591077,
+          "mean_ms": 5.822881800850155,
+          "min_ms": 5.5553060010424815,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 2.1464225010277005,
+          "p95_ms": 2.300297150577535,
+          "mean_ms": 2.1516632008570014,
+          "min_ms": 2.0440780026547145,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=128, K=133",
+      "config": {
+        "n": 128
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 7.72890699954587,
+          "p95_ms": 8.026602149766404,
+          "mean_ms": 7.719768600509269,
+          "min_ms": 7.4062050007341895,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 22.320631998809404,
+          "p95_ms": 25.11798864961747,
+          "mean_ms": 22.627313499469892,
+          "min_ms": 21.337029000278562,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_simcc": {
+          "median_ms": 7.90020099884714,
+          "p95_ms": 8.1499404997885,
+          "mean_ms": 7.871728799727862,
+          "min_ms": 7.491068998206174,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose rtmlib rule N=1, K=17, 64x48",
+      "config": {
+        "n": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 0.9438340021006297,
+          "p95_ms": 1.0573422478046266,
+          "mean_ms": 0.967188299910049,
+          "min_ms": 0.911987001018133,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 1.1159944988321513,
+          "p95_ms": 1.2010537002424826,
+          "mean_ms": 1.1270286002400098,
+          "min_ms": 1.0290910031471867,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 0.98588549917622,
+          "p95_ms": 1.0480229506356409,
+          "mean_ms": 0.9816843998123659,
+          "min_ms": 0.906118999409955,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose transformers rule N=1, K=17, 64x48",
+      "config": {
+        "n": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 0.7443235008395277,
+          "p95_ms": 0.838928497978486,
+          "mean_ms": 0.7482565997634083,
+          "min_ms": 0.6597109968424775,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 3.0396684978768462,
+          "p95_ms": 3.306343950316659,
+          "mean_ms": 3.0050578996451804,
+          "min_ms": 2.6350530024501495,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 0.7338175000768388,
+          "p95_ms": 0.8263453486506478,
+          "mean_ms": 0.7374719993094914,
+          "min_ms": 0.6502750002255198,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose rtmlib rule N=8, K=17, 64x48",
+      "config": {
+        "n": 8
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 3.334672999699251,
+          "p95_ms": 3.8204915515962057,
+          "mean_ms": 3.4040950005874038,
+          "min_ms": 3.1529839980066754,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 6.616220998694189,
+          "p95_ms": 7.059148651023861,
+          "mean_ms": 6.664560600256664,
+          "min_ms": 6.233119001990417,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 3.2531879987800494,
+          "p95_ms": 3.685191749718797,
+          "mean_ms": 3.3070699999370845,
+          "min_ms": 3.0842270025459584,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose transformers rule N=8, K=17, 64x48",
+      "config": {
+        "n": 8
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 1.3662284982274286,
+          "p95_ms": 1.462125351281429,
+          "mean_ms": 1.3690804000361823,
+          "min_ms": 1.29915700017591,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 19.174029999703635,
+          "p95_ms": 20.855969899093903,
+          "mean_ms": 19.390537099388894,
+          "min_ms": 18.264682999870274,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 1.3686830006918171,
+          "p95_ms": 1.4860595998470671,
+          "mean_ms": 1.3810924003337277,
+          "min_ms": 1.317504000326153,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose rtmlib rule N=32, K=17, 64x48",
+      "config": {
+        "n": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 11.197579000508995,
+          "p95_ms": 12.137558249924039,
+          "mean_ms": 11.321860700263642,
+          "min_ms": 10.775976999866543,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess_loop": {
+          "median_ms": 25.791779000428505,
+          "p95_ms": 28.275910649972502,
+          "mean_ms": 25.96832999952312,
+          "min_ms": 24.261603997729253,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 11.27751000058197,
+          "p95_ms": 12.356475399246847,
+          "mean_ms": 11.274440700071864,
+          "min_ms": 10.43795800069347,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose transformers rule N=32, K=17, 64x48",
+      "config": {
+        "n": 32
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 3.5042079998675035,
+          "p95_ms": 3.6039686996446108,
+          "mean_ms": 3.4850362000725,
+          "min_ms": 3.3386639988748357,
+          "n": 10,
+          "noisy": false
+        },
+        "transformers_keypoints_from_heatmaps_loop": {
+          "median_ms": 76.11529750101909,
+          "p95_ms": 79.22250635128876,
+          "mean_ms": 76.08609249982692,
+          "min_ms": 73.93171999865444,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_vitpose": {
+          "median_ms": 3.3937179996428313,
+          "p95_ms": 3.6171680518236826,
+          "mean_ms": 3.4120751999580534,
+          "min_ms": 3.2598969992250204,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_rtmo N=2000, K=17, score_thr 0.7",
+      "config": {
+        "n": 2000
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 1.0335104998375755,
+          "p95_ms": 1.199627901041822,
+          "mean_ms": 1.0783936002553673,
+          "min_ms": 1.0183159974985756,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_postprocess": {
+          "median_ms": 8.44436550141836,
+          "p95_ms": 8.77032949920249,
+          "mean_ms": 8.298622900110786,
+          "min_ms": 7.560887999716215,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 1.029375500365859,
+          "p95_ms": 1.1113366488643805,
+          "mean_ms": 1.0402497995528392,
+          "min_ms": 1.0044379996543285,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_rtmo N=8400, K=17, score_thr 0.7",
+      "config": {
+        "n": 8400
+      },
+      "repeats": 5,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 4.733884998131543,
+          "p95_ms": 4.92196339982911,
+          "mean_ms": 4.753949199221097,
+          "min_ms": 4.636550998839084,
+          "n": 5,
+          "noisy": false
+        },
+        "rtmlib_postprocess": {
+          "median_ms": 25.375887998961844,
+          "p95_ms": 28.363698398607085,
+          "mean_ms": 25.93468979903264,
+          "min_ms": 24.224116998084355,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_decode_rtmo": {
+          "median_ms": 4.689118999522179,
+          "p95_ms": 5.827482598397182,
+          "mean_ms": 5.004668999754358,
+          "min_ms": 4.54671999978018,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798205871.679346,
+      "loadavg": [
+        0.9736328125,
+        1.1025390625,
+        1.1181640625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798206035.868188,
+      "loadavg": [
+        1.13427734375,
+        1.119140625,
+        1.115234375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

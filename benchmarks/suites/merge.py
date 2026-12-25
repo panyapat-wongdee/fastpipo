@@ -309,8 +309,9 @@ def _register(name, level, make_case, metric, *, synthetic):
     return run
 
 
-_THREADS_NOTE = (" From 12,000 boxes the class buckets run on FastPiPo's threads (v0.21)."
-                 " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause').")
+_THREADS_NOTE = (" From 12,000 boxes the class buckets run on FastPiPo's threads. On a machine whose idle cores clock down, a "
+                 "multi-threaded row that runs right after a slow single-threaded reference can be slower than its 1-thread "
+                 "row (docs/guide/threads.md, 'The first call after a pause').")
 
 NOTES = {
     "greedy_nmm_kernel": "Grouping step only (SAHI numba kernel against the FastPiPo array function), IoS 0.5, class-aware.",
@@ -322,7 +323,7 @@ NOTES = {
                                "new ObjectPrediction objects of the merged boxes."),
     "nms_kernel": ("NMS (IoU 0.5): SAHI numba against FastPiPo; class-agnostic FastPiPo against SAHI numba and "
                    "powerboxes rtree_nms; ref_tv_* rows are torchvision batched_nms, a different algorithm, a reference "
-                   "point only. powerboxes is faster on the smallest sets."),
+                   "point only. powerboxes comes closest on the smallest sets."),
     "nms_postprocess": "The whole SAHI NMSPostprocess call against FastPiPo's drop-in class; IoU 0.5, class-aware.",
 }
 

@@ -3,8 +3,8 @@
 The count is process-wide. ``set_num_threads`` sets it explicitly; otherwise the default is resolved once per
 process (again in a forked child) by ``_default``, which the C++ core calls through the provider the bindings
 install at import: ``FASTPIPO_NUM_THREADS`` when it is set (strict: an invalid value raises ``ValueError`` when
-FastPiPo is imported), otherwise 1. Threads are opt-in: at 8 threads a short call after a pause ran on clocked-down
-cores and was slower than 1 thread (``docs/decisions.md``, 13 Dec 2026).
+FastPiPo is imported), otherwise 1. Threads are opt-in: a short call after a pause can run on clocked-down
+cores and be slower than on 1 thread (``docs/decisions.md``, 13 Dec 2026).
 """
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ def _default() -> int:
 def set_num_threads(n: int) -> None:
     """Set the number of threads FastPiPo's C++ kernels use, for the whole process.
 
-    The default is 1 (or ``FASTPIPO_NUM_THREADS``). The benchmarks measured 8 threads; ``docs/guide/threads.md``
-    says which calls gained and which lost. Results do not depend on the thread count. A call made while another
+    The default is 1 (or ``FASTPIPO_NUM_THREADS``). The benchmarks measured 4 threads; ``docs/guide/threads.md``
+    says which calls gained. Results do not depend on the thread count. A call made while another
     call is using the threads runs on its own thread, and so does every input too small to gain from threads.
 
     Args:

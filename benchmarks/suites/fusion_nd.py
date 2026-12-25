@@ -3,9 +3,9 @@
 Reference: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_3d`` with its numba IoU, ``weighted_boxes_fusion_1d``). Every
 FastPiPo result is compared with the reference before it is timed (bit for bit; model scores tie, the 3D detector's fp16
 scores do, so a tied case is compared on a copy with the ties broken: "ambiguous"). End to end with public models:
-ActionFormer on THUMOS14 (1D: the fusion replaces its NMS, inference takes 48 to 63 ms) and the MONAI lung nodule
-detector on LUNA16 with flip TTA (3D: inference takes 8 to 35 s and the fusion 5 to 21 ms, so there is no measurable
-gain, which the result states).
+ActionFormer on THUMOS14 (1D: the fusion replaces its NMS) and the MONAI lung nodule detector on LUNA16 with flip TTA
+(3D: inference takes seconds and the fusion milliseconds, so no gain is to be expected; it needs more than 15 GB of GPU
+memory and is not part of the published run).
 """
 
 from __future__ import annotations
@@ -288,10 +288,9 @@ def e2e_1d(ctx: Context):
     needs=("gpu", "monai-lung-nodule-bundle", "luna16-fold0-val", "luna16-datasplit", "luna16-ranking"),
     params={"top": 3, "warmup": 1, "repeats": 3, "luna_iou": 0.3}, smoke_params={"top": 1},
     notes=("MONAI lung_nodule_ct_detection (3D RetinaNet) on LUNA16 fold-0 validation scans with flip test-time augmentation "
-           "(the original and flips along x, y, z), fused with weighted_boxes_fusion_3d: NO MEASURABLE GAIN with the "
-           "bundle's setting (112 to 292 boxes; the fusion is 5 to 21 ms of 8 to 34 s of inference). With a dense setting "
-           "(score threshold 0.001, 1,200 boxes) the reference's fusion takes 358 to 442 ms, at most a few percent of the "
-           "end-to-end time. The detector's fp16 scores tie."),
+           "(the original and flips along x, y, z), fused with weighted_boxes_fusion_3d, with the bundle's "
+           "setting and a dense one (score threshold 0.001). Inference takes seconds and the fusion milliseconds, so expect "
+           "NO MEASURABLE GAIN. Needs a GPU with more than 15 GB of memory. The detector's fp16 scores tie."),
 )
 def e2e_3d(ctx: Context):
     import ensemble_boxes as eb

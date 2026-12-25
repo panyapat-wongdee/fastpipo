@@ -1,0 +1,283 @@
+{
+  "benchmark": "tiling.tile_grid_crop.synthetic",
+  "level": "postprocess",
+  "notes": "Tile 512, SAHI overlap ratio 0.2, supervision overlap 102 px (the same pixel overlap). Cutting the tiles takes about 0.1 to 0.3 ms per image: it is not where the time goes. What is left is the Python loop of the layout and one slice per tile. Single-threaded, random uint8 images.",
+  "mode": "full",
+  "config": {
+    "shapes": [
+      "1080x1920",
+      "2160x3840",
+      "4320x7680"
+    ],
+    "warmup": 10,
+    "repeats": 200
+  },
+  "cases": [
+    {
+      "name": "1080x1920",
+      "config": {
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "tiles": {
+          "fastpipo_sahi": 15,
+          "sahi_slice_image": 15,
+          "fastpipo_supervision": 15,
+          "supervision_generate_offset_crop": 15
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.1339765003649518,
+          "p95_ms": 0.15112195051187882,
+          "mean_ms": 0.1355442000203766,
+          "min_ms": 0.11758699838537723,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.178963999132975,
+          "p95_ms": 0.21715954972023604,
+          "mean_ms": 0.1836262599863403,
+          "min_ms": 0.16204500207095407,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.12623049951798748,
+          "p95_ms": 0.1443174016458215,
+          "mean_ms": 0.12835106515922234,
+          "min_ms": 0.11621299927355722,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 0.7645374989806442,
+          "p95_ms": 0.8595140468969475,
+          "mean_ms": 0.7678278398816474,
+          "min_ms": 0.6610769996768795,
+          "n": 200,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_sahi": {
+          "median_ms": 0.1337060002697399,
+          "p95_ms": 0.15344399671448625,
+          "mean_ms": 0.13566670993895968,
+          "min_ms": 0.12250300278537907,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.12744499872496817,
+          "p95_ms": 0.1596631518623326,
+          "mean_ms": 0.13113457476720214,
+          "min_ms": 0.11632300083874725,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "2160x3840",
+      "config": {
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "tiles": {
+          "fastpipo_sahi": 60,
+          "sahi_slice_image": 60,
+          "fastpipo_supervision": 60,
+          "supervision_generate_offset_crop": 60
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.2052750005532289,
+          "p95_ms": 0.24017879932216596,
+          "mean_ms": 0.2092169600109628,
+          "min_ms": 0.18688500131247565,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.35034699976677075,
+          "p95_ms": 0.40365389941143803,
+          "mean_ms": 0.3545137298897316,
+          "min_ms": 0.3180899984727148,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.20885999947495293,
+          "p95_ms": 0.23655914828850652,
+          "mean_ms": 0.21190311992540956,
+          "min_ms": 0.19033200078411028,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 2.0713784997496987,
+          "p95_ms": 2.349038100328471,
+          "mean_ms": 2.085926535182807,
+          "min_ms": 1.8104219998349436,
+          "n": 200,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_sahi": {
+          "median_ms": 0.20771299932675902,
+          "p95_ms": 0.2351595476284274,
+          "mean_ms": 0.20921819015711662,
+          "min_ms": 0.18744800036074594,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.20736100123031065,
+          "p95_ms": 0.23725819737592246,
+          "mean_ms": 0.21026829977927264,
+          "min_ms": 0.18736499987426214,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "4320x7680",
+      "config": {
+        "shape_hw": [
+          4320,
+          7680
+        ],
+        "tiles": {
+          "fastpipo_sahi": 209,
+          "sahi_slice_image": 209,
+          "fastpipo_supervision": 209,
+          "supervision_generate_offset_crop": 209
+        }
+      },
+      "repeats": 200,
+      "warmup": 10,
+      "pairs": {
+        "fastpipo_sahi": "sahi_slice_image",
+        "fastpipo_supervision": "supervision_generate_offset_crop"
+      },
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_sahi": {
+          "median_ms": 0.41220149978471454,
+          "p95_ms": 0.46316039915836876,
+          "mean_ms": 0.4161082899554458,
+          "min_ms": 0.3744929999811575,
+          "n": 200,
+          "noisy": false
+        },
+        "sahi_slice_image": {
+          "median_ms": 0.8689844999025809,
+          "p95_ms": 0.9689182528745731,
+          "mean_ms": 0.8754132000649406,
+          "min_ms": 0.8026630021049641,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.4575594975904096,
+          "p95_ms": 0.5173096493308549,
+          "mean_ms": 0.4650970049078751,
+          "min_ms": 0.4188289967714809,
+          "n": 200,
+          "noisy": false
+        },
+        "supervision_generate_offset_crop": {
+          "median_ms": 6.470802998592262,
+          "p95_ms": 7.109707600102411,
+          "mean_ms": 6.470954315063864,
+          "min_ms": 5.647728998155799,
+          "n": 200,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_sahi": {
+          "median_ms": 0.40870199882192537,
+          "p95_ms": 0.47493050060438685,
+          "mean_ms": 0.4156839799361478,
+          "min_ms": 0.37569000051007606,
+          "n": 200,
+          "noisy": false
+        },
+        "fastpipo_supervision": {
+          "median_ms": 0.4630919993360294,
+          "p95_ms": 0.511239600564295,
+          "mean_ms": 0.4650642547858297,
+          "min_ms": 0.4194490029476583,
+          "n": 200,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798205496.0558796,
+      "loadavg": [
+        0.45263671875,
+        0.96728515625,
+        1.103515625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798205853.7168775,
+      "loadavg": [
+        1.24853515625,
+        1.162109375,
+        1.13818359375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

@@ -1,0 +1,297 @@
+{
+  "benchmark": "merge.nms_postprocess.real",
+  "level": "postprocess",
+  "notes": "The whole SAHI NMSPostprocess call against FastPiPo's drop-in class; IoU 0.5, class-aware. From 12,000 boxes the class buckets run on FastPiPo's threads (v0.21). An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause').",
+  "mode": "full",
+  "config": {
+    "warmup": 3,
+    "repeats": 30
+  },
+  "cases": [
+    {
+      "name": "real_0000129_02411_d_0000138",
+      "config": {
+        "set": "real",
+        "requested_n": 611,
+        "n": 611,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "fpp_adapter": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 1.3901189995522145,
+          "p95_ms": 1.5794147995620733,
+          "mean_ms": 1.4285558570138943,
+          "min_ms": 1.3200660014263121,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 0.7524190004914999,
+          "p95_ms": 0.8793610997599898,
+          "mean_ms": 0.767053571897642,
+          "min_ms": 0.6980800008022925,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_adapter": {
+          "median_ms": 0.7248659985634731,
+          "p95_ms": 0.7670861003134632,
+          "mean_ms": 0.7259778568758131,
+          "min_ms": 0.6785490004403982,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {},
+        "slowest_reference_call_s": 0.4603350390007108
+      }
+    },
+    {
+      "name": "real_0000295_02000_d_0000031",
+      "config": {
+        "set": "real",
+        "requested_n": 1309,
+        "n": 1309,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 3.046318500310008,
+          "p95_ms": 3.205975699984265,
+          "mean_ms": 3.0207501999029773,
+          "min_ms": 2.7551620005397126,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 1.3003500007471303,
+          "p95_ms": 1.4380055008587078,
+          "mean_ms": 1.3123517335770885,
+          "min_ms": 1.1921579989575548,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_adapter": {
+          "median_ms": 1.312434999817924,
+          "p95_ms": 1.5121973992791027,
+          "mean_ms": 1.3212626998817238,
+          "min_ms": 1.1926700008189073,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {},
+        "slowest_reference_call_s": 0.002944073999969987
+      }
+    },
+    {
+      "name": "real_0000333_02157_d_0000012",
+      "config": {
+        "set": "real",
+        "requested_n": 210,
+        "n": 210,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 0.6820919998062891,
+          "p95_ms": 0.7490973001040402,
+          "mean_ms": 0.6932830666604181,
+          "min_ms": 0.6056439997337293,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 0.3817910001089331,
+          "p95_ms": 0.4904033999991951,
+          "mean_ms": 0.4007668998989781,
+          "min_ms": 0.34717999915301334,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_adapter": {
+          "median_ms": 0.3777324991460773,
+          "p95_ms": 0.42736829955174466,
+          "mean_ms": 0.3856369999387728,
+          "min_ms": 0.3480909999780124,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {},
+        "slowest_reference_call_s": 0.0006225350007298402
+      }
+    },
+    {
+      "name": "real_visdrone_mosaic_2x2",
+      "config": {
+        "set": "real",
+        "requested_n": 3192,
+        "n": 3192,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 12.446224500308745,
+          "p95_ms": 14.508157299133016,
+          "mean_ms": 12.659530700148025,
+          "min_ms": 11.459991999799968,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 2.950548499939032,
+          "p95_ms": 3.2847901004970477,
+          "mean_ms": 2.98573199997918,
+          "min_ms": 2.7138299992657267,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_adapter": {
+          "median_ms": 2.9246204994706204,
+          "p95_ms": 3.265981250297045,
+          "mean_ms": 2.959571666724514,
+          "min_ms": 2.6907270002993755,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {},
+        "slowest_reference_call_s": 0.012730672999168746
+      }
+    },
+    {
+      "name": "real_visdrone_mosaic_4x4",
+      "config": {
+        "set": "real",
+        "requested_n": 8457,
+        "n": 8457,
+        "ambiguous_dropped": 0
+      },
+      "repeats": 30,
+      "warmup": 3,
+      "pairs": {
+        "fpp_adapter": "sahi_numba_full"
+      },
+      "check": "equal",
+      "stats": {
+        "sahi_numba_full": {
+          "median_ms": 41.036396999516,
+          "p95_ms": 45.64135464988794,
+          "mean_ms": 41.69501440004145,
+          "min_ms": 38.906791000044905,
+          "n": 30,
+          "noisy": false
+        },
+        "fpp_adapter": {
+          "median_ms": 7.67511550020572,
+          "p95_ms": 8.422159799829387,
+          "mean_ms": 7.700424700124131,
+          "min_ms": 7.0871959997020895,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_adapter": {
+          "median_ms": 7.749727000373241,
+          "p95_ms": 8.33173910059486,
+          "mean_ms": 7.738565333420411,
+          "min_ms": 7.068933000482502,
+          "n": 30,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "infeasible": {},
+        "slowest_reference_call_s": 0.0406511130004219
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798198420.4828408,
+      "loadavg": [
+        1.3935546875,
+        1.3212890625,
+        1.21728515625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798198466.0868866,
+      "loadavg": [
+        1.3095703125,
+        1.306640625,
+        1.2158203125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

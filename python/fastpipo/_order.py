@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-# Below this many rows one `np.lexsort` over every key is as fast (measured on the benchmark machine).
+# Below this many rows one `np.lexsort` over every key is as fast (measured).
 _SMALL = 256
 
 

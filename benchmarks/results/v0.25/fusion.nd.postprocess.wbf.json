@@ -1,0 +1,422 @@
+{
+  "benchmark": "fusion.nd.postprocess.wbf",
+  "level": "postprocess",
+  "notes": "weighted_boxes_fusion_3d / _1d of the drop-in and the native fpp.weighted_boxes_fusion against ensemble-boxes 1.0.11 on synthetic 3-model lists. The native call uses FastPiPo's tie rule and can fuse tied boxes differently.",
+  "mode": "full",
+  "config": {
+    "kinds": [
+      "3d",
+      "1d"
+    ],
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "3d/999",
+      "config": {
+        "kind": "3d",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 73.81626099959249,
+          "p95_ms": 78.40449549985351,
+          "mean_ms": 74.36204081808351,
+          "min_ms": 72.27571400017041,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.1344560000216006,
+          "p95_ms": 2.4386155000684084,
+          "mean_ms": 2.1849935454321727,
+          "min_ms": 1.972310000383004,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.4630050000050687,
+          "p95_ms": 1.588781000009476,
+          "mean_ms": 1.4719166364639849,
+          "min_ms": 1.3822760001858114,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.1646750001309556,
+          "p95_ms": 2.234822499758593,
+          "mean_ms": 2.1651267273806627,
+          "min_ms": 2.0581730004778365,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.4206300002115313,
+          "p95_ms": 1.6234350000559061,
+          "mean_ms": 1.4504996363691383,
+          "min_ms": 1.3338359995032079,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3d/3000",
+      "config": {
+        "kind": "3d",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 591.4487609998105,
+          "p95_ms": 628.4270329997526,
+          "mean_ms": 599.0348780910194,
+          "min_ms": 573.7707410007715,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 3.806724999776634,
+          "p95_ms": 3.9440849996026373,
+          "mean_ms": 3.8231809090079465,
+          "min_ms": 3.714925000167568,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.7597790003710543,
+          "p95_ms": 2.914371500537527,
+          "mean_ms": 2.7892560910913744,
+          "min_ms": 2.7165100000274833,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 3.8272709998636856,
+          "p95_ms": 4.696512000464281,
+          "mean_ms": 3.958911727336685,
+          "min_ms": 3.6883100001432467,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.891636000640574,
+          "p95_ms": 3.107062999788468,
+          "mean_ms": 2.8853659999764534,
+          "min_ms": 2.6651039997886983,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3d/9999",
+      "config": {
+        "kind": "3d",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 6142.295401999945,
+          "p95_ms": 6246.236322600271,
+          "mean_ms": 6173.859744200126,
+          "min_ms": 6113.114355000107,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 12.135162000049604,
+          "p95_ms": 12.692232999870612,
+          "mean_ms": 12.251286200080358,
+          "min_ms": 11.9270580007651,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.706119000133185,
+          "p95_ms": 10.957308199976978,
+          "mean_ms": 10.661513599734462,
+          "min_ms": 10.33218799966562,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 12.362816000859311,
+          "p95_ms": 12.87039420021756,
+          "mean_ms": 12.433362200317788,
+          "min_ms": 12.069133999830228,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.85942499958037,
+          "p95_ms": 11.46666799995728,
+          "mean_ms": 11.012887399920146,
+          "min_ms": 10.787799999889103,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/999",
+      "config": {
+        "kind": "1d",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 49.825736000457255,
+          "p95_ms": 56.49522299972887,
+          "mean_ms": 51.20301327273906,
+          "min_ms": 47.78255600012926,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.6589639999438077,
+          "p95_ms": 1.7505210003037064,
+          "mean_ms": 1.6652067273422622,
+          "min_ms": 1.5527620007560472,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.3039770001341822,
+          "p95_ms": 1.5484249997825827,
+          "mean_ms": 1.3251953636096336,
+          "min_ms": 1.1926759998459602,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.710415000161447,
+          "p95_ms": 1.8753634999484348,
+          "mean_ms": 1.7285854545744685,
+          "min_ms": 1.6107159999592113,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.2601799999174546,
+          "p95_ms": 1.342345499779185,
+          "mean_ms": 1.2621000909017643,
+          "min_ms": 1.1917849997189478,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/3000",
+      "config": {
+        "kind": "1d",
+        "boxes": 3000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 207.49580600022455,
+          "p95_ms": 209.85543699998743,
+          "mean_ms": 206.52239372727556,
+          "min_ms": 201.69351999993523,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 3.0387300002985285,
+          "p95_ms": 3.2431234999421577,
+          "mean_ms": 3.064009636215236,
+          "min_ms": 2.8999090000070282,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.371558999584522,
+          "p95_ms": 2.6327294995098782,
+          "mean_ms": 2.422411454311011,
+          "min_ms": 2.317915000276116,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.9460380001182784,
+          "p95_ms": 3.103783000369731,
+          "mean_ms": 2.9715022728024367,
+          "min_ms": 2.8626949997487827,
+          "n": 11,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 2.3885760001576273,
+          "p95_ms": 2.5690279994705634,
+          "mean_ms": 2.4188880906876875,
+          "min_ms": 2.2971910002524965,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1d/9999",
+      "config": {
+        "kind": "1d",
+        "boxes": 9999
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_fpp": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1392.511528999421,
+          "p95_ms": 1454.9167459997989,
+          "mean_ms": 1407.8856713998903,
+          "min_ms": 1388.2711539999946,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 7.882930000050692,
+          "p95_ms": 8.120384799804015,
+          "mean_ms": 7.911549999880663,
+          "min_ms": 7.745805999547883,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.103535999704036,
+          "p95_ms": 7.53158160005114,
+          "mean_ms": 7.162397799947939,
+          "min_ms": 6.836374000158685,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 8.028373000342981,
+          "p95_ms": 8.871276599711564,
+          "mean_ms": 8.151111600091099,
+          "min_ms": 7.767592000163859,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.118976999663573,
+          "p95_ms": 7.422348799991596,
+          "mean_ms": 7.1311973999399925,
+          "min_ms": 6.835856000179774,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798193663.134229,
+      "loadavg": [
+        0.20556640625,
+        0.83203125,
+        1.07177734375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798193765.375283,
+      "loadavg": [
+        0.97705078125,
+        0.93896484375,
+        1.08544921875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

@@ -28,9 +28,9 @@ depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # cl
 
 ## Why there is no `model.predict` adapter
 
-Swapping this merge into `model.predict(tile=...)` gains nothing: Ultralytics' own merge takes 2 to 3 ms of a 0.35 to
-0.84 s call on a GPU, and the swap measured 0.98× to 0.99× end to end ([benchmark page](../benchmarks.md),
-`ultralytics.e2e.mosaic`). On arrays the merge is 2.4× to 3.9× faster than `ops.merge_tiles`, which matters only if
+Swapping this merge into `model.predict(tile=...)` gains nothing: Ultralytics' own merge takes 3 to 4 ms of a 0.62 to
+1.56 s call on a GPU, and the swap measured 0.98× to 1.00× end to end ([benchmark page](../benchmarks.md),
+`ultralytics.e2e.mosaic`). On arrays the merge is 5.8× to 53× faster than `ops.merge_tiles`, which matters only if
 you merge many rows yourself. The test suite keeps an adapter as a shim to check equality through the real
 `predict`, `val` and tracking paths.
 

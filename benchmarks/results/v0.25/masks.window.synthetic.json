@@ -1,0 +1,421 @@
+{
+  "benchmark": "masks.window.synthetic",
+  "level": "kernel",
+  "notes": "resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way. An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause').",
+  "mode": "full",
+  "config": {
+    "cases": [
+      [
+        100,
+        160,
+        [
+          1080,
+          1920
+        ]
+      ],
+      [
+        20,
+        160,
+        [
+          2160,
+          3840
+        ]
+      ],
+      [
+        300,
+        80,
+        [
+          1080,
+          1920
+        ]
+      ]
+    ],
+    "warmup": 1,
+    "repeats": 20
+  },
+  "cases": [
+    {
+      "name": "100 maps 160x160 -> 1080x1920 bilinear",
+      "config": {
+        "maps": 100,
+        "size": 160,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 7.181436000792019,
+          "p95_ms": 7.8403125513432315,
+          "mean_ms": 7.261935850146983,
+          "min_ms": 6.915994999872055,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 68.82479899923055,
+          "p95_ms": 73.51622639980633,
+          "mean_ms": 69.66992614989067,
+          "min_ms": 66.09451699841884,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 22.35652499985008,
+          "p95_ms": 23.964116050137818,
+          "mean_ms": 22.50698520010701,
+          "min_ms": 21.49523499974748,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 4.255227499015746,
+          "p95_ms": 5.109731750235369,
+          "mean_ms": 4.406792449935892,
+          "min_ms": 4.057762000229559,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "100 maps 160x160 -> 1080x1920 nearest",
+      "config": {
+        "maps": 100,
+        "size": 160,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 12.556024001241894,
+          "p95_ms": 14.616688300884562,
+          "mean_ms": 12.951190000239876,
+          "min_ms": 11.635285000011208,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 71.86696250028035,
+          "p95_ms": 74.4885154498661,
+          "mean_ms": 71.6651127499972,
+          "min_ms": 69.01052899956994,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 23.158005999903253,
+          "p95_ms": 24.643332050618486,
+          "mean_ms": 23.425280999890674,
+          "min_ms": 22.195329000169295,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 6.346357499751321,
+          "p95_ms": 6.75398995017531,
+          "mean_ms": 6.112384149855643,
+          "min_ms": 5.286622999847168,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "20 maps 160x160 -> 2160x3840 bilinear",
+      "config": {
+        "maps": 20,
+        "size": 160,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 2.740714499850583,
+          "p95_ms": 3.031253599510819,
+          "mean_ms": 2.778332700017927,
+          "min_ms": 2.5768100003915606,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 51.96027649981261,
+          "p95_ms": 52.940836851303175,
+          "mean_ms": 51.89438979969054,
+          "min_ms": 50.38265199982561,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 14.789489498980402,
+          "p95_ms": 15.125873899251019,
+          "mean_ms": 14.787850549964787,
+          "min_ms": 14.298608999524731,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 2.573838500211423,
+          "p95_ms": 2.748008649177791,
+          "mean_ms": 2.588006300084089,
+          "min_ms": 2.432462999422569,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "20 maps 160x160 -> 2160x3840 nearest",
+      "config": {
+        "maps": 20,
+        "size": 160,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 3.23274600032164,
+          "p95_ms": 3.5873368004104123,
+          "mean_ms": 3.2691153999621747,
+          "min_ms": 3.064492000703467,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 51.87337450024643,
+          "p95_ms": 55.49977090086031,
+          "mean_ms": 52.298233449891995,
+          "min_ms": 48.76148400035163,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 14.359208000314538,
+          "p95_ms": 15.586826100206965,
+          "mean_ms": 14.558399600082339,
+          "min_ms": 13.454694000756717,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 2.779041999929177,
+          "p95_ms": 3.093428400370613,
+          "mean_ms": 2.836040800139017,
+          "min_ms": 2.477886000633589,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "300 maps 80x80 -> 1080x1920 bilinear",
+      "config": {
+        "maps": 300,
+        "size": 80,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "bilinear",
+        "pixels_set_percent": 1.56
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 11.55108700004348,
+          "p95_ms": 13.606012199124962,
+          "mean_ms": 11.77585525019822,
+          "min_ms": 10.952001000987366,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 192.02518850033812,
+          "p95_ms": 209.505633099252,
+          "mean_ms": 195.3114971501236,
+          "min_ms": 185.5472240004019,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 55.76946249948378,
+          "p95_ms": 57.90634890081492,
+          "mean_ms": 55.78425754993077,
+          "min_ms": 54.07806800030812,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 7.41976049994264,
+          "p95_ms": 8.16628910088184,
+          "mean_ms": 7.525472050292592,
+          "min_ms": 7.090117998814094,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "300 maps 80x80 -> 1080x1920 nearest",
+      "config": {
+        "maps": 300,
+        "size": 80,
+        "shape_hw": [
+          1080,
+          1920
+        ],
+        "mode": "nearest",
+        "pixels_set_percent": 1.57
+      },
+      "repeats": 20,
+      "warmup": 1,
+      "pairs": {
+        "crop_window": "dense_then_from_dense"
+      },
+      "check": "unchecked",
+      "stats": {
+        "crop_window": {
+          "median_ms": 8.847764999700303,
+          "p95_ms": 9.942179599056544,
+          "mean_ms": 9.054665050098265,
+          "min_ms": 8.226021000155015,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_then_from_dense": {
+          "median_ms": 188.20205100018939,
+          "p95_ms": 207.64346359947012,
+          "mean_ms": 190.3772455500075,
+          "min_ms": 182.48685499929707,
+          "n": 20,
+          "noisy": false
+        },
+        "dense_only": {
+          "median_ms": 51.62935350017506,
+          "p95_ms": 52.844959950198245,
+          "mean_ms": 51.63683959972332,
+          "min_ms": 50.14597099943785,
+          "n": 20,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "crop_window": {
+          "median_ms": 6.462833500336274,
+          "p95_ms": 7.639512700279738,
+          "mean_ms": 6.680452150249039,
+          "min_ms": 6.251376000363962,
+          "n": 20,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798195251.2171378,
+      "loadavg": [
+        1.6494140625,
+        1.55712890625,
+        1.24951171875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798195306.0706944,
+      "loadavg": [
+        2.25634765625,
+        1.7646484375,
+        1.34033203125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

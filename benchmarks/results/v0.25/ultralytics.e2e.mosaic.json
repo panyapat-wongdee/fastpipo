@@ -1,0 +1,152 @@
+{
+  "benchmark": "ultralytics.e2e.mosaic",
+  "level": "end_to_end",
+  "notes": "model.predict(mosaic, tile=640) with and without the FastPiPo shim registered, on mosaics of the densest 1920x1080 VisDrone validation images (2x2 = 3840x2160, 3x3 = 5760x3240), real detections from a VisDrone-trained model, on --device (run it on a GPU and on the CPU). Ultralytics' own merge is a small part of predict, so the swap gives no gain end to end. Do not pitch this as faster. fastpipo_merge_ms_mean is the time spent inside the merge call.",
+  "mode": "full",
+  "config": {
+    "grids": [
+      2,
+      3
+    ],
+    "conf": 0.1,
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "2x2 mosaic 3840x2160 device=cuda:0",
+      "config": {
+        "grid": 2,
+        "shape_hw": [
+          2160,
+          3840
+        ],
+        "device": "cuda:0"
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 635.2181055008259,
+          "p95_ms": 648.0226796013085,
+          "mean_ms": 634.4827765005903,
+          "min_ms": 622.0288250005979,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 624.2608740012656,
+          "p95_ms": 637.6901596497191,
+          "mean_ms": 624.5902339996974,
+          "min_ms": 614.0953229987645,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_registered": {
+          "median_ms": 628.3655269999144,
+          "p95_ms": 637.5955481484198,
+          "mean_ms": 627.8480032993684,
+          "min_ms": 617.5393679986882,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "fastpipo_registered_merge_ms_mean": 7.078106208003494,
+        "ultralytics_merge_ms_mean": 3.1775594998180168,
+        "raw_rows_per_predict": 1258.0
+      }
+    },
+    {
+      "name": "3x3 mosaic 5760x3240 device=cuda:0",
+      "config": {
+        "grid": 3,
+        "shape_hw": [
+          3240,
+          5760
+        ],
+        "device": "cuda:0"
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_registered": {
+          "median_ms": 1564.4441619988356,
+          "p95_ms": 1569.4615171996702,
+          "mean_ms": 1560.103887799778,
+          "min_ms": 1540.0433009999688,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics": {
+          "median_ms": 1561.3559330013231,
+          "p95_ms": 1568.6828092993892,
+          "mean_ms": 1558.5645360002673,
+          "min_ms": 1545.5599250017258,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_registered": {
+          "median_ms": 1563.5263065014442,
+          "p95_ms": 1578.7327106001612,
+          "mean_ms": 1565.6385326001327,
+          "min_ms": 1554.477374000271,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "fastpipo_registered_merge_ms_mean": 14.357815833288138,
+        "ultralytics_merge_ms_mean": 4.112990583962528,
+        "raw_rows_per_predict": 2788.0
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798206204.3633986,
+      "loadavg": [
+        1.67822265625,
+        1.314453125,
+        1.18701171875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798206302.1234381,
+      "loadavg": [
+        1.36376953125,
+        1.31884765625,
+        1.19873046875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 71,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

@@ -21,7 +21,7 @@ the [API reference](../api/index.md) lists every argument. New to FastPiPo: star
 
 ## Roadmap
 
-Every version below is released; the [changelog](../../CHANGELOG.md) has the details of each.
+Every version below but 0.25 is released; the [changelog](../../CHANGELOG.md) has the details of each.
 
 - 0.1 and 0.2: greedy NMM, NMM and NMS on horizontal boxes, the SAHI and supervision adapters, tiles.
 - 0.3 to 0.6: oriented boxes; soft-NMS, weighted box fusion and the ensemble-boxes drop-in; rotated and quadrangle
@@ -39,6 +39,7 @@ Every version below is released; the [changelog](../../CHANGELOG.md) has the det
 - 0.23: SAHI 0.15.0 and supervision 0.34.1 as the reference versions, and maintenance.
 - 0.24: Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested before its release, the merge rule of SAHI 0.16.0,
   and fixes in the SAHI and supervision drop-ins.
+- 0.25 (in progress): the benchmarks run on a Google Colab T4 runtime anyone can rent.
 
 Later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
 [architecture](../architecture.md), [semantics](../semantics.md), [decision log](../decisions.md).

@@ -1,0 +1,2074 @@
+{
+  "benchmark": "fusion.hbb.postprocess.ensemble_boxes",
+  "level": "postprocess",
+  "notes": "fastpipo.ensemble_boxes (the drop-in, bit for bit) against ensemble-boxes 1.0.11 on synthetic 3-model lists and clustered boxes split across 3 models. NMW gains most because the reference is quadratic. NMS is included for completeness (powerboxes is the NMS baseline in the merge suite).",
+  "mode": "full",
+  "config": {
+    "datasets": [
+      "ensemble_lists",
+      "clustered"
+    ],
+    "sizes": [
+      500,
+      1000,
+      2000,
+      5000,
+      20000
+    ],
+    "repeats": 11,
+    "warmup": 0
+  },
+  "cases": [
+    {
+      "name": "wbf/ensemble_lists_500",
+      "config": {
+        "function": "wbf",
+        "dataset": "ensemble_lists",
+        "boxes": 498
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 8.360988000276848,
+          "p95_ms": 8.552404500278499,
+          "mean_ms": 8.35403272735262,
+          "min_ms": 8.171041999958106,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.3471769998432137,
+          "p95_ms": 1.5029414998934953,
+          "mean_ms": 1.3395679089543675,
+          "min_ms": 1.1880459996973514,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.2023049994240864,
+          "p95_ms": 1.2799794999409642,
+          "mean_ms": 1.2083168181892356,
+          "min_ms": 1.1316849995637313,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/ensemble_lists_500",
+      "config": {
+        "function": "nmw",
+        "dataset": "ensemble_lists",
+        "boxes": 498
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 18.713958999796887,
+          "p95_ms": 19.9041724995368,
+          "mean_ms": 18.795303181667062,
+          "min_ms": 17.995563999647857,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.2124569993829937,
+          "p95_ms": 1.2682464998761134,
+          "mean_ms": 1.1957554544013957,
+          "min_ms": 1.0768860001917346,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.1977309995927499,
+          "p95_ms": 1.3485044996741635,
+          "mean_ms": 1.2152615454397164,
+          "min_ms": 1.146666000749974,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/ensemble_lists_500",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "ensemble_lists",
+        "boxes": 498
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 14.08741400064173,
+          "p95_ms": 14.54886150031598,
+          "mean_ms": 13.978059636428952,
+          "min_ms": 13.03564899990306,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 0.9243220001735608,
+          "p95_ms": 0.9470755003349041,
+          "mean_ms": 0.9104532729741716,
+          "min_ms": 0.8387370007767458,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 0.9597139996913029,
+          "p95_ms": 1.0254375001750304,
+          "mean_ms": 0.9665586363884028,
+          "min_ms": 0.9120089998759795,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/ensemble_lists_500",
+      "config": {
+        "function": "nms",
+        "dataset": "ensemble_lists",
+        "boxes": 498
+      },
+      "repeats": 5,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1.3732890001847409,
+          "p95_ms": 1.4934323995476007,
+          "mean_ms": 1.389147400004731,
+          "min_ms": 1.246947999788972,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 0.7361959997069789,
+          "p95_ms": 0.9392183999807457,
+          "mean_ms": 0.7774214000164648,
+          "min_ms": 0.7046290002108435,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 0.8010580004338408,
+          "p95_ms": 0.9071968002899666,
+          "mean_ms": 0.8134074001645786,
+          "min_ms": 0.7334370002354262,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/ensemble_lists_500",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "ensemble_lists",
+        "boxes": 498
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 7.3065950000454905,
+          "p95_ms": 8.473671999581711,
+          "mean_ms": 7.493665727286663,
+          "min_ms": 7.031658999949286,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 5.3746780004075845,
+          "p95_ms": 5.933161499797279,
+          "mean_ms": 5.445497636339331,
+          "min_ms": 5.148694000126852,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 5.416759000581806,
+          "p95_ms": 5.729177999455715,
+          "mean_ms": 5.44554536356207,
+          "min_ms": 5.072273000223504,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/ensemble_lists_1000",
+      "config": {
+        "function": "wbf",
+        "dataset": "ensemble_lists",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 17.04321799934405,
+          "p95_ms": 17.581295000127284,
+          "mean_ms": 17.102856908918923,
+          "min_ms": 16.682028000104765,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.7282799999520648,
+          "p95_ms": 1.8368430000919034,
+          "mean_ms": 1.7343379999643234,
+          "min_ms": 1.6173740004887804,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.7543570002089837,
+          "p95_ms": 1.8173254998146149,
+          "mean_ms": 1.7443789998982207,
+          "min_ms": 1.6265129997918848,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/ensemble_lists_1000",
+      "config": {
+        "function": "nmw",
+        "dataset": "ensemble_lists",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 62.27838700033317,
+          "p95_ms": 70.92824400024256,
+          "mean_ms": 64.0462540002111,
+          "min_ms": 61.77333699997689,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.65554399973189,
+          "p95_ms": 1.877634999800648,
+          "mean_ms": 1.705847181834873,
+          "min_ms": 1.6073610004241345,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.7234630004168139,
+          "p95_ms": 1.7833415004133713,
+          "mean_ms": 1.7230370909932058,
+          "min_ms": 1.612361000297824,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/ensemble_lists_1000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "ensemble_lists",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 28.303115999733564,
+          "p95_ms": 30.9341699999095,
+          "mean_ms": 28.70632290912247,
+          "min_ms": 27.191647000108787,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.539396000225679,
+          "p95_ms": 1.8396850000499398,
+          "mean_ms": 1.5779781818061813,
+          "min_ms": 1.4637519998359494,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.606651999281894,
+          "p95_ms": 1.7950309998013836,
+          "mean_ms": 1.6206443635217676,
+          "min_ms": 1.5091940003912896,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/ensemble_lists_1000",
+      "config": {
+        "function": "nms",
+        "dataset": "ensemble_lists",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 2.7047650000895374,
+          "p95_ms": 2.8410119998625305,
+          "mean_ms": 2.7113525456198575,
+          "min_ms": 2.616697999656026,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.0353730003771489,
+          "p95_ms": 1.1372689996278496,
+          "mean_ms": 1.044696727314493,
+          "min_ms": 0.9928760000548209,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.0126619999937247,
+          "p95_ms": 1.170543999705842,
+          "mean_ms": 1.0386109091665607,
+          "min_ms": 0.9231840003849356,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/ensemble_lists_1000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "ensemble_lists",
+        "boxes": 999
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 23.41131499997573,
+          "p95_ms": 25.536889999784762,
+          "mean_ms": 23.621522272647283,
+          "min_ms": 22.464665000370587,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 9.865016999356158,
+          "p95_ms": 11.112912000044162,
+          "mean_ms": 9.854844454325344,
+          "min_ms": 9.151837999525014,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 9.84869100011565,
+          "p95_ms": 10.379751499840495,
+          "mean_ms": 9.745937272782612,
+          "min_ms": 9.163720000287867,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/ensemble_lists_2000",
+      "config": {
+        "function": "wbf",
+        "dataset": "ensemble_lists",
+        "boxes": 1998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 34.526252999967255,
+          "p95_ms": 36.95557750052103,
+          "mean_ms": 34.856637909135976,
+          "min_ms": 33.848175999992236,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.414421999674232,
+          "p95_ms": 2.7059719996032072,
+          "mean_ms": 2.4548884544360177,
+          "min_ms": 2.272979000736086,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.3760929998388747,
+          "p95_ms": 2.6442799994583766,
+          "mean_ms": 2.4156677272086116,
+          "min_ms": 2.3007639993011253,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/ensemble_lists_2000",
+      "config": {
+        "function": "nmw",
+        "dataset": "ensemble_lists",
+        "boxes": 1998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 230.043222999484,
+          "p95_ms": 246.29326900003434,
+          "mean_ms": 230.96199609087554,
+          "min_ms": 221.67887700015854,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.2504889993797406,
+          "p95_ms": 2.3822664998078835,
+          "mean_ms": 2.2805708180881497,
+          "min_ms": 2.1787380001114798,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.2764240002288716,
+          "p95_ms": 2.7428964999671734,
+          "mean_ms": 2.3487208182731676,
+          "min_ms": 2.110970000103407,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/ensemble_lists_2000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "ensemble_lists",
+        "boxes": 1998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 63.10339599986037,
+          "p95_ms": 65.93300599979557,
+          "mean_ms": 62.705380090681665,
+          "min_ms": 57.92824299987842,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.9374309997365344,
+          "p95_ms": 3.1485644999520446,
+          "mean_ms": 2.962358090785115,
+          "min_ms": 2.8041320001648273,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.903966000303626,
+          "p95_ms": 3.3119859999715118,
+          "mean_ms": 2.9754749089492676,
+          "min_ms": 2.7154569997946965,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/ensemble_lists_2000",
+      "config": {
+        "function": "nms",
+        "dataset": "ensemble_lists",
+        "boxes": 1998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 7.206150000456546,
+          "p95_ms": 7.792392500050482,
+          "mean_ms": 7.232014727130511,
+          "min_ms": 6.898896000166133,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.4439910000874079,
+          "p95_ms": 1.517990000138525,
+          "mean_ms": 1.4368897274669672,
+          "min_ms": 1.3574860004155198,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.429670000106853,
+          "p95_ms": 1.6183879997697659,
+          "mean_ms": 1.4662090908876217,
+          "min_ms": 1.3894530002289684,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/ensemble_lists_2000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "ensemble_lists",
+        "boxes": 1998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 68.03604900051141,
+          "p95_ms": 71.70776850034599,
+          "mean_ms": 68.13284772744572,
+          "min_ms": 64.51831699996546,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 18.1495469996662,
+          "p95_ms": 19.24021349987015,
+          "mean_ms": 18.326179181713087,
+          "min_ms": 17.543785000270873,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 18.051559999548772,
+          "p95_ms": 20.275547500204993,
+          "mean_ms": 18.45411363633916,
+          "min_ms": 17.467845000282978,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/ensemble_lists_5000",
+      "config": {
+        "function": "wbf",
+        "dataset": "ensemble_lists",
+        "boxes": 4998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 95.10197199961112,
+          "p95_ms": 101.31714400040437,
+          "mean_ms": 96.07132327271921,
+          "min_ms": 93.96598000057566,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 5.076026000097045,
+          "p95_ms": 5.396641500283295,
+          "mean_ms": 5.078433636547495,
+          "min_ms": 4.870320000009087,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 4.9475010000605835,
+          "p95_ms": 5.150264999883802,
+          "mean_ms": 4.965908636387956,
+          "min_ms": 4.733946999294858,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/ensemble_lists_5000",
+      "config": {
+        "function": "nmw",
+        "dataset": "ensemble_lists",
+        "boxes": 4998
+      },
+      "repeats": 5,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1327.1566890007307,
+          "p95_ms": 1348.3584876003079,
+          "mean_ms": 1333.005069000319,
+          "min_ms": 1324.3324800005212,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 4.747294000480906,
+          "p95_ms": 4.8434680000355,
+          "mean_ms": 4.717748400071287,
+          "min_ms": 4.518104999988282,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 4.592276999574096,
+          "p95_ms": 4.927365600451594,
+          "mean_ms": 4.651476399885723,
+          "min_ms": 4.452642999240197,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/ensemble_lists_5000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "ensemble_lists",
+        "boxes": 4998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 200.05265899999358,
+          "p95_ms": 207.2335920001933,
+          "mean_ms": 199.62654590902028,
+          "min_ms": 191.82620999981737,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 10.468718000083754,
+          "p95_ms": 11.614149500019266,
+          "mean_ms": 10.630262909051618,
+          "min_ms": 10.055814999759605,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 10.565633000624075,
+          "p95_ms": 11.164931000166689,
+          "mean_ms": 10.634521454779712,
+          "min_ms": 10.148752000532113,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/ensemble_lists_5000",
+      "config": {
+        "function": "nms",
+        "dataset": "ensemble_lists",
+        "boxes": 4998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 32.03419700002996,
+          "p95_ms": 34.140294000280846,
+          "mean_ms": 32.50830954535063,
+          "min_ms": 31.61598299993784,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 3.069778999815753,
+          "p95_ms": 3.581085500172776,
+          "mean_ms": 3.154927363539173,
+          "min_ms": 2.938388000075065,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.984157999890158,
+          "p95_ms": 3.3171815002788207,
+          "mean_ms": 3.0433544545138087,
+          "min_ms": 2.8178490001664613,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/ensemble_lists_5000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "ensemble_lists",
+        "boxes": 4998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 356.1067890004779,
+          "p95_ms": 364.55463350011996,
+          "mean_ms": 357.38533572740295,
+          "min_ms": 350.0525529998413,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 43.522500000108266,
+          "p95_ms": 44.44476249955187,
+          "mean_ms": 43.61177290907521,
+          "min_ms": 42.55027300041547,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 43.14875599993684,
+          "p95_ms": 47.702023000056215,
+          "mean_ms": 44.09897663630215,
+          "min_ms": 42.596528999638394,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/ensemble_lists_20000",
+      "config": {
+        "function": "wbf",
+        "dataset": "ensemble_lists",
+        "boxes": 19998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 543.5025020005924,
+          "p95_ms": 563.7111989999539,
+          "mean_ms": 545.9566890002117,
+          "min_ms": 534.2874759999177,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 25.78160699977161,
+          "p95_ms": 26.821845000085887,
+          "mean_ms": 26.003174909088887,
+          "min_ms": 25.27244199973211,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 12.277499999981956,
+          "p95_ms": 12.679209999987506,
+          "mean_ms": 12.242270818123044,
+          "min_ms": 11.867176000123436,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/ensemble_lists_20000",
+      "config": {
+        "function": "nmw",
+        "dataset": "ensemble_lists",
+        "boxes": 19998
+      },
+      "repeats": 3,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 20366.311464999853,
+          "p95_ms": 20391.908902299838,
+          "mean_ms": 20336.37373566641,
+          "min_ms": 20248.056679999536,
+          "n": 3,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 24.101680000057968,
+          "p95_ms": 24.426380200020503,
+          "mean_ms": 23.908932333445893,
+          "min_ms": 23.162659000263375,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 11.233734000597906,
+          "p95_ms": 11.278178700013086,
+          "mean_ms": 11.24414633371392,
+          "min_ms": 11.215588000595744,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/ensemble_lists_20000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "ensemble_lists",
+        "boxes": 19998
+      },
+      "repeats": 5,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1758.4097050003038,
+          "p95_ms": 1771.8643707999945,
+          "mean_ms": 1741.7897072000414,
+          "min_ms": 1703.0578020003304,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 171.72670099989773,
+          "p95_ms": 185.64942119992338,
+          "mean_ms": 173.93870079977205,
+          "min_ms": 166.25119799937238,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 117.34543200054759,
+          "p95_ms": 117.66897880024771,
+          "mean_ms": 115.12858320020314,
+          "min_ms": 106.24761899998703,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/ensemble_lists_20000",
+      "config": {
+        "function": "nms",
+        "dataset": "ensemble_lists",
+        "boxes": 19998
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 390.99987400004466,
+          "p95_ms": 411.3469950002582,
+          "mean_ms": 392.2383072727329,
+          "min_ms": 381.563998999809,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 18.845541000700905,
+          "p95_ms": 20.533590500235732,
+          "mean_ms": 19.017904545514533,
+          "min_ms": 17.809379000027548,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 10.09807899936277,
+          "p95_ms": 11.260851000315597,
+          "mean_ms": 10.320933545534155,
+          "min_ms": 9.74374399993394,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/clustered_500",
+      "config": {
+        "function": "wbf",
+        "dataset": "clustered",
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 8.767110999542638,
+          "p95_ms": 9.195994999572576,
+          "mean_ms": 8.753419545428187,
+          "min_ms": 8.4801309994873,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.2295409997022944,
+          "p95_ms": 1.4461614996434946,
+          "mean_ms": 1.2611561817472896,
+          "min_ms": 1.1568420004550717,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.2102159998903517,
+          "p95_ms": 1.3219264997132996,
+          "mean_ms": 1.2320275455666971,
+          "min_ms": 1.1885700005223043,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/clustered_500",
+      "config": {
+        "function": "nmw",
+        "dataset": "clustered",
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 18.792926000060106,
+          "p95_ms": 21.248972499961383,
+          "mean_ms": 19.15431972735281,
+          "min_ms": 18.362472000262642,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.1298179997538682,
+          "p95_ms": 1.2638385001082497,
+          "mean_ms": 1.1538245454920053,
+          "min_ms": 1.058292000379879,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.1516659997141687,
+          "p95_ms": 1.2177879998489516,
+          "mean_ms": 1.162033909085122,
+          "min_ms": 1.0784600008264533,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/clustered_500",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "clustered",
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 14.099439999881724,
+          "p95_ms": 14.829429000201344,
+          "mean_ms": 14.082533727312033,
+          "min_ms": 13.248748000478372,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 0.9515840001768083,
+          "p95_ms": 1.0027605003415374,
+          "mean_ms": 0.9569297273463401,
+          "min_ms": 0.8784820001892513,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 0.9714349998830585,
+          "p95_ms": 1.0341180000068562,
+          "mean_ms": 0.9752638182114672,
+          "min_ms": 0.9273790001316229,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/clustered_500",
+      "config": {
+        "function": "nms",
+        "dataset": "clustered",
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1.3724700002057943,
+          "p95_ms": 1.611780999610346,
+          "mean_ms": 1.4149231816521601,
+          "min_ms": 1.3282299996717484,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 0.7842300001357216,
+          "p95_ms": 0.859146000493638,
+          "mean_ms": 0.7932316365523465,
+          "min_ms": 0.7489370000257622,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 0.8028749998629792,
+          "p95_ms": 0.838330500300799,
+          "mean_ms": 0.7971490000603477,
+          "min_ms": 0.7602820005558897,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/clustered_500",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "clustered",
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 7.688704999964102,
+          "p95_ms": 8.940749499743106,
+          "mean_ms": 7.88472154536893,
+          "min_ms": 7.191335999777948,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 5.610545999843453,
+          "p95_ms": 6.01914199978637,
+          "mean_ms": 5.679972272859728,
+          "min_ms": 5.4081179996501305,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 5.553089999921212,
+          "p95_ms": 6.296195499999158,
+          "mean_ms": 5.688348818115298,
+          "min_ms": 5.3039849999549915,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/clustered_1000",
+      "config": {
+        "function": "wbf",
+        "dataset": "clustered",
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 17.499377000604,
+          "p95_ms": 18.475868000223272,
+          "mean_ms": 17.632794636400913,
+          "min_ms": 16.96807899952546,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.5982980003172997,
+          "p95_ms": 1.7262780002056388,
+          "mean_ms": 1.594101454760345,
+          "min_ms": 1.4438939997489797,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.6354600002159714,
+          "p95_ms": 1.7896465001285833,
+          "mean_ms": 1.6402451818232129,
+          "min_ms": 1.4807900006417185,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/clustered_1000",
+      "config": {
+        "function": "nmw",
+        "dataset": "clustered",
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 60.735903999557195,
+          "p95_ms": 62.11327050004911,
+          "mean_ms": 60.79482800007761,
+          "min_ms": 58.920034999573545,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.5347589996963507,
+          "p95_ms": 1.7934534994310525,
+          "mean_ms": 1.5734942726339796,
+          "min_ms": 1.3804719992549508,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.5401570008179988,
+          "p95_ms": 1.6660039996168052,
+          "mean_ms": 1.550652818216556,
+          "min_ms": 1.383273000101326,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/clustered_1000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "clustered",
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 29.48513899991667,
+          "p95_ms": 30.763254999783385,
+          "mean_ms": 29.44871081804608,
+          "min_ms": 28.230363000147918,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.4967470006013173,
+          "p95_ms": 1.6659889997754362,
+          "mean_ms": 1.5261163634932018,
+          "min_ms": 1.4295080000010785,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.5317379993575742,
+          "p95_ms": 1.5629074996468262,
+          "mean_ms": 1.5170822725849575,
+          "min_ms": 1.4247479994082823,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/clustered_1000",
+      "config": {
+        "function": "nms",
+        "dataset": "clustered",
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 2.7069280004070606,
+          "p95_ms": 2.876405000279192,
+          "mean_ms": 2.733380727477197,
+          "min_ms": 2.6360140000178944,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.0020299996540416,
+          "p95_ms": 1.2015519996566582,
+          "mean_ms": 1.043379999910857,
+          "min_ms": 0.9198399993692874,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.008828000522044,
+          "p95_ms": 1.1061649997827772,
+          "mean_ms": 1.0127143638204539,
+          "min_ms": 0.8928859997467953,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/clustered_1000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "clustered",
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 17.683349999970233,
+          "p95_ms": 18.342115499763167,
+          "mean_ms": 17.576430090808902,
+          "min_ms": 16.676403999554168,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 9.823336000408744,
+          "p95_ms": 10.2985075000106,
+          "mean_ms": 9.888582909132476,
+          "min_ms": 9.394327999871166,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 9.82562900026096,
+          "p95_ms": 10.175073000027623,
+          "mean_ms": 9.87788854531986,
+          "min_ms": 9.632518000216805,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/clustered_2000",
+      "config": {
+        "function": "wbf",
+        "dataset": "clustered",
+        "boxes": 2000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 35.344793000149366,
+          "p95_ms": 38.204352500088135,
+          "mean_ms": 35.99638909070729,
+          "min_ms": 34.83284800040565,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.3993719996724394,
+          "p95_ms": 2.6163554998674954,
+          "mean_ms": 2.41918490916181,
+          "min_ms": 2.2766360007153708,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.3802819996490143,
+          "p95_ms": 2.580688500074757,
+          "mean_ms": 2.3912669089854304,
+          "min_ms": 2.243672000076913,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/clustered_2000",
+      "config": {
+        "function": "nmw",
+        "dataset": "clustered",
+        "boxes": 2000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 229.95953699955862,
+          "p95_ms": 236.3935964999655,
+          "mean_ms": 229.6952587272575,
+          "min_ms": 225.00684999977238,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.193439000620856,
+          "p95_ms": 2.7025640001738793,
+          "mean_ms": 2.309260818203091,
+          "min_ms": 2.051419000054011,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 2.2475489995485987,
+          "p95_ms": 2.4175255002774065,
+          "mean_ms": 2.2591281819007816,
+          "min_ms": 2.1198310005274834,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/clustered_2000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "clustered",
+        "boxes": 2000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 63.1404140003724,
+          "p95_ms": 66.08911400007855,
+          "mean_ms": 63.34926390925168,
+          "min_ms": 60.639235000053304,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 2.9670859994439525,
+          "p95_ms": 3.153583500534296,
+          "mean_ms": 3.0065057273366786,
+          "min_ms": 2.8610990002562176,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 3.1141890003709705,
+          "p95_ms": 3.3116900003733463,
+          "mean_ms": 3.1027156366524817,
+          "min_ms": 2.9048440001133713,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/clustered_2000",
+      "config": {
+        "function": "nms",
+        "dataset": "clustered",
+        "boxes": 2000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 7.413903000269784,
+          "p95_ms": 8.174713500466169,
+          "mean_ms": 7.501906818271726,
+          "min_ms": 6.977748000281281,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 1.472883999667829,
+          "p95_ms": 1.5310730000237527,
+          "mean_ms": 1.471849272754546,
+          "min_ms": 1.3969980000183568,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 1.4688480005133897,
+          "p95_ms": 1.5377700001408812,
+          "mean_ms": 1.4752368182268005,
+          "min_ms": 1.4139430004433962,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/clustered_2000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "clustered",
+        "boxes": 2000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 49.72957399968436,
+          "p95_ms": 52.08865400027207,
+          "mean_ms": 49.94767572737725,
+          "min_ms": 48.734179999883054,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 19.061044999943988,
+          "p95_ms": 19.731767500161368,
+          "mean_ms": 18.99420254564823,
+          "min_ms": 18.256340000334603,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 19.20928700019431,
+          "p95_ms": 20.42460550001124,
+          "mean_ms": 19.254553454629786,
+          "min_ms": 18.34635300019727,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/clustered_5000",
+      "config": {
+        "function": "wbf",
+        "dataset": "clustered",
+        "boxes": 5000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 98.04078900015156,
+          "p95_ms": 100.81101049991048,
+          "mean_ms": 98.22743272723693,
+          "min_ms": 96.06427300059295,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 5.1073760005238,
+          "p95_ms": 5.635325000184821,
+          "mean_ms": 5.131388727435975,
+          "min_ms": 4.63201900038257,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 4.935408000164898,
+          "p95_ms": 5.222990499987645,
+          "mean_ms": 4.975099909147089,
+          "min_ms": 4.80705400059378,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/clustered_5000",
+      "config": {
+        "function": "nmw",
+        "dataset": "clustered",
+        "boxes": 5000
+      },
+      "repeats": 5,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1312.055973000497,
+          "p95_ms": 1328.390142799799,
+          "mean_ms": 1316.1375921999934,
+          "min_ms": 1309.2760429999544,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 4.783264999787207,
+          "p95_ms": 4.925414999888744,
+          "mean_ms": 4.782984599842166,
+          "min_ms": 4.587440999785031,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 4.638614000214147,
+          "p95_ms": 4.834619399662188,
+          "mean_ms": 4.6634967999125365,
+          "min_ms": 4.518150999501813,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/clustered_5000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "clustered",
+        "boxes": 5000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 204.49357100005727,
+          "p95_ms": 220.49621999985902,
+          "mean_ms": 204.35642618179952,
+          "min_ms": 193.14210199991066,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 10.585592000097677,
+          "p95_ms": 11.244127000281878,
+          "mean_ms": 10.64255199997371,
+          "min_ms": 10.12102699951356,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 10.602121999909286,
+          "p95_ms": 11.801866000041628,
+          "mean_ms": 10.789333636322143,
+          "min_ms": 10.151718999622972,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/clustered_5000",
+      "config": {
+        "function": "nms",
+        "dataset": "clustered",
+        "boxes": 5000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 32.028695000008156,
+          "p95_ms": 34.106592999705754,
+          "mean_ms": 32.45109618174783,
+          "min_ms": 31.78269999989425,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 3.08933500036801,
+          "p95_ms": 3.408342499824357,
+          "mean_ms": 3.154979727117858,
+          "min_ms": 2.9210949996922864,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 3.0858460004310473,
+          "p95_ms": 3.248850000090897,
+          "mean_ms": 3.091413000054837,
+          "min_ms": 2.952834000097937,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf_experimental/clustered_5000",
+      "config": {
+        "function": "wbf_experimental",
+        "dataset": "clustered",
+        "boxes": 5000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 374.9521889994867,
+          "p95_ms": 381.5225060002376,
+          "mean_ms": 368.87161490903964,
+          "min_ms": 337.88516799995705,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 45.30491100013023,
+          "p95_ms": 51.33540350016119,
+          "mean_ms": 46.67982700001713,
+          "min_ms": 44.29209299996728,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 46.01260900017223,
+          "p95_ms": 51.860547000160295,
+          "mean_ms": 47.38194536366791,
+          "min_ms": 43.9405289998831,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "wbf/clustered_20000",
+      "config": {
+        "function": "wbf",
+        "dataset": "clustered",
+        "boxes": 20000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 553.3660869996311,
+          "p95_ms": 568.0477470004917,
+          "mean_ms": 554.4801119090566,
+          "min_ms": 543.9928890000374,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 26.11235200038209,
+          "p95_ms": 28.68176349966234,
+          "mean_ms": 26.435544636280444,
+          "min_ms": 25.031817000126466,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 12.101141999664833,
+          "p95_ms": 12.958199499735201,
+          "mean_ms": 12.216829181687155,
+          "min_ms": 11.515101999975741,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmw/clustered_20000",
+      "config": {
+        "function": "nmw",
+        "dataset": "clustered",
+        "boxes": 20000
+      },
+      "repeats": 3,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 20364.446122999652,
+          "p95_ms": 20398.978797200016,
+          "mean_ms": 20305.74977766658,
+          "min_ms": 20149.987449000037,
+          "n": 3,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 22.46628599914402,
+          "p95_ms": 22.98371759989095,
+          "mean_ms": 22.525407999637537,
+          "min_ms": 22.068727999794646,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 10.893693000070925,
+          "p95_ms": 10.911709199444886,
+          "mean_ms": 10.842977999648914,
+          "min_ms": 10.72152999950049,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms/clustered_20000",
+      "config": {
+        "function": "soft_nms",
+        "dataset": "clustered",
+        "boxes": 20000
+      },
+      "repeats": 5,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 1677.9044240001895,
+          "p95_ms": 1747.6147502000458,
+          "mean_ms": 1679.0085892000207,
+          "min_ms": 1603.6374889999934,
+          "n": 5,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 163.0496050001966,
+          "p95_ms": 166.16499580068194,
+          "mean_ms": 158.84011540038045,
+          "min_ms": 149.52830400034145,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 107.38317699997424,
+          "p95_ms": 109.6963718000552,
+          "mean_ms": 106.61943180002709,
+          "min_ms": 101.43273500034411,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nms/clustered_20000",
+      "config": {
+        "function": "nms",
+        "dataset": "clustered",
+        "boxes": 20000
+      },
+      "repeats": 11,
+      "warmup": 0,
+      "check": "equal",
+      "stats": {
+        "post_ref": {
+          "median_ms": 422.2349089995987,
+          "p95_ms": 458.0239160000019,
+          "mean_ms": 427.5103194543342,
+          "min_ms": 407.83094499965955,
+          "n": 11,
+          "noisy": false
+        },
+        "post_fpp": {
+          "median_ms": 18.092700999659428,
+          "p95_ms": 19.04048349979348,
+          "mean_ms": 18.05053109075578,
+          "min_ms": 17.070932000024186,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_fpp": {
+          "median_ms": 9.654729000430962,
+          "p95_ms": 10.880743000598159,
+          "mean_ms": 9.829825454785764,
+          "min_ms": 9.180291000120633,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798192357.2487292,
+      "loadavg": [
+        0.2568359375,
+        0.84130859375,
+        1.04443359375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798192768.3413782,
+      "loadavg": [
+        1.43994140625,
+        1.1904296875,
+        1.1259765625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

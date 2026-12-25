@@ -13,8 +13,8 @@ set_num_threads(n: int)
 
 Set the number of threads FastPiPo's C++ kernels use, for the whole process.
 
-The default is 1 (or `FASTPIPO_NUM_THREADS`). The benchmarks measured 8 threads; `docs/guide/threads.md`
-says which calls gained and which lost. Results do not depend on the thread count. A call made while another
+The default is 1 (or `FASTPIPO_NUM_THREADS`). The benchmarks measured 4 threads; `docs/guide/threads.md`
+says which calls gained. Results do not depend on the thread count. A call made while another
 call is using the threads runs on its own thread, and so does every input too small to gain from threads.
 
 **Args**

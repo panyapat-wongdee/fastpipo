@@ -1,6 +1,6 @@
 """Soft-NMS, weighted box fusion and the ensemble-boxes drop-in on axis-aligned boxes (ported from ``bench_v0_4.py``).
 
-References: ensemble-boxes 1.0.11 (numba warmed up with one untimed call) and supervision 0.33. Every FastPiPo result is
+References: ensemble-boxes 1.0.11 (numba warmed up with one untimed call) and supervision 0.34. Every FastPiPo result is
 compared with the reference before it is timed (bit for bit; a result whose scores tie is compared as a set of rows,
 because both references order ties with an unstable sort). A reference call that takes more than 60 s, or needs more memory
 than is free, is skipped for that size (the case records why). End to end: three-pass test-time augmentation fused with the
@@ -101,7 +101,7 @@ def kernels(lists):
     scores32 = np.ascontiguousarray(arr[:, 4])
 
     def fpp_sv_soft():
-        # supervision 0.33's rule: pair search, then the re-selecting loop (exp stays in NumPy)
+        # supervision's rule since 0.33: pair search, then the re-selecting loop (exp stays in NumPy)
         i, j, value = _core.sv_pairs_f32(b32, codes, 0)
         factor = np.exp(-(value**2) / 0.5)
         return _core.sv_reselect_f32(scores32, rank, i, j, np.ascontiguousarray(factor, dtype=np.float64))
@@ -126,7 +126,8 @@ def kernels(lists):
     notes=("The cores of soft-NMS and NMS against the reference kernels (numba cpu_soft_nms_float, nms_float_fast, "
            "supervision's IoU matrix plus decay) on synthetic 3-model lists and clustered boxes. The WBF and NMW kernels "
            "have no separable reference kernel. Synthetic sets are not evidence about real data."
-           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
+           " On a machine whose idle cores clock down, a multi-threaded row that runs right after a slow single-threaded "
+           "reference can be slower than its 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def kernel(ctx: Context):
     for dataset, n, lists in _grid(ctx):
@@ -212,9 +213,10 @@ def postprocess_eb(ctx: Context):
     name="fusion.hbb.postprocess.supervision", level="postprocess", suites=("quick",), params=_SYNTH,
     quick_params={**_QUICK, "sizes": (500, 1000)}, smoke_params=_SMOKE,
     notes=("fastpipo.supervision's soft-NMS and weighted-box-fusion array functions and with_soft_nms against supervision "
-           "0.33, bit for bit. supervision's soft-NMS builds an N x N matrix: several minutes at 20,000 boxes, so the "
+           "0.34, bit for bit. supervision's soft-NMS builds an N x N matrix (many seconds at 20,000 boxes); the "
            "reference is skipped where it would need more memory than is free or take more than 60 s."
-           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
+           " On a machine whose idle cores clock down, a multi-threaded row that runs right after a slow single-threaded "
+           "reference can be slower than its 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def postprocess_sv(ctx: Context):
     import supervision as sv

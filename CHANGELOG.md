@@ -9,6 +9,14 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 - The benchmarks use the reference versions of the golden tests (SAHI 0.16.0, supervision 0.34.2, Ultralytics 8.4.254,
   transformers 5.27.1, torch 2.16.0) and run on a Google Colab T4 (High-RAM) runtime: `benchmarks/colab.py`. A run records the CPU,
   GPU, memory and an optional label of the machine, and no longer its kernel build or the process ids of other programs.
+- Every current speed number (README, `docs/`) comes from one new run on that runtime, `benchmarks/results/v0.25/`; the runs
+  `v0.19` to `v0.21` are removed (git history: commit `f1cc3fe`). The machine is another one and the references are newer, so
+  many numbers moved. Lower (inference takes longer on the T4, and SAHI 0.16.0 and supervision 0.34 are faster): tiled
+  detection with SAHI end to end 1.05× to 1.41× (arrays), `InferenceSlicer` with NMS or NMM on dense images 1.08× to 1.83×,
+  1D fusion on THUMOS14 4.0× to 6.6×. Higher (0.24.0 has faster kernels): NMS of the ensemble-boxes drop-in 1.8× to
+  23×, oriented `with_nmm` 275× to 425×, the Ultralytics merge on arrays 5.8× to 53×. Slower than the reference:
+  `with_nmm` on compact masks takes 1.4 to 1.7 times as long as supervision 0.34's. The 3D end-to-end benchmark (LUNA16)
+  needs more memory than the T4 has and is no longer published.
 
 ## 0.24.0 - 2026-12-24
 
@@ -248,8 +256,8 @@ at 8 threads; `docs/benchmarks.md` renders it with the v0.20 and v0.19 runs.
 
 ### Changed
 
-- Speed, 8 threads against 1 on the measuring machine (`powersave` governor; each benchmark's two thread counts run back
-  to back after the same calls): mask crop windows at 1080×1920 1.47–1.84×, the mask `with_nmm` postprocess of
+- Speed, 8 threads against 1 on the measuring machine (each benchmark's two thread counts run back to back after the
+  same calls): mask crop windows at 1080×1920 1.47–1.84×, the mask `with_nmm` postprocess of
   `InferenceSlicer` 1.59×, `gaussian_reflect` 2.07–2.6×, transformers-rule `decode_vitpose` 1.59–2.07× from 8 boxes,
   ensemble-boxes NMS at 20,000 boxes 1.61–1.64×, soft-NMS 1.16–1.57×, NMW 1.13–1.43×. End to end (SAHI, supervision,
   TTA, Ultralytics, DOTA, THUMOS14 pipelines) 0.90–1.07× (the 0.90× of one DOTA image's quadrangle TTA is noise: 276

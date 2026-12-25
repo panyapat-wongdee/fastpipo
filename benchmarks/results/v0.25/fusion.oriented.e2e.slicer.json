@@ -1,0 +1,486 @@
+{
+  "benchmark": "fusion.oriented.e2e.slicer",
+  "level": "end_to_end",
+  "notes": "InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path (merge_tiles(method='soft_nms'), no Detections). The gain is smallest where the slicer's own inference takes 0.9 to 1.6 s.",
+  "mode": "full",
+  "config": {
+    "imgsz": 1280,
+    "slice_imgsz": 640,
+    "tile": 512,
+    "batch": 8,
+    "conf": 0.1,
+    "max_det": 3000,
+    "top": 6,
+    "warmup": 1,
+    "repeats": 7
+  },
+  "cases": [
+    {
+      "name": "P0897",
+      "config": {
+        "image": "P0897",
+        "shape_hw": [
+          5028,
+          2331
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 542.9856439996001,
+          "p95_ms": 552.6828021997972,
+          "mean_ms": 543.9537805714281,
+          "min_ms": 533.5024320002049,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 4242.235318999519,
+          "p95_ms": 4319.019439099884,
+          "mean_ms": 4252.180586000058,
+          "min_ms": 4174.471520000225,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 549.5645719993263,
+          "p95_ms": 615.4676915998607,
+          "mean_ms": 566.6877527142527,
+          "min_ms": 543.5132180000437,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 518.520563000493,
+          "p95_ms": 575.7597157003147,
+          "mean_ms": 529.744659714327,
+          "min_ms": 514.338635999593,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 543.7973520001833,
+          "p95_ms": 625.4666968998208,
+          "mean_ms": 573.4881855716075,
+          "min_ms": 534.7296380004991,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 518.6500310001065,
+          "p95_ms": 535.9230394001315,
+          "mean_ms": 523.6052594284827,
+          "min_ms": 514.2646439999226,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1478",
+      "config": {
+        "image": "P1478",
+        "shape_hw": [
+          1986,
+          1877
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 234.74264100059372,
+          "p95_ms": 242.39610630020252,
+          "mean_ms": 235.4776102858003,
+          "min_ms": 229.6657189999678,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 1347.3072599999796,
+          "p95_ms": 1390.7458134004628,
+          "mean_ms": 1356.2441698573562,
+          "min_ms": 1327.092201000596,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 234.31303199959075,
+          "p95_ms": 238.92236679976122,
+          "mean_ms": 234.16325842832262,
+          "min_ms": 231.11217499990744,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 226.35483900012332,
+          "p95_ms": 233.94584460011174,
+          "mean_ms": 227.58515400008557,
+          "min_ms": 221.83769200000825,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 234.15096000007907,
+          "p95_ms": 243.2184999999663,
+          "mean_ms": 235.96089900014962,
+          "min_ms": 230.0924719993418,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 224.69884300062404,
+          "p95_ms": 228.77025940024396,
+          "mean_ms": 224.64595957158704,
+          "min_ms": 221.2117760000183,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0706",
+      "config": {
+        "image": "P0706",
+        "shape_hw": [
+          1182,
+          1111
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 113.71374300051684,
+          "p95_ms": 121.81696730049225,
+          "mean_ms": 116.0397720002168,
+          "min_ms": 112.36608699982753,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 2848.7256910002543,
+          "p95_ms": 2895.5681443001595,
+          "mean_ms": 2860.7533628572646,
+          "min_ms": 2811.0627770001884,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 123.77580199972726,
+          "p95_ms": 126.48185980024209,
+          "mean_ms": 122.71796842859268,
+          "min_ms": 116.32432599981257,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 116.9022149997545,
+          "p95_ms": 122.51718520019494,
+          "mean_ms": 116.84423371415116,
+          "min_ms": 111.94720399998914,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 124.57219499992789,
+          "p95_ms": 129.12244689978252,
+          "mean_ms": 123.53616414254377,
+          "min_ms": 116.25930999980483,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 114.69796799974574,
+          "p95_ms": 116.64117150003221,
+          "mean_ms": 114.50977599997714,
+          "min_ms": 111.77026699988346,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1397",
+      "config": {
+        "image": "P1397",
+        "shape_hw": [
+          3466,
+          8374
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 1279.9561930005439,
+          "p95_ms": 1309.6653344995502,
+          "mean_ms": 1281.102994856935,
+          "min_ms": 1256.678484999611,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 2207.9715809995832,
+          "p95_ms": 2230.166119399655,
+          "mean_ms": 2203.0105172856825,
+          "min_ms": 2177.9867290006223,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 1285.4607159997613,
+          "p95_ms": 1303.7256172000525,
+          "mean_ms": 1284.5701002857563,
+          "min_ms": 1262.4147140004425,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 1226.8539750002674,
+          "p95_ms": 1245.8807112999239,
+          "mean_ms": 1228.2617142857687,
+          "min_ms": 1209.9173919996247,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 1294.7597499996846,
+          "p95_ms": 1311.0874883995166,
+          "mean_ms": 1291.7345911429427,
+          "min_ms": 1271.3528400008727,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 1222.2234939999908,
+          "p95_ms": 1245.6063967002592,
+          "mean_ms": 1226.7388408571217,
+          "min_ms": 1205.5160579993753,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P0262",
+      "config": {
+        "image": "P0262",
+        "shape_hw": [
+          2438,
+          2284
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 257.20902100056264,
+          "p95_ms": 266.84485019950444,
+          "mean_ms": 258.8635739999258,
+          "min_ms": 252.82214500020928,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 1716.6010250002728,
+          "p95_ms": 1812.0923850002328,
+          "mean_ms": 1726.6005495714905,
+          "min_ms": 1667.6068750002742,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 261.6408389994831,
+          "p95_ms": 268.3113594999668,
+          "mean_ms": 260.97410085718104,
+          "min_ms": 249.70361700070498,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 248.1680780001625,
+          "p95_ms": 252.17842870015375,
+          "mean_ms": 245.98761114300163,
+          "min_ms": 239.48132199984684,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 260.21154099998967,
+          "p95_ms": 294.65950360017814,
+          "mean_ms": 267.0510441429152,
+          "min_ms": 250.00271699991572,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 244.32559900014894,
+          "p95_ms": 254.19642039996688,
+          "mean_ms": 246.2615914287848,
+          "min_ms": 237.6979279997613,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "P1854",
+      "config": {
+        "image": "P1854",
+        "shape_hw": [
+          4287,
+          13383
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "slicer_fpp_soft": "slicer_sv_soft",
+        "fpp_tiles_soft": "slicer_sv_soft"
+      },
+      "check": "equal",
+      "stats": {
+        "slicer_none": {
+          "median_ms": 2538.262166000095,
+          "p95_ms": 2566.3758236996728,
+          "mean_ms": 2508.685666571572,
+          "min_ms": 2449.8023760006618,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_sv_soft": {
+          "median_ms": 3397.3524399998496,
+          "p95_ms": 3458.147798200025,
+          "mean_ms": 3403.256190428692,
+          "min_ms": 3332.9923910005164,
+          "n": 7,
+          "noisy": false
+        },
+        "slicer_fpp_soft": {
+          "median_ms": 2480.019550000179,
+          "p95_ms": 2545.1904414005185,
+          "mean_ms": 2495.497531571605,
+          "min_ms": 2465.6955629998265,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 2362.8159749996485,
+          "p95_ms": 2381.960448299833,
+          "mean_ms": 2359.844586714124,
+          "min_ms": 2328.673997999431,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "slicer_fpp_soft": {
+          "median_ms": 2477.1732310000516,
+          "p95_ms": 2533.4488081000927,
+          "mean_ms": 2487.463642000096,
+          "min_ms": 2449.9558960005743,
+          "n": 7,
+          "noisy": false
+        },
+        "fpp_tiles_soft": {
+          "median_ms": 2365.012821000164,
+          "p95_ms": 2395.4448772000433,
+          "mean_ms": 2366.8967947143237,
+          "min_ms": 2345.2373359996272,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798193777.1836784,
+      "loadavg": [
+        0.826171875,
+        0.90771484375,
+        1.07373046875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798194297.060556,
+      "loadavg": [
+        1.14111328125,
+        1.142578125,
+        1.111328125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

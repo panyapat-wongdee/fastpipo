@@ -16,60 +16,57 @@ planning document outside the repository; never add it, or quote its personal se
 
 ### Selling point
 
-Every number below comes from the v0.19 full run (10 and 11 Dec 2026, `benchmarks/results/v0.19/`) or, for the
-benchmarks v0.20 changed, from their v0.20 rerun (11 Dec 2026, `benchmarks/results/v0.20/`); page `docs/benchmarks.md`;
-SAHI 0.14.2 numba, supervision 0.33.1, ensemble-boxes 1.0.11, Ultralytics 8.4.231, torch 2.11.0, one shared
-GPU server. They will be replaced by a run on a Google Colab T4 (High-RAM) runtime with SAHI 0.16.0 and supervision 0.34.2
-(`benchmarks/colab.py`). `benchmarks/README.md` lists each claim with its benchmark.
+Every number below comes from the full run of 25 Dec 2026 on a Google Colab T4 (High-RAM) runtime
+(`benchmarks/results/v0.25/`, page `docs/benchmarks.md`): FastPiPo 0.24.0 at 1 thread, SAHI 0.16.0 numba, supervision
+0.34.2, ensemble-boxes 1.0.11, Ultralytics 8.4.254, torch 2.16.0. `benchmarks/README.md` lists each claim with its
+benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, older references.
 
 - Position (decided after spike step 0): array-native merging for tiled detection on GPU. Per-tile model outputs are
   shifted to full-image coordinates and merged with greedy NMM that matches SAHI exactly, returning arrays without
   creating Python objects.
 - The drop-in SAHI postprocess backend is a compatibility layer, not the headline. GPU, imgsz 640, batch 8, vs
-  SAHI+numba: drop-in 1.06–1.32×, array-native 1.11–1.68× (1.68× densest image, 1.54× 2×2 mosaic). State the limit:
-  the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.16–1.21×. The greedy NMM
-  postprocess call alone is 5.3–18× faster than SAHI numba from 1,000 synthetic boxes, 5.9–13× on the real sets. SAHI
-  0.16.0's own greedy NMM is about 1.4–1.8× faster than 0.15.0's (no re-check), so do not quote these figures for 0.16.0
-  until they are measured again.
-- supervision users, against supervision 0.33.1 only: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` was
-  1.45–6× faster end to end than the slicer's own filter on dense VisDrone images (1,097 to 8,279 boxes; NMS on the 4×4
-  mosaic 7.9–18×) and 1.02–1.52× on sparse ones. The gain came from supervision's filter, not from a different core.
-  supervision 0.34 made its box NMS and NMM much faster, so do not quote these figures for 0.34 until they are measured
-  again.
+  SAHI+numba: drop-in 1.03–1.16×, array-native 1.05–1.41× (1.30× densest image, 1.41× 2×2 mosaic, 1.33× 4×4). State the
+  limit: the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.06–1.10×. The greedy
+  NMM postprocess call alone: drop-in 4.5–16× faster than SAHI numba from 1,000 synthetic boxes and 4.4–7.6× on the real
+  sets from 611 boxes, arrays 27–67× and 20–46×.
+- supervision users: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` is 1.10–1.83× (NMS) and 1.08–1.26×
+  (NMM) faster end to end than supervision 0.34's own filter on dense VisDrone images (1,097 to 8,279 boxes) and
+  1.00–1.04× on sparse ones. supervision 0.34 made its filters much faster; the large factors of 0.33 are gone.
 - Soft-NMS and weighted box fusion: `fastpipo.ensemble_boxes` is a drop-in for the six HBB functions of ensemble-boxes
-  1.0.11 and returns the same bits: WBF 4.7–20×, soft-NMS 8.4–19×, NMW up to 790× (the reference is quadratic), NMS
-  1.4–3.8× faster at the post-processing level; supervision 0.33's soft-NMS 16–143× and WBF 13–57×. End to end the
-  gain is small unless boxes are many: a three-pass TTA on dense VisDrone images is 1.21–1.39× faster,
-  `InferenceSlicer(NONE)` + `with_soft_nms` 2.0–6.9× and + WBF 1.7–2.9×. Say so; there was no speed gate.
-- Rotated and quadrangle fusion and oriented soft-NMS: `weighted_boxes_fusion_rotated` and `_quadrangle` of
-  `fastpipo.ensemble_boxes` return the bits of ensemble-boxes 1.0.11 (also with tied scores), 15–64× and 71–208×
-  faster at 1,000–10,000 boxes (v0.20: the fused corners are computed in batches only when needed); oriented
-  `with_soft_nms` 244–548× faster than supervision's. End to end, a three-pass TTA on dense DOTA images is 1.9–4.8×
-  (rotated) and 3.2–12.4× (quadrangle) faster, 1.04–1.14× where whole-image inference finds few boxes, and `InferenceSlicer(NONE)` + `with_soft_nms` 1.6–42×. Say so; there was no speed gate.
+  1.0.11 and returns the same bits: WBF 6.2–21×, soft-NMS 10–22×, NMW 15–906× (the reference is quadratic), NMS 1.8–23×
+  faster at the post-processing level; supervision's soft-NMS 20–134× and WBF 14–49×. End to end the gain is small unless
+  boxes are many: a three-pass TTA on dense VisDrone images is 1.14–1.29× faster, `InferenceSlicer(NONE)` +
+  `with_soft_nms` 1.5–3.2× and + WBF 1.3–1.8×. Say so; there was no speed gate.
+- Oriented boxes: `InferenceSlicer(NONE)` + `with_nms` / `with_nmm` 5.8–23× / 4.2–10× on dense DOTA images, 1.3–1.8× on
+  images with many tiles. `weighted_boxes_fusion_rotated` and `_quadrangle` return the bits of ensemble-boxes 1.0.11 (also
+  with tied scores), 15–62× and 73–195× faster at 1,000–10,000 boxes; oriented `with_soft_nms` 279–823× faster than
+  supervision's. End to end, a three-pass TTA on dense DOTA images is 1.8–4.0× (rotated) and 2.8–10× (quadrangle) faster,
+  1.04–1.11× where whole-image inference finds few boxes, and `InferenceSlicer(NONE)` + `with_soft_nms` 1.4–23×. Say so;
+  there was no speed gate.
 - 3D and 1D fusion: `weighted_boxes_fusion_3d` and `_1d` (drop-in) and the native `fpp.weighted_boxes_fusion` on
-  `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 21× to 263× faster on 1,000 to 10,000
-  synthetic boxes. End to end with public models: 1D (ActionFormer on THUMOS14, 12,000 candidates per video) 7.7× to
-  10× because inference takes 46 to 67 ms; 3D (MONAI lung nodule detection with flip TTA) no measurable gain
-  (0.99–1.04×), because inference takes 8 to 34 s and the fusion 5 to 23 ms. State both.
+  `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 30× to 574× faster on 1,000 to 10,000
+  synthetic boxes. End to end, 1D (ActionFormer on THUMOS14, 12,000 candidates per video) is 4.0× to 6.6× faster. 3D
+  (MONAI lung nodule detection) is not measured, it needs more than the T4's 15 GB; inference takes seconds and the
+  fusion milliseconds, so claim no gain there. State both.
 - Ultralytics tiling: `fpp.tile_grid(semantics="ultralytics")`, `merge_tiles(semantics="ultralytics")` and
   `merge_tile_maps` reproduce Ultralytics' tile layout and merge (xyxy bit for bit) for runtimes that do not use
-  Ultralytics. There is no `model.predict` adapter: Ultralytics 8.4.231's merge takes 2 to 3 ms of a 0.35 to 0.84 s
-  call and swapping it gave 0.98–0.99×. Do not pitch it as faster; on arrays the merge is 2.4–3.9× faster than
-  `ops.merge_tiles` on synthetic scenes.
-- Threads (v0.21, 13 Dec 2026, `benchmarks/results/v0.21/`, every FastPiPo row at 1 and 8 threads): a by-product,
-  not the pitch, and opt-in (the default is 1 thread). 8 threads gain where work splits (mask crop windows 1.47–1.84×, dense mask `with_nmm` 1.59×,
-  heatmap smoothing and transformers-rule ViTPose 1.59–2.6×, ensemble-boxes NMS at 20,000 boxes 1.6×); end to end
-  0.90–1.07×. State the limit: a 5–20 ms call after more than 200 ms of single-threaded work runs on clocked-down
-  cores on the measuring machine and was 0.63–0.93× (merging 20,000 boxes, 2× when called back to back).
+  Ultralytics. There is no `model.predict` adapter: Ultralytics' merge takes 3 to 4 ms of a 0.62 to 1.56 s call and
+  swapping it gave 0.98–1.00×. Do not pitch it as faster; on arrays the merge is 5.8–53× faster than `ops.merge_tiles` on
+  synthetic scenes.
+- Masks: no speed claim. On `compact_masks=True`, supervision 0.34 merges faster than `with_nmm` (0.59–0.72×); dense masks
+  2.6×; end to end 0.96–1.09×.
+- Threads (every FastPiPo row at 1 and 4 threads): a by-product, not the pitch, and opt-in (the default is 1 thread).
+  4 threads gain where work splits (20,000 boxes: greedy NMM and NMS on arrays 2.0–2.5×, WBF 2.1–2.2×, soft-NMS 1.3–1.7×;
+  heatmap smoothing 2.1–2.7×; mask crop windows 1.1–2.0×); end to end 0.97–1.06×.
 - Reference versions: the native API defaults to the newest rule of a reference that changed behavior and keeps the
   older one behind an option (SAHI 0.16.0 `semantics="sahi"`, `"sahi_0_15"` for 0.14.2 to 0.15.0 and `"sahi_0_14_1"` for
   0.14.1; supervision 0.33 soft-NMS, `semantics="supervision_0_32"` for 0.32.3; Ultralytics 8.4.231 `max_det=1000`, `max_det=300` for 8.4.222);
   the drop-ins follow the installed version, and CI runs the goldens on both sets of pins and on SAHI 0.15.0.
 - Target users: GPU inference on dense scenes (≥ ~1,000 raw boxes per image) or large images, and batch jobs.
-- Do not pitch "fast NMS". powerboxes already has R-tree NMS 1.3–34× faster than SAHI numba (1,000 to 20,000 boxes),
-  faster than FastPiPo on the smallest real set (210 boxes); FastPiPo is 1.6–2.8× faster than it from 611 real boxes and
-  1.2–6.3× from 1,000 synthetic ones. NMS exists for completeness.
-- Do not pitch CPU or edge speed. On CPU, postprocessing is ≤ 1.5% of total time (spike step 0). aarch64 wheels are a
+- Do not pitch "fast NMS". powerboxes already has R-tree NMS 1.3–35× faster than SAHI numba; FastPiPo is as fast on the
+  smallest real set (210 boxes), 1.7–3.0× faster from 611 real boxes and 2.2–6.8× from 1,000 synthetic ones. NMS exists
+  for completeness.
+- Do not pitch CPU or edge speed. On CPU, inference takes nearly all of the time (spike step 0). aarch64 wheels are a
   support claim only; ARM numbers come from cloud ARM runners and must be labeled "ARM server, not an edge device".
 
 ### Scope
@@ -126,8 +123,8 @@ detail of each version. Principle: correctness before speed.
   pre-release audits (native oriented boxes in `with_nmm`, the category of merged SAHI rows, NMW on boxes without
   area, big-endian input); faster NMS, mask, heatmap, tile-map, pairwise IoU, decoder and oriented-merge kernels with
   the same bits.
-- v0.25 (in progress): the benchmarks move to a Google Colab T4 (High-RAM) runtime and the current reference versions; the new
-  run replaces v0.19 to v0.21 everywhere. Later versions are not planned yet. Contributions to SAHI and supervision are not part
+- v0.25 (in progress): the benchmarks moved to a Google Colab T4 (High-RAM) runtime and the current reference versions; the
+  new run replaced v0.19 to v0.21 everywhere. Later versions are not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026, 0.24.0 on
@@ -269,7 +266,7 @@ fastpipo/
 ├── tests/cpp/                  # Catch2 tests
 ├── tests/python/               # unit, validation, golden/ (vs references), property/, reference/ (probes of reference behavior)
 ├── tests/cmake/                # consumer test of the installed CMake package
-├── benchmarks/                 # run.py, harness/, suites/ (one file per feature), results/ (v0.19/ to v0.21/ committed), DATA.md
+├── benchmarks/                 # run.py, harness/, suites/ (one file per feature), results/ (v0.25/ committed), DATA.md
 ├── tools/                      # check_dist.py, bench_simd.py, gen_api.py, mkdocs_hooks.py, run_notebooks.py
 └── docs/                       # api/ (generated), guide/, examples/ (notebooks), benchmarks.md, architecture.md, semantics.md, decisions.md
 ```

@@ -1,0 +1,177 @@
+{
+  "benchmark": "fusion.oriented.kernel.soft_nms",
+  "level": "kernel",
+  "notes": "The oriented soft-NMS core (pair search plus decay sum) against supervision's oriented IoU matrix plus decay.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      1000,
+      3000,
+      10000
+    ],
+    "soft_sizes": [
+      500,
+      1000,
+      3000
+    ],
+    "repeats": 11,
+    "warmup": 1
+  },
+  "cases": [
+    {
+      "name": "500",
+      "config": {
+        "boxes": 500
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 278.306791000432,
+          "p95_ms": 296.43486050008505,
+          "mean_ms": 280.33116790927374,
+          "min_ms": 269.3225020002501,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 0.4705239998656907,
+          "p95_ms": 0.488934000259178,
+          "mean_ms": 0.46814218182010914,
+          "min_ms": 0.4466199998205411,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 0.4808630001207348,
+          "p95_ms": 0.5555355000979034,
+          "mean_ms": 0.48910009106541774,
+          "min_ms": 0.4558869995889836,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "1000",
+      "config": {
+        "boxes": 1000
+      },
+      "repeats": 11,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 702.6354709996667,
+          "p95_ms": 722.8669764999722,
+          "mean_ms": 701.0848288182387,
+          "min_ms": 685.8427530005429,
+          "n": 11,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 0.9404329994140426,
+          "p95_ms": 0.9788109996407002,
+          "mean_ms": 0.9307597272047794,
+          "min_ms": 0.859225000567676,
+          "n": 11,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 0.9055139998963568,
+          "p95_ms": 0.9869179998531763,
+          "mean_ms": 0.9074379998062134,
+          "min_ms": 0.8276589996967232,
+          "n": 11,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "3000",
+      "config": {
+        "boxes": 3000
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "kernel_ref": {
+          "median_ms": 3216.4841499998147,
+          "p95_ms": 3242.680804000156,
+          "mean_ms": 3207.5771945997985,
+          "min_ms": 3160.955102999651,
+          "n": 5,
+          "noisy": false
+        },
+        "kernel_fpp": {
+          "median_ms": 3.1781020006746985,
+          "p95_ms": 3.7258934002238675,
+          "mean_ms": 3.3405739999579964,
+          "min_ms": 3.0157159999362193,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "kernel_fpp": {
+          "median_ms": 3.5307649995957036,
+          "p95_ms": 3.864810000413854,
+          "mean_ms": 3.56296440022561,
+          "min_ms": 3.291409000667045,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798194644.9135146,
+      "loadavg": [
+        0.9482421875,
+        1.07861328125,
+        1.0810546875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798194694.342159,
+      "loadavg": [
+        1.025390625,
+        1.08056640625,
+        1.08203125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

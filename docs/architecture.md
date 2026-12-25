@@ -79,10 +79,10 @@ or `detail::parallel_chunks`:
   bucket order on the calling thread. Every sum keeps its serial order inside one chunk. The ordered sweeps (the keeper
   sweep of greedy NMM, NMM and NMS, the heaps of soft-NMS and OKS soft-NMS, the clustering of WBF) stay serial per class
   bucket; buckets, images and independent rows run at once (`src/core/parallel_buckets.hpp`).
-- **Thresholds** are per section, measured on the benchmark machine: the merge driver from 12,000 boxes per call (16,384
+- **Thresholds** are per section, found by measurement: the merge driver from 12,000 boxes per call (16,384
   per bucket inside one bucket), the soft-NMS and fusion drivers from 12,000 boxes, the mask decoders from 2^20 output
   pixels per chunk, the score scans from 2^20 values. The pack kernel of `Preprocessor` stays serial (memory-bound: its row
-  chunks measured 0.66× to 1.01× at 8 threads); `Preprocessor(workers=N)` parallelizes across images.
+  chunks were not faster on threads); `Preprocessor(workers=N)` parallelizes across images.
 - **Idle workers** spin 50 µs, then `std::this_thread::yield()` until 200 ms after their last section, then block on
   a condition variable (`FASTPIPO_POOL_POLL_US` at build time). A woken worker on a clocked-down core made the next
   section slower; polling keeps the cores awake for calls that come back to back. A section after a longer pause still
@@ -464,7 +464,7 @@ fastpipo/
 │   │                           # inputs.py (where the cached inputs live and whether they are there),
 │   │                           # rtmlib_reference.py, ultralytics_shim.py (test shim of Ultralytics' payload format and register()), ultralytics_payloads.py
 │   ├── suites/                 # one file per feature: merge, tiling, obb, fusion, fusion_oriented, fusion_nd, preprocess, masks, keypoints, top_down, ultralytics, overhead (v0.20: the fixed cost per call)
-│   └── results/                # run directories (git-ignored except v0.19/, the committed full run, v0.20/, the rerun of what v0.20 changed, and v0.21/, the run at 1 thread and the default thread count) and the generated README.md page (the old results are at git 4feadc5)
+│   └── results/                # run directories (git-ignored except v0.25/, the committed full run on a Google Colab T4 High-RAM runtime) and the generated README.md page (the old results are at git 4feadc5)
 ├── tools/                      # check_dist.py (wheel and sdist contents), bench_simd.py (AVX2 against baseline loops, Windows CI),
 │                               # gen_api.py (v0.19: docs/api/ from the docstrings, --check), mkdocs_hooks.py (root files on the site, link rewriting),
 │                               # run_notebooks.py (executes the notebooks with nbclient), ci_changes.py (v0.22: which CI jobs a change needs)

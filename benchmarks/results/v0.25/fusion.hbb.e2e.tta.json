@@ -1,0 +1,830 @@
+{
+  "benchmark": "fusion.hbb.e2e.tta",
+  "level": "end_to_end",
+  "notes": "Three-pass test-time augmentation (original, horizontal flip, resize by 1.25) with a VisDrone-trained model on the densest val images, fused with the drop-in against ensemble-boxes; tta_infer is the inference alone and the tta_post_* rows are the fusion alone. End to end the gain is small unless boxes are many.",
+  "mode": "full",
+  "config": {
+    "imgsz": 1280,
+    "slice_imgsz": 640,
+    "tile": 640,
+    "batch": 8,
+    "conf": 0.1,
+    "max_det": 3000,
+    "top": 8,
+    "warmup": 1,
+    "repeats": 7
+  },
+  "cases": [
+    {
+      "name": "0000295_02200_d_0000032",
+      "config": {
+        "image": "0000295_02200_d_0000032",
+        "tta_boxes": 1521,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 74.74267700035853,
+          "p95_ms": 75.97059220006486,
+          "mean_ms": 74.89480228572835,
+          "min_ms": 74.04609900004289,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 101.54671700001927,
+          "p95_ms": 105.98759340027755,
+          "mean_ms": 101.99718071440397,
+          "min_ms": 99.64435900019453,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 78.44016799936071,
+          "p95_ms": 79.72525550012506,
+          "mean_ms": 78.32166628564404,
+          "min_ms": 76.42997699986154,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 76.34959499955585,
+          "p95_ms": 78.85377550010162,
+          "mean_ms": 77.02105371442615,
+          "min_ms": 76.14890600052604,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02200_d_0000032:fusion_only",
+      "config": {
+        "image": "0000295_02200_d_0000032",
+        "tta_boxes": 1521
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 25.681579999400128,
+          "p95_ms": 29.2836389000513,
+          "mean_ms": 26.188873428509396,
+          "min_ms": 24.205093000091438,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 2.092597999762802,
+          "p95_ms": 2.2827630997198867,
+          "mean_ms": 2.119166714302472,
+          "min_ms": 1.9576240001697442,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 2.0634200000131386,
+          "p95_ms": 2.2399098003006657,
+          "mean_ms": 2.0974400000081266,
+          "min_ms": 2.0185339999443386,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02400_d_0000033",
+      "config": {
+        "image": "0000295_02400_d_0000033",
+        "tta_boxes": 1475,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 74.85887200073194,
+          "p95_ms": 75.12461640044421,
+          "mean_ms": 74.61426185753746,
+          "min_ms": 73.98827100041672,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 97.77870899961272,
+          "p95_ms": 98.73002739977892,
+          "mean_ms": 98.04265085689882,
+          "min_ms": 97.23677400052111,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 77.13645399962843,
+          "p95_ms": 78.20066220001536,
+          "mean_ms": 77.12100657136034,
+          "min_ms": 76.37528399936855,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 76.71925900012866,
+          "p95_ms": 77.66425149975476,
+          "mean_ms": 76.76807885725013,
+          "min_ms": 75.84941400000389,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02400_d_0000033:fusion_only",
+      "config": {
+        "image": "0000295_02400_d_0000033",
+        "tta_boxes": 1475
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 24.550357999942207,
+          "p95_ms": 26.449435800623178,
+          "mean_ms": 24.482476714443433,
+          "min_ms": 23.06928500001959,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 2.0389569999679225,
+          "p95_ms": 2.1531828999286518,
+          "mean_ms": 2.052539142693734,
+          "min_ms": 1.9758609996642917,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 2.0077589997526957,
+          "p95_ms": 2.1649131999765814,
+          "mean_ms": 2.0421248569359056,
+          "min_ms": 1.9610209992606542,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02000_d_0000031",
+      "config": {
+        "image": "0000295_02000_d_0000031",
+        "tta_boxes": 1115,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 74.39749599961942,
+          "p95_ms": 76.91968050003197,
+          "mean_ms": 74.82785714273632,
+          "min_ms": 73.6283039996124,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 91.96722499928,
+          "p95_ms": 92.97471639956711,
+          "mean_ms": 92.19185471400644,
+          "min_ms": 91.67687599983765,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 75.70200899954216,
+          "p95_ms": 78.9932239996233,
+          "mean_ms": 76.47607428550275,
+          "min_ms": 75.00825500028441,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 76.52662800046528,
+          "p95_ms": 77.52648999994562,
+          "mean_ms": 76.5154908572835,
+          "min_ms": 75.7061779995638,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_02000_d_0000031:fusion_only",
+      "config": {
+        "image": "0000295_02000_d_0000031",
+        "tta_boxes": 1115
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 18.166128000302706,
+          "p95_ms": 19.698320999668795,
+          "mean_ms": 18.351370285537477,
+          "min_ms": 17.411878999155306,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.8094819997713785,
+          "p95_ms": 1.9746130996281863,
+          "mean_ms": 1.8430525711404957,
+          "min_ms": 1.768178999554948,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.7930649992194958,
+          "p95_ms": 2.0210887997563987,
+          "mean_ms": 1.8353858569233645,
+          "min_ms": 1.6408940000474104,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01800_d_0000030",
+      "config": {
+        "image": "0000295_01800_d_0000030",
+        "tta_boxes": 1009,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 75.05613600005745,
+          "p95_ms": 76.01450500051214,
+          "mean_ms": 75.11242157163777,
+          "min_ms": 74.03763599995727,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 92.11403100016469,
+          "p95_ms": 93.39083480017507,
+          "mean_ms": 92.12229171433657,
+          "min_ms": 90.65066600032878,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 78.06359599999269,
+          "p95_ms": 78.45700129964825,
+          "mean_ms": 77.63805157134941,
+          "min_ms": 75.95489400046063,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 76.3475189996825,
+          "p95_ms": 76.86127649985792,
+          "mean_ms": 76.27863800007617,
+          "min_ms": 75.0193110006876,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01800_d_0000030:fusion_only",
+      "config": {
+        "image": "0000295_01800_d_0000030",
+        "tta_boxes": 1009
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 16.631767999570002,
+          "p95_ms": 18.35469989973717,
+          "mean_ms": 16.949677142682567,
+          "min_ms": 15.856656999858387,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.7776489994503208,
+          "p95_ms": 1.8317940000997623,
+          "mean_ms": 1.771825714188578,
+          "min_ms": 1.663607999944361,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.8177380006818566,
+          "p95_ms": 1.9861813003444695,
+          "mean_ms": 1.8552980001394255,
+          "min_ms": 1.763559999744757,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_05201_d_0000893",
+      "config": {
+        "image": "0000291_05201_d_0000893",
+        "tta_boxes": 915,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 73.33761799964122,
+          "p95_ms": 74.89378489990486,
+          "mean_ms": 73.32109514287107,
+          "min_ms": 71.63168800070707,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 88.46303400059696,
+          "p95_ms": 89.79362549953294,
+          "mean_ms": 88.26922114297174,
+          "min_ms": 86.00546500019846,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 75.90067699948122,
+          "p95_ms": 77.27121620009711,
+          "mean_ms": 75.64860899986213,
+          "min_ms": 74.12700999975641,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 75.1595459996679,
+          "p95_ms": 75.7359526000073,
+          "mean_ms": 75.04529514296466,
+          "min_ms": 74.2669310002384,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_05201_d_0000893:fusion_only",
+      "config": {
+        "image": "0000291_05201_d_0000893",
+        "tta_boxes": 915
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 14.579292999769677,
+          "p95_ms": 15.09820410010434,
+          "mean_ms": 14.585248571555505,
+          "min_ms": 14.234691000638122,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.7000520001602126,
+          "p95_ms": 1.867129500442388,
+          "mean_ms": 1.6979205715220556,
+          "min_ms": 1.5935920000629267,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.6401120001319214,
+          "p95_ms": 1.8113932004780509,
+          "mean_ms": 1.6584862859027842,
+          "min_ms": 1.5374149998024222,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01600_d_0000029",
+      "config": {
+        "image": "0000295_01600_d_0000029",
+        "tta_boxes": 858,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 73.98070199997164,
+          "p95_ms": 75.94863399972382,
+          "mean_ms": 74.31039385703896,
+          "min_ms": 73.41577299939672,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 88.42755900059274,
+          "p95_ms": 91.31766549944587,
+          "mean_ms": 88.84052814274972,
+          "min_ms": 86.94137099973887,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 75.61978600006114,
+          "p95_ms": 76.76635639982123,
+          "mean_ms": 75.80330800010415,
+          "min_ms": 75.0769570004195,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 75.2055590000964,
+          "p95_ms": 77.24500210015321,
+          "mean_ms": 75.60967342864647,
+          "min_ms": 74.69312900047953,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01600_d_0000029:fusion_only",
+      "config": {
+        "image": "0000295_01600_d_0000029",
+        "tta_boxes": 858
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 13.764592000370612,
+          "p95_ms": 14.265677999810578,
+          "mean_ms": 13.820283142844605,
+          "min_ms": 13.571333000072627,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.6177860006791889,
+          "p95_ms": 1.7904101001477102,
+          "mean_ms": 1.6282042860049322,
+          "min_ms": 1.5110589993128087,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.650737000090885,
+          "p95_ms": 1.774665199991432,
+          "mean_ms": 1.6649015712703528,
+          "min_ms": 1.5688139992562355,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_01201_d_0000874",
+      "config": {
+        "image": "0000291_01201_d_0000874",
+        "tta_boxes": 803,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 72.44042600086686,
+          "p95_ms": 72.53268799986472,
+          "mean_ms": 72.26091285727827,
+          "min_ms": 71.66482800039375,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 84.8926759999813,
+          "p95_ms": 87.02005770001051,
+          "mean_ms": 85.34469528590957,
+          "min_ms": 83.88625499992486,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 74.7002779999093,
+          "p95_ms": 78.20155299996259,
+          "mean_ms": 75.3784788572115,
+          "min_ms": 73.59658399946056,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 74.38864899995679,
+          "p95_ms": 75.28958959992451,
+          "mean_ms": 74.29668228568127,
+          "min_ms": 72.48798000000534,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000291_01201_d_0000874:fusion_only",
+      "config": {
+        "image": "0000291_01201_d_0000874",
+        "tta_boxes": 803
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 12.786793000486796,
+          "p95_ms": 13.730714199846261,
+          "mean_ms": 12.977164000143862,
+          "min_ms": 12.498063000748516,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.6004009994503576,
+          "p95_ms": 1.6840034002598259,
+          "mean_ms": 1.5973688571518454,
+          "min_ms": 1.5322170002036728,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.5746790004413924,
+          "p95_ms": 1.6744085996833746,
+          "mean_ms": 1.576345285424655,
+          "min_ms": 1.5175379994616378,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01400_d_0000028",
+      "config": {
+        "image": "0000295_01400_d_0000028",
+        "tta_boxes": 786,
+        "shape_hw": [
+          765,
+          1360
+        ]
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "tta_fpp_wbf": "tta_ref_wbf"
+      },
+      "check": "equal",
+      "stats": {
+        "tta_infer": {
+          "median_ms": 75.65508200059412,
+          "p95_ms": 76.71190689989089,
+          "mean_ms": 75.47950871464438,
+          "min_ms": 73.50238900016848,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_ref_wbf": {
+          "median_ms": 88.97587899991777,
+          "p95_ms": 90.5134635993818,
+          "mean_ms": 88.81206771418094,
+          "min_ms": 86.72318299977633,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_fpp_wbf": {
+          "median_ms": 76.89768100044603,
+          "p95_ms": 77.98096339993208,
+          "mean_ms": 76.98765814283044,
+          "min_ms": 76.2024809991999,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_fpp_wbf": {
+          "median_ms": 76.17569899957743,
+          "p95_ms": 79.50096109998412,
+          "mean_ms": 76.72357899991766,
+          "min_ms": 75.07328999963647,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "0000295_01400_d_0000028:fusion_only",
+      "config": {
+        "image": "0000295_01400_d_0000028",
+        "tta_boxes": 786
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "check": "unchecked",
+      "stats": {
+        "tta_post_ref_wbf": {
+          "median_ms": 12.91358999969816,
+          "p95_ms": 13.210792699555896,
+          "mean_ms": 12.912950714183223,
+          "min_ms": 12.69305300047563,
+          "n": 7,
+          "noisy": false
+        },
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.5579419996356592,
+          "p95_ms": 1.7504638999525923,
+          "mean_ms": 1.5807522856578413,
+          "min_ms": 1.4398140001503634,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "tta_post_fpp_wbf": {
+          "median_ms": 1.5525929993600585,
+          "p95_ms": 1.5905096005553787,
+          "mean_ms": 1.5277521431146721,
+          "min_ms": 1.3900129997637123,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798191729.6149502,
+      "loadavg": [
+        1.2158203125,
+        1.25,
+        1.166015625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798191836.7312272,
+      "loadavg": [
+        1.20849609375,
+        1.2421875,
+        1.1748046875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

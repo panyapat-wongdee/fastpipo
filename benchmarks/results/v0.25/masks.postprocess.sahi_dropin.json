@@ -1,0 +1,139 @@
+{
+  "benchmark": "masks.postprocess.sahi_dropin",
+  "level": "postprocess",
+  "notes": "FastGreedyNMMPostprocess against SAHI's GreedyNMMPostprocess on predictions with masks (640x640, IoS 0.3): little gain, because SAHI's polygon merge dominates. FastPiPo is not faster here, and this is stated.",
+  "mode": "full",
+  "config": {
+    "sizes": [
+      40,
+      120
+    ],
+    "warmup": 1,
+    "repeats": 5
+  },
+  "cases": [
+    {
+      "name": "640x640 39 predictions",
+      "config": {
+        "predictions": 39,
+        "shape_hw": [
+          640,
+          640
+        ]
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 19.797003998974105,
+          "p95_ms": 20.724343399706413,
+          "mean_ms": 19.95153899952129,
+          "min_ms": 19.268803000159096,
+          "n": 5,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 20.16663299946231,
+          "p95_ms": 23.377865799557185,
+          "mean_ms": 20.969229999536765,
+          "min_ms": 20.08888499949535,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 20.813204000660335,
+          "p95_ms": 21.126080598696717,
+          "mean_ms": 20.659574599631014,
+          "min_ms": 19.55484899917792,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "640x640 119 predictions",
+      "config": {
+        "predictions": 119,
+        "shape_hw": [
+          640,
+          640
+        ]
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "check": "equal",
+      "stats": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 61.6092979998939,
+          "p95_ms": 62.82079239972518,
+          "mean_ms": 61.619461799637065,
+          "min_ms": 59.77157199959038,
+          "n": 5,
+          "noisy": false
+        },
+        "sahi_GreedyNMMPostprocess": {
+          "median_ms": 61.5796069996577,
+          "p95_ms": 66.3770844006649,
+          "mean_ms": 62.61844239998027,
+          "min_ms": 60.074036999139935,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_FastGreedyNMMPostprocess": {
+          "median_ms": 60.07787700036715,
+          "p95_ms": 63.20985260026646,
+          "mean_ms": 60.72702240016952,
+          "min_ms": 59.06200900062686,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798195220.8367116,
+      "loadavg": [
+        2.40966796875,
+        1.67138671875,
+        1.275390625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798195227.3866684,
+      "loadavg": [
+        2.29638671875,
+        1.66015625,
+        1.2734375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

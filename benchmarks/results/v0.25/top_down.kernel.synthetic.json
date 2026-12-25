@@ -1,0 +1,288 @@
+{
+  "benchmark": "top_down.kernel.synthetic",
+  "level": "kernel",
+  "notes": "The C++ kernels against what they replace: row_argmax against np.argmax + np.amax on SimCC rows, gaussian_reflect against scipy.ndimage.gaussian_filter per map, rtmlib_nms against rtmlib's nms.",
+  "mode": "full",
+  "config": {
+    "warmup": 2,
+    "repeats": 10,
+    "slow_repeats": 5
+  },
+  "cases": [
+    {
+      "name": "row_argmax 136 rows x 384",
+      "config": {
+        "rows": 136
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.07805549830663949,
+          "p95_ms": 0.08477070132357767,
+          "mean_ms": 0.07799969971529208,
+          "min_ms": 0.06943100015632808,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 0.1388909986417275,
+          "p95_ms": 0.14672584784420906,
+          "mean_ms": 0.13583759900939185,
+          "min_ms": 0.11459099914645776,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.08254399836005177,
+          "p95_ms": 0.1082465501895058,
+          "mean_ms": 0.08551399914722424,
+          "min_ms": 0.06804899749113247,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "row_argmax 4256 rows x 384",
+      "config": {
+        "rows": 4256
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.7733055008429801,
+          "p95_ms": 0.80409045003762,
+          "mean_ms": 0.7708154000283685,
+          "min_ms": 0.725188001524657,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_argmax_amax": {
+          "median_ms": 1.9653754989121808,
+          "p95_ms": 2.0157529494099435,
+          "mean_ms": 1.9618895999883534,
+          "min_ms": 1.8850700034818146,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_row_argmax": {
+          "median_ms": 0.7725890009169234,
+          "p95_ms": 0.8277529508632142,
+          "mean_ms": 0.7815134005795699,
+          "min_ms": 0.7323700010601897,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "gaussian_reflect 136 maps 64x48, radius 5",
+      "config": {
+        "maps": 136
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 2.235220001239213,
+          "p95_ms": 2.35139604901633,
+          "mean_ms": 2.2337208996759728,
+          "min_ms": 2.0974670005671214,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 13.977960501506459,
+          "p95_ms": 17.307522699593385,
+          "mean_ms": 14.486702100475668,
+          "min_ms": 13.073678001092048,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 1.069848000042839,
+          "p95_ms": 1.1235993517402676,
+          "mean_ms": 1.0593776009045541,
+          "min_ms": 0.9374480032420252,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "gaussian_reflect 1064 maps 64x48, radius 5",
+      "config": {
+        "maps": 1064
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 17.089435499656247,
+          "p95_ms": 20.354940549441373,
+          "mean_ms": 17.355818299620296,
+          "min_ms": 15.771229001984466,
+          "n": 10,
+          "noisy": false
+        },
+        "scipy_gaussian_filter": {
+          "median_ms": 109.1811839996808,
+          "p95_ms": 113.71658580064832,
+          "mean_ms": 109.07797100007883,
+          "min_ms": 103.74110699922312,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_gaussian_reflect": {
+          "median_ms": 6.391449000147986,
+          "p95_ms": 6.793760299660789,
+          "mean_ms": 6.450080799913849,
+          "min_ms": 6.174574999022298,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib_nms N=2000",
+      "config": {
+        "n": 2000
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 2.141461500286823,
+          "p95_ms": 2.396997649884724,
+          "mean_ms": 2.1650471000612015,
+          "min_ms": 1.9837740001094062,
+          "n": 10,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 40.972370999952545,
+          "p95_ms": 43.68304425042879,
+          "mean_ms": 41.50606170005631,
+          "min_ms": 39.83374599920353,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 2.0938385005138116,
+          "p95_ms": 2.1691335479772533,
+          "mean_ms": 2.08302669961995,
+          "min_ms": 1.971575002244208,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "rtmlib_nms N=8400",
+      "config": {
+        "n": 8400
+      },
+      "repeats": 5,
+      "warmup": 2,
+      "check": "unchecked",
+      "stats": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 14.916146999894409,
+          "p95_ms": 15.850114999193465,
+          "mean_ms": 15.052268600265961,
+          "min_ms": 14.60073199996259,
+          "n": 5,
+          "noisy": false
+        },
+        "rtmlib_nms": {
+          "median_ms": 161.793111001316,
+          "p95_ms": 164.67378939923947,
+          "mean_ms": 162.09735600059503,
+          "min_ms": 158.9943740000308,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_rtmlib_nms": {
+          "median_ms": 15.186164000624558,
+          "p95_ms": 15.772243000537856,
+          "mean_ms": 15.341877599712461,
+          "min_ms": 15.035183998406865,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798206096.7868776,
+      "loadavg": [
+        1.22900390625,
+        1.119140625,
+        1.1123046875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798206115.659734,
+      "loadavg": [
+        1.80615234375,
+        1.2578125,
+        1.15869140625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

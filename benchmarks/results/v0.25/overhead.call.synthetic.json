@@ -1,0 +1,707 @@
+{
+  "benchmark": "overhead.call.synthetic",
+  "level": "postprocess",
+  "notes": "The fixed cost of one call at N = 10 (validation, dtype handling, dispatch, result objects) for every public function that takes boxes, maps or images, on float32 C-contiguous input. No reference: the references are timed in the benchmark of each feature. decode_vitpose uses the transformers rule (no cv2).",
+  "mode": "full",
+  "config": {
+    "warmup": 50,
+    "repeats": 500
+  },
+  "cases": [
+    {
+      "name": "nms N=10",
+      "config": {
+        "n": 10,
+        "function": "nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nms": {
+          "median_ms": 0.14990750059951097,
+          "p95_ms": 0.1727180994748778,
+          "mean_ms": 0.15204409202124225,
+          "min_ms": 0.1325329994870117,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_nms": {
+          "median_ms": 0.1497430002928013,
+          "p95_ms": 0.1756590508193767,
+          "mean_ms": 0.15181140603817767,
+          "min_ms": 0.13059100092505105,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_greedy_nmm": {
+          "median_ms": 0.1438965000488679,
+          "p95_ms": 0.17237654928976553,
+          "mean_ms": 0.1468428000334825,
+          "min_ms": 0.1290399995923508,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_greedy_nmm": {
+          "median_ms": 0.14288499914982822,
+          "p95_ms": 0.1633878999200533,
+          "mean_ms": 0.1459445059481368,
+          "min_ms": 0.1295709989790339,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_nmm": {
+          "median_ms": 0.14838149945717305,
+          "p95_ms": 0.17628180094106935,
+          "mean_ms": 0.15095221202864195,
+          "min_ms": 0.1298949991905829,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_nmm": {
+          "median_ms": 0.1482914994994644,
+          "p95_ms": 0.17095949888243922,
+          "mean_ms": 0.15054859798328835,
+          "min_ms": 0.13289099842950236,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_nms": {
+          "median_ms": 0.22764000004826812,
+          "p95_ms": 0.26340240028730477,
+          "mean_ms": 0.23120289796497673,
+          "min_ms": 0.19993300156784244,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_soft_nms": {
+          "median_ms": 0.22799550060881302,
+          "p95_ms": 0.26175994935329067,
+          "mean_ms": 0.23106514001847245,
+          "min_ms": 0.2047179987130221,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "weighted_boxes_fusion N=10",
+      "config": {
+        "n": 10,
+        "function": "weighted_boxes_fusion"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_weighted_boxes_fusion": {
+          "median_ms": 0.37073850126034813,
+          "p95_ms": 0.41259199961132254,
+          "mean_ms": 0.37337964595644735,
+          "min_ms": 0.3275110011600191,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_weighted_boxes_fusion": {
+          "median_ms": 0.3703835009218892,
+          "p95_ms": 0.4180978497061005,
+          "mean_ms": 0.3761147359437018,
+          "min_ms": 0.3333730001031654,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "non_maximum_weighted N=10",
+      "config": {
+        "n": 10,
+        "function": "non_maximum_weighted"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_non_maximum_weighted": {
+          "median_ms": 0.4742584997075028,
+          "p95_ms": 0.5391087497628176,
+          "mean_ms": 0.4806391340207483,
+          "min_ms": 0.42521600153122563,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_non_maximum_weighted": {
+          "median_ms": 0.4745365004055202,
+          "p95_ms": 0.5372377490857616,
+          "mean_ms": 0.4805197900823259,
+          "min_ms": 0.4207199999655131,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "box_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "box_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_box_iou": {
+          "median_ms": 0.10400049995951122,
+          "p95_ms": 0.12357084897303137,
+          "mean_ms": 0.10507476999555365,
+          "min_ms": 0.08823800089885481,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_box_iou": {
+          "median_ms": 0.10405600096419221,
+          "p95_ms": 0.12114219944123761,
+          "mean_ms": 0.10533108194431406,
+          "min_ms": 0.08930600051826332,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "mask_iou N=10",
+      "config": {
+        "n": 10,
+        "function": "mask_iou"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_mask_iou": {
+          "median_ms": 0.2996500006702263,
+          "p95_ms": 0.3533975511345488,
+          "mean_ms": 0.3065179060031369,
+          "min_ms": 0.2677390002645552,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_mask_iou": {
+          "median_ms": 0.30001599952811375,
+          "p95_ms": 0.34186894863523776,
+          "mean_ms": 0.30406430402581464,
+          "min_ms": 0.26882800011662766,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "merge_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "merge_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_merge_tiles": {
+          "median_ms": 0.30676900132675655,
+          "p95_ms": 0.3417344005356426,
+          "mean_ms": 0.30936513596680015,
+          "min_ms": 0.2663489995029522,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_merge_tiles": {
+          "median_ms": 0.3058754991798196,
+          "p95_ms": 0.34252050036229775,
+          "mean_ms": 0.3089993219873577,
+          "min_ms": 0.271752000116976,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "tile_grid N=10",
+      "config": {
+        "n": 10,
+        "function": "tile_grid"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_tile_grid": {
+          "median_ms": 0.10167949949391186,
+          "p95_ms": 0.12049910010318853,
+          "mean_ms": 0.10378004402446095,
+          "min_ms": 0.08810600047581829,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_tile_grid": {
+          "median_ms": 0.1025849996949546,
+          "p95_ms": 0.12014204930892446,
+          "mean_ms": 0.10413469793638797,
+          "min_ms": 0.08942599924921524,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "crop_tiles N=10",
+      "config": {
+        "n": 10,
+        "function": "crop_tiles"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_crop_tiles": {
+          "median_ms": 0.047924500904628076,
+          "p95_ms": 0.0599809005507268,
+          "mean_ms": 0.049232074055908015,
+          "min_ms": 0.042734000089694746,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_crop_tiles": {
+          "median_ms": 0.04838250060856808,
+          "p95_ms": 0.05936480038144507,
+          "mean_ms": 0.049800810040323995,
+          "min_ms": 0.043248001020401716,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "classify N=10",
+      "config": {
+        "n": 10,
+        "function": "classify"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_classify": {
+          "median_ms": 0.23714750022918452,
+          "p95_ms": 0.2725395998822932,
+          "mean_ms": 0.24008752203371841,
+          "min_ms": 0.20250700072210748,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_classify": {
+          "median_ms": 0.238140999499592,
+          "p95_ms": 0.266360550540412,
+          "mean_ms": 0.2398298019907088,
+          "min_ms": 0.20110500008740928,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_yolo N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_yolo"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_yolo": {
+          "median_ms": 0.26152649934374494,
+          "p95_ms": 0.2935463003268523,
+          "mean_ms": 0.26422090601045056,
+          "min_ms": 0.22804400032327976,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_decode_yolo": {
+          "median_ms": 0.2614980003272649,
+          "p95_ms": 0.2986151494042133,
+          "mean_ms": 0.2650001799847814,
+          "min_ms": 0.23613399935129564,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_end2end N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_end2end"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_end2end": {
+          "median_ms": 0.1536820009278017,
+          "p95_ms": 0.18720695070442148,
+          "mean_ms": 0.1567411260220979,
+          "min_ms": 0.13490800120052882,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_decode_end2end": {
+          "median_ms": 0.1540950006528874,
+          "p95_ms": 0.18827695075742668,
+          "mean_ms": 0.1571917239925824,
+          "min_ms": 0.13165299969841726,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_oks_nms": {
+          "median_ms": 0.3797569997914252,
+          "p95_ms": 0.4375927986984607,
+          "mean_ms": 0.3849371839678497,
+          "min_ms": 0.3306520011392422,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_oks_nms": {
+          "median_ms": 0.38033449982322054,
+          "p95_ms": 0.44440939964260906,
+          "mean_ms": 0.387093260018446,
+          "min_ms": 0.325209999573417,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "soft_oks_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "soft_oks_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_soft_oks_nms": {
+          "median_ms": 0.28882650076411664,
+          "p95_ms": 0.33630834959694766,
+          "mean_ms": 0.2928927859902615,
+          "min_ms": 0.25186899983964395,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_soft_oks_nms": {
+          "median_ms": 0.2892104994316469,
+          "p95_ms": 0.33138304952444736,
+          "mean_ms": 0.29347869202683796,
+          "min_ms": 0.2592029995867051,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_simcc N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_simcc"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_simcc": {
+          "median_ms": 0.3111215000899392,
+          "p95_ms": 0.35415324991845404,
+          "mean_ms": 0.3160451760486467,
+          "min_ms": 0.27035300081479363,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_decode_simcc": {
+          "median_ms": 0.31134199889493175,
+          "p95_ms": 0.34649455001272145,
+          "mean_ms": 0.3146273059574014,
+          "min_ms": 0.2632999985507922,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "decode_vitpose N=10",
+      "config": {
+        "n": 10,
+        "function": "decode_vitpose"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_decode_vitpose": {
+          "median_ms": 1.5894144999037962,
+          "p95_ms": 1.7173152003124414,
+          "mean_ms": 1.6016959800290351,
+          "min_ms": 1.4488080014416482,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_decode_vitpose": {
+          "median_ms": 1.580854998792347,
+          "p95_ms": 1.739378201364161,
+          "mean_ms": 1.5979251180360734,
+          "min_ms": 1.4265810004872037,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_nms N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_nms"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_nms": {
+          "median_ms": 0.1171810008600005,
+          "p95_ms": 0.14274789964474618,
+          "mean_ms": 0.11956959400777123,
+          "min_ms": 0.10299799942004029,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_sahi_nms": {
+          "median_ms": 0.1170880004792707,
+          "p95_ms": 0.13870890097678057,
+          "mean_ms": 0.11909460998867871,
+          "min_ms": 0.10285200005455408,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "sahi_greedy_nmm N=10",
+      "config": {
+        "n": 10,
+        "function": "sahi_greedy_nmm"
+      },
+      "repeats": 500,
+      "warmup": 50,
+      "check": "unchecked",
+      "stats": {
+        "fpp_sahi_greedy_nmm": {
+          "median_ms": 0.11706249915732769,
+          "p95_ms": 0.14347710066431313,
+          "mean_ms": 0.12037220995989628,
+          "min_ms": 0.1044529999489896,
+          "n": 500,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fpp_sahi_greedy_nmm": {
+          "median_ms": 0.11804100086010294,
+          "p95_ms": 0.13981619968035372,
+          "mean_ms": 0.12063790799220442,
+          "min_ms": 0.10485900020285044,
+          "n": 500,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798200341.1559393,
+      "loadavg": [
+        0.61767578125,
+        1.015625,
+        1.11767578125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798201673.7572289,
+      "loadavg": [
+        1.1337890625,
+        1.2685546875,
+        1.251953125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

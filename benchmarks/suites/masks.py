@@ -72,7 +72,8 @@ def detections_inputs(n, h, w, seed):
     notes=("resize_masks(output='crop') decodes one window per mask against the dense decode followed by "
            "CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio "
            "shrinks as the masks grow, because the dense decode touches the whole image either way."
-           " An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
+           " On a machine whose idle cores clock down, a multi-threaded row that runs right after a slow single-threaded "
+           "reference can be slower than its 1-thread row (docs/guide/threads.md, 'The first call after a pause')."),
 )
 def window(ctx: Context):
     import fastpipo as fpp
@@ -150,8 +151,8 @@ def sahi_dropin(ctx: Context):
     smoke_params={"configs": ((1.0, True),)},
     notes=("sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE "
            "filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on "
-           "the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because "
-           "supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL "
+           "the bus.jpg image shipped with Ultralytics. With dense masks the merge alone is faster and the whole call a "
+           "little; with compact_masks=True supervision merges faster than FastPiPo does and the end-to-end time is about EQUAL "
            "(no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts "
            "the post-processing cost; none with masks trained for a dense domain was available."),
 )

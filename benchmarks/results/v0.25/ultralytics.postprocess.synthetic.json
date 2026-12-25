@@ -1,0 +1,1097 @@
+{
+  "benchmark": "ultralytics.postprocess.synthetic",
+  "level": "postprocess",
+  "notes": "fpp.merge_tiles(semantics='ultralytics') on arrays and the shim on torch payloads against ops.merge_tiles on the same payloads (torch default threads and one thread). Synthetic scenes where 12 to 14 % of the boxes are cut by a window edge ; synthetic only, and the merge is a small part of a real predict call.",
+  "mode": "full",
+  "config": {
+    "datasets": [
+      "uniform",
+      "clustered"
+    ],
+    "sizes": [
+      1000,
+      2000,
+      5000,
+      20000
+    ],
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "uniform N=1625 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.8286444990517339,
+          "p95_ms": 0.9404730486494373,
+          "mean_ms": 0.8540241989976494,
+          "min_ms": 0.800840000010794,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.3347599981207168,
+          "p95_ms": 2.403009999943606,
+          "mean_ms": 2.319836799870245,
+          "min_ms": 2.165968999179313,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5.656900500980555,
+          "p95_ms": 5.926052699396678,
+          "mean_ms": 5.645134299993515,
+          "min_ms": 5.319304000295233,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.8561249997001141,
+          "p95_ms": 0.9195187007208006,
+          "mean_ms": 0.8647202001156984,
+          "min_ms": 0.8248769991041627,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.4044994988798862,
+          "p95_ms": 3.378340348353957,
+          "mean_ms": 2.5584613995306427,
+          "min_ms": 2.249477998702787,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=1625 T=32, torch threads 4",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.8733799986657687,
+          "p95_ms": 0.9499217994743957,
+          "mean_ms": 0.8714547995623434,
+          "min_ms": 0.7999489971552975,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.447684499202296,
+          "p95_ms": 2.52800660146022,
+          "mean_ms": 2.4499560000549536,
+          "min_ms": 2.378426001087064,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5.083044001366943,
+          "p95_ms": 5.683210699862684,
+          "mean_ms": 5.137084600573871,
+          "min_ms": 4.729159001726657,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.8406385004491312,
+          "p95_ms": 0.9049457501532743,
+          "mean_ms": 0.8495547001075465,
+          "min_ms": 0.8054690006247256,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.4256999986391747,
+          "p95_ms": 2.5472001505477238,
+          "mean_ms": 2.4010577002627542,
+          "min_ms": 2.2061050003685523,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=3356 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 3356,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.28932299776352,
+          "p95_ms": 1.4082269501159317,
+          "mean_ms": 1.3141788000211818,
+          "min_ms": 1.2289490005059633,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.9960624997329433,
+          "p95_ms": 3.132146100870159,
+          "mean_ms": 2.9517532002500957,
+          "min_ms": 2.724072997807525,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 12.51966000018001,
+          "p95_ms": 13.178549349322566,
+          "mean_ms": 12.550286700206925,
+          "min_ms": 11.962758002482587,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.3191739981266437,
+          "p95_ms": 1.4465725484114955,
+          "mean_ms": 1.3257736991363345,
+          "min_ms": 1.1844760010717437,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.9520325024350313,
+          "p95_ms": 3.2807215486172936,
+          "mean_ms": 2.9856817996915197,
+          "min_ms": 2.7677119978761766,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=3356 T=32, torch threads 4",
+      "config": {
+        "dataset": "uniform",
+        "rows": 3356,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.293076000365545,
+          "p95_ms": 1.5359449516836319,
+          "mean_ms": 1.3276577006763546,
+          "min_ms": 1.2106640024285298,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.8713784995488822,
+          "p95_ms": 3.4687556018980104,
+          "mean_ms": 2.9877781002142,
+          "min_ms": 2.7139480007463135,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 10.517921500650118,
+          "p95_ms": 12.09053989878157,
+          "mean_ms": 10.80834079948545,
+          "min_ms": 10.33870100218337,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.2539849994936958,
+          "p95_ms": 1.4275775998612514,
+          "mean_ms": 1.2805717997252941,
+          "min_ms": 1.2093509976693895,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.9006470012973296,
+          "p95_ms": 3.746400849740894,
+          "mean_ms": 3.1011136998131406,
+          "min_ms": 2.8474030004872475,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.2935409999481635,
+          "p95_ms": 3.645947549193806,
+          "mean_ms": 3.326385799664422,
+          "min_ms": 3.0109389990684576,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.999917498935247,
+          "p95_ms": 5.128073299601965,
+          "mean_ms": 4.973378299473552,
+          "min_ms": 4.79965599879506,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 53.392239000459085,
+          "p95_ms": 55.21103409882926,
+          "mean_ms": 52.01797029985755,
+          "min_ms": 48.17370700038737,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.340713999932632,
+          "p95_ms": 3.4603593001520494,
+          "mean_ms": 3.30714470037492,
+          "min_ms": 3.138317999400897,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.929434500809293,
+          "p95_ms": 5.368066399569216,
+          "mean_ms": 5.026229400391458,
+          "min_ms": 4.703892001998611,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32, torch threads 4",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.306685999632464,
+          "p95_ms": 3.4528995982327615,
+          "mean_ms": 3.2683932997315424,
+          "min_ms": 2.993718000652734,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.866075498284772,
+          "p95_ms": 5.256925251342182,
+          "mean_ms": 4.90068209983292,
+          "min_ms": 4.564912000205368,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 42.015387500214274,
+          "p95_ms": 42.8865854994001,
+          "mean_ms": 41.65230429971416,
+          "min_ms": 40.10977900179569,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 3.2487309999851277,
+          "p95_ms": 3.6416962509974837,
+          "mean_ms": 3.309699800956878,
+          "min_ms": 3.003334000823088,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 4.914273002214031,
+          "p95_ms": 5.2968776482885005,
+          "mean_ms": 4.931862499506678,
+          "min_ms": 4.609851999703096,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32, torch threads 1",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 13.344208999114926,
+          "p95_ms": 14.273818100991775,
+          "mean_ms": 13.420910399509012,
+          "min_ms": 12.505757000326412,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 15.699297999162809,
+          "p95_ms": 17.322501249691413,
+          "mean_ms": 15.814060899720062,
+          "min_ms": 14.80308700047317,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 704.9289010010398,
+          "p95_ms": 724.7896932496587,
+          "mean_ms": 707.5745667003503,
+          "min_ms": 698.3198889975029,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 13.078421501631965,
+          "p95_ms": 13.451422300204285,
+          "mean_ms": 13.047481999819865,
+          "min_ms": 12.647654999454971,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 15.6879404985375,
+          "p95_ms": 16.72315874911874,
+          "mean_ms": 15.958928598774946,
+          "min_ms": 15.28037399839377,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32, torch threads 4",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 13.269443003082415,
+          "p95_ms": 13.76171490046545,
+          "mean_ms": 13.262006700460915,
+          "min_ms": 12.705165001534624,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 16.784155001005274,
+          "p95_ms": 18.274813100106257,
+          "mean_ms": 16.957012700368068,
+          "min_ms": 15.901564998785034,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 677.0147379993432,
+          "p95_ms": 726.5429174012752,
+          "mean_ms": 686.8041494999488,
+          "min_ms": 664.9776759986707,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 13.310414000443416,
+          "p95_ms": 14.535660049114085,
+          "mean_ms": 13.495254399822443,
+          "min_ms": 12.570954000693746,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 17.002342001433135,
+          "p95_ms": 17.665230799320852,
+          "mean_ms": 16.928531899975496,
+          "min_ms": 16.126561000419315,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.9391324983880622,
+          "p95_ms": 1.0134329508218798,
+          "mean_ms": 0.9449534998566378,
+          "min_ms": 0.8839389993227087,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.609097500680946,
+          "p95_ms": 2.7267383002254064,
+          "mean_ms": 2.5910946002113633,
+          "min_ms": 2.461592001054669,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 6.039334497472737,
+          "p95_ms": 6.373706751037389,
+          "mean_ms": 6.044458299584221,
+          "min_ms": 5.769852999947034,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.9200614986184519,
+          "p95_ms": 1.099278351466637,
+          "mean_ms": 0.9527420999802416,
+          "min_ms": 0.8582759983255528,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.608623499327223,
+          "p95_ms": 2.8534077988297213,
+          "mean_ms": 2.6070091993460665,
+          "min_ms": 2.4168080017261673,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32, torch threads 4",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.9442129994567949,
+          "p95_ms": 1.1170991499966476,
+          "mean_ms": 0.9793619996344205,
+          "min_ms": 0.8879560009518173,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.581311000540154,
+          "p95_ms": 2.779330648627365,
+          "mean_ms": 2.58063469955232,
+          "min_ms": 2.3661289997107815,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 5.4826699997647665,
+          "p95_ms": 6.597382397740147,
+          "mean_ms": 5.653485699440353,
+          "min_ms": 5.132836999109713,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 0.9162099995592143,
+          "p95_ms": 0.9581866002918105,
+          "mean_ms": 0.9197269992000656,
+          "min_ms": 0.8956540004874114,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 2.49965550028719,
+          "p95_ms": 2.721986950018618,
+          "mean_ms": 2.5485114008915843,
+          "min_ms": 2.413816000625957,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=3536 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 3536,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.6367894986615283,
+          "p95_ms": 1.8147077995308791,
+          "mean_ms": 1.6552260993194068,
+          "min_ms": 1.5510379998886492,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.2000005012378097,
+          "p95_ms": 3.4609563499543583,
+          "mean_ms": 3.243570000267937,
+          "min_ms": 3.0914429989934433,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 12.482547499530483,
+          "p95_ms": 13.038210198646993,
+          "mean_ms": 12.47669059994223,
+          "min_ms": 11.91942600053153,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.6565460009587696,
+          "p95_ms": 1.7036879506122204,
+          "mean_ms": 1.6449716000352055,
+          "min_ms": 1.5497699969273526,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.1918224995024502,
+          "p95_ms": 3.3577290496396017,
+          "mean_ms": 3.215899799761246,
+          "min_ms": 3.0303999992611352,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=3536 T=32, torch threads 4",
+      "config": {
+        "dataset": "clustered",
+        "rows": 3536,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.5974644993548281,
+          "p95_ms": 1.7917191493324935,
+          "mean_ms": 1.6367003998311702,
+          "min_ms": 1.455569999961881,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.2404379999206867,
+          "p95_ms": 3.370860149516375,
+          "mean_ms": 3.2428401995275635,
+          "min_ms": 3.0401439980778378,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 11.655864500426105,
+          "p95_ms": 12.117660600415547,
+          "mean_ms": 11.527820199626149,
+          "min_ms": 10.438700999657158,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 1.6452335003123153,
+          "p95_ms": 1.792904399553663,
+          "mean_ms": 1.651039499847684,
+          "min_ms": 1.5389649997814558,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 3.315309000754496,
+          "p95_ms": 3.5028185022383695,
+          "mean_ms": 3.3177998000610387,
+          "min_ms": 3.111546000582166,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.057821000969852,
+          "p95_ms": 4.188931349744962,
+          "mean_ms": 4.02507440012414,
+          "min_ms": 3.7927179982943926,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.712759499147069,
+          "p95_ms": 5.982675350787758,
+          "mean_ms": 5.705015600324259,
+          "min_ms": 5.459353000333067,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 53.925333500956185,
+          "p95_ms": 54.51202295025723,
+          "mean_ms": 53.77058970043436,
+          "min_ms": 52.34394400031306,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.1051710013562115,
+          "p95_ms": 4.393851898566936,
+          "mean_ms": 4.105766499196761,
+          "min_ms": 3.69196599785937,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.789456499769585,
+          "p95_ms": 6.016743349209719,
+          "mean_ms": 5.800431399984518,
+          "min_ms": 5.584222999459598,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32, torch threads 4",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.094219000762678,
+          "p95_ms": 4.312059899530141,
+          "mean_ms": 4.0870747001463315,
+          "min_ms": 3.858331998344511,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.911337997531518,
+          "p95_ms": 6.502992249625095,
+          "mean_ms": 5.971440799476113,
+          "min_ms": 5.6035010020423215,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 48.343563999878825,
+          "p95_ms": 53.660153049168,
+          "mean_ms": 49.39141029972234,
+          "min_ms": 46.9677410001168,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 4.002957501143101,
+          "p95_ms": 4.584394498670007,
+          "mean_ms": 4.09359100049187,
+          "min_ms": 3.8300770029309206,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 5.876517499928013,
+          "p95_ms": 6.035746199449932,
+          "mean_ms": 5.858199699650868,
+          "min_ms": 5.676048000168521,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32, torch threads 1",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986,
+        "torch_threads": 1
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 25.06196549984452,
+          "p95_ms": 26.846019950244226,
+          "mean_ms": 25.43290190078551,
+          "min_ms": 23.890855998615734,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 28.68562250114337,
+          "p95_ms": 29.91163240021706,
+          "mean_ms": 28.453094100768794,
+          "min_ms": 26.202414999715984,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 809.2530374997295,
+          "p95_ms": 877.713169999879,
+          "mean_ms": 819.5968977997836,
+          "min_ms": 791.9564799994987,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 25.413578501684242,
+          "p95_ms": 28.177605600649258,
+          "mean_ms": 25.816563600528752,
+          "min_ms": 23.566223000671016,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 27.706622997357044,
+          "p95_ms": 29.316173299048387,
+          "mean_ms": 27.63714779939619,
+          "min_ms": 26.08927099936409,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32, torch threads 4",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986,
+        "torch_threads": 4
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "pairs": {
+        "fastpipo_merge_tiles_arrays": "ultralytics_ops_merge_tiles",
+        "fastpipo_merge_tiles_payloads": "ultralytics_ops_merge_tiles"
+      },
+      "check": "equal",
+      "stats": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 24.82011850042909,
+          "p95_ms": 27.615289899949857,
+          "mean_ms": 25.278329700086033,
+          "min_ms": 23.50269000089611,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 28.733950999594526,
+          "p95_ms": 31.489347649767296,
+          "mean_ms": 29.045941200456582,
+          "min_ms": 27.219719002459897,
+          "n": 10,
+          "noisy": false
+        },
+        "ultralytics_ops_merge_tiles": {
+          "median_ms": 800.6095375003497,
+          "p95_ms": 829.1392807501325,
+          "mean_ms": 797.5459408000461,
+          "min_ms": 760.3887820005184,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_merge_tiles_arrays": {
+          "median_ms": 26.131887500014273,
+          "p95_ms": 27.728023850067984,
+          "mean_ms": 25.752312900294783,
+          "min_ms": 23.421916001097998,
+          "n": 10,
+          "noisy": false
+        },
+        "fastpipo_merge_tiles_payloads": {
+          "median_ms": 28.118828498918447,
+          "p95_ms": 29.32376779808692,
+          "mean_ms": 28.06100019988662,
+          "min_ms": 26.72943099969416,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "extra": {
+        "kept": 300
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798206451.3876262,
+      "loadavg": [
+        0.328125,
+        0.8984375,
+        1.0537109375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798206648.6775513,
+      "loadavg": [
+        1.28662109375,
+        1.0849609375,
+        1.09814453125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

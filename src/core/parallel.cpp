@@ -266,7 +266,7 @@ void drain(std::atomic<std::size_t>& next, ChunkFn fn, void* ctx, std::size_t ch
 // ---- the pool ----
 
 // How an idle worker waits for the next section (v0.21). On machines whose idle cores clock down
-// within milliseconds (the measuring machine's `powersave` governor), a worker woken from a sleep
+// within milliseconds (the `powersave` governor), a worker woken from a sleep
 // ran the next call's chunks on a slow core: greedy NMM on 20,000 boxes was 0.86x to 0.92x at 8
 // threads when the caller ran other code for 5 to 30 ms between calls, 1.74x to 1.99x when the
 // workers kept polling. So a worker first spins kSpin (pause instructions), then yields its core

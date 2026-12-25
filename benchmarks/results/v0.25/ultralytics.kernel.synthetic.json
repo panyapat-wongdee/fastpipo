@@ -1,0 +1,302 @@
+{
+  "benchmark": "ultralytics.kernel.synthetic",
+  "level": "kernel",
+  "notes": "The fragment test (which boxes a tile window cut) against the reference's N x T broadcast expression in NumPy.",
+  "mode": "full",
+  "config": {
+    "datasets": [
+      "uniform",
+      "clustered"
+    ],
+    "sizes": [
+      1000,
+      5000,
+      20000
+    ],
+    "warmup": 2,
+    "repeats": 10
+  },
+  "cases": [
+    {
+      "name": "uniform N=1625 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 1625
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.08356849866686389,
+          "p95_ms": 0.09583150131220462,
+          "mean_ms": 0.0858074999996461,
+          "min_ms": 0.08085999797913246,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.8394430005864706,
+          "p95_ms": 0.8528534997822135,
+          "mean_ms": 0.8345564001501771,
+          "min_ms": 0.7980500013218261,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.0887474980117986,
+          "p95_ms": 0.10210440304945223,
+          "mean_ms": 0.08806290061329491,
+          "min_ms": 0.0769239995861426,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "uniform N=8237 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 8237
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.2359709978918545,
+          "p95_ms": 0.26762749839690514,
+          "mean_ms": 0.2366650995099917,
+          "min_ms": 0.2006110007641837,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.2314844993379666,
+          "p95_ms": 3.3436491512475186,
+          "mean_ms": 3.2160012000531424,
+          "min_ms": 3.0146320023050066,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.23337750099017285,
+          "p95_ms": 0.2547236499594874,
+          "mean_ms": 0.23108780005713925,
+          "min_ms": 0.2084219995595049,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "uniform N=32950 T=32",
+      "config": {
+        "dataset": "uniform",
+        "rows": 32950
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.7019109980319627,
+          "p95_ms": 0.7612325513036922,
+          "mean_ms": 0.7072677992255194,
+          "min_ms": 0.6465599981311243,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 12.90999500088219,
+          "p95_ms": 14.160271601031125,
+          "mean_ms": 13.124677499581594,
+          "min_ms": 12.3722739990626,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.6985449999774573,
+          "p95_ms": 0.7505860992750968,
+          "mean_ms": 0.7035066002572421,
+          "min_ms": 0.6496899986814242,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=1832 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 1832
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.08687399895279668,
+          "p95_ms": 0.10245999856124399,
+          "mean_ms": 0.08954179902502801,
+          "min_ms": 0.08031399920582771,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 0.8357829992746701,
+          "p95_ms": 0.8718117012904258,
+          "mean_ms": 0.8325869999680435,
+          "min_ms": 0.8009379998838995,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.09070499982044566,
+          "p95_ms": 0.1278208001167513,
+          "mean_ms": 0.09647290025895927,
+          "min_ms": 0.08062300184974447,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=9138 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 9138
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.2227240020147292,
+          "p95_ms": 0.24833754960127408,
+          "mean_ms": 0.22510880007757805,
+          "min_ms": 0.20577599934767932,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 3.289824500825489,
+          "p95_ms": 3.471201147476677,
+          "mean_ms": 3.2927450996794505,
+          "min_ms": 3.1167599991022144,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.22380849986802787,
+          "p95_ms": 0.24042714958341094,
+          "mean_ms": 0.22446180009865202,
+          "min_ms": 0.20955599757144228,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "clustered N=35986 T=32",
+      "config": {
+        "dataset": "clustered",
+        "rows": 35986
+      },
+      "repeats": 10,
+      "warmup": 2,
+      "check": "equal",
+      "stats": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.6996550000621937,
+          "p95_ms": 0.7801745981851126,
+          "mean_ms": 0.7147699991037371,
+          "min_ms": 0.6767489976482466,
+          "n": 10,
+          "noisy": false
+        },
+        "numpy_broadcast": {
+          "median_ms": 12.628289499843959,
+          "p95_ms": 13.250631851951766,
+          "mean_ms": 12.607983300767955,
+          "min_ms": 11.908682001376292,
+          "n": 10,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "fastpipo_core_tile_fragments": {
+          "median_ms": 0.7296929998119595,
+          "p95_ms": 0.8018163489396102,
+          "mean_ms": 0.7384984997770516,
+          "min_ms": 0.680733999615768,
+          "n": 10,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798206369.8273766,
+      "loadavg": [
+        0.50732421875,
+        1.07275390625,
+        1.1201171875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798206385.6512628,
+      "loadavg": [
+        0.71044921875,
+        1.08349609375,
+        1.1220703125
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

@@ -1,0 +1,877 @@
+{
+  "benchmark": "fusion.nd.e2e.thumos14",
+  "level": "end_to_end",
+  "notes": "ActionFormer on THUMOS14 (I3D features), the pre-NMS candidates (about 12,000 per video) fused with weighted_boxes_fusion_1d instead of its NMS; the end-to-end gain is large because inference takes tens of milliseconds while the reference fusion takes hundreds. post_actionformer_soft_nms is a different algorithm, for scale only.",
+  "mode": "full",
+  "config": {
+    "top": 6,
+    "warmup": 1,
+    "repeats": 7,
+    "af_iou": 0.5
+  },
+  "cases": [
+    {
+      "name": "video_test_0000007",
+      "config": {
+        "video": "video_test_0000007",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 94.03453600043576,
+          "p95_ms": 96.05110400025296,
+          "mean_ms": 94.32662342870961,
+          "min_ms": 92.02818300036597,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 586.6758029997072,
+          "p95_ms": 609.1770112000631,
+          "mean_ms": 588.7948542857495,
+          "min_ms": 576.4092740000706,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 105.16624400042929,
+          "p95_ms": 111.54328890015677,
+          "mean_ms": 105.99119085730179,
+          "min_ms": 102.4612179999167,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 103.86616600044363,
+          "p95_ms": 105.16497399949003,
+          "mean_ms": 103.8086691427712,
+          "min_ms": 102.6372470005299,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 99.76169499987009,
+          "p95_ms": 102.76231750021907,
+          "mean_ms": 99.98052614303431,
+          "min_ms": 97.78410400031134,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 99.07492000002094,
+          "p95_ms": 100.96224689959854,
+          "mean_ms": 99.4051797141375,
+          "min_ms": 97.43904300012218,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000007:fusion_only",
+      "config": {
+        "video": "video_test_0000007",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 496.6962560001775,
+          "p95_ms": 520.4466367997156,
+          "mean_ms": 499.35504571424514,
+          "min_ms": 483.98842599999625,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 10.93169600062538,
+          "p95_ms": 11.808440300046641,
+          "mean_ms": 11.032353000051184,
+          "min_ms": 10.29975699930219,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.598433999803092,
+          "p95_ms": 13.502367899855013,
+          "mean_ms": 11.097700285582894,
+          "min_ms": 10.28546700035804,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 55.23843599985412,
+          "p95_ms": 66.56198139999105,
+          "mean_ms": 57.42751114290253,
+          "min_ms": 52.78119499962486,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 6.655824000517896,
+          "p95_ms": 7.227789600074175,
+          "mean_ms": 6.7599082858578186,
+          "min_ms": 6.505886999548238,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 6.152812999971502,
+          "p95_ms": 6.813371100270159,
+          "mean_ms": 6.273773428542232,
+          "min_ms": 5.9940869996353285,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000188",
+      "config": {
+        "video": "video_test_0000188",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 95.35587600021245,
+          "p95_ms": 97.11121849986739,
+          "mean_ms": 95.22294900008481,
+          "min_ms": 93.54918600001838,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 588.6883570001373,
+          "p95_ms": 612.8537310997672,
+          "mean_ms": 594.1132148571861,
+          "min_ms": 577.1428500002003,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 106.69916299957549,
+          "p95_ms": 108.49052999947162,
+          "mean_ms": 106.70787657116827,
+          "min_ms": 104.13373499977752,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 107.1510430001581,
+          "p95_ms": 107.69860489999701,
+          "mean_ms": 106.79031014296925,
+          "min_ms": 105.45040099987091,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 104.28182800023933,
+          "p95_ms": 105.43529540009331,
+          "mean_ms": 104.40349042840224,
+          "min_ms": 103.66700899976422,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 103.45758299990848,
+          "p95_ms": 107.27820659976715,
+          "mean_ms": 103.5922811427424,
+          "min_ms": 101.18099999999686,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000188:fusion_only",
+      "config": {
+        "video": "video_test_0000188",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 489.68673200033663,
+          "p95_ms": 516.0100588002933,
+          "mean_ms": 494.5130092858432,
+          "min_ms": 484.20849200010707,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 12.077257000782993,
+          "p95_ms": 14.388575199609475,
+          "mean_ms": 12.475387000059916,
+          "min_ms": 11.474085999907402,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.703665999448276,
+          "p95_ms": 12.93164330027139,
+          "mean_ms": 11.95343357150185,
+          "min_ms": 11.41131399981532,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 71.48126599986426,
+          "p95_ms": 92.8741096999147,
+          "mean_ms": 76.2844951427074,
+          "min_ms": 67.35661199945753,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 8.547390999410709,
+          "p95_ms": 8.845046700298553,
+          "mean_ms": 8.529749285896417,
+          "min_ms": 8.221797000260267,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 8.06623300013598,
+          "p95_ms": 9.076932100197155,
+          "mean_ms": 8.255753428524518,
+          "min_ms": 7.810475000042061,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000355",
+      "config": {
+        "video": "video_test_0000355",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 114.79341199992632,
+          "p95_ms": 115.55060439995941,
+          "mean_ms": 113.84261985715837,
+          "min_ms": 109.13810100009869,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 580.471483999645,
+          "p95_ms": 593.860259199846,
+          "mean_ms": 581.1869779998752,
+          "min_ms": 571.4380439994784,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 126.19038600041677,
+          "p95_ms": 130.7632493003439,
+          "mean_ms": 126.81262114295221,
+          "min_ms": 123.93318300019018,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 124.89455600007204,
+          "p95_ms": 128.08317170001828,
+          "mean_ms": 124.94834871410733,
+          "min_ms": 122.17961199985439,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 122.65730200033431,
+          "p95_ms": 125.80116850022023,
+          "mean_ms": 122.53080157162393,
+          "min_ms": 118.79171600048721,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 120.9238949995779,
+          "p95_ms": 124.25610120062629,
+          "mean_ms": 121.45678071426248,
+          "min_ms": 119.52632599968638,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000355:fusion_only",
+      "config": {
+        "video": "video_test_0000355",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 459.6151429996098,
+          "p95_ms": 501.73506829987673,
+          "mean_ms": 466.30536085714476,
+          "min_ms": 441.752747999999,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.856773000545218,
+          "p95_ms": 13.452735500413837,
+          "mean_ms": 12.15745471446488,
+          "min_ms": 11.300432999632903,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.808627999926102,
+          "p95_ms": 12.213941699883435,
+          "mean_ms": 11.663072571536759,
+          "min_ms": 10.958294999909413,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 64.52805299977626,
+          "p95_ms": 74.6645092000108,
+          "mean_ms": 66.68455071433398,
+          "min_ms": 61.88736700005393,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 8.0189230002361,
+          "p95_ms": 10.273105500073141,
+          "mean_ms": 8.456990285854513,
+          "min_ms": 7.808700000168756,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.595226999910665,
+          "p95_ms": 7.758494899826474,
+          "mean_ms": 7.585187999991051,
+          "min_ms": 7.343721999859554,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000379",
+      "config": {
+        "video": "video_test_0000379",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 149.24707600039255,
+          "p95_ms": 151.8051930997899,
+          "mean_ms": 149.03701857136704,
+          "min_ms": 143.71051699981763,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 645.0727980000011,
+          "p95_ms": 662.9268754002624,
+          "mean_ms": 643.2831898569669,
+          "min_ms": 619.851751999704,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 159.70407300028455,
+          "p95_ms": 162.37442470028327,
+          "mean_ms": 159.53384871448048,
+          "min_ms": 154.494540000087,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 160.18664300008822,
+          "p95_ms": 161.78417529972648,
+          "mean_ms": 159.69962414289643,
+          "min_ms": 155.13874200041755,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 156.1161239997091,
+          "p95_ms": 159.1001489005066,
+          "mean_ms": 155.2273815715515,
+          "min_ms": 150.58203999979014,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 153.43007000046782,
+          "p95_ms": 162.75813860020207,
+          "mean_ms": 155.9923418573297,
+          "min_ms": 149.7849719999067,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000379:fusion_only",
+      "config": {
+        "video": "video_test_0000379",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 498.08178300008876,
+          "p95_ms": 519.4590003001395,
+          "mean_ms": 500.5080359999608,
+          "min_ms": 489.44077900068805,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.198393000086071,
+          "p95_ms": 11.475551500188885,
+          "mean_ms": 11.219107285666853,
+          "min_ms": 10.899575000621553,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 11.053809000259207,
+          "p95_ms": 11.718846799612948,
+          "mean_ms": 11.079894142962335,
+          "min_ms": 10.535399000218604,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 73.50394399963989,
+          "p95_ms": 78.74759210035336,
+          "mean_ms": 74.7578460000763,
+          "min_ms": 70.74655599990365,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 8.181332999811275,
+          "p95_ms": 8.322044100532366,
+          "mean_ms": 8.149905857213266,
+          "min_ms": 7.870295999964583,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.483321999643522,
+          "p95_ms": 8.364731599613151,
+          "mean_ms": 7.6970014284337855,
+          "min_ms": 7.340669999393867,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000464",
+      "config": {
+        "video": "video_test_0000464",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 120.5438699998922,
+          "p95_ms": 123.28287230020578,
+          "mean_ms": 120.86192314304104,
+          "min_ms": 118.50996999964991,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 610.1071100001718,
+          "p95_ms": 642.2109663994888,
+          "mean_ms": 619.0694154286446,
+          "min_ms": 608.2715520005877,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 132.8689640004086,
+          "p95_ms": 134.4081988000653,
+          "mean_ms": 132.61143628577494,
+          "min_ms": 129.60717900023155,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 132.5982500002283,
+          "p95_ms": 135.280295100074,
+          "mean_ms": 132.12519114287196,
+          "min_ms": 129.47188399994047,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 127.53678900025989,
+          "p95_ms": 130.65247769964117,
+          "mean_ms": 128.50473985716755,
+          "min_ms": 127.06310599969584,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 129.13401900004828,
+          "p95_ms": 130.8050506996551,
+          "mean_ms": 128.9262612858043,
+          "min_ms": 125.96861800011538,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000464:fusion_only",
+      "config": {
+        "video": "video_test_0000464",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 493.6482889997933,
+          "p95_ms": 514.2000880998239,
+          "mean_ms": 494.2165731428239,
+          "min_ms": 481.52788000061264,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 10.922667000158981,
+          "p95_ms": 11.88254290000259,
+          "mean_ms": 11.074218428542995,
+          "min_ms": 10.612940000100934,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.525552999752108,
+          "p95_ms": 11.370472999806225,
+          "mean_ms": 10.573476856994343,
+          "min_ms": 10.070975000417093,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 77.23121399976662,
+          "p95_ms": 88.23935500022343,
+          "mean_ms": 79.71956614281746,
+          "min_ms": 75.41254500029027,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 8.094008000625763,
+          "p95_ms": 8.652216799964663,
+          "mean_ms": 8.127098714274846,
+          "min_ms": 7.585784999719181,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.4905889996443875,
+          "p95_ms": 7.930066400240321,
+          "mean_ms": 7.527982285604854,
+          "min_ms": 7.230968999465404,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000601",
+      "config": {
+        "video": "video_test_0000601",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 74.90115900054661,
+          "p95_ms": 85.11018920034985,
+          "mean_ms": 76.47132828593125,
+          "min_ms": 70.77388000016072,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 563.0393580004238,
+          "p95_ms": 578.3577755000806,
+          "mean_ms": 563.8950567143703,
+          "min_ms": 555.3248309997798,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 85.87241099940002,
+          "p95_ms": 107.99325720008709,
+          "mean_ms": 91.31892371416532,
+          "min_ms": 84.27277999999205,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 86.73578599973553,
+          "p95_ms": 95.17914889956955,
+          "mean_ms": 88.07288599993106,
+          "min_ms": 83.0301160003728,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 82.1617530000367,
+          "p95_ms": 97.63945349977801,
+          "mean_ms": 85.34323314285886,
+          "min_ms": 80.26226900074107,
+          "n": 7,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 82.13952299956873,
+          "p95_ms": 98.046380300093,
+          "mean_ms": 85.33653971413254,
+          "min_ms": 78.16911000008986,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "video_test_0000601:fusion_only",
+      "config": {
+        "video": "video_test_0000601",
+        "candidates": 12000
+      },
+      "repeats": 7,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 487.75626299993746,
+          "p95_ms": 501.8844458998501,
+          "mean_ms": 488.4809065711774,
+          "min_ms": 476.0088539997014,
+          "n": 7,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 11.142545999973663,
+          "p95_ms": 12.604299200029345,
+          "mean_ms": 11.412227142890126,
+          "min_ms": 10.673249000319629,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 10.956461999739986,
+          "p95_ms": 12.23497649998535,
+          "mean_ms": 11.12923714286548,
+          "min_ms": 10.084579000249505,
+          "n": 7,
+          "noisy": false
+        },
+        "post_actionformer_soft_nms": {
+          "median_ms": 67.15727300070284,
+          "p95_ms": 87.90102800021485,
+          "mean_ms": 70.47545100015539,
+          "min_ms": 61.701670999354974,
+          "n": 7,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 7.595098000820144,
+          "p95_ms": 9.017325100012386,
+          "mean_ms": 7.9443762858448155,
+          "min_ms": 7.448414000464254,
+          "n": 7,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 7.099153000126535,
+          "p95_ms": 8.271404500555946,
+          "mean_ms": 7.291346714477446,
+          "min_ms": 6.585399999494257,
+          "n": 7,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798193206.43662,
+      "loadavg": [
+        1.51123046875,
+        1.29443359375,
+        1.1962890625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798193387.8834198,
+      "loadavg": [
+        1.955078125,
+        1.59375,
+        1.32666015625
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

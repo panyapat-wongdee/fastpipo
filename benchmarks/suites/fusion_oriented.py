@@ -1,6 +1,6 @@
 """Rotated and quadrangle weighted box fusion and oriented soft-NMS (ported from ``bench_v0_5.py``).
 
-References: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_rotated`` / ``_quadrangle``, pure Python) and supervision 0.33
+References: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_rotated`` / ``_quadrangle``, pure Python) and supervision 0.34
 (``oriented_box_soft_non_max_suppression``). Every FastPiPo result is compared with the reference before it is timed (bit for
 bit; tied scores are compared as sets of rows). About half of the remaining FastPiPo time of the fusion functions is NumPy
 calls that must stay in NumPy for exactness (``breakdown`` in each case). End to end, with ``yolo26n-obb`` on the densest
@@ -162,7 +162,7 @@ def _soft_cases(ctx: Context, level: str):
         scores64 = np.ascontiguousarray(det.confidence, dtype=np.float64)
 
         def kernel_fpp():
-            # supervision 0.33's rule: oriented pair search, then the re-selecting loop (exp stays in NumPy)
+            # supervision's rule since 0.33: oriented pair search, then the re-selecting loop (exp stays in NumPy)
             i, j, value = _core.sv_obb_pairs_f32(corners, classes, 0, rank)
             factor = np.exp(-(value**2) / 0.5)
             return _core.sv_reselect_f64(scores64, rank, i, j, np.ascontiguousarray(factor, dtype=np.float64))
@@ -326,7 +326,7 @@ def e2e_tta(ctx: Context):
     notes=("InferenceSlicer(overlap_filter=NONE) followed by supervision's or FastPiPo's oriented soft-NMS on the densest "
            "DOTA validation images; slicer_none is the slicer alone and fpp_tiles_soft is the array-native path "
            "(merge_tiles(method='soft_nms'), no Detections). The gain is smallest where the slicer's own inference "
-           "takes 0.9 to 1.6 s."),
+           "takes longest."),
 )
 def e2e_slicer(ctx: Context):
     import cv2

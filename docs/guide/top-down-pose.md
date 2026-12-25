@@ -38,9 +38,9 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
   release (4.13.0, 4.14.0 and 5.0.0 did not show it). Calls from one thread are not affected, nor is `Preprocessor`.
 - `decode_rtmo` returns no rows where rtmlib returns one zero row.
 - Not included: flip test-time augmentation, 3D SimCC (RTMPose3d, RTMW3D).
-- Speed is a by-product: SimCC and ViTPose decoding are 2.0× to 4.4× faster than the references from 8 boxes, RTMO
-  5.1× to 9.9×, and the crop and normalization 1.8× to 2.9× faster than rtmlib's ([benchmark page](../benchmarks.md),
-  `top_down.*`).
+- Speed is a by-product: from 8 boxes, SimCC and ViTPose decoding are 2.0× to 2.9× faster than rtmlib's and
+  ViTPose decoding 14× to 22× faster than transformers'; RTMO is 5.4× to 8.2× and the crop and normalization 1.8× to
+  4.7× faster than rtmlib's ([benchmark page](../benchmarks.md), `top_down.*`).
 
 ## See also
 

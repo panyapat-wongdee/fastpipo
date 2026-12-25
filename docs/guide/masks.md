@@ -27,7 +27,7 @@ masks = fpp.resize_masks(mask_logits, meta, threshold=0.0)             # SAM, Ma
   `chain="direct"` resizes once, as Hugging Face post-processing does. `mode=` sets the rule of every resize:
   `"bilinear"` (default, torch), `"nearest"` (torch) or `"nearest_cv2"`.
 - `output="crop"` returns `fpp.CropMasks`, one crop per mask, instead of `(N, H, W)` bool; `resize_masks` then decodes
-  only a window around each mask (32× to 49× faster on small masks).
+  only a window around each mask (5.7× to 21× faster on small masks).
 - A `ResizeCrop` meta that cut something off needs `outside=`, the value for the part the crop cut off (`False` for masks, a class label for
   maps): those pixels are unknown, so the fill is FastPiPo's own rule
   ([semantics](../semantics.md#outside-for-resizecrop-meta-v012)).
@@ -65,8 +65,9 @@ r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, m
   Noisy maps, and images less than 8 times larger than the maps, are resized class by class, 2 to 4 times slower.
 
 The rules are in [semantics](../semantics.md#v08-classification-and-mask-rules). Where FastPiPo is not faster: the
-SAHI drop-in with masks is 1.03× to 1.04× (SAHI's polygon merge dominates), and supervision's slicer end to end
-0.98× to 1.19× although `with_nmm` alone is 9.6× faster ([benchmark page](../benchmarks.md), `masks.*`).
+SAHI drop-in with masks is 1.00× to 1.02× (SAHI's polygon merge dominates), and supervision's slicer end to end 0.96× to
+1.09×. `with_nmm` alone is 2.6× faster than supervision 0.34's on dense masks and slower on compact ones (0.59× to
+0.72×) ([benchmark page](../benchmarks.md), `masks.*`).
 
 ## See also
 

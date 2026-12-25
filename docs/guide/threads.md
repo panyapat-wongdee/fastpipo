@@ -18,8 +18,8 @@ fpp.set_num_threads(1)  # back to the calling thread only
   `ValueError`. It is read once per process, and again in a forked child.
 - `OMP_NUM_THREADS` and torch's thread count do not change FastPiPo's count.
 
-The default is 1 because threads did not pay off in the pipelines FastPiPo targets: every end-to-end pipeline on the
-benchmark machine measured 0.90× to 1.07× at 8 threads. Turn them on where your own measurement shows a gain,
+The default is 1 because threads did not pay off in the pipelines FastPiPo targets: every end-to-end pipeline of the
+benchmark run measured 0.97× to 1.06× at 4 threads. Turn them on where your own measurement shows a gain,
 typically batch jobs that call FastPiPo back to back, or calls that take tens of milliseconds.
 
 ## When a call stays on one thread
@@ -33,17 +33,20 @@ typically batch jobs that call FastPiPo back to back, or calls that take tens of
 
 ## Where threads help
 
-8 threads against 1 on the benchmark machine (`benchmarks/results/v0.21/`, on the
+4 threads against 1 on a Google Colab T4 High-RAM runtime with 4 physical cores (`benchmarks/results/v0.25/`, on the
 [benchmark page](../benchmarks.md)):
 
-| Work | 8 threads vs 1 |
+| Work | 4 threads vs 1 |
 | --- | --- |
-| Mask crop windows (`resize_masks(output="crop")`), 100 to 300 masks at 1080×1920 | 1.47× to 1.84× |
-| Mask `with_nmm` after `InferenceSlicer(overlap_filter=NONE)`, dense masks | 1.59× |
-| Heatmap smoothing; transformers-rule `decode_vitpose`, 8 and 32 boxes | 1.59× to 2.6× |
-| ensemble-boxes NMS / soft-NMS / NMW at 20,000 boxes | 1.61× to 1.64× / 1.16× to 1.57× / 1.13× to 1.43× |
-| Below the size thresholds (every real VisDrone and DOTA set) | 0.93× to 1.07× |
-| End to end (SAHI, supervision, TTA, Ultralytics, DOTA, THUMOS14) | 0.90× to 1.07× |
+| Greedy NMM and NMS of 20,000 boxes on arrays / through the SAHI drop-in classes | 2.0× to 2.5× / 1.1× to 1.8× |
+| WBF and NMW of 20,000 boxes | 2.1× to 2.2× (the kernels alone 2.6× to 2.9×) |
+| Soft-NMS of 20,000 boxes | 1.3× to 1.7× |
+| 1D fusion of 12,000 candidates (THUMOS14) | 1.35× to 1.72× |
+| Mask crop windows (`resize_masks(output="crop")`), 100 to 300 masks at 1080×1920 / 20 masks at 2160×3840 | 1.4× to 2.0× / 1.1× to 1.2× |
+| Mask `with_nmm` after `InferenceSlicer(overlap_filter=NONE)`, dense masks | 1.85× |
+| Heatmap smoothing (`gaussian_reflect`), 136 and 1,064 maps | 2.1× to 2.7× |
+| Below the size thresholds (every real VisDrone and DOTA set) | 0.92× to 1.07×, which is noise |
+| End to end (SAHI, supervision, TTA, Ultralytics, DOTA, THUMOS14) | 0.97× to 1.06× |
 
 Greedy NMM, NMS, soft-NMS and WBF visit boxes in score order, and that order decides the result, so each class runs
 on one thread; different classes and images run at once.
@@ -51,9 +54,8 @@ on one thread; different classes and images run at once.
 ## Limits
 
 - **The first call after a pause.** Idle workers sleep after 200 ms. On a machine whose idle cores clock down, a
-  5 to 20 ms call that follows single-threaded work wakes them on slow cores and can be slower than on 1 thread
-  (0.63× to 0.93× in the benchmark run; the same merge back to back was 2× faster). Measure your own calls at both
-  counts.
+  5 to 20 ms call that follows single-threaded work wakes them on slow cores and can be slower than on 1 thread.
+  The Colab run did not show it. Measure your own calls at both counts.
 - **BLAS.** NumPy's OpenBLAS threads keep spinning briefly after a matrix product (for example inside
   `masks_from_prototypes`); `OPENBLAS_NUM_THREADS=1` removes the contention.
 - **Processes.** With many worker processes (multiprocessing, `DataLoader` workers), set `FASTPIPO_NUM_THREADS=1` in

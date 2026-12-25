@@ -9,13 +9,20 @@ from pathlib import Path
 import numpy as np
 
 
-def monai_bundle():
-    """``monai.bundle``. MONAI 1.6.2 decorates two typing-only classes with ``torch.jit.interface``, which torch 2.16 no
-    longer has; without a stand-in ``import monai`` fails. The detector does not use them."""
+def torchscript_stand_ins() -> None:
+    """torch 2.16 has no ``torch.jit.interface`` and ``torch.jit.script``, which MONAI 1.6.2 and ActionFormer use as
+    decorators when they are imported: on two typing-only classes, and on the losses of the training. Without a stand-in
+    the imports fail; nothing that is measured here was compiled by them."""
     import torch
 
-    if not hasattr(torch.jit, "interface"):
-        torch.jit.interface = lambda cls: cls
+    for name in ("interface", "script"):
+        if not hasattr(torch.jit, name):
+            setattr(torch.jit, name, lambda decorated: decorated)
+
+
+def monai_bundle():
+    """``monai.bundle``, also with a torch without TorchScript."""
+    torchscript_stand_ins()
     import monai.bundle
 
     return monai.bundle
@@ -115,6 +122,7 @@ def load_actionformer(clone_dir, thumos_ckpt):
     cwd = Path.cwd()
     import os
 
+    torchscript_stand_ins()
     os.chdir(clone)  # the config holds paths relative to the clone
     try:
         from libs.core import load_config

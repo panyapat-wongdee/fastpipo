@@ -36,6 +36,7 @@ def environment() -> dict:
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "MPLBACKEND", "VIRTUAL_ENV")}
     env.update(FASTPIPO_BENCH_DATA=str(DATA), PYTHONUNBUFFERED="1")
     env.setdefault("FASTPIPO_BENCH_MACHINE", "Google Colab")
+    env["PYTORCH_ALLOC_CONF"] = "expandable_segments:True"  # else the 3D detector runs out of a T4's memory
     return env
 
 

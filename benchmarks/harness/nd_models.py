@@ -9,13 +9,24 @@ from pathlib import Path
 import numpy as np
 
 
+def monai_bundle():
+    """``monai.bundle``. MONAI 1.6.2 decorates two typing-only classes with ``torch.jit.interface``, which torch 2.16 no
+    longer has; without a stand-in ``import monai`` fails. The detector does not use them."""
+    import torch
+
+    if not hasattr(torch.jit, "interface"):
+        torch.jit.interface = lambda cls: cls
+    import monai.bundle
+
+    return monai.bundle
+
+
 def load_luna_detector(bundle_dir, luna_dir, split_dir):
     """The bundle's detector, its checkpoint and its preprocessing (raw LUNA16 mhd input), built from inference.json."""
     import torch
-    from monai.bundle import ConfigParser
 
     bundle = Path(bundle_dir)
-    parser = ConfigParser()
+    parser = monai_bundle().ConfigParser()
     parser.read_config(str(bundle / "configs" / "inference.json"))
     parser.update({
         "bundle_root": str(bundle),

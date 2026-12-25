@@ -72,7 +72,8 @@ def fetch() -> None:
         sh(*fetch_cmd, source, check=False)
     if not (DATA / MONAI / ".ok").exists():
         (DATA / MONAI).mkdir(parents=True, exist_ok=True)
-        sh(PYTHON, "-m", "monai.bundle", "download", "lung_nodule_ct_detection", "--version", "0.6.9", "--bundle_dir",
+        sh(PYTHON, "-c", "import sys; sys.path.insert(0, '.'); from benchmarks.harness.nd_models import monai_bundle; "
+                         "monai_bundle().download('lung_nodule_ct_detection', version='0.6.9', bundle_dir=sys.argv[1])",
            DATA / MONAI, check=False)
     sh(*fetch_cmd, MONAI, check=False)
     sh(*fetch_cmd, "--all", "--accept-license", check=False)

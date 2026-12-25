@@ -1573,7 +1573,7 @@ NB_MODULE(_core, m) {
             nb::arg("corners"), nb::arg("radius").none())
         .def_prop_ro("index_active", &EbOrientedFusion::index_active);
 
-    m.def("version", [] { return "0.24.0"; });
+    m.def("version", [] { return "0.25.0"; });
     // v0.21 thread pool settings (python/fastpipo/_threads.py). The provider is captureless: it
     // holds no Python object, so nothing is released after the interpreter has finalized.
     m.def("available_physical_cores", [] { return fastpipo::detail::available_physical_cores(); });

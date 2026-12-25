@@ -331,7 +331,7 @@ fastpipo/
 ├── CLAUDE.md                   # `@AGENTS.md` (Claude Code)
 ├── specs/                      # one directory per version (design.md, tasks.md or requirements.md); moved from the Kiro directory in v0.20
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
-├── pyproject.toml              # scikit-build-core config (version 0.24.0)
+├── pyproject.toml              # scikit-build-core config (version 0.25.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
 ├── requirements-test.txt       # pytest, hypothesis, sahi==0.16.0, supervision==0.34.2, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)

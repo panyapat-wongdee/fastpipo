@@ -36,7 +36,7 @@ from ._ultra_tiles import merge_tile_maps
 from ._tiling import Tiles, crop_tiles, tile_grid
 from ._threads import get_num_threads, set_num_threads
 
-__version__ = "0.24.0"
+__version__ = "0.25.0"
 
 # The adapters for SAHI, supervision and ensemble-boxes are imported on first access (PEP 562), so that
 # `import fastpipo` does not pay for them: `fastpipo.sahi`, `from fastpipo import supervision` and

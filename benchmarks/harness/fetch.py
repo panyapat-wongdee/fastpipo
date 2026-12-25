@@ -199,4 +199,9 @@ def main(ids, *, all_sources: bool, accept_license: bool) -> int:
                 code = 1
                 continue
             raise
+        except Exception as exc:  # noqa: BLE001 - a lost connection or a broken archive, for example
+            if not all_sources:
+                raise
+            print(f"FAIL {source_id}: {type(exc).__name__}: {exc}")
+            code = 1
     return code

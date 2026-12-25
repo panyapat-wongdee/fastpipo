@@ -368,6 +368,17 @@ def test_fetch_all_goes_on_after_one_checksum_mismatch(server, cache, capsys, mo
     assert inputs.available("good") and not inputs.available("bad")
 
 
+def test_fetch_all_goes_on_after_an_archive_that_cannot_be_unpacked(server, cache, capsys, monkeypatch):
+    from benchmarks.harness import catalogue as cat_module
+
+    cat = {"bad": _toy(server, id="bad", unpack="tar.gz"), "good": _toy(server, id="good")}  # the file is no archive
+    monkeypatch.setattr(cat_module, "CATALOGUE", cat)
+    assert fetch.main([], all_sources=True, accept_license=True) == 1
+    out = capsys.readouterr().out
+    assert "ok   good" in out and "FAIL bad: ReadError" in out
+    assert inputs.available("good") and not inputs.available("bad")
+
+
 def test_fetch_rejects_symlink_and_hardlink_members_of_a_tar(cache):
     import tarfile
 

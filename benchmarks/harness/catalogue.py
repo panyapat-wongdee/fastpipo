@@ -178,7 +178,7 @@ add(Source(
     sha256="e028f7e487713d0c68f0515ba9bdafda0ed05fc1271b9999ea995652b034c929", size_bytes=432747295, fetch="manual",
     terms="The checkpoint's own license is not stated separately; the code repository is MIT.",
     steps="Download thumos_pretrained.tar.gz from the Google Drive link above (`gdown 1isG3bc1dG5-llBRFCivJwz_7c_b0XDcY`).",
-    unpack="tar.gz",
+    unpack="zip",  # a zip archive in spite of its name
 ))
 add(Source(
     id="monai-lung-nodule-bundle", name="MONAI lung_nodule_ct_detection bundle (3D RetinaNet)", version="0.6.9",

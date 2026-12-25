@@ -22,6 +22,8 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   changed. The results are the same.
 - The 3D benchmark runs the detector as its MONAI bundle does, with the sliding window for large scans: it needs 11 GB of GPU
   memory instead of 25 GB. It measures one scan, and the ranking of all 67 scans that chose it is no longer built.
+- The benchmark inputs: the ActionFormer checkpoint of THUMOS14 is a zip archive in spite of its name, and `run.py fetch`
+  could not unpack it.
 - `benchmarks/colab.py full --again NAME...` measures benchmarks of an existing run again at the present commit.
 
 ### Fixed

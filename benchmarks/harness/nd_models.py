@@ -161,10 +161,11 @@ def prepare_actionformer(clone, features_root, checkpoint_root) -> Path:
     utils = clone / "libs" / "utils"
     if not list(utils.glob("nms_1d_cpu*.so")):
         subprocess.run([sys.executable, "setup.py", "build_ext", "--inplace"], cwd=utils, check=True)
-    ckpt = Path(checkpoint_root) / "pretrained" / "thumos_i3d_reproduce" / "epoch_034.pth.tar"
-    if not ckpt.is_file():
-        raise FileNotFoundError(f"checkpoint not found: {ckpt}")
-    return ckpt
+    checkpoint = Path("thumos_i3d_reproduce") / "epoch_034.pth.tar"
+    for ckpt in (Path(checkpoint_root) / checkpoint, Path(checkpoint_root) / "pretrained" / checkpoint):
+        if ckpt.is_file():
+            return ckpt
+    raise FileNotFoundError(f"checkpoint not found: {Path(checkpoint_root) / checkpoint}")
 
 
 def luna_fold0_val(ctx) -> None:

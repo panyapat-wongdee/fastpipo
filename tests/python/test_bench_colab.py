@@ -57,6 +57,8 @@ from pathlib import Path
 state, archive = Path(os.environ["FAKE_COLAB"]), Path(os.environ["FAKE_COLAB"]) / "vm" / "out.tar.gz"
 with open(state / "ran", "a") as f:
     f.write(sys.argv[-1] + "\\n")
+with open(state / "args", "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\\n")
 (state / "machine").write_text(os.environ["FASTPIPO_BENCH_MACHINE"])
 if sys.argv[1] == "setup":
     if (state / "broken").exists():
@@ -135,6 +137,19 @@ def test_named_benchmarks_run_in_the_given_order(fake):
     state, command = fake
     colab.full(state / "out", command, "L4", ["toy.b", "toy.a"])
     assert (state / "ran").read_text().split() == ["full", "toy.b", "toy.a"]
+
+
+def test_again_measures_recorded_benchmarks_at_the_present_commit(fake):
+    state, command = fake
+    assert colab.full(state / "out", command, "L4", ["toy.a", "toy.b"]) == 0
+    (state / "ran").unlink()
+    (state / "args").unlink()
+    assert colab.full(state / "out", command, "L4", ["toy.b"], again=True) == 0
+    assert (state / "ran").read_text().split() == ["full", "toy.b"]
+    assert "--allow-other-commit" in (state / "args").read_text().splitlines()[-1]  # the run holds another commit
+    for names, out in (([], "out"), (["toy.b"], "nothing")):
+        with pytest.raises(SystemExit, match="--again"):
+            colab.full(state / out, command, "L4", names, again=True)
 
 
 def test_the_default_runtime_is_a_t4_with_high_ram(fake, monkeypatch):

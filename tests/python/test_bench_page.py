@@ -183,10 +183,10 @@ def test_page_lists_updates(tmp_path):
     write_run(tmp_path / "r1", benchmarks=BENCH)
     meta = json.loads((tmp_path / "r1" / "run.json").read_text())
     meta["updates"] = [{"names": ["merge.toy.kernel"], "started": 1765400000.0, "finished": 1765400100.0,
-                        "git_commit": "def5678", "git_dirty": False, "loadavg_end": [1.0, 1.0, 1.0]}]
+                        "git_commit": "def5678", "git_dirty": False, "fastpipo_version": "9.9.9", "loadavg_end": [1.0, 1.0, 1.0]}]
     (tmp_path / "r1" / "run.json").write_text(json.dumps(meta))
     text = page.render_page([tmp_path / "r1"])
-    assert "- rerun: `merge.toy.kernel` at 2025-12-10 20:53 UTC (commit def5678)" in text
+    assert "- rerun: `merge.toy.kernel` at 2025-12-10 20:53 UTC (FastPiPo 9.9.9, commit def5678)" in text
 
 
 def test_page_names_idle_processes_of_other_programs(tmp_path):

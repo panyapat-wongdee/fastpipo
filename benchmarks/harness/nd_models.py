@@ -52,13 +52,15 @@ def load_luna_detector(bundle_dir, luna_dir, split_dir):
 
 def luna_pass_boxes(detector, volume, axes):
     """Boxes of one pass on `volume` flipped along `axes`, mapped back to the unflipped voxel frame and normalized by
-    the volume size. Returns (n, 6) float32 `x1, y1, z1, x2, y2, z2` and (n,) float32 scores."""
+    the volume size. Returns (n, 6) float32 `x1, y1, z1, x2, y2, z2` and (n,) float32 scores.
+
+    As in the bundle (`RetinaNetInferer`), a volume of at least one window goes through its sliding window."""
     import torch
 
     shape = np.array(volume.shape[1:], dtype=np.float64)
     image = torch.flip(volume, [a + 1 for a in axes]) if axes else volume
     with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16):
-        out = detector([image])[0]
+        out = detector([image], use_inferer=image[0].numel() >= np.prod(detector.inferer.roi_size))[0]
     boxes = out["box"].float().cpu().numpy().astype(np.float64)
     scores = out["label_scores"].float().cpu().numpy().astype(np.float32)
     for a in axes:  # the box [lo, hi] along a flipped axis was [S - hi, S - lo]
@@ -79,6 +81,9 @@ def luna_tta(detector, volume):
     return boxes, scores, labels
 
 
+# The fold-0 validation scan with the most raw boxes in both settings, from one ranking of all 67 (four passes each, hours
+# on a GPU; the scans went through the network in one piece there, so the counts of the benchmark differ).
+LUNA_SCAN = "1.3.6.1.4.1.14519.5.2.1.6279.6001.250863365157630276148828903732.mhd"
 LUNA_CONFIGS = {"bundle_default": 0.02, "dense_0.001": 0.001}  # score_thresh of the detector's box selector
 
 
@@ -87,27 +92,6 @@ def set_luna_selector(detector, score_thresh):
     detector.set_box_selector_parameters(
         score_thresh=score_thresh, topk_candidates_per_level=1000, nms_thresh=0.22, detections_per_img=300
     )
-
-
-def luna_rank(cache_path, detector, preprocessing, datalist):
-    """Raw TTA box count of every fold-0 validation scan for both selector settings (one set of passes at the lower
-    threshold; the boxes of the default setting are those with a score of at least 0.02), cached."""
-    import json
-
-    cache = Path(cache_path)
-    if cache.exists():
-        return json.loads(cache.read_text())
-    set_luna_selector(detector, min(LUNA_CONFIGS.values()))
-    counts = {}
-    for item in datalist:
-        name = Path(item["image"]).name
-        volume = preprocessing({"image": item["image"]})["image"].to("cuda")
-        _, scores, _ = luna_tta(detector, volume)
-        counts[name] = {key: int(sum((s >= thr).sum() for s in scores)) for key, thr in LUNA_CONFIGS.items()}
-        print("rank", name, counts[name], flush=True)
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps(counts, indent=1))
-    return counts
 
 
 def load_actionformer(clone_dir, thumos_ckpt):
@@ -194,12 +178,3 @@ def luna_fold0_val(ctx) -> None:
     for name in names:
         for suffix in (".mhd", ".raw"):
             shutil.copy2(subset / name.replace(".mhd", suffix), Path(ctx["out_dir"]) / name.replace(".mhd", suffix))
-
-
-def luna_ranking(ctx) -> None:
-    """Builder of ``luna16-ranking``: raw TTA box count of every fold-0 scan for both selector settings."""
-    inputs = ctx["inputs"]
-    bundle = Path(inputs["monai-lung-nodule-bundle"]) / "lung_nodule_ct_detection"
-    _, detector, preprocessing, datalist = load_luna_detector(bundle, inputs["luna16-fold0-val"],
-                                                              split_dir(inputs["luna16-datasplit"]))
-    luna_rank(Path(ctx["out_dir"]) / "luna_rank_fold0.json", detector, preprocessing, datalist)

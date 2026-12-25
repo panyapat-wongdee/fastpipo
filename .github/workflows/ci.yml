@@ -484,6 +484,7 @@ jobs:
         run: >
           python -m pytest -q --durations=10 -p no:cacheprovider -n auto
           tests/python/golden
+          tests/python/test_bench_nd_models.py
           tests/python/test_bench_runner.py
           tests/python/test_preprocess_validation.py
           tests/python/test_threads.py

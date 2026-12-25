@@ -78,7 +78,9 @@ def _machine(run: dict) -> list[str]:
     for upd in run.get("updates") or ():
         when = datetime.fromtimestamp(upd["started"], tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         names = ", ".join(f"`{n}`" for n in upd["names"]) or "nothing completed"
-        lines.append(f"- rerun: {names} at {when} (commit {upd.get('git_commit')}"
+        lines.append(f"- rerun: {names} at {when} ("
+                     + (f"FastPiPo {upd['fastpipo_version']}, " if upd.get("fastpipo_version") else "")
+                     + f"commit {upd.get('git_commit')}"
                      + (", working tree dirty" if upd.get("git_dirty") else "") + ")")
     if run.get("skipped"):
         lines.append("- skipped: " + ", ".join(f"`{s['name']}` (missing {', '.join(s['missing'])})" for s in run["skipped"]))

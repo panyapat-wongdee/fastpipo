@@ -46,8 +46,8 @@ benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, 
 - 3D and 1D fusion: `weighted_boxes_fusion_3d` and `_1d` (drop-in) and the native `fpp.weighted_boxes_fusion` on
   `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 30× to 574× faster on 1,000 to 10,000
   synthetic boxes. End to end, 1D (ActionFormer on THUMOS14, 12,000 candidates per video) is 4.0× to 6.6× faster. 3D
-  (MONAI lung nodule detection) is not measured, it needs more than the T4's 15 GB; inference takes seconds and the
-  fusion milliseconds, so claim no gain there. State both.
+  (MONAI lung nodule detection) is not in the published run; inference takes over a minute per scan and the fusion
+  milliseconds, so claim no gain there. State both.
 - Ultralytics tiling: `fpp.tile_grid(semantics="ultralytics")`, `merge_tiles(semantics="ultralytics")` and
   `merge_tile_maps` reproduce Ultralytics' tile layout and merge (xyxy bit for bit) for runtimes that do not use
   Ultralytics. There is no `model.predict` adapter: Ultralytics' merge takes 3 to 4 ms of a 0.62 to 1.56 s call and

@@ -20,7 +20,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 | `fusion.hbb.kernel.synthetic` | kernel | quick, full | cpu |
 | `fusion.hbb.postprocess.ensemble_boxes` | postprocess | quick, full | cpu |
 | `fusion.hbb.postprocess.supervision` | postprocess | quick, full | cpu |
-| `fusion.nd.e2e.luna16` | end to end | full | gpu, monai-lung-nodule-bundle, luna16-fold0-val, luna16-datasplit, luna16-ranking |
+| `fusion.nd.e2e.luna16` | end to end | full | gpu, monai-lung-nodule-bundle, luna16-fold0-val, luna16-datasplit |
 | `fusion.nd.e2e.thumos14` | end to end | full | gpu, actionformer, thumos14-i3d-features, thumos14-actionformer-checkpoint |
 | `fusion.nd.kernel.wbf` | kernel | quick, full | cpu |
 | `fusion.nd.postprocess.wbf` | postprocess | quick, full | cpu |

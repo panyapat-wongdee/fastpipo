@@ -46,6 +46,7 @@ driver uses Google's [`colab` command line](https://github.com/googlecolab/googl
 pip install google-colab-cli && colab sessions                                  # signs in on the first call
 python benchmarks/colab.py trial --out trials                                   # the quick suite on three fresh VMs
 python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license # the full suite; read DATA.md first
+python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license --again NAME...  # some of it again, at this commit
 ```
 
 - The VM gets the committed state of this checkout and builds FastPiPo from it, in its own Python 3.12 environment. The
@@ -157,8 +158,9 @@ FastPiPo 0.24.0 at 1 and at 4 threads, the reference versions of `requirements-b
 error; every case that is compared with its reference is equal (6 only up to tied scores or threshold pairs,
 `ambiguous`). The p95 is 6.8% above the median in the middle case, 14.8% at the 90th percentile and 61% at worst.
 
-`fusion.nd.e2e.luna16` is not in the run: the MONAI 3D detector needs more GPU memory than the T4 has. Its inference takes
-seconds and the fusion milliseconds, so no end-to-end gain is claimed for 3D.
+`fusion.nd.e2e.luna16` is not in the run: until 0.25.0 the benchmark sent a whole CT scan through the MONAI detector at once,
+which needs more GPU memory than the T4 has. It now uses the bundle's sliding window and fits. Inference takes over a minute
+per scan and the fusion milliseconds, so no end-to-end gain is claimed for 3D.
 
 Older numbers (CHANGELOG entries and decision rows of released versions) are records of other machines and older reference
 versions, not claims. Their runs, tables and scripts are in the git history: `git show f1cc3fe:benchmarks/README.md` has the

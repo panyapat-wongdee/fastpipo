@@ -269,14 +269,6 @@ add(Source(
     citation="", sha256="", size_bytes=0, fetch="auto", terms="Copied out of subset0 on demand (about 4 GB).",
     recipe=Recipe(sources=("luna16-subset0", "luna16-datasplit"), builder="benchmarks.harness.nd_models:luna_fold0_val"),
 ))
-add(Source(
-    id="luna16-ranking", name="Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan", version="1",
-    kind="derived", url="", license="as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0)",
-    license_url="https://creativecommons.org/licenses/by/4.0/", citation="", sha256="", size_bytes=0, fetch="auto",
-    terms="Built on demand on a GPU (four passes over 67 scans).",
-    recipe=Recipe(sources=("monai-lung-nodule-bundle", "luna16-fold0-val", "luna16-datasplit"),
-                  builder="benchmarks.harness.nd_models:luna_ranking", key_libs=("torch", "monai"), device=True),
-))
 
 add(Source(
     id="rtmlib-wheel", name="rtmlib 0.0.16 (wheel, read as a reference, never installed)", version="0.0.16", kind="code",

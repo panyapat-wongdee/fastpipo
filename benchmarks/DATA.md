@@ -16,7 +16,6 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 | [`dota8`](#dota8) | DOTA8 (8 images of DOTA-v1.0) Ultralytics assets v0.0.0 | dataset | DOTA: academic use only | auto |
 | [`luna16-datasplit`](#luna16-datasplit) | LUNA16 data split of the MONAI detection tutorial MONAI-extra-test-data 0.8.1 | dataset | Apache-2.0 | auto |
 | [`luna16-fold0-val`](#luna16-fold0-val) | The 67 LUNA16 fold-0 validation scans of the MONAI split (mhd and raw) 1 | derived | as luna16-subset0 (CC-BY-4.0) | auto |
-| [`luna16-ranking`](#luna16-ranking) | Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan 1 | derived | as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0) | auto |
 | [`luna16-subset0`](#luna16-subset0) | LUNA16 subset0 (CT scans, mhd/raw) Zenodo 3723295 | dataset | CC-BY-4.0 | auto |
 | [`monai-lung-nodule-bundle`](#monai-lung-nodule-bundle) | MONAI lung_nodule_ct_detection bundle (3D RetinaNet) 0.6.9 | model | Apache-2.0 | manual |
 | [`rtmlib-wheel`](#rtmlib-wheel) | rtmlib 0.0.16 (wheel, read as a reference, never installed) 0.0.16 | code | Apache-2.0 | auto |
@@ -93,15 +92,6 @@ non-commercial datasets, AGPL-3.0 weights), the entry says so.
 - built from: `luna16-subset0`, `luna16-datasplit` by `benchmarks.harness.nd_models:luna_fold0_val`
 - license: as luna16-subset0 (CC-BY-4.0) (https://creativecommons.org/licenses/by/4.0/)
 - terms: Copied out of subset0 on demand (about 4 GB).
-- fetch: built on demand by `run`
-- used by: `fusion.nd.e2e.luna16`
-
-## luna16-ranking
-
-- **Raw TTA box counts of the MONAI lung nodule detector on every fold-0 scan**, version 1 (derived)
-- built from: `monai-lung-nodule-bundle`, `luna16-fold0-val`, `luna16-datasplit` by `benchmarks.harness.nd_models:luna_ranking` (depends on the device)
-- license: as luna16-subset0 (CC-BY-4.0) and the MONAI bundle (Apache-2.0) (https://creativecommons.org/licenses/by/4.0/)
-- terms: Built on demand on a GPU (four passes over 67 scans).
 - fetch: built on demand by `run`
 - used by: `fusion.nd.e2e.luna16`
 

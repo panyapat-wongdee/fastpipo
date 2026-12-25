@@ -4,13 +4,11 @@ Reference: ensemble-boxes 1.0.11 (``weighted_boxes_fusion_3d`` with its numba Io
 FastPiPo result is compared with the reference before it is timed (bit for bit; model scores tie, the 3D detector's fp16
 scores do, so a tied case is compared on a copy with the ties broken: "ambiguous"). End to end with public models:
 ActionFormer on THUMOS14 (1D: the fusion replaces its NMS) and the MONAI lung nodule detector on LUNA16 with flip TTA
-(3D: inference takes seconds and the fusion milliseconds, so no gain is to be expected; it needs more than 15 GB of GPU
-memory and is not part of the published run).
+(3D: inference takes over a minute per scan, so no gain is to be expected).
 """
 
 from __future__ import annotations
 
-import json
 import warnings
 from pathlib import Path
 
@@ -285,12 +283,12 @@ def e2e_1d(ctx: Context):
 
 @benchmark(
     name="fusion.nd.e2e.luna16", level="end_to_end",
-    needs=("gpu", "monai-lung-nodule-bundle", "luna16-fold0-val", "luna16-datasplit", "luna16-ranking"),
-    params={"top": 3, "warmup": 1, "repeats": 3, "luna_iou": 0.3}, smoke_params={"top": 1},
-    notes=("MONAI lung_nodule_ct_detection (3D RetinaNet) on LUNA16 fold-0 validation scans with flip test-time augmentation "
-           "(the original and flips along x, y, z), fused with weighted_boxes_fusion_3d, with the bundle's "
-           "setting and a dense one (score threshold 0.001). Inference takes seconds and the fusion milliseconds, so expect "
-           "NO MEASURABLE GAIN. Needs a GPU with more than 15 GB of memory. The detector's fp16 scores tie."),
+    needs=("gpu", "monai-lung-nodule-bundle", "luna16-fold0-val", "luna16-datasplit"),
+    params={"warmup": 1, "repeats": 3, "luna_iou": 0.3}, smoke_params={"warmup": 0, "repeats": 1},
+    notes=("MONAI lung_nodule_ct_detection (3D RetinaNet, the bundle's sliding window) on the LUNA16 fold-0 validation scan "
+           "with the most boxes, with flip test-time augmentation (the original and flips along x, y, z), fused with "
+           "weighted_boxes_fusion_3d, with the bundle's setting and a dense one (score threshold 0.001). Inference takes over "
+           "a minute, so expect NO MEASURABLE GAIN. Needs 11 GB of GPU memory. The detector's fp16 scores may tie."),
 )
 def e2e_3d(ctx: Context):
     import ensemble_boxes as eb
@@ -303,49 +301,47 @@ def e2e_3d(ctx: Context):
     bundle = Path(ctx.data("monai-lung-nodule-bundle")) / "lung_nodule_ct_detection"
     _, detector, preprocessing, datalist = nd_models.load_luna_detector(
         bundle, ctx.data("luna16-fold0-val"), nd_models.split_dir(ctx.data("luna16-datasplit")))
-    counts = json.loads((Path(ctx.data("luna16-ranking")) / "luna_rank_fold0.json").read_text())
-    by_name = {Path(item["image"]).name: item for item in datalist}
+    name = nd_models.LUNA_SCAN
+    image = next(item["image"] for item in datalist if Path(item["image"]).name == name)
+    volume = preprocessing({"image": image})["image"].to("cuda")
     for config, score_thresh in nd_models.LUNA_CONFIGS.items():
-        top = sorted(counts, key=lambda k: (-counts[k][config], -counts[k]["bundle_default"], k))[: p["top"]]
         nd_models.set_luna_selector(detector, score_thresh)
         kw = {"iou_thr": p["luna_iou"], "skip_box_thr": score_thresh}
-        for name in top:
-            volume = preprocessing({"image": by_name[name]["image"]})["image"].to("cuda")
-            lists = nd_models.luna_tta(detector, volume)
-            n = int(sum(len(s) for s in lists[1]))
+        lists = nd_models.luna_tta(detector, volume)
+        n = int(sum(len(s) for s in lists[1]))
 
-            def native(tta, kw=kw):
-                ids = np.concatenate([np.full(len(s), t, dtype=np.int64) for t, s in enumerate(tta[1])])
-                b, s, _, ids = native_input("3d", np.concatenate(tta[0]), np.concatenate(tta[1]), None, ids)
-                return fpp.weighted_boxes_fusion(b, s, None, threshold=p["luna_iou"], model_ids=ids)
+        def native(tta, kw=kw):
+            ids = np.concatenate([np.full(len(s), t, dtype=np.int64) for t, s in enumerate(tta[1])])
+            b, s, _, ids = native_input("3d", np.concatenate(tta[0]), np.concatenate(tta[1]), None, ids)
+            return fpp.weighted_boxes_fusion(b, s, None, threshold=p["luna_iou"], model_ids=ids)
 
-            def timed(fusion, volume=volume):
-                def run():
-                    tta = nd_models.luna_tta(detector, volume)
-                    torch.cuda.synchronize()
-                    return fusion(tta) if fusion else None
-                return run
+        def timed(fusion, volume=volume):
+            def run():
+                tta = nd_models.luna_tta(detector, volume)
+                torch.cuda.synchronize()
+                return fusion(tta) if fusion else None
+            return run
 
-            def check(lists=lists, kw=kw, native=native):
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    a = compare.agree("dropin_3d", lambda d: eb.weighted_boxes_fusion_3d(*d, **kw),
-                                      lambda d: fpp_eb.weighted_boxes_fusion_3d(*d, **kw), lists)
-                    b = compare.agree("native_3d", lambda d: eb.weighted_boxes_fusion_3d(*d, **kw), native, lists)
-                return a if a != "equal" else b
+        def check(lists=lists, kw=kw, native=native):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                a = compare.agree("dropin_3d", lambda d: eb.weighted_boxes_fusion_3d(*d, **kw),
+                                  lambda d: fpp_eb.weighted_boxes_fusion_3d(*d, **kw), lists)
+                b = compare.agree("native_3d", lambda d: eb.weighted_boxes_fusion_3d(*d, **kw), native, lists)
+            return a if a != "equal" else b
 
-            variants = {
-                "infer": timed(None),
-                "e2e_ref": timed(lambda tta, kw=kw: eb.weighted_boxes_fusion_3d(*tta, **kw)),
-                "e2e_dropin": timed(lambda tta, kw=kw: fpp_eb.weighted_boxes_fusion_3d(*tta, **kw)),
-                "e2e_native": timed(lambda tta: native(tta)),
-            }
-            label = f"{config}: {name[-12:-4]}"
-            yield Case(label, {"config": config, "scan": name, "boxes": n, "shape": list(volume.shape[1:])}, variants,
-                       check=check, pairs={"e2e_dropin": "e2e_ref", "e2e_native": "e2e_ref"})
-            yield Case(f"{label}:fusion_only", {"config": config, "scan": name, "boxes": n}, {
-                "post_ref": lambda lists=lists, kw=kw: eb.weighted_boxes_fusion_3d(*lists, **kw),
-                "post_dropin": lambda lists=lists, kw=kw: fpp_eb.weighted_boxes_fusion_3d(*lists, **kw),
-                "post_native": lambda lists=lists, native=native: native(lists)},
-                check=lambda: "unchecked", repeats=max(5, p["repeats"]),
-                pairs={"post_dropin": "post_ref", "post_native": "post_ref"})
+        variants = {
+            "infer": timed(None),
+            "e2e_ref": timed(lambda tta, kw=kw: eb.weighted_boxes_fusion_3d(*tta, **kw)),
+            "e2e_dropin": timed(lambda tta, kw=kw: fpp_eb.weighted_boxes_fusion_3d(*tta, **kw)),
+            "e2e_native": timed(lambda tta: native(tta)),
+        }
+        label = f"{config}: {name[-12:-4]}"
+        yield Case(label, {"config": config, "scan": name, "boxes": n, "shape": list(volume.shape[1:])}, variants,
+                   check=check, pairs={"e2e_dropin": "e2e_ref", "e2e_native": "e2e_ref"})
+        yield Case(f"{label}:fusion_only", {"config": config, "scan": name, "boxes": n}, {
+            "post_ref": lambda lists=lists, kw=kw: eb.weighted_boxes_fusion_3d(*lists, **kw),
+            "post_dropin": lambda lists=lists, kw=kw: fpp_eb.weighted_boxes_fusion_3d(*lists, **kw),
+            "post_native": lambda lists=lists, native=native: native(lists)},
+            check=lambda: "unchecked", repeats=max(5, p["repeats"]),
+            pairs={"post_dropin": "post_ref", "post_native": "post_ref"})

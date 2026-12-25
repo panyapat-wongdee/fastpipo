@@ -4,6 +4,7 @@
     python benchmarks/colab.py trial --out DIR [--runs 3]        # the quick suite on fresh VMs: do they agree?
     python benchmarks/colab.py compare RUN_DIR RUN_DIR...        # the spread of the ratios between runs
     python benchmarks/colab.py full --out DIR --accept-license   # the full suite, one benchmark at a time
+    python benchmarks/colab.py full --out DIR --accept-license --again NAME...   # measure these again in that run
 
 Published numbers come from here, not from a private machine. The committed state of this checkout is sent as a git
 bundle, so it need not be pushed. `full` downloads the results after every benchmark: after a lost VM, the same command
@@ -203,12 +204,14 @@ def failed(out: Path) -> set[str]:
 
 
 def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0.0,
-         keep: bool = False, high_mem: bool = False) -> int:
+         keep: bool = False, high_mem: bool = False, again: bool = False) -> int:
+    if again and not (only and (out / "run.json").is_file()):
+        raise SystemExit("--again needs the names of the benchmarks and, as --out, the run that holds them")
     _need_clean_tree()
     code = 0
     with Session(colab, "fastpipo-full", gpu, wait, keep, high_mem) as vm:
         listed = re.findall(r"^([a-z_0-9]+(?:\.[a-z_0-9]+)+) +(?:kernel|postprocess|end_to_end) ", vm.setup("full"), re.M)
-        names = [n for n in only or listed if n in listed and n not in recorded(out)]
+        names = [n for n in only or listed if n in listed and (again or n not in recorded(out))]
         print(f"{len(names)} of {len(listed)} benchmarks to run", flush=True)
         if (out / "run.json").is_file():
             with tempfile.TemporaryDirectory() as tmp:
@@ -219,7 +222,7 @@ def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0
                 vm.upload(archive, f"{VM}/out.tar.gz")
         for i, name in enumerate(names, 1):
             print(f"== {i}/{len(names)} {name}", flush=True)
-            status, _ = vm.sh(*vm.vm("bench", name))
+            status, _ = vm.sh(*vm.vm("bench", *(["--allow-other-commit"] if again else []), name))
             code = code or int(status != 0)
             if not vm.results(out) or name not in recorded(out) | failed(out):
                 raise SystemExit(f"{name} left no result (a lost VM or other hardware; see above). The results so far are "
@@ -310,6 +313,8 @@ def main(argv=None) -> int:
             p.add_argument("--runs", type=int, default=3)
         else:
             p.add_argument("names", nargs="*", metavar="NAME", help="only these, in this order (default: the full suite)")
+            p.add_argument("--again", action="store_true",
+                           help="measure the named ones also when the run holds them, at the present commit (it is recorded)")
             p.add_argument("--keep", action="store_true", help="leave the VM on after an error, to go on with it")
             p.add_argument("--accept-license", action="store_true",
                            help="you have read and accept the licenses and terms in benchmarks/DATA.md")
@@ -322,7 +327,7 @@ def main(argv=None) -> int:
         return trial(args.out, args.colab, args.gpu, args.runs, args.wait, args.high_mem)
     if not args.accept_license:
         raise SystemExit("the full suite downloads datasets and models: read benchmarks/DATA.md, then add --accept-license")
-    return full(args.out, args.colab, args.gpu, args.names, args.wait, args.keep, args.high_mem)
+    return full(args.out, args.colab, args.gpu, args.names, args.wait, args.keep, args.high_mem, args.again)
 
 
 if __name__ == "__main__":

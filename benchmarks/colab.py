@@ -7,8 +7,9 @@
 
 Published numbers come from here, not from a private machine. The committed state of this checkout is sent as a git
 bundle, so it need not be pushed. `full` downloads the results after every benchmark: after a lost VM, the same command
-goes on with what is missing, and refuses a VM with another CPU or GPU. VMs use the compute units of the signed-in
-account; each is stopped at the end, also after an error (`colab sessions` and `colab stop` when this script was killed).
+goes on with what is missing, and refuses a VM with another CPU or GPU. `--wait HOURS` keeps asking when Colab has no
+free GPU. VMs use the compute units of the signed-in account; each is stopped at the end, also after an error (`colab
+sessions` and `colab stop` when this script was killed).
 """
 
 from __future__ import annotations
@@ -22,54 +23,116 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 VM = "/content"
-_REMOTE = """import os, subprocess, sys
-os.environ["FASTPIPO_BENCH_MACHINE"] = {machine!r}
-p = subprocess.Popen({command!r}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-for line in p.stdout:
-    print(line, end="", flush=True)
-sys.exit(p.wait())
+POLL = 15.0  # seconds between two looks at a command that runs on the VM
+ANSWER = 45.0  # seconds one short `colab exec` may take; after a lost connection it does not always end by itself
+LOST = 600.0  # seconds without any answer after which the VM counts as lost
+BUSY = re.compile(r"HTTP 50[234] while allocating|Allocation refused")  # no free GPU, or a session limit
+MARK = "colab.py>"
+
+# A command runs on the VM on its own, with its output in a file: the connection of `colab exec` drops now and then.
+# Both snippets may run twice: starting looks for the log file first, reading changes nothing.
+_START = """import os, subprocess
+base = {base!r}
+if not os.path.exists(base + ".log"):
+    open(base + ".log", "w").close()
+    subprocess.Popen(["sh", "-c", '"$@" > "$0.log" 2>&1; echo $? > "$0.tmp"; mv "$0.tmp" "$0.code"', base, *{command!r}],
+                     env=dict(os.environ, FASTPIPO_BENCH_MACHINE={machine!r}), start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print({mark!r} + "{{}}")
+"""
+_READ = """import json, os
+base = {base!r}
+code = int(open(base + ".code").read()) if os.path.exists(base + ".code") else None
+with open(base + ".log", "rb") as f:
+    f.seek({offset})
+    data = f.read(100000)
+    code = None if f.read(1) else code
+print({mark!r} + json.dumps({{"offset": {offset} + len(data), "text": data.decode("utf-8", "replace"), "code": code}}))
 """
 
 
 class Session:
     """One Colab VM. ``colab`` is the command, as a list (options such as ``--auth=adc`` included)."""
 
-    def __init__(self, colab: list[str], name: str, gpu: str):
-        self.colab, self.name, self.gpu = colab, name, gpu
+    def __init__(self, colab: list[str], name: str, gpu: str, wait: float = 0.0):
+        self.colab, self.name, self.gpu, self.wait, self.commands = colab, name, gpu, wait, 0
 
     def __enter__(self):
-        subprocess.run([*self.colab, "new", "-s", self.name, "--gpu", self.gpu], check=True)
-        return self
+        end = time.monotonic() + self.wait * 3600
+        while True:
+            new = subprocess.run([*self.colab, "new", "-s", self.name, "--gpu", self.gpu], check=False, text=True,
+                                 errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            print(new.stdout, end="", flush=True)
+            if new.returncode == 0:
+                return self
+            if not BUSY.search(new.stdout):
+                self.__exit__()  # it may have been allocated all the same
+                raise SystemExit(f"no {self.gpu} VM (exit {new.returncode})")
+            if time.monotonic() >= end:
+                raise SystemExit(f"no {self.gpu} VM is free; try later or with --wait HOURS")
+            time.sleep(20 * POLL)
 
     def __exit__(self, *exc):
         subprocess.run([*self.colab, "stop", "-s", self.name], check=False)
 
+    def _answer(self, code: str) -> dict:
+        """What the short snippet ``code`` prints after MARK, asked again when the connection was lost."""
+        end = time.monotonic() + LOST
+        while True:
+            try:
+                text = subprocess.run([*self.colab, "exec", "-s", self.name, "--timeout", str(int(ANSWER))], input=code,
+                                      capture_output=True, text=True, errors="replace", timeout=ANSWER).stdout
+            except subprocess.TimeoutExpired as e:
+                text = (e.stdout or b"").decode("utf-8", "replace")
+            for line in text.splitlines():
+                if line.startswith(MARK):
+                    try:
+                        return json.loads(line[len(MARK):])
+                    except ValueError:
+                        break  # cut off
+            if time.monotonic() >= end:
+                raise SystemExit(f"the VM {self.name} does not answer")
+            time.sleep(POLL)
+
     def sh(self, *command: str) -> tuple[int, str]:
         """Run ``command`` on the VM, showing its output as it comes. Returns its exit code and output."""
-        code = _REMOTE.format(machine=f"Google Colab, {self.gpu} runtime", command=list(command))
-        p = subprocess.Popen([*self.colab, "exec", "-s", self.name, "--timeout", "0"], stdin=subprocess.PIPE,
-                             stdout=subprocess.PIPE, text=True, errors="replace")
-        p.stdin.write(code)
-        p.stdin.close()
-        lines = []
-        for line in p.stdout:
-            print(line, end="", flush=True)
-            lines.append(line)
-        return p.wait(), "".join(lines)
+        self.commands += 1
+        base = f"{VM}/command{self.commands}"
+        self._answer(_START.format(base=base, command=list(command), mark=MARK,
+                                   machine=f"Google Colab, {self.gpu} runtime"))
+        text, offset = [], 0
+        while True:
+            new = self._answer(_READ.format(base=base, offset=offset, mark=MARK))
+            print(new["text"], end="", flush=True)
+            text.append(new["text"])
+            if new["code"] is not None:
+                return new["code"], "".join(text)
+            if new["offset"] == offset:
+                time.sleep(POLL)
+            offset = new["offset"]
 
     def upload(self, local: Path, remote: str) -> None:
-        subprocess.run([*self.colab, "upload", "-s", self.name, str(local), remote], check=True)
+        for left in (2, 1, 0):
+            command = [*self.colab, "upload", "-s", self.name, str(local), remote]
+            if not subprocess.run(command, check=left == 0).returncode:
+                return
+            time.sleep(POLL)
 
     def results(self, out: Path) -> bool:
         """Download the run directory into ``out``. False when there is nothing to download."""
         with tempfile.TemporaryDirectory() as tmp:
             local = Path(tmp) / "out.tar.gz"
-            done = subprocess.run([*self.colab, "download", "-s", self.name, f"{VM}/out.tar.gz", str(local)], check=False)
-            if done.returncode or not local.is_file():
+            for _ in range(3):
+                command = [*self.colab, "download", "-s", self.name, f"{VM}/out.tar.gz", str(local)]
+                if not subprocess.run(command, check=False).returncode and local.is_file():
+                    break
+                time.sleep(POLL)
+            else:
                 return False
             out.mkdir(parents=True, exist_ok=True)
             with tarfile.open(local) as tar:
@@ -116,10 +179,10 @@ def failed(out: Path) -> set[str]:
     return {e["name"] for e in json.loads(path.read_text(encoding="utf-8")).get("errors", [])} if path.is_file() else set()
 
 
-def full(out: Path, colab: list[str], gpu: str, only: list[str]) -> int:
+def full(out: Path, colab: list[str], gpu: str, only: list[str], wait: float = 0.0) -> int:
     _need_clean_tree()
     code = 0
-    with Session(colab, "fastpipo-full", gpu) as vm:
+    with Session(colab, "fastpipo-full", gpu, wait) as vm:
         listed = re.findall(r"^([a-z_0-9]+(?:\.[a-z_0-9]+)+) +(?:kernel|postprocess|end_to_end) ", vm.setup("full"), re.M)
         names = [n for n in listed if (not only or n in only) and n not in recorded(out)]
         print(f"{len(names)} of {len(listed)} benchmarks to run", flush=True)
@@ -141,7 +204,7 @@ def full(out: Path, colab: list[str], gpu: str, only: list[str]) -> int:
     return code
 
 
-def trial(out: Path, colab: list[str], gpu: str, runs: int) -> int:
+def trial(out: Path, colab: list[str], gpu: str, runs: int, wait: float = 0.0) -> int:
     _need_clean_tree()
     dirs = []
     for i in range(1, runs + 1):
@@ -149,7 +212,7 @@ def trial(out: Path, colab: list[str], gpu: str, runs: int) -> int:
         dirs.append(target)
         if (target / "run.json").is_file():
             continue
-        with Session(colab, f"fastpipo-trial{i}", gpu) as vm:
+        with Session(colab, f"fastpipo-trial{i}", gpu, wait) as vm:
             vm.setup("quick")
             vm.sh(*vm.vm("bench", "--suite", "quick"))
             if not vm.results(target):
@@ -215,6 +278,7 @@ def main(argv=None) -> int:
         p.add_argument("--out", type=Path, required=True, help="where the results go")
         p.add_argument("--gpu", default="L4")
         p.add_argument("--colab", type=shlex.split, default=["colab"], help="the command, e.g. 'colab --auth=adc'")
+        p.add_argument("--wait", type=float, default=0.0, metavar="HOURS", help="keep asking while no GPU is free")
         if name == "trial":
             p.add_argument("--runs", type=int, default=3)
         else:
@@ -227,10 +291,10 @@ def main(argv=None) -> int:
     if args.command == "compare":
         return compare(args.run_dirs)
     if args.command == "trial":
-        return trial(args.out, args.colab, args.gpu, args.runs)
+        return trial(args.out, args.colab, args.gpu, args.runs, args.wait)
     if not args.accept_license:
         raise SystemExit("the full suite downloads datasets and models: read benchmarks/DATA.md, then add --accept-license")
-    return full(args.out, args.colab, args.gpu, args.names)
+    return full(args.out, args.colab, args.gpu, args.names, args.wait)
 
 
 if __name__ == "__main__":

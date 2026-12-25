@@ -54,6 +54,9 @@ python benchmarks/colab.py full --out benchmarks/results/<run> --accept-license 
   the median of the runs.
 - `full` runs one benchmark at a time and downloads the results after each. After a lost VM the same command goes on with
   what is missing. A run holds times of one kind of machine only: a VM with another CPU or GPU is refused.
+- Colab often has no L4 free, and may give an account one GPU at a time. `--wait HOURS` asks again every five minutes;
+  waiting costs nothing.
+- Commands run on the VM on their own, and the driver asks for their output, so a dropped connection loses nothing.
 - VMs use compute units of the signed-in account until they are stopped. The driver stops its VM at the end, also after an
   error; if it was killed, use `colab sessions` and `colab stop -s NAME`.
 - The sign-in token reaches further than Colab (the `cloud-platform` scope). On a machine you share, sign out with

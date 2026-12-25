@@ -12,54 +12,82 @@ if sys.platform == "win32":
 from benchmarks import colab  # noqa: E402
 
 FAKE = '''
-import io, json, os, re, shutil, sys, tarfile
+import os, re, shutil, sys, time
 from pathlib import Path
 state = Path(os.environ["FAKE_COLAB"])
 verb, args = sys.argv[1], sys.argv[2:]
 with open(state / "log", "a") as f:
     f.write(verb + "\\n")
+def flag(name):
+    """Take one from the counter in the file, if there is one."""
+    path = state / name
+    left = int(path.read_text()) if path.exists() else 0
+    path.write_text(str(max(left - 1, 0)))
+    return left > 0
 vm = state / "vm"
 if verb == "new":
+    if flag("busy"):
+        sys.exit("[colab] Backend returned HTTP 503 while allocating L4.")
     vm.mkdir()
 elif verb == "stop":
     shutil.rmtree(vm)
 elif verb == "upload":
-    shutil.copy(args[2], vm / Path(args[3]).name)
+    shutil.copy(args[2], args[3])
 elif verb == "download":
-    if not (vm / "out.tar.gz").exists():
+    if not Path(args[2]).exists():
         sys.exit(1)
-    shutil.copy(vm / "out.tar.gz", args[3])
+    shutil.copy(args[2], args[3])
 elif verb == "exec":
-    command = re.search(r"Popen\\((\\[.*?\\]),", sys.stdin.read()).group(1)
-    command = eval(command)
-    if "setup" in command:
-        print("name   level   suites   needs")
-        for n in ("toy.a", "toy.b", "toy.c"):
-            print(f"{n:44} kernel       full         cpu")
-    elif "bench" in command:
-        name = command[-1]
-        if (state / "lost").exists() and name == "toy.b":
-            (vm / "out.tar.gz").unlink()
-            sys.exit(1)
-        run = {"benchmarks": [], "skipped": [], "errors": []}
-        if (vm / "out.tar.gz").exists():
-            with tarfile.open(vm / "out.tar.gz") as tar:
-                run = json.load(tar.extractfile("run.json"))
-        run["errors" if name == "toy.c" else "benchmarks"].append({"name": name})
-        data = json.dumps(run).encode()
-        with tarfile.open(vm / "out.tar.gz", "w:gz") as tar:
-            info = tarfile.TarInfo("run.json")
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
-        sys.exit(name == "toy.c")
+    code = sys.stdin.read()
+    if flag("drop_before"):
+        sys.exit("RuntimeError: Connection was lost.")
+    exec(code, {})
+    sys.stdout.flush()
+    if flag("hang_after"):  # the real command does not always end after a lost connection
+        time.sleep(60)
+'''
+
+FAKE_VM = '''
+import io, json, os, sys, tarfile, time
+from pathlib import Path
+state, archive = Path(os.environ["FAKE_COLAB"]), Path(os.environ["FAKE_COLAB"]) / "vm" / "out.tar.gz"
+with open(state / "ran", "a") as f:
+    f.write(sys.argv[-1] + "\\n")
+if sys.argv[1] == "setup":
+    print("name   level   suites   needs")
+    for n in ("toy.a", "toy.b", "toy.c"):
+        print(f"{n:44} kernel       full         cpu", flush=True)
+        time.sleep(0.1)
+else:
+    name = sys.argv[-1]
+    if (state / "lost").exists() and name == "toy.b":
+        archive.unlink()
+        sys.exit(1)
+    run = {"benchmarks": [], "skipped": [], "errors": []}
+    if archive.exists():
+        with tarfile.open(archive) as tar:
+            run = json.load(tar.extractfile("run.json"))
+    run["errors" if name == "toy.c" else "benchmarks"].append({"name": name})
+    data = json.dumps(run).encode()
+    with tarfile.open(archive, "w:gz") as tar:
+        info = tarfile.TarInfo("run.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    sys.exit(name == "toy.c")
 '''
 
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    script = tmp_path / "fake_colab.py"
+    """The stand-in runs the code it is given, in a directory that takes the place of /content."""
+    script, vm_script = tmp_path / "fake_colab.py", tmp_path / "fake_vm.py"
     script.write_text(FAKE)
+    vm_script.write_text(FAKE_VM)
     monkeypatch.setenv("FAKE_COLAB", str(tmp_path))
+    monkeypatch.setattr(colab, "VM", str(tmp_path / "vm"))
+    monkeypatch.setattr(colab, "POLL", 0.1)
+    monkeypatch.setattr(colab, "ANSWER", 5)
+    monkeypatch.setattr(colab.Session, "vm", staticmethod(lambda *args: (sys.executable, str(vm_script), *args)))
     monkeypatch.setattr(colab, "_need_clean_tree", lambda: None)
     return tmp_path, [sys.executable, str(script)]
 
@@ -84,6 +112,25 @@ def test_full_goes_on_after_a_lost_vm(fake):
     colab.full(state / "out", command, "L4", ["toy.a", "toy.b"])
     assert colab.recorded(state / "out") == {"toy.a", "toy.b"}
     assert (state / "log").read_text().split().count("download") == 1  # toy.a was not measured again
+
+
+def test_lost_connections_neither_lose_nor_repeat_a_command(fake):
+    state, command = fake
+    (state / "drop_before").write_text("3")
+    (state / "hang_after").write_text("2")
+    colab.ANSWER = 2
+    assert colab.full(state / "out", command, "L4", ["toy.a", "toy.b"]) == 0
+    assert colab.recorded(state / "out") == {"toy.a", "toy.b"}
+    assert (state / "ran").read_text().split() == ["full", "toy.a", "toy.b"]
+
+
+def test_waits_for_a_free_gpu_only_when_asked(fake):
+    state, command = fake
+    (state / "busy").write_text("2")
+    with pytest.raises(SystemExit, match="no L4"):
+        colab.full(state / "out", command, "L4", ["toy.a"])
+    assert not (state / "vm").exists()
+    assert colab.full(state / "out", command, "L4", ["toy.a"], wait=1.0) == 0
 
 
 def _run(path, ours, cpu="CPU"):

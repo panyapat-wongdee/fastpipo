@@ -18,7 +18,9 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 - FastPiPo 0.24.0 (commit f1cc3fe); mode `full`, device `cuda:0`
 - libraries: fastpipo 0.24.0, numba 0.68.1, numpy 2.5.5, powerboxes 0.3.1, sahi 0.16.0, shapely 2.2.0, supervision 0.34.2, torch 2.16.0, torchvision 0.29.2, ultralytics 8.4.254
 - threads: FastPiPo 1 and 4 (4 physical cores available), numba 8, torch 4; load average 1.1 at the start, 1.3 at the end
-- inputs: `visdrone-det-val` (abeea063037e), `visdrone-yolo26n` (22bce564cd5e), `visdrone-val-ranking` (?), `actionformer` (61ea7eb9308a), `thumos14-i3d-features` (97fd1147641c), `thumos14-actionformer-checkpoint` (e028f7e48771), `dota-captures` (?), `dota-v1` (59e84c52a8e7), `yolo26n-obb` (6f51c78197aa), `yolov8m-seg` (51fa7e5ef385), `visdrone-captures` (?), `dota8` (6f901955660f), `visdrone-mosaic-2x2` (?), `visdrone-mosaic-4x4` (?), `rtmlib-wheel` (ba932b25f7d2)
+- inputs: `visdrone-det-val` (abeea063037e), `visdrone-yolo26n` (22bce564cd5e), `visdrone-val-ranking` (?), `actionformer` (61ea7eb9308a), `thumos14-i3d-features` (97fd1147641c), `thumos14-actionformer-checkpoint` (e028f7e48771), `dota-captures` (?), `dota-v1` (59e84c52a8e7), `yolo26n-obb` (6f51c78197aa), `yolov8m-seg` (51fa7e5ef385), `visdrone-captures` (?), `dota8` (6f901955660f), `visdrone-mosaic-2x2` (?), `visdrone-mosaic-4x4` (?), `rtmlib-wheel` (ba932b25f7d2), `monai-lung-nodule-bundle` (b5e79231466a), `luna16-fold0-val` (?), `luna16-datasplit` (0b7cfeae77cf)
+- rerun: `masks.e2e.inference_slicer` at 2026-12-25 16:12 UTC (FastPiPo 0.25.0, commit ad3f581)
+- rerun: `fusion.nd.e2e.luna16` at 2026-12-25 16:14 UTC (FastPiPo 0.25.0, commit ad3f581)
 
 ### fusion.hbb.e2e.slicer (end to end)
 
@@ -587,6 +589,37 @@ fastpipo.supervision's soft-NMS and weighted-box-fusion array functions and with
 |  |  | `post_fpp` (1 thread) | 21.5 (23.3) | 49.3× vs `post_ref` |
 |  |  | `post_fpp` (4 threads) | 9.62 (10.4) | 110.4× vs `post_ref` |
 
+### fusion.nd.e2e.luna16 (end to end)
+
+Load average 2.1 → 1.2; GPU 0: alone.
+
+MONAI lung_nodule_ct_detection (3D RetinaNet, the bundle's sliding window) on the LUNA16 fold-0 validation scan with the most boxes, with flip test-time augmentation (the original and flips along x, y, z), fused with weighted_boxes_fusion_3d, with the bundle's setting and a dense one (score threshold 0.001). Inference takes over a minute, so expect NO MEASURABLE GAIN. Needs 11 GB of GPU memory. The detector's fp16 scores may tie.
+
+| case | check | variant | median (p95) ms | ratio |
+| --- | --- | --- | ---: | ---: |
+| bundle_default: 28903732 | equal | `infer` | 1.58e+05 (1.58e+05) |  |
+|  |  | `e2e_ref` | 1.58e+05 (1.59e+05) |  |
+|  |  | `e2e_dropin` (1 thread) | 1.58e+05 (1.58e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_dropin` (4 threads) | 1.59e+05 (1.59e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_native` (1 thread) | 1.58e+05 (1.58e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_native` (4 threads) | 1.58e+05 (1.58e+05) | 1.0× vs `e2e_ref` |
+| bundle_default: 28903732:fusion_only | unchecked | `post_ref` | 36.5 (38.7) |  |
+|  |  | `post_dropin` (1 thread) | 1.87 (1.93) | 19.5× vs `post_ref` |
+|  |  | `post_dropin` (4 threads) | 1.84 (2.02) | 19.8× vs `post_ref` |
+|  |  | `post_native` (1 thread) | 1.2 (1.23) | 30.4× vs `post_ref` |
+|  |  | `post_native` (4 threads) | 1.23 (1.24) | 29.6× vs `post_ref` |
+| dense_0.001: 28903732 | ambiguous:315 | `infer` | 1.6e+05 (1.6e+05) |  |
+|  |  | `e2e_ref` | 1.6e+05 (1.6e+05) |  |
+|  |  | `e2e_dropin` (1 thread) | 1.6e+05 (1.6e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_dropin` (4 threads) | 1.59e+05 (1.6e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_native` (1 thread) | 1.6e+05 (1.6e+05) | 1.0× vs `e2e_ref` |
+|  |  | `e2e_native` (4 threads) | 1.6e+05 (1.6e+05) | 1.0× vs `e2e_ref` |
+| dense_0.001: 28903732:fusion_only | unchecked | `post_ref` | 511 (513) |  |
+|  |  | `post_dropin` (1 thread) | 3.44 (3.81) | 148.5× vs `post_ref` |
+|  |  | `post_dropin` (4 threads) | 3.35 (3.63) | 152.6× vs `post_ref` |
+|  |  | `post_native` (1 thread) | 3.13 (3.16) | 163.0× vs `post_ref` |
+|  |  | `post_native` (4 threads) | 3.1 (3.27) | 164.6× vs `post_ref` |
+
 ### fusion.nd.e2e.thumos14 (end to end)
 
 Load average 1.5 → 2.0; GPU 0: alone.
@@ -948,30 +981,30 @@ Counts, not times: rows kept, people kept twice or more, people lost, for a box 
 
 ### masks.e2e.inference_slicer (end to end)
 
-Load average 0.4 → 3.3; GPU 0: alone.
+Load average 1.9 → 3.4; GPU 0: alone.
 
-sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the merge alone is faster and the whole call a little; with compact_masks=True supervision merges faster than FastPiPo does and the end-to-end time is about EQUAL (no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.
+sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. The merge alone is faster on dense and compact masks, but the model takes nearly all of the time, so the whole call is about EQUAL. A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.
 
 | case | check | variant | median (p95) ms | ratio |
 | --- | --- | --- | ---: | ---: |
-| 2160x1620 compact=False tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 1.21e+03 (1.24e+03) |  |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 1.11e+03 (1.18e+03) | 1.1× vs `supervision_slicer_own_filter` |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 1.07e+03 (1.13e+03) | 1.1× vs `supervision_slicer_own_filter` |
-| 2160x1620 compact=False tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 163 (166) |  |
-|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 63.2 (67.3) | 2.6× vs `postprocess_supervision_with_nmm` |
-|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 34.1 (34.6) | 4.8× vs `postprocess_supervision_with_nmm` |
-| 2160x1620 compact=True tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 883 (911) |  |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 901 (928) | 1.0× vs `supervision_slicer_own_filter` |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 896 (902) | 1.0× vs `supervision_slicer_own_filter` |
-| 2160x1620 compact=True tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 14.6 (15.4) |  |
-|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 20.2 (20.3) | 0.7× vs `postprocess_supervision_with_nmm` |
-|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 19.8 (25.2) | 0.7× vs `postprocess_supervision_with_nmm` |
-| 3240x2430 compact=True tiles=130 boxes_before_merge=136 | equal | `supervision_slicer_own_filter` | 1.7e+03 (1.8e+03) |  |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 1.76e+03 (1.82e+03) | 1.0× vs `supervision_slicer_own_filter` |
-|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 1.77e+03 (1.84e+03) | 1.0× vs `supervision_slicer_own_filter` |
-| 3240x2430 compact=True tiles=130 boxes_before_merge=136:merge_only | unchecked | `postprocess_supervision_with_nmm` | 17.5 (20.8) |  |
-|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 29.6 (29.9) | 0.6× vs `postprocess_supervision_with_nmm` |
-|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 29.4 (32.4) | 0.6× vs `postprocess_supervision_with_nmm` |
+| 2160x1620 compact=False tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 1.19e+03 (1.27e+03) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 1.08e+03 (1.14e+03) | 1.1× vs `supervision_slicer_own_filter` |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 1.06e+03 (1.1e+03) | 1.1× vs `supervision_slicer_own_filter` |
+| 2160x1620 compact=False tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 165 (173) |  |
+|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 64.7 (67.4) | 2.6× vs `postprocess_supervision_with_nmm` |
+|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 30.2 (31.9) | 5.5× vs `postprocess_supervision_with_nmm` |
+| 2160x1620 compact=True tiles=63 boxes_before_merge=100 | equal | `supervision_slicer_own_filter` | 858 (878) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 843 (854) | 1.0× vs `supervision_slicer_own_filter` |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 850 (887) | 1.0× vs `supervision_slicer_own_filter` |
+| 2160x1620 compact=True tiles=63 boxes_before_merge=100:merge_only | unchecked | `postprocess_supervision_with_nmm` | 14.1 (14.6) |  |
+|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 7.02 (7.18) | 2.0× vs `postprocess_supervision_with_nmm` |
+|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 6.92 (7.17) | 2.0× vs `postprocess_supervision_with_nmm` |
+| 3240x2430 compact=True tiles=130 boxes_before_merge=136 | equal | `supervision_slicer_own_filter` | 1.71e+03 (1.74e+03) |  |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (1 thread) | 1.67e+03 (1.7e+03) | 1.0× vs `supervision_slicer_own_filter` |
+|  |  | `fastpipo_slicer_none_plus_with_nmm` (4 threads) | 1.67e+03 (1.68e+03) | 1.0× vs `supervision_slicer_own_filter` |
+| 3240x2430 compact=True tiles=130 boxes_before_merge=136:merge_only | unchecked | `postprocess_supervision_with_nmm` | 16.5 (17.3) |  |
+|  |  | `postprocess_fastpipo_with_nmm` (1 thread) | 9.29 (9.76) | 1.8× vs `postprocess_supervision_with_nmm` |
+|  |  | `postprocess_fastpipo_with_nmm` (4 threads) | 9.23 (9.39) | 1.8× vs `postprocess_supervision_with_nmm` |
 
 ### masks.postprocess.sahi_dropin (postprocess)
 

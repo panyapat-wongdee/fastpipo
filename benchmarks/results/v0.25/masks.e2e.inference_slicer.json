@@ -1,7 +1,7 @@
 {
   "benchmark": "masks.e2e.inference_slicer",
   "level": "end_to_end",
-  "notes": "sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the whole call is several times faster because supervision's dense overlap dominates its own filter; with compact_masks=True the end-to-end time is EQUAL (no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.",
+  "notes": "sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on the bus.jpg image shipped with Ultralytics. With dense masks the merge alone is faster and the whole call a little; with compact_masks=True supervision merges faster than FastPiPo does and the end-to-end time is about EQUAL (no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained for a dense domain was available.",
   "mode": "full",
   "config": {
     "configs": [
@@ -42,18 +42,18 @@
       "check": "equal",
       "stats": {
         "supervision_slicer_own_filter": {
-          "median_ms": 1211.1185079993447,
-          "p95_ms": 1237.1717432011792,
-          "mean_ms": 1215.4589308003779,
-          "min_ms": 1187.7117750009347,
+          "median_ms": 1191.1737709997396,
+          "p95_ms": 1269.8553997998715,
+          "mean_ms": 1209.2066985999736,
+          "min_ms": 1168.811055000333,
           "n": 5,
           "noisy": false
         },
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 1111.1135450009897,
-          "p95_ms": 1176.960465400407,
-          "mean_ms": 1122.8849920007633,
-          "min_ms": 1087.871322000865,
+          "median_ms": 1083.1712139997762,
+          "p95_ms": 1140.6833718000598,
+          "mean_ms": 1097.7044050000586,
+          "min_ms": 1060.0324130000445,
           "n": 5,
           "noisy": false
         }
@@ -63,10 +63,10 @@
       },
       "stats_default_threads": {
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 1074.777224999707,
-          "p95_ms": 1131.254218200047,
-          "mean_ms": 1093.390874400211,
-          "min_ms": 1071.0635970008298,
+          "median_ms": 1059.5370480000383,
+          "p95_ms": 1098.5821522000151,
+          "mean_ms": 1061.4068142000178,
+          "min_ms": 1023.014552999939,
           "n": 5,
           "noisy": false
         }
@@ -83,18 +83,18 @@
       "check": "unchecked",
       "stats": {
         "postprocess_supervision_with_nmm": {
-          "median_ms": 163.45566000018152,
-          "p95_ms": 165.8432502004871,
-          "mean_ms": 162.58578520064475,
-          "min_ms": 157.12345599968103,
+          "median_ms": 165.30878499997925,
+          "p95_ms": 172.84093739999662,
+          "mean_ms": 166.83720820001327,
+          "min_ms": 163.1133599998975,
           "n": 5,
           "noisy": false
         },
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 63.22775300031935,
-          "p95_ms": 67.2656602004281,
-          "mean_ms": 64.26407039980404,
-          "min_ms": 62.70815799871343,
+          "median_ms": 64.72848499970496,
+          "p95_ms": 67.38648459977412,
+          "mean_ms": 64.95911319989318,
+          "min_ms": 61.26465899978939,
           "n": 5,
           "noisy": false
         }
@@ -104,10 +104,10 @@
       },
       "stats_default_threads": {
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 34.097268000550685,
-          "p95_ms": 34.619404199838755,
-          "mean_ms": 34.17538419998891,
-          "min_ms": 33.904713000083575,
+          "median_ms": 30.168757999945228,
+          "p95_ms": 31.940787399707915,
+          "mean_ms": 30.572774799929903,
+          "min_ms": 29.658422000011342,
           "n": 5,
           "noisy": false
         }
@@ -129,18 +129,18 @@
       "check": "equal",
       "stats": {
         "supervision_slicer_own_filter": {
-          "median_ms": 883.2543170010467,
-          "p95_ms": 911.4798875998531,
-          "mean_ms": 881.7771242003801,
-          "min_ms": 851.9598220009357,
+          "median_ms": 858.3350069998232,
+          "p95_ms": 878.3212427997569,
+          "mean_ms": 859.8580533998756,
+          "min_ms": 834.3263130000196,
           "n": 5,
           "noisy": false
         },
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 900.7311309997021,
-          "p95_ms": 928.2806234001328,
-          "mean_ms": 891.2913587999356,
-          "min_ms": 856.7352869995375,
+          "median_ms": 843.4903420002229,
+          "p95_ms": 854.3001370001548,
+          "mean_ms": 845.2434918000108,
+          "min_ms": 839.1382189997785,
           "n": 5,
           "noisy": false
         }
@@ -150,10 +150,10 @@
       },
       "stats_default_threads": {
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 896.1280559997249,
-          "p95_ms": 902.170477198888,
-          "mean_ms": 889.7250485992117,
-          "min_ms": 866.6006819985341,
+          "median_ms": 849.5696289996886,
+          "p95_ms": 887.1745345999443,
+          "mean_ms": 852.007427999888,
+          "min_ms": 819.4856310001342,
           "n": 5,
           "noisy": false
         }
@@ -170,18 +170,18 @@
       "check": "unchecked",
       "stats": {
         "postprocess_supervision_with_nmm": {
-          "median_ms": 14.561251000486664,
-          "p95_ms": 15.387864800868556,
-          "mean_ms": 14.550798800701159,
-          "min_ms": 13.492488000338199,
+          "median_ms": 14.099381000050926,
+          "p95_ms": 14.57380700021531,
+          "mean_ms": 14.102386800095701,
+          "min_ms": 13.532070000110252,
           "n": 5,
           "noisy": false
         },
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 20.20099599940295,
-          "p95_ms": 20.30767200012633,
-          "mean_ms": 19.883020799898077,
-          "min_ms": 18.792828999721678,
+          "median_ms": 7.015186999979051,
+          "p95_ms": 7.177587000114727,
+          "mean_ms": 6.909950600038428,
+          "min_ms": 6.546293000155856,
           "n": 5,
           "noisy": false
         }
@@ -191,10 +191,10 @@
       },
       "stats_default_threads": {
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 19.8265260005428,
-          "p95_ms": 25.181694600905757,
-          "mean_ms": 21.061790600288077,
-          "min_ms": 19.13101900026959,
+          "median_ms": 6.92398699993646,
+          "p95_ms": 7.167701999878773,
+          "mean_ms": 6.8594280000070285,
+          "min_ms": 6.541052000102354,
           "n": 5,
           "noisy": false
         }
@@ -216,18 +216,18 @@
       "check": "equal",
       "stats": {
         "supervision_slicer_own_filter": {
-          "median_ms": 1700.9472040008404,
-          "p95_ms": 1795.1360635997844,
-          "mean_ms": 1734.7985240001435,
-          "min_ms": 1689.8659480011702,
+          "median_ms": 1713.5446140000568,
+          "p95_ms": 1742.509944199628,
+          "mean_ms": 1706.1501867998231,
+          "min_ms": 1652.809015999992,
           "n": 5,
           "noisy": false
         },
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 1763.7445549989934,
-          "p95_ms": 1820.5141306003497,
-          "mean_ms": 1765.1558852001472,
-          "min_ms": 1700.8757870007685,
+          "median_ms": 1671.3134090000494,
+          "p95_ms": 1701.1127163999845,
+          "mean_ms": 1676.5833960000236,
+          "min_ms": 1649.462532999678,
           "n": 5,
           "noisy": false
         }
@@ -237,10 +237,10 @@
       },
       "stats_default_threads": {
         "fastpipo_slicer_none_plus_with_nmm": {
-          "median_ms": 1772.028245999536,
-          "p95_ms": 1841.7590489996655,
-          "mean_ms": 1783.181784199769,
-          "min_ms": 1720.0760010000522,
+          "median_ms": 1673.8626620003743,
+          "p95_ms": 1684.9997087997508,
+          "mean_ms": 1673.0156241999794,
+          "min_ms": 1662.245055999847,
           "n": 5,
           "noisy": false
         }
@@ -257,18 +257,18 @@
       "check": "unchecked",
       "stats": {
         "postprocess_supervision_with_nmm": {
-          "median_ms": 17.50712799912435,
-          "p95_ms": 20.84156099917891,
-          "mean_ms": 18.47051879922219,
-          "min_ms": 16.772111999671324,
+          "median_ms": 16.509688000041933,
+          "p95_ms": 17.335089400057768,
+          "mean_ms": 16.727536200050963,
+          "min_ms": 16.224024000166537,
           "n": 5,
           "noisy": false
         },
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 29.574222000519512,
-          "p95_ms": 29.92143580049742,
-          "mean_ms": 29.09592980031448,
-          "min_ms": 26.94717399936053,
+          "median_ms": 9.29411099969002,
+          "p95_ms": 9.759127399865974,
+          "mean_ms": 9.389264399851527,
+          "min_ms": 9.036334000029456,
           "n": 5,
           "noisy": false
         }
@@ -278,10 +278,10 @@
       },
       "stats_default_threads": {
         "postprocess_fastpipo_with_nmm": {
-          "median_ms": 29.351067998504732,
-          "p95_ms": 32.398841400572564,
-          "mean_ms": 29.935956400004216,
-          "min_ms": 27.56116400087194,
+          "median_ms": 9.22554399994624,
+          "p95_ms": 9.389536200251314,
+          "mean_ms": 9.23145860015211,
+          "min_ms": 9.099494000111008,
           "n": 5,
           "noisy": false
         }
@@ -290,11 +290,11 @@
   ],
   "conditions": {
     "start": {
-      "time": 1798195084.3373642,
+      "time": 1798215142.145277,
       "loadavg": [
-        0.4130859375,
-        0.8212890625,
-        0.9658203125
+        1.88720703125,
+        1.34130859375,
+        0.75146484375
       ],
       "gpus": [
         {
@@ -305,11 +305,11 @@
       ]
     },
     "end": {
-      "time": 1798195194.8703854,
+      "time": 1798215250.0741408,
       "loadavg": [
-        3.30419921875,
-        1.76416015625,
-        1.29443359375
+        3.42138671875,
+        2.02978515625,
+        1.06396484375
       ],
       "gpus": [
         {

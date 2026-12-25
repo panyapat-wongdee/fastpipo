@@ -67,8 +67,9 @@ Every public function: the [API reference](https://github.com/panyapat-wongdee/f
 ## Performance
 
 Google Colab, T4 High-RAM runtime (Tesla T4, 8 logical CPUs of an Intel Xeon at 2.00 GHz, 51 GB of memory), FastPiPo
-0.24.0 on one thread against the warmed-up references (SAHI 0.16.0 with numba, supervision 0.34.2, ensemble-boxes 1.0.11,
-Ultralytics 8.4.254), 25 Dec 2026. Single-machine numbers, not final ones; every case with median and p95 is on the
+0.24.0 (masks and 3D: 0.25.0) on one thread against the warmed-up references (SAHI 0.16.0 with numba, supervision 0.34.2,
+ensemble-boxes 1.0.11, Ultralytics 8.4.254), 25 Dec 2026. Single-machine numbers, not final ones; every case with median
+and p95 is on the
 [benchmark page](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/benchmarks.md).
 
 | Task | End to end | Post-processing call alone |
@@ -77,16 +78,16 @@ Ultralytics 8.4.254), 25 Dec 2026. Single-machine numbers, not final ones; every
 | supervision's `InferenceSlicer` (VisDrone) | NMS 1.10× to 1.83×, NMM 1.08× to 1.26× on dense images; 1.00× to 1.04× on sparse ones | |
 | Oriented boxes (DOTA, `InferenceSlicer`) | NMS 5.8× to 23×, NMM 4.2× to 10× on dense images; 1.3× to 1.8× on images with many tiles | NMS 462× to 1,300×, NMM 275× to 425× (1,374 to 2,989 boxes) |
 | Fusion and TTA (`fastpipo.ensemble_boxes`) | 1.14× to 1.29× (VisDrone); rotated 1.8× to 4.0×, quadrangle 2.8× to 10× (dense DOTA images) | WBF 6.2× to 21×, soft-NMS 10× to 22× |
-| 1D and 3D fusion | 1D 4.0× to 6.6× (THUMOS14); 3D not measured | 1D 30× to 196×, 3D 35× to 574× (synthetic) |
+| 1D and 3D fusion | 1D 4.0× to 6.6× (THUMOS14); 3D none, 1.00× (LUNA16) | 1D 30× to 196×, 3D 35× to 574× (synthetic) |
 
 Limits:
 
 - The end-to-end gain is large only for dense images with fast inference: at imgsz 1280 and batch 1 it is 1.06× to
-  1.10×, and with slow inference there is none. 3D detectors are such a case: inference takes seconds, the fusion
-  milliseconds.
+  1.10×, and with slow inference there is none. 3D detection is such a case: on a LUNA16 CT scan inference takes
+  over two minutes and the fusion at most half a second.
 - On a CPU, inference takes nearly all of the time, so expect no gain.
-- Masks: on `compact_masks=True`, supervision 0.34 merges faster than FastPiPo's `with_nmm` (0.59× to 0.72×); end to end
-  the two are about equal.
+- Masks: `with_nmm` alone is 1.8× to 2.6× faster than supervision 0.34's, but end to end the two are about equal (1.02× to
+  1.10×).
 - NMS is there for completeness: powerboxes is as fast on the smallest real set (210 boxes).
 - Swapping FastPiPo's merge into Ultralytics' `model.predict(tile=...)` gains nothing (0.98× to 1.00×).
 - Threads are opt-in (default 1); see the

@@ -1,0 +1,322 @@
+{
+  "benchmark": "fusion.nd.e2e.luna16",
+  "level": "end_to_end",
+  "notes": "MONAI lung_nodule_ct_detection (3D RetinaNet, the bundle's sliding window) on the LUNA16 fold-0 validation scan with the most boxes, with flip test-time augmentation (the original and flips along x, y, z), fused with weighted_boxes_fusion_3d, with the bundle's setting and a dense one (score threshold 0.001). Inference takes over a minute, so expect NO MEASURABLE GAIN. Needs 11 GB of GPU memory. The detector's fp16 scores may tie.",
+  "mode": "full",
+  "config": {
+    "warmup": 1,
+    "repeats": 3,
+    "luna_iou": 0.3
+  },
+  "cases": [
+    {
+      "name": "bundle_default: 28903732",
+      "config": {
+        "config": "bundle_default",
+        "scan": "1.3.6.1.4.1.14519.5.2.1.6279.6001.250863365157630276148828903732.mhd",
+        "boxes": 324,
+        "shape": [
+          691,
+          691,
+          297
+        ]
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "equal",
+      "stats": {
+        "infer": {
+          "median_ms": 158247.73198499996,
+          "p95_ms": 158409.2725746002,
+          "mean_ms": 158127.13692400014,
+          "min_ms": 157706.4572580002,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 158429.22022599942,
+          "p95_ms": 159046.49145130016,
+          "mean_ms": 158565.62006766643,
+          "min_ms": 158152.56283399957,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 158345.87612500036,
+          "p95_ms": 158373.20478159998,
+          "mean_ms": 158291.9104766667,
+          "min_ms": 158153.61400599976,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 157947.44441100012,
+          "p95_ms": 158258.21602469977,
+          "mean_ms": 158031.20493433348,
+          "min_ms": 157853.42418800064,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 158563.132495,
+          "p95_ms": 158957.01996729948,
+          "mean_ms": 158622.8345193331,
+          "min_ms": 158304.5858209998,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 158074.6292220001,
+          "p95_ms": 158241.14430779972,
+          "mean_ms": 158009.61914800003,
+          "min_ms": 157694.5822380003,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "bundle_default: 28903732:fusion_only",
+      "config": {
+        "config": "bundle_default",
+        "scan": "1.3.6.1.4.1.14519.5.2.1.6279.6001.250863365157630276148828903732.mhd",
+        "boxes": 324
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 36.50399199977983,
+          "p95_ms": 38.70218840002053,
+          "mean_ms": 36.441888399895106,
+          "min_ms": 33.40532499987603,
+          "n": 5,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 1.8738819999271072,
+          "p95_ms": 1.930616000208829,
+          "mean_ms": 1.865045000158716,
+          "min_ms": 1.7637520004427643,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.2015889997201157,
+          "p95_ms": 1.2319976003709598,
+          "mean_ms": 1.2009453999780817,
+          "min_ms": 1.1618019998422824,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 1.8401240004095598,
+          "p95_ms": 2.017899999736983,
+          "mean_ms": 1.8767089999528253,
+          "min_ms": 1.7116369999712333,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 1.2312929993640864,
+          "p95_ms": 1.242131399885693,
+          "mean_ms": 1.2053615997501765,
+          "min_ms": 1.1149149995617336,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "dense_0.001: 28903732",
+      "config": {
+        "config": "dense_0.001",
+        "scan": "1.3.6.1.4.1.14519.5.2.1.6279.6001.250863365157630276148828903732.mhd",
+        "boxes": 1200,
+        "shape": [
+          691,
+          691,
+          297
+        ]
+      },
+      "repeats": 3,
+      "warmup": 1,
+      "pairs": {
+        "e2e_dropin": "e2e_ref",
+        "e2e_native": "e2e_ref"
+      },
+      "check": "ambiguous:315",
+      "stats": {
+        "infer": {
+          "median_ms": 159589.2093929997,
+          "p95_ms": 159672.63446549914,
+          "mean_ms": 159609.83824899964,
+          "min_ms": 159558.40143600016,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_ref": {
+          "median_ms": 160221.95856300005,
+          "p95_ms": 160413.9416391,
+          "mean_ms": 160258.85022633368,
+          "min_ms": 160119.31902400102,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_dropin": {
+          "median_ms": 159828.6853720001,
+          "p95_ms": 159995.10904389934,
+          "mean_ms": 159777.9622383332,
+          "min_ms": 159491.6007800002,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 159736.17306300002,
+          "p95_ms": 159775.31701770113,
+          "mean_ms": 159711.9659760004,
+          "min_ms": 159620.05851899995,
+          "n": 3,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "e2e_dropin": {
+          "median_ms": 159377.27000000086,
+          "p95_ms": 159562.55499530124,
+          "mean_ms": 159437.63222600074,
+          "min_ms": 159352.48446100013,
+          "n": 3,
+          "noisy": false
+        },
+        "e2e_native": {
+          "median_ms": 160000.87962900032,
+          "p95_ms": 160047.40346490126,
+          "mean_ms": 159946.67120266723,
+          "min_ms": 159786.56119900005,
+          "n": 3,
+          "noisy": false
+        }
+      }
+    },
+    {
+      "name": "dense_0.001: 28903732:fusion_only",
+      "config": {
+        "config": "dense_0.001",
+        "scan": "1.3.6.1.4.1.14519.5.2.1.6279.6001.250863365157630276148828903732.mhd",
+        "boxes": 1200
+      },
+      "repeats": 5,
+      "warmup": 1,
+      "pairs": {
+        "post_dropin": "post_ref",
+        "post_native": "post_ref"
+      },
+      "check": "unchecked",
+      "stats": {
+        "post_ref": {
+          "median_ms": 510.62663899938343,
+          "p95_ms": 512.7229642010207,
+          "mean_ms": 506.5202144003706,
+          "min_ms": 494.36021800102026,
+          "n": 5,
+          "noisy": false
+        },
+        "post_dropin": {
+          "median_ms": 3.4389809989079367,
+          "p95_ms": 3.8051369996537687,
+          "mean_ms": 3.4197837994724978,
+          "min_ms": 3.1272600008378504,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 3.133380001600017,
+          "p95_ms": 3.162211199014564,
+          "mean_ms": 3.11380739985907,
+          "min_ms": 3.016276999915135,
+          "n": 5,
+          "noisy": false
+        }
+      },
+      "fastpipo_threads": {
+        "default": 4
+      },
+      "stats_default_threads": {
+        "post_dropin": {
+          "median_ms": 3.345376999277505,
+          "p95_ms": 3.6287721992266597,
+          "mean_ms": 3.402465599720017,
+          "min_ms": 3.166495000186842,
+          "n": 5,
+          "noisy": false
+        },
+        "post_native": {
+          "median_ms": 3.101660999163869,
+          "p95_ms": 3.2694808000087505,
+          "mean_ms": 3.0958848001318984,
+          "min_ms": 2.8930550015502376,
+          "n": 5,
+          "noisy": false
+        }
+      }
+    }
+  ],
+  "conditions": {
+    "start": {
+      "time": 1798215277.8952894,
+      "loadavg": [
+        2.14013671875,
+        1.8505859375,
+        1.0341796875
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "end": {
+      "time": 1798223327.3444848,
+      "loadavg": [
+        1.17578125,
+        1.1796875,
+        1.2255859375
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "utilization": 0,
+          "other_processes": []
+        }
+      ]
+    },
+    "gpu": 0,
+    "gpu_known": true,
+    "busy": []
+  }
+}

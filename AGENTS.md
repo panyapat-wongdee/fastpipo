@@ -17,7 +17,8 @@ planning document outside the repository; never add it, or quote its personal se
 ### Selling point
 
 Every number below comes from the full run of 25 Dec 2026 on a Google Colab T4 (High-RAM) runtime
-(`benchmarks/results/v0.25/`, page `docs/benchmarks.md`): FastPiPo 0.24.0 at 1 thread, SAHI 0.16.0 numba, supervision
+(`benchmarks/results/v0.25/`, page `docs/benchmarks.md`): FastPiPo 0.24.0 at 1 thread (0.25.0 for
+`masks.e2e.inference_slicer` and `fusion.nd.e2e.luna16`, measured again later that day), SAHI 0.16.0 numba, supervision
 0.34.2, ensemble-boxes 1.0.11, Ultralytics 8.4.254, torch 2.16.0. `benchmarks/README.md` lists each claim with its
 benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, older references.
 
@@ -46,15 +47,15 @@ benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, 
 - 3D and 1D fusion: `weighted_boxes_fusion_3d` and `_1d` (drop-in) and the native `fpp.weighted_boxes_fusion` on
   `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 30× to 574× faster on 1,000 to 10,000
   synthetic boxes. End to end, 1D (ActionFormer on THUMOS14, 12,000 candidates per video) is 4.0× to 6.6× faster. 3D
-  (MONAI lung nodule detection) is not in the published run; inference takes over a minute per scan and the fusion
-  milliseconds, so claim no gain there. State both.
+  (MONAI lung nodule detection on a LUNA16 scan, flip TTA) is 1.00×: inference takes 158 s and the reference's fusion 37
+  to 511 ms (FastPiPo's 1.2 to 3.4 ms). Claim no gain there. State both.
 - Ultralytics tiling: `fpp.tile_grid(semantics="ultralytics")`, `merge_tiles(semantics="ultralytics")` and
   `merge_tile_maps` reproduce Ultralytics' tile layout and merge (xyxy bit for bit) for runtimes that do not use
   Ultralytics. There is no `model.predict` adapter: Ultralytics' merge takes 3 to 4 ms of a 0.62 to 1.56 s call and
   swapping it gave 0.98–1.00×. Do not pitch it as faster; on arrays the merge is 5.8–53× faster than `ops.merge_tiles` on
   synthetic scenes.
-- Masks: no speed claim. On `compact_masks=True`, supervision 0.34 merges faster than `with_nmm` (0.59–0.72×); dense masks
-  2.6×; end to end 0.96–1.09×.
+- Masks: no end-to-end claim (1.02–1.10×). `with_nmm` alone (0.25.0) is 1.8–2.0× faster than supervision 0.34's on
+  `compact_masks=True` and 2.6× on dense masks.
 - Threads (every FastPiPo row at 1 and 4 threads): a by-product, not the pitch, and opt-in (the default is 1 thread).
   4 threads gain where work splits (20,000 boxes: greedy NMM and NMS on arrays 2.0–2.5×, WBF 2.1–2.2×, soft-NMS 1.3–1.7×;
   heatmap smoothing 2.1–2.7×; mask crop windows 1.1–2.0×); end to end 0.97–1.06×.

@@ -152,15 +152,16 @@ tests/python/reference/   the probes of reference behavior the bit-exact impleme
 ## The published run
 
 Every current speed number in the README, `docs/`, `AGENTS.md` and the product description comes from one committed run,
-`benchmarks/results/v0.25/` (page: `docs/benchmarks.md`), made on 25 Dec 2026 with `benchmarks/colab.py full` on one Google
+`benchmarks/results/v0.25/` (page: `docs/benchmarks.md`), made on 25 Dec 2026 with `benchmarks/colab.py full` on a Google
 Colab T4 High-RAM runtime: Tesla T4 (15 GB), Intel Xeon at 2.00 GHz with 8 logical CPUs (4 cores), 51 GB of memory,
-FastPiPo 0.24.0 at 1 and at 4 threads, the reference versions of `requirements-bench.txt`. 40 benchmarks, 442 cases, no
-error; every case that is compared with its reference is equal (6 only up to tied scores or threshold pairs,
-`ambiguous`). The p95 is 6.8% above the median in the middle case, 14.8% at the 90th percentile and 61% at worst.
+FastPiPo 0.24.0 at 1 and at 4 threads, the reference versions of `requirements-bench.txt`. 41 benchmarks, 446 cases, no
+error; every case that is compared with its reference is equal (7 only up to tied scores or threshold pairs,
+`ambiguous`). The p95 is 6.7% above the median in the middle case, 14.8% at the 90th percentile and 61% at worst.
 
-`fusion.nd.e2e.luna16` is not in the run: until 0.25.0 the benchmark sent a whole CT scan through the MONAI detector at once,
-which needs more GPU memory than the T4 has. It now uses the bundle's sliding window and fits. Inference takes over a minute
-per scan and the fusion milliseconds, so no end-to-end gain is claimed for 3D.
+Two benchmarks were measured again with `--again` on a second VM of the same kind later that day, with FastPiPo 0.25.0
+(commit `ad3f581`): `masks.e2e.inference_slicer`, because 0.25.0 merges compact masks faster, and `fusion.nd.e2e.luna16`,
+which the first run left out. Until 0.25.0 that benchmark sent a whole CT scan through the MONAI detector at once, more than
+the T4's memory holds; it now uses the bundle's sliding window.
 
 Older numbers (CHANGELOG entries and decision rows of released versions) are records of other machines and older reference
 versions, not claims. Their runs, tables and scripts are in the git history: `git show f1cc3fe:benchmarks/README.md` has the
@@ -209,6 +210,7 @@ P postprocess, E end to end. A claim without a benchmark is a gap to close.
 | Oriented `InferenceSlicer(NONE)` + `with_soft_nms` | 1.4×–23× | `fusion.oriented.e2e.slicer` | E |
 | 3D / 1D WBF, 1,000 to 10,000 boxes | drop-in 35×–506× / 30×–177×; native 50×–574× / 38×–196× | `fusion.nd.postprocess.wbf` | P |
 | 1D end to end: ActionFormer on THUMOS14, 12,000 candidates | 4.0×–6.6× | `fusion.nd.e2e.thumos14` | E |
+| 3D end to end: MONAI lung nodule detector on a LUNA16 scan, flip TTA (limit) | 1.00×: inference takes 158 s; the fusion alone (324 and 1,200 boxes) drop-in 20× and 148×, native 30× and 163× | `fusion.nd.e2e.luna16` | E |
 
 ### Preprocessing, masks, pose, Ultralytics tiling
 
@@ -217,7 +219,7 @@ P postprocess, E end to end. A claim without a benchmark is a gap to close.
 | `Preprocessor` vs the NumPy chain | kernel 7.7×–17× (uint8 to float32; other types to 35×), full call 2.4×–8.7×; vs `cv2.dnn.blobFromImages` 1.2×–1.8× | `preprocess.kernel.synthetic`, `preprocess.full.synthetic` | K, P |
 | `resize_masks(output="crop")` vs the dense decode, small masks | 5.7×–21× | `masks.window.synthetic` | K |
 | Masks with SAHI's drop-in (limit) | 1.00×–1.02× | `masks.postprocess.sahi_dropin` | P |
-| Mask `with_nmm` after `InferenceSlicer(NONE)` (limit) | end to end 1.09× dense, 0.96×–0.98× compact; the merge alone 2.6× dense, **0.59×–0.72× compact: supervision 0.34 is faster** | `masks.e2e.inference_slicer` | E |
+| Mask `with_nmm` after `InferenceSlicer(NONE)` (limit) | end to end 1.10× dense, 1.02×–1.03× compact; the merge alone 2.6× dense, 1.8×–2.0× compact | `masks.e2e.inference_slicer` | E |
 | Top-down pose, from 8 boxes | `decode_simcc` 2.2×–2.9×, `decode_vitpose` 2.0×–2.3× (rtmlib rule) and 14×–22× (transformers rule), RTMO 5.4×–8.2×; at one box 1.06×, 1.18×, 4.1× | `top_down.full.synthetic` | P |
 | Crop and normalize | 1.8×–4.7× vs rtmlib, 8.5×–21× vs transformers | `top_down.full.synthetic` | P |
 | `gaussian_reflect`, `row_argmax` | 6.3×–6.4× vs scipy, 1.8×–2.5× vs NumPy | `top_down.kernel.synthetic` | K |

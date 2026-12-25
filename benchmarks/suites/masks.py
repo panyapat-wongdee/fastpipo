@@ -151,10 +151,10 @@ def sahi_dropin(ctx: Context):
     smoke_params={"configs": ((1.0, True),)},
     notes=("sv.InferenceSlicer(overlap_filter=NONE) + fastpipo.supervision.with_nmm against the slicer's own NON_MAX_MERGE "
            "filter, YOLOv8m-seg (COCO weights) at imgsz 320, conf 0.1, retina_masks, tiles 320 px with 64 px overlap, on "
-           "the bus.jpg image shipped with Ultralytics. With dense masks the merge alone is faster and the whole call a "
-           "little; with compact_masks=True supervision merges faster than FastPiPo does and the end-to-end time is about EQUAL "
-           "(no gain). A COCO model on a street scene gives only about 100 boxes before merging, so this undercounts "
-           "the post-processing cost; none with masks trained for a dense domain was available."),
+           "the bus.jpg image shipped with Ultralytics. The merge alone is faster on dense and compact masks, but the "
+           "model takes nearly all of the time, so the whole call is about EQUAL. A COCO model on a street scene gives "
+           "only about 100 boxes before merging, so this undercounts the post-processing cost; none with masks trained "
+           "for a dense domain was available."),
 )
 def e2e(ctx: Context):
     import cv2

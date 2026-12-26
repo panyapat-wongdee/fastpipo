@@ -93,7 +93,7 @@ detections = fsv.with_nmm(slicer(image), threshold=0.5, overlap_metric="IOS")
 # equals InferenceSlicer(..., overlap_filter=sv.OverlapFilter.NON_MAX_MERGE, iou_threshold=0.5, overlap_metric="IOS")
 ```
 
-- `fsv.with_nms`, `with_nmm` and `with_soft_nms` take the arguments of the `Detections` methods and return the same
+- `fsv.with_nms`, `with_nmm`, `with_soft_nms` and `with_fusion` take the arguments of the `Detections` methods and return the same
   `Detections` (tracker ids, `data` and metadata included), also for oriented boxes and masks.
 - Integer boxes, mixed float dtypes and other unusual inputs are passed to supervision's own method.
 - supervision sorts equal scores unstably; FastPiPo uses SAHI's tie rule, so the two agree whenever scores are

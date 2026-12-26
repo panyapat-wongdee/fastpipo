@@ -96,11 +96,12 @@ with_fusion(
 
 `detections.with_fusion(...)` (weighted box fusion, supervision 0.34 and later) computed by FastPiPo.
 
-Each cluster becomes one detection: the confidence-weighted mean box, the mean confidence (times
-`min(size, num_models) / num_models` with `num_models`), and the class id, tracker id and `data` of its
-highest-scoring member. With `return_groups=True` the result is `(detections, groups)`, where `groups[i]` lists
-the input rows of row `i`. FastPiPo fuses plain boxes; masks, oriented boxes, `sources`, `box_weights="uniform"`,
-`source_weights` and `can_seed` are passed to supervision, whose result is the same but not faster.
+Each cluster becomes one detection: the confidence-weighted mean box (oriented boxes: in the frame of the best member;
+masks: the pixels with at least half of the votes), the mean confidence, and the class id, tracker id and `data` of
+its highest-scoring member. `num_models`, `sources`, `source_weights`, `box_weights` and `can_seed` are those
+of the method. With `return_groups=True` the result is `(detections, groups)`, where `groups[i]` lists the input
+rows of row `i`. Input that FastPiPo does not take (integer corners, uint8 masks, `overlap_on="box"` with
+compact masks, scores of extreme range) is passed to supervision.
 
 ## fastpipo.supervision.box_soft_non_max_suppression
 

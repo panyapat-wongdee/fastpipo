@@ -18,8 +18,13 @@
 // Runtime dispatch to the AVX2 + FMA row kernels on x86-64 (no ifunc: it does not exist on musl).
 #include "bilinear_avx2.hpp"
 #include "fastpipo/detail/cpu.hpp"
+#include "mask_rows.hpp"
 
 namespace fastpipo::masks {
+
+using rows::and_count;
+using rows::first_nonzero;
+using rows::last_nonzero;
 
 namespace {
 
@@ -50,32 +55,6 @@ OwnedCrops join_crops(std::vector<OwnedCrops>&& parts) {
             out.indptr.push_back(base + part.indptr[k]);
     }
     return out;
-}
-
-// Index of the first / last non-zero byte of row[0, w), or -1. Eight bytes at a time over the zero
-// runs.
-std::int32_t first_nonzero(const std::uint8_t* row, std::int32_t w) {
-    std::int32_t x = 0;
-    for (; x + 8 <= w; x += 8) {
-        std::uint64_t word;
-        std::memcpy(&word, row + x, 8);
-        if (word) break;
-    }
-    for (; x < w; ++x)
-        if (row[x]) return x;
-    return -1;
-}
-
-std::int32_t last_nonzero(const std::uint8_t* row, std::int32_t w) {
-    std::int32_t x = w;
-    for (; x - 8 >= 0; x -= 8) {
-        std::uint64_t word;
-        std::memcpy(&word, row + x - 8, 8);
-        if (word) break;
-    }
-    for (--x; x >= 0; --x)
-        if (row[x]) return x;
-    return -1;
 }
 
 }  // namespace
@@ -1103,24 +1082,6 @@ struct CropRef {
 CropRef crop_ref(const CropSet& c, std::size_t i) {
     return CropRef{c.data + c.indptr[i], c.offsets[2 * i], c.offsets[2 * i + 1], c.shapes[2 * i],
                    c.shapes[2 * i + 1]};
-}
-
-// Number of positions where both rows are set. Mask bytes are 0 or 1, so eight at a time can be
-// ANDed and the set bits counted.
-std::int64_t and_count(const std::uint8_t* pa, const std::uint8_t* pb, std::int32_t len) {
-    std::int64_t n = 0;
-    std::int32_t k = 0;
-    for (; k + 8 <= len; k += 8) {
-        std::uint64_t wa, wb;
-        std::memcpy(&wa, pa + k, 8);
-        std::memcpy(&wb, pb + k, 8);
-        const std::uint64_t w = wa & wb;
-        if (!w) continue;
-        n += static_cast<std::int64_t>((w * 0x0101010101010101ULL) >>
-                                       56);  // sum of the eight 0/1 bytes
-    }
-    for (; k < len; ++k) n += (pa[k] & pb[k]) != 0;
-    return n;
 }
 
 std::int64_t intersect_count(const CropRef& a, const CropRef& b) {

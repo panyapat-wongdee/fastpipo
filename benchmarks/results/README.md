@@ -29,6 +29,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 | `fusion.oriented.kernel.soft_nms` | kernel | quick, full | cpu |
 | `fusion.oriented.postprocess.soft_nms` | postprocess | quick, full | cpu |
 | `fusion.oriented.postprocess.wbf` | postprocess | quick, full | cpu |
+| `fusion.with_fusion.synthetic` | postprocess | quick, full | cpu |
 | `keypoints.seam.synthetic` | postprocess | quick, full | cpu |
 | `masks.e2e.inference_slicer` | end to end | full | gpu, yolov8m-seg |
 | `masks.postprocess.sahi_dropin` | postprocess | quick, full | cpu |

@@ -245,6 +245,33 @@ def _wbf_seed():
     return fpp.weighted_boxes_fusion(b / 4100, s, c, threshold=0.4, semantics="ensemble_boxes", clustering="seed")
 
 
+# the kernels of `fastpipo.supervision.with_fusion`, without supervision
+@case("sv_wbf-options")
+def _sv_wbf_options():
+    b, s, c = _clustered(20000)
+    models = np.arange(20000) % 3
+    return _core.sv_wbf(b.astype(np.float64), s.astype(np.float64), c.astype(np.int64), 0, 0.4, sources=models,
+                        factors=np.array([1.0, 0.7, 0.4])[models], can_seed=s > 0.2, uniform=True)
+
+
+@case("sv_wbf_oriented")
+def _sv_wbf_oriented():
+    b, s, c = _clustered(8000)
+    corners = _corners(b).astype(np.float64).reshape(-1, 8)
+    angle = np.arctan2(corners[:, 3] - corners[:, 1], corners[:, 2] - corners[:, 0])
+    return _core.sv_wbf_oriented(corners, np.stack([np.cos(angle), np.sin(angle)], 1), False, s.astype(np.float64),
+                                 c.astype(np.int64), 0, 0.4)
+
+
+@case("sv_wbf_masks")
+def _sv_wbf_masks():
+    masks, boxes = _masks(600)
+    crops = fpp.CropMasks.from_dense(masks)
+    s = np.random.default_rng(2).random(len(masks))
+    return _core.sv_wbf_masks(crops.data.view(np.uint8), crops.indptr, crops.offsets, crops.shapes, *crops.image_shape,
+                              boxes.astype(np.float64), s, np.arange(len(masks), dtype=np.int64) % 4, 0, 0.3)
+
+
 @case("non_maximum_weighted")
 def _nmw():
     b, s, c = _clustered(8000)

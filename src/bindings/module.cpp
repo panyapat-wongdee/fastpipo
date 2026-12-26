@@ -914,25 +914,82 @@ nb::ndarray<nb::numpy, std::int64_t> eb_nms_py(Mat<T> boxes, Vec<double> scores,
 
 // ---- weighted box fusion (v0.4) ----
 
-nb::tuple sv_wbf_py(Mat<double> boxes, Vec<double> scores, std::optional<ClassVec> class_ids,
-                    int metric, double thr, int pair_search) {
-    const std::size_t n = boxes.shape(0);
-    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n))
+using BoolVec = nb::ndarray<const bool, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
+
+// The arrays behind SvFusionOptions, checked against the number of rows.
+SvFusionOptions sv_options(std::size_t n, const Vec<double>& scores,
+                           const std::optional<ClassVec>& class_ids, int metric, double thr,
+                           const std::optional<ClassVec>& sources,
+                           const std::optional<Vec<double>>& factors,
+                           const std::optional<BoolVec>& can_seed, bool uniform, int pair_search) {
+    if (scores.shape(0) != n || (class_ids && class_ids->shape(0) != n) ||
+        (sources && sources->shape(0) != n) || (factors && factors->shape(0) != n) ||
+        (can_seed && can_seed->shape(0) != n))
         throw std::invalid_argument("boxes, scores and class_ids must have the same length");
     if (metric < 0 || metric > 1) throw std::invalid_argument("invalid metric code");
-    const PairSearch ps = pair_search_from(pair_search);
-    SvFusion r;
-    {
-        nb::gil_scoped_release release;
-        r = sv_wbf(boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr, n,
-                   metric == 0 ? Metric::IoU : Metric::IoS, thr, ps);
-    }
+    SvFusionOptions o;
+    o.metric = metric == 0 ? Metric::IoU : Metric::IoS;
+    o.thr = thr;
+    o.sources = sources ? sources->data() : nullptr;
+    o.factors = factors ? factors->data() : nullptr;
+    o.can_seed = can_seed ? reinterpret_cast<const std::uint8_t*>(can_seed->data()) : nullptr;
+    o.uniform = uniform;
+    o.search = pair_search_from(pair_search);
+    return o;
+}
+
+nb::tuple sv_fusion_tuple(SvFusion&& r, std::size_t width) {
     const std::size_t k = r.sizes.size();
     const std::size_t m = r.indices.size();
-    return nb::make_tuple(wrap(std::move(r.boxes), {k, 4}), wrap(std::move(r.weight_sums), {k}),
+    return nb::make_tuple(wrap(std::move(r.boxes), {k, width}), wrap(std::move(r.weight_sums), {k}),
                           wrap(std::move(r.sizes), {k}), wrap(std::move(r.exponents), {k}),
                           wrap(std::move(r.class_ids), {k}), wrap(std::move(r.indptr), {k + 1}),
                           wrap(std::move(r.indices), {m}));
+}
+
+nb::tuple sv_wbf_py(Mat<double> boxes, Vec<double> scores, std::optional<ClassVec> class_ids,
+                    int metric, double thr, int pair_search, std::optional<ClassVec> sources,
+                    std::optional<Vec<double>> factors, std::optional<BoolVec> can_seed,
+                    bool uniform) {
+    const std::size_t n = boxes.shape(0);
+    const SvFusionOptions o = sv_options(n, scores, class_ids, metric, thr, sources, factors,
+                                         can_seed, uniform, pair_search);
+    SvFusion r;
+    {
+        nb::gil_scoped_release release;
+        r = sv_wbf(boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr, n, o);
+    }
+    return sv_fusion_tuple(std::move(r), 4);
+}
+
+using CornerMat = nb::ndarray<const double, nb::shape<-1, 8>, nb::c_contig, nb::device::cpu>;
+using PairMat = nb::ndarray<const double, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu>;
+
+nb::tuple sv_wbf_oriented_py(CornerMat corners, PairMat frames, bool fma, Vec<double> scores,
+                             std::optional<ClassVec> class_ids, int metric, double thr,
+                             int pair_search, std::optional<ClassVec> sources,
+                             std::optional<Vec<double>> factors, std::optional<BoolVec> can_seed,
+                             bool uniform) {
+    const std::size_t n = corners.shape(0);
+    if (frames.shape(0) != n) throw std::invalid_argument("frames must have one row per box");
+    const SvFusionOptions o = sv_options(n, scores, class_ids, metric, thr, sources, factors,
+                                         can_seed, uniform, pair_search);
+    SvFusion r;
+    {
+        nb::gil_scoped_release release;
+        r = sv_wbf_oriented(corners.data(), frames.data(), fma, scores.data(),
+                            class_ids ? class_ids->data() : nullptr, n, o);
+    }
+    return sv_fusion_tuple(std::move(r), 8);
+}
+
+nb::object sv_frame_product_py(PairMat xy, Vec<double> matrix, bool fma) {
+    if (matrix.shape(0) != 4) throw std::invalid_argument("matrix must have 4 values");
+    const std::size_t n = xy.shape(0);
+    std::vector<double> out(2 * n);
+    for (std::size_t i = 0; i < n; ++i)
+        sv_frame_product(xy.data() + 2 * i, matrix.data(), fma, &out[2 * i]);
+    return nb::cast(wrap(std::move(out), {n, 2}));
 }
 
 nb::tuple eb_fuse_py(Mat<double> boxes, Vec<double> scores, Vec<double> weights, ClassVec class_ids,
@@ -1497,6 +1554,29 @@ nb::tuple mask_nmm_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs
         wrap(std::move(g.unions.offsets), {k, 2}), wrap(std::move(g.unions.shapes), {k, 2}));
 }
 
+// (rows..., fused crops...) of sv_wbf_masks, or None when the votes do not fit.
+nb::object sv_wbf_masks_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
+                           I32Pairs shapes, std::int64_t h, std::int64_t w, Mat<double> boxes,
+                           Vec<double> scores, std::optional<ClassVec> class_ids, int metric,
+                           double thr, int pair_search, std::optional<ClassVec> sources,
+                           std::optional<Vec<double>> factors,
+                           std::optional<Vec<double>> source_weights,
+                           std::optional<BoolVec> can_seed, bool uniform) {
+    const auto c = crop_set_from(data, indptr, offsets, shapes, h, w);
+    if (boxes.shape(0) != c.n || (source_weights && source_weights->shape(0) != c.n))
+        throw std::invalid_argument("boxes and source_weights must have one row per mask");
+    const SvFusionOptions o = sv_options(c.n, scores, class_ids, metric, thr, sources, factors,
+                                         can_seed, uniform, pair_search);
+    SvMaskFusion r;
+    {
+        nb::gil_scoped_release release;
+        r = sv_wbf_masks(c, boxes.data(), scores.data(), class_ids ? class_ids->data() : nullptr,
+                         source_weights ? source_weights->data() : nullptr, o);
+    }
+    if (!r.complete) return nb::none();
+    return nb::make_tuple(sv_fusion_tuple(std::move(r.rows), 4), crops_tuple(std::move(r.fused)));
+}
+
 nb::tuple shift_crops_py(Vec<std::uint8_t> data, Vec<std::int64_t> indptr, I32Pairs offsets,
                          I32Pairs shapes, std::int64_t src_h, std::int64_t src_w,
                          Vec<std::int32_t> dx, Vec<std::int32_t> dy, std::int64_t out_h,
@@ -1609,7 +1689,22 @@ NB_MODULE(_core, m) {
     m.def("seed_neighbors", &seed_neighbors_py, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("thr"), nb::arg("pair_search") = 0);
     m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),
-          nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0);
+          nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0,
+          nb::arg("sources").none() = nb::none(), nb::arg("factors").none() = nb::none(),
+          nb::arg("can_seed").none() = nb::none(), nb::arg("uniform") = false);
+    m.def("sv_wbf_oriented", &sv_wbf_oriented_py, nb::arg("corners"), nb::arg("frames"),
+          nb::arg("fma"), nb::arg("scores"), nb::arg("class_ids").none(), nb::arg("metric"),
+          nb::arg("thr"), nb::arg("pair_search") = 0, nb::arg("sources").none() = nb::none(),
+          nb::arg("factors").none() = nb::none(), nb::arg("can_seed").none() = nb::none(),
+          nb::arg("uniform") = false);
+    m.def("sv_wbf_masks", &sv_wbf_masks_py, nb::arg("data"), nb::arg("indptr"), nb::arg("offsets"),
+          nb::arg("shapes"), nb::arg("h"), nb::arg("w"), nb::arg("boxes"), nb::arg("scores"),
+          nb::arg("class_ids").none(), nb::arg("metric"), nb::arg("thr"),
+          nb::arg("pair_search") = 0, nb::arg("sources").none() = nb::none(),
+          nb::arg("factors").none() = nb::none(), nb::arg("source_weights").none() = nb::none(),
+          nb::arg("can_seed").none() = nb::none(), nb::arg("uniform") = false);
+    m.def("sv_frame_product", &sv_frame_product_py, nb::arg("xy"), nb::arg("matrix"),
+          nb::arg("fma"));
     m.def("sv_decay_sum", &sv_decay_sum_py<float>, nb::arg("i"), nb::arg("j"), nb::arg("value"),
           nb::arg("rank"));
     m.def("sv_decay_sum_f64", &sv_decay_sum_py<double>, nb::arg("i"), nb::arg("j"),

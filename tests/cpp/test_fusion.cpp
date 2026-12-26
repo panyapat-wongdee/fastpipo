@@ -351,3 +351,141 @@ TEST_CASE("eb_fuse index equals brute force with zero-area and inverted boxes", 
         }
     }
 }
+
+namespace {
+
+struct Scene {
+    std::vector<double> boxes, corners, frames, scores;
+    std::vector<std::int64_t> classes, sources;
+    std::vector<double> factors;
+    std::vector<std::uint8_t> can_seed;
+};
+
+// Clusters of turned boxes with ties in the scores, two classes and three sources.
+Scene scene(std::size_t n, unsigned seed) {
+    std::mt19937_64 rng(seed);
+    std::uniform_real_distribution<double> u(0.0, 1.0);
+    Scene s;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double cx = std::floor(u(rng) * 6) * 50 + 30 + u(rng) * 6;
+        const double cy = std::floor(u(rng) * 6) * 50 + 30 + u(rng) * 6;
+        const double w = 12 + u(rng) * 12, h = 10 + u(rng) * 10, a = u(rng) - 0.5;
+        const double c = std::cos(a), si = std::sin(a);
+        double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const auto& [sx, sy] : std::array<std::pair<double, double>, 4>{
+                 {{-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}}}) {
+            const double x = cx + sx * w * c - sy * h * si, y = cy + sx * w * si + sy * h * c;
+            s.corners.push_back(x);
+            s.corners.push_back(y);
+            x0 = std::min(x0, x), x1 = std::max(x1, x);
+            y0 = std::min(y0, y), y1 = std::max(y1, y);
+        }
+        s.frames.push_back(c);
+        s.frames.push_back(si);
+        for (double v : {x0, y0, x1, y1}) s.boxes.push_back(v);
+        s.scores.push_back(std::round(u(rng) * 20) / 20);
+        s.classes.push_back(static_cast<std::int64_t>(i % 2));
+        s.sources.push_back(static_cast<std::int64_t>(u(rng) * 3));
+        s.factors.push_back(s.sources.back() == 0 ? 1.0 : 0.6);
+        s.can_seed.push_back(u(rng) < 0.7);
+    }
+    return s;
+}
+
+SvFusionOptions with_everything(const Scene& s, PairSearch search) {
+    SvFusionOptions o;
+    o.thr = 0.3;
+    o.sources = s.sources.data();
+    o.factors = s.factors.data();
+    o.can_seed = s.can_seed.data();
+    o.search = search;
+    return o;
+}
+
+void require_equal(const SvFusion& a, const SvFusion& b) {
+    REQUIRE(a.boxes == b.boxes);
+    REQUIRE(a.indptr == b.indptr);
+    REQUIRE(a.indices == b.indices);
+    REQUIRE(a.weight_sums == b.weight_sums);
+    REQUIRE(a.exponents == b.exponents);
+}
+
+}  // namespace
+
+TEST_CASE("sv_wbf keeps one row per source in a cluster and honours can_seed", "[fusion]") {
+    const std::vector<double> boxes = {0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 10, 10, 50, 50, 60, 60};
+    const std::vector<double> scores = {0.9, 0.8, 0.7, 0.6};
+    const std::vector<std::int64_t> sources = {0, 0, 1, 1};
+    const std::vector<std::uint8_t> can_seed = {1, 1, 1, 0};
+    SvFusionOptions o;
+    o.sources = sources.data();
+    o.can_seed = can_seed.data();
+    const auto r = sv_wbf(boxes.data(), scores.data(), nullptr, 4, o);
+    REQUIRE(r.indptr == std::vector<std::int64_t>{0, 2, 3});  // row 3 seeds nothing
+    REQUIRE(r.indices == std::vector<std::int64_t>{0, 2, 1});
+}
+
+TEST_CASE("supervision fusion with the envelope index equals brute force", "[fusion]") {
+    for (unsigned seed = 0; seed < 8; ++seed) {
+        const Scene s = scene(300, seed);
+        const std::size_t n = s.scores.size();
+        const auto grid = with_everything(s, PairSearch::Grid);
+        const auto brute = with_everything(s, PairSearch::BruteForce);
+        require_equal(sv_wbf(s.boxes.data(), s.scores.data(), s.classes.data(), n, grid),
+                      sv_wbf(s.boxes.data(), s.scores.data(), s.classes.data(), n, brute));
+        for (bool fma : {false, true}) {
+            const auto r = sv_wbf_oriented(s.corners.data(), s.frames.data(), fma, s.scores.data(),
+                                           s.classes.data(), n, grid);
+            REQUIRE(r.sizes.size() < n / 2);  // rows did fuse
+            require_equal(r, sv_wbf_oriented(s.corners.data(), s.frames.data(), fma,
+                                             s.scores.data(), s.classes.data(), n, brute));
+        }
+    }
+}
+
+namespace {
+
+// Three 1 x 4 masks at row 0: 1100, 0110, 0011.
+const std::vector<std::uint8_t> kRuns = {1, 1, 1, 1, 1, 1};
+const std::vector<std::int64_t> kRunStart = {0, 2, 4, 6};
+const std::vector<std::int32_t> kRunOffset = {0, 0, 1, 0, 2, 0};
+const std::vector<std::int32_t> kRunShape = {1, 2, 1, 2, 1, 2};
+const std::vector<double> kRunBoxes = {0, 0, 2, 1, 1, 0, 3, 1, 2, 0, 4, 1};
+
+SvMaskFusion fuse_runs(const std::vector<double>& scores, bool uniform = false) {
+    const masks::CropSet c{
+        kRuns.data(), kRunStart.data(), kRunOffset.data(), kRunShape.data(), 3, 1, 4};
+    SvFusionOptions o;
+    o.thr = 0.2;
+    o.uniform = uniform;
+    return sv_wbf_masks(c, kRunBoxes.data(), scores.data(), nullptr, nullptr, o);
+}
+
+}  // namespace
+
+TEST_CASE("sv_wbf_masks keeps the pixels with half of the votes", "[fusion]") {
+    // 1100 (0.5) + 0110 (0.25): 0.5, 0.75, 0.25 of 0.75 -> 1100; 0011 overlaps none of it.
+    auto r = fuse_runs({0.5, 0.25, 0.125});
+    REQUIRE(r.complete);
+    REQUIRE(r.rows.sizes == std::vector<std::int64_t>{2, 1});
+    REQUIRE(r.fused.data == std::vector<std::uint8_t>{1, 1, 0});
+    REQUIRE(r.fused.shapes == std::vector<std::int32_t>{1, 3, 0, 0});
+    // equal votes tie, and a tie keeps the pixel: 1110, which 0011 then joins: 1, 2, 2, 1 of 3
+    r = fuse_runs({0.5, 0.25, 0.125}, true);
+    REQUIRE(r.rows.sizes == std::vector<std::int64_t>{3});
+    REQUIRE(r.fused.data == std::vector<std::uint8_t>{0, 1, 1, 0});
+    REQUIRE(r.fused.offsets == std::vector<std::int32_t>{0, 0});
+}
+
+TEST_CASE("sv_wbf_masks counts votes exactly in 64 and 128 bits", "[fusion]") {
+    // The second mask holds one unit in the last place more or less than half of the votes.
+    const double half = 0.3, more = std::nextafter(half, 1.0);
+    auto r = fuse_runs({half, half, 0.0});
+    REQUIRE(r.fused.data == std::vector<std::uint8_t>{1, 1, 1});
+    r = fuse_runs({more, half, 0.0});
+    REQUIRE(r.fused.data == std::vector<std::uint8_t>{1, 1, 0});
+    // 2^-60 needs more than 62 bits next to 0.3; it still breaks the tie.
+    r = fuse_runs({half, half, std::ldexp(1.0, -60)}, false);
+    REQUIRE(r.complete);
+    REQUIRE(fuse_runs({half, half, 1e-200}).complete == false);
+}

@@ -4,21 +4,24 @@
 #include <cstdint>
 #include <vector>
 
+#include "fastpipo/masks/crops.hpp"
 #include "fastpipo/types.hpp"
 
 namespace fastpipo {
 
-// Weighted box fusion with the rule of supervision 0.32.3 (`box_weighted_box_fusion`), all in
-// float64. The caller validates the input (finite boxes with x1 <= x2, y1 <= y2, finite
-// non-negative scores) and runs the exact `Fraction` path where supervision does
-// (python/fastpipo/_fusion_exact.py). See docs/semantics.md, "supervision WBF".
+// ---- the rule of supervision (docs/semantics.md, "supervision WBF" and "supervision fusion") ----
+//
+// Weighted box fusion as `box_weighted_box_fusion` and `Detections.with_fusion` do it, all in
+// float64. The caller validates the input (finite ordered boxes, finite non-negative scores) and
+// handles what supervision computes with exact fractions (python/fastpipo/_fusion_exact.py).
 //
 // Buckets (class ids, ascending; one bucket when `class_ids` is null) are fused independently.
-// A bucket visits its boxes by descending score, input order on ties, and joins each box to the
-// cluster with the largest overlap (lowest cluster index on ties) when that overlap is > thr.
-// Clusters come back per bucket in creation order.
+// A bucket visits its rows by descending score, input order on ties, and joins each row to the
+// cluster with the largest overlap (lowest cluster index on ties) when that overlap is > thr. The
+// overlap is measured against the current fused geometry of the cluster. Clusters come back per
+// bucket in creation order.
 struct SvFusion {
-    std::vector<double> boxes;            // K * 4, fused boxes
+    std::vector<double> boxes;            // K * 4, fused boxes (K * 8 corners for sv_wbf_oriented)
     std::vector<double> weight_sums;      // K, sum of ldexp(score, -exponent)
     std::vector<std::int64_t> sizes;      // K, members per cluster
     std::vector<std::int32_t> exponents;  // K, frexp exponent of the first (highest) score
@@ -27,10 +30,47 @@ struct SvFusion {
     std::vector<std::int64_t> indices;    // members (input indices), in visit order per cluster
 };
 
-// `search`: Auto uses the envelope index for buckets of at least 64 boxes, Grid forces it,
-// BruteForce never uses it. The three give identical results.
+// Null pointers mean the option is not used. A row that joins nothing and may not seed is in no
+// cluster.
+struct SvFusionOptions {
+    Metric metric = Metric::IoU;
+    double thr = 0.5;
+    const std::int64_t* sources = nullptr;   // n: a cluster holds at most one row per source
+    const double* factors = nullptr;         // n: weight in (0, 1] of the row's source
+    const std::uint8_t* can_seed = nullptr;  // n: whether the row may start a cluster
+    bool uniform = false;                    // members count equally in the fused geometry
+    // Auto uses the envelope index for buckets of at least 64 rows, Grid forces it, BruteForce
+    // never uses it. The three give identical results.
+    PairSearch search = PairSearch::Auto;
+};
+
+SvFusion sv_wbf(const double* boxes, const double* scores, const std::int64_t* class_ids,
+                std::size_t n, const SvFusionOptions& options);
 SvFusion sv_wbf(const double* boxes, const double* scores, const std::int64_t* class_ids,
                 std::size_t n, Metric metric, double thr, PairSearch search = PairSearch::Auto);
+
+// (x, y) times a 2 x 2 matrix [[m00, m01], [m10, m11]], as the BLAS under NumPy computes it: one
+// rounding per operation, or with `fma` the second product and the sum in one rounding.
+void sv_frame_product(const double* xy, const double* m, bool fma, double* out);
+
+// Oriented boxes: `corners` (n * 8). `frames` (n * 2) is the cosine and sine of each box's first
+// edge, as NumPy computes them. A cluster is fused in the frame of its first member.
+SvFusion sv_wbf_oriented(const double* corners, const double* frames, bool fma,
+                         const double* scores, const std::int64_t* class_ids, std::size_t n,
+                         const SvFusionOptions& options);
+
+struct SvMaskFusion {
+    SvFusion rows;            // `boxes` holds the mean of the members' boxes
+    masks::OwnedCrops fused;  // per cluster; a cluster of one mask has an empty crop
+    bool complete = true;     // false: the votes need more than 126 bits, and nothing else is set
+};
+
+// Masks: the overlap counts pixels, and a pixel is in the fused mask when its members hold at least
+// half of the votes (exact integers). `source_weights` (n) are the unscaled weights behind
+// `options.factors`.
+SvMaskFusion sv_wbf_masks(const masks::CropSet& crops, const double* boxes, const double* scores,
+                          const std::int64_t* class_ids, const double* source_weights,
+                          const SvFusionOptions& options);
 
 // ---- ensemble-boxes 1.0.11 rules (docs/semantics.md, "ensemble-boxes WBF" and "NMW") ----
 

@@ -258,6 +258,60 @@ def postprocess_sv(ctx: Context):
             yield _timed_pair(name, config, ref_fn, got_fn, ctx, check=check)
 
 
+def _fusion_detections(geometry, n):
+    """`n` detections of one geometry in clusters, with three sources: what a three-model ensemble hands to WBF."""
+    import supervision as sv
+
+    rng = np.random.default_rng(3)
+    if geometry == "oriented":
+        corners, _, classes = synthetic.obb_clustered(n, seed=1)
+        corners = corners.astype(np.float32)
+        boxes, extra = np.concatenate([corners.min(1), corners.max(1)], 1), {"data": {"xyxyxyxy": corners}}
+    elif geometry == "boxes":
+        arr = synthetic.clustered(n, seed=1)
+        boxes, classes, extra = arr[:, :4].astype(np.float32), arr[:, 5], {}
+    else:
+        side = 1024
+        centers = rng.uniform(60, side - 60, (max(1, n // 6), 2))[rng.integers(0, max(1, n // 6), n)] + rng.normal(0, 4, (n, 2))
+        radii, classes = rng.uniform(18, 26, (n, 2)), rng.integers(0, 3, n)
+        yy, xx = np.mgrid[0:side, 0:side].astype(np.float32)
+        masks = np.stack([((xx - x) / a) ** 2 + ((yy - y) / b) ** 2 <= 1 for (x, y), (a, b) in zip(centers, radii)])
+        boxes = np.concatenate([centers - radii, centers + radii], 1).astype(np.float32)
+        extra = {"mask": masks if geometry == "dense_masks" else sv.CompactMask.from_dense(masks, boxes, (side, side))}
+    scores = ((rng.permutation(n) + 1) / (n + 1)).astype(np.float32)
+    return (sv.Detections(xyxy=boxes, confidence=scores, class_id=classes.astype(np.int16), **extra),
+            {"num_models": 3, "sources": rng.integers(0, 3, n), "source_weights": [1.0, 0.8, 0.6]})
+
+
+@benchmark(
+    name="fusion.with_fusion.synthetic", level="postprocess", suites=("quick",),
+    params={"geometries": {"boxes": (1000, 5000), "oriented": (200, 1000), "dense_masks": (50, 200), "compact_masks": (50, 200)},
+            "repeats": 7, "warmup": 0},
+    quick_params={"geometries": {"boxes": (1000,), "oriented": (200,), "dense_masks": (50,), "compact_masks": (50,)}, "repeats": 5},
+    smoke_params={"geometries": {"boxes": (100,), "oriented": (50,), "dense_masks": (10,), "compact_masks": (10,)}},
+    notes=("Detections.with_fusion of the installed supervision (0.34 or later) against fastpipo.supervision.with_fusion, bit for "
+           "bit: IoU 0.5, class-aware, with the defaults and with three weighted sources. Masks on a 1024 x 1024 image. "
+           "Synthetic scenes are not evidence about real data."),
+)
+def with_fusion(ctx: Context):
+    import fastpipo.supervision as fsv
+
+    def check(ref, got):
+        fields = [(d.xyxy, d.confidence, d.class_id, *([] if d.mask is None else [np.asarray(d.mask)]), *d.data.values())
+                  for d in (ref, got)]
+        if not compare.same(*fields):
+            raise AssertionError("with_fusion differs from supervision")
+        return "equal"
+
+    for geometry, sizes in ctx.params["geometries"].items():
+        for n in sizes:
+            detections, sources = _fusion_detections(geometry, n)
+            for label, options in (("default", {}), ("sources", sources)):
+                yield _timed_pair(f"{label}/{geometry}_{n}", {"options": label, "geometry": geometry, "n": n},
+                                  lambda d=detections, o=options: d.with_fusion(0.5, **o),
+                                  lambda d=detections, o=options: fsv.with_fusion(d, 0.5, **o), ctx, check=check)
+
+
 # ------------------------------------------------------------------ level 3: test-time augmentation and the slicer
 
 

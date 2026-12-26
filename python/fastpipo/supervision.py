@@ -18,15 +18,16 @@ Typical use with ``InferenceSlicer``::
 from __future__ import annotations
 
 import dataclasses
+import functools
 import types
 import typing
 
 import numpy as np
 import numpy.typing as npt
 
-from . import _api, _mask_merge, _masks, _obb, _sv_compat, _types
+from . import _api, _core, _mask_merge, _masks, _obb, _sv_compat, _types
 from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
-from ._fusion import _sv_fusion_rows
+from ._fusion import _sv_clusters, _sv_fusion_rows
 from ._soft_nms import soft_nms as _soft_nms, _sv_decayed, _sv_decayed_obb, _sv_reselect, _sv_reselect_obb
 
 if typing.TYPE_CHECKING:
@@ -553,59 +554,233 @@ def box_weighted_box_fusion(predictions: np.ndarray, iou_threshold: float = 0.5,
     return np.hstack(columns)
 
 
-def _fusion_fast_path(detections, class_agnostic) -> bool:
-    """True when FastPiPo reproduces ``Detections.with_fusion`` for the rows of these detections."""
+def _fusion_geometry(detections, class_agnostic, overlap_on) -> str | None:
+    """What `Detections.with_fusion` fuses these rows by when FastPiPo can do it: ``"box"``, ``"oriented"``, ``"mask"`` or
+    ``"union"`` (boxes, and the union of the masks of a cluster). None leaves the call to supervision."""
     from supervision import Detections
 
-    if type(detections) is not Detections or detections.mask is not None or _has_obb(detections):
-        return False
+    if type(detections) is not Detections or overlap_on not in (None, "box", "mask") or not _masks_ok(detections):
+        return None
     xyxy, conf = detections.xyxy, detections.confidence
     if conf is None or xyxy.dtype not in _FLOATS or conf.dtype not in _FLOATS:
-        return False
+        return None
     if not class_agnostic:
         cid = detections.class_id
         if cid is None or cid.dtype.kind not in "iu" or cid.dtype == np.uint64:
-            return False
+            return None
     # supervision names the bad rows in its error, so rows it rejects go to it
-    return bool(np.isfinite(xyxy).all() and np.isfinite(conf).all() and (conf >= 0).all() and (xyxy[:, 2:] >= xyxy[:, :2]).all())
+    if not (np.isfinite(xyxy).all() and np.isfinite(conf).all() and (conf >= 0).all() and (xyxy[:, 2:] >= xyxy[:, :2]).all()):
+        return None
+    if _has_obb(detections):
+        corners = _fusion_corners(detections)
+        return "oriented" if overlap_on != "mask" and corners is not None and _matmul_fma() is not None else None
+    if detections.mask is None:
+        return None if overlap_on == "mask" else "box"
+    if overlap_on != "box":
+        return "mask"
+    return "union" if isinstance(detections.mask, np.ndarray) else None
+
+
+def _fusion_corners(detections):
+    """The finite float corners as float64 ``(N, 8)``, else None."""
+    from supervision.config import ORIENTED_BOX_COORDINATES
+
+    corners, n = detections.data[ORIENTED_BOX_COORDINATES], len(detections)
+    if not isinstance(corners, np.ndarray) or corners.dtype not in _FLOATS or corners.shape not in ((n, 4, 2), (n, 8)):
+        return None
+    return np.ascontiguousarray(corners, np.float64).reshape(n, 8) if np.isfinite(corners).all() else None
+
+
+@functools.lru_cache(maxsize=None)
+def _matmul_fma() -> bool | None:
+    """Whether the BLAS under NumPy fuses the multiply and the add in ``(4, 2) @ (2, 2)``, which decides the last bit of
+    supervision's corner projections. None when the product, or the cosine of an array, is neither of the two."""
+    rng = np.random.default_rng(0)
+    points, angles = rng.normal(0, 50, (64, 4, 2)), rng.uniform(-np.pi, np.pi, 64)
+    cos, sin = np.cos(angles), np.sin(angles)
+    if [(np.cos(a), np.sin(a)) for a in angles.tolist()] != list(zip(cos, sin)):
+        return None
+    for fma in (True, False):
+        if all(
+            np.array_equal(p @ m, typing.cast(np.ndarray, _core.sv_frame_product(p, m.ravel(), fma)))
+            for p, c, s in zip(points, cos, sin)
+            for m in (np.array([[c, -s], [s, c]]), np.array([[c, s], [-s, c]]))
+        ):
+            return fma
+    return None
+
+
+@dataclasses.dataclass
+class _FusionOptions:
+    """The checked options of one `with_fusion` call, one value per row."""
+
+    num_models: int | None = None
+    sources: np.ndarray | None = None
+    weights: np.ndarray | None = None  # the weight of each row's source
+    factors: np.ndarray | None = None  # the same divided by the largest weight
+    factor_total: float = 1.0
+    can_seed: np.ndarray | None = None
+    uniform: bool = False
+
+
+def _fusion_options(n, num_models, sources, box_weights, source_weights, can_seed) -> _FusionOptions | None:
+    """The options as FastPiPo's kernels take them, None for a value that supervision rejects (it writes the error)."""
+    out = _FusionOptions(num_models, uniform=_option(box_weights) == "uniform")
+    if _option(box_weights) not in ("confidence", "uniform") or (sources is None and source_weights is not None):
+        return None
+    if num_models is not None and (isinstance(num_models, bool) or not isinstance(num_models, (int, np.integer)) or num_models < 1):
+        return None
+    if can_seed is not None:
+        out.can_seed = np.ascontiguousarray(can_seed)
+        if out.can_seed.shape != (n,) or out.can_seed.dtype != np.bool_:
+            return None
+    if sources is None:
+        return out
+    ids = np.asarray(sources)
+    if num_models is None or ids.shape != (n,) or ids.dtype.kind not in "iu" or ids.min() < 0 or ids.max() >= num_models:
+        return None
+    out.sources = np.ascontiguousarray(ids, np.int64)
+    if source_weights is None:
+        return out
+    weights = np.asarray(source_weights, dtype=np.float64)
+    if weights.shape != (num_models,) or not np.isfinite(weights).all() or (weights <= 0).any() or weights.max() / weights.min() > 2.0**100:
+        return None
+    if (weights != weights[0]).any():  # equal weights are no weights
+        factors = weights / weights.max()
+        out.weights, out.factors, out.factor_total = weights[out.sources], factors[out.sources], float(factors.sum())
+    return out
+
+
+def _fusion_needs_fractions(boxes, scores, options, masks) -> bool:
+    """True when supervision may use exact fractions for some class. Its limits depend on the class; these hold for all."""
+    limits = np.finfo(np.float64)
+    effective = scores if options.factors is None else scores * options.factors
+    if np.abs(boxes).max() > limits.max / (2 * len(boxes)):
+        return True
+    if masks and np.abs(boxes).min(where=boxes != 0, initial=np.inf) <= 2 * limits.tiny:
+        return True
+    if options.uniform:
+        if options.factors is not None and options.factors.min() <= 2 * limits.tiny:
+            return True
+    elif effective.min(where=scores > 0, initial=np.inf) <= 2 * limits.tiny * max(1.0, scores.max()):
+        return True
+    if options.factors is None:
+        return False
+    parts = scores * (options.factors / options.factor_total)
+    return bool(scores.max() > limits.max / 2 or ((scores > 0) & (parts <= limits.tiny)).any())
 
 
 def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU", overlap_on: typing.Any = None, num_models: int | None = None, sources: npt.ArrayLike | None = None, box_weights: typing.Any = "confidence", source_weights: npt.ArrayLike | None = None, can_seed: npt.ArrayLike | None = None, *, return_groups: bool = False) -> typing.Any:
     """``detections.with_fusion(...)`` (weighted box fusion, supervision 0.34 and later) computed by FastPiPo.
 
-    Each cluster becomes one detection: the confidence-weighted mean box, the mean confidence (times
-    ``min(size, num_models) / num_models`` with ``num_models``), and the class id, tracker id and ``data`` of its
-    highest-scoring member. With ``return_groups=True`` the result is ``(detections, groups)``, where ``groups[i]`` lists
-    the input rows of row ``i``. FastPiPo fuses plain boxes; masks, oriented boxes, ``sources``, ``box_weights="uniform"``,
-    ``source_weights`` and ``can_seed`` are passed to supervision, whose result is the same but not faster.
+    Each cluster becomes one detection: the confidence-weighted mean box (oriented boxes: in the frame of the best member;
+    masks: the pixels with at least half of the votes), the mean confidence, and the class id, tracker id and ``data`` of
+    its highest-scoring member. ``num_models``, ``sources``, ``source_weights``, ``box_weights`` and ``can_seed`` are those
+    of the method. With ``return_groups=True`` the result is ``(detections, groups)``, where ``groups[i]`` lists the input
+    rows of row ``i``. Input that FastPiPo does not take (integer corners, uint8 masks, ``overlap_on="box"`` with
+    compact masks, scores of extreme range) is passed to supervision.
     """
     if not hasattr(detections, "with_fusion"):
         raise AttributeError("with_fusion needs a supervision release that has Detections.with_fusion (0.34 or later)")
-    options = {"threshold": threshold, "class_agnostic": class_agnostic, "overlap_metric": overlap_metric,
-               "overlap_on": overlap_on, "num_models": num_models, "sources": sources, "box_weights": box_weights,
-               "source_weights": source_weights, "can_seed": can_seed}
-    plain = sources is None and source_weights is None and can_seed is None and _option(box_weights) == "confidence"
-    if not plain or len(detections) == 0 or _option(overlap_on) not in (None, "box") or not _fusion_fast_path(detections, class_agnostic):
-        return detections.with_fusion(**options, return_groups=return_groups)
+    arguments = {"threshold": threshold, "class_agnostic": class_agnostic, "overlap_metric": overlap_metric,
+                 "overlap_on": overlap_on, "num_models": num_models, "box_weights": box_weights}
+    n = len(detections)
+
+    def reference():
+        return detections.with_fusion(
+            **arguments, sources=sources, source_weights=source_weights, can_seed=can_seed, return_groups=return_groups)
+
+    geometry = _fusion_geometry(detections, class_agnostic, _option(overlap_on)) if n else None
+    options = None if geometry is None else _fusion_options(n, num_models, sources, box_weights, source_weights, can_seed)
+    if geometry is None or options is None:
+        return reference()
+    boxes = np.ascontiguousarray(detections.xyxy, dtype=np.float64)
+    scores = np.ascontiguousarray(_confidence(detections), dtype=np.float64)
+    exact = geometry != "oriented" and _fusion_needs_fractions(boxes, scores, options, geometry == "mask")
+    plain = options.sources is None and options.can_seed is None and not options.uniform
+    if exact and not (plain and geometry in ("box", "union")):
+        return reference()
     # One row through supervision's own method: it checks the arguments, and it says the dtype of the result, which
     # depends on its release (0.37 stops counting the class ids) and may come with a deprecation warning.
     first = type(detections)(
         xyxy=detections.xyxy[:1], confidence=_confidence(detections)[:1],
         class_id=None if detections.class_id is None else detections.class_id[:1],
-    ).with_fusion(**options)
-    fused = _sv_fusion_rows(
-        np.ascontiguousarray(detections.xyxy, dtype=np.float64),
-        np.ascontiguousarray(_confidence(detections), dtype=np.float64),
-        None if class_agnostic else np.ascontiguousarray(detections.class_id, dtype=np.int64),
-        _api._METRICS[_metric_name(overlap_metric)], float(threshold), num_models, first.xyxy.dtype, validate=False,
-    )
-    indptr, indices = fused.groups.indptr, fused.groups.indices
-    out = _select(detections, indices[indptr[:-1]])  # the first member of a cluster is its winner
-    out.xyxy, out.confidence = fused.boxes, fused.scores
-    if not return_groups:
-        return out
-    members, ends = indices.tolist(), indptr.tolist()
-    return out, [members[a:b] for a, b in zip(ends, ends[1:])]
+    ).with_fusion(**{**arguments, "overlap_on": None})
+    dtype = first.xyxy.dtype
+    classes = None if class_agnostic else np.ascontiguousarray(detections.class_id, dtype=np.int64)
+    metric, thr = _api._METRICS[_metric_name(overlap_metric)], float(threshold)
+    kernel: dict[str, typing.Any] = {"sources": options.sources, "factors": options.factors, "can_seed": options.can_seed, "uniform": options.uniform}
+    crops = None
+    if geometry == "oriented":
+        corners = typing.cast(np.ndarray, _fusion_corners(detections))
+        edge = np.arctan2(corners[:, 3] - corners[:, 1], corners[:, 2] - corners[:, 0])
+        frames = np.stack([np.cos(edge), np.sin(edge)], axis=1)
+        clusters = _core.sv_wbf_oriented(corners, frames, bool(_matmul_fma()), scores, classes, metric, thr, **kernel)
+    elif geometry == "mask":
+        turned = _is_compact(detections.mask)
+        masks = _turned_crops(detections.mask) if turned else typing.cast(_masks.CropMasks, _crop_masks(detections))
+        fused: typing.Any = _core.sv_wbf_masks(
+            masks.data.view(np.uint8), masks.indptr, masks.offsets, masks.shapes, *masks.image_shape,
+            boxes, scores, classes, metric, thr, source_weights=options.weights, **kernel)
+        if fused is None:
+            return reference()
+        clusters, crops = fused
+    elif exact:
+        clusters = _sv_clusters(boxes, scores, classes, metric, thr)
+    else:
+        clusters = _core.sv_wbf(boxes, scores, classes, metric, thr, **kernel)
+
+    fused_boxes, weight_sums, sizes, exponents, _, indptr, indices = clusters
+    if options.factors is None:
+        fused_scores = np.ldexp(weight_sums / sizes, exponents)
+        if num_models is not None:
+            fused_scores = fused_scores * (np.minimum(sizes, num_models) / num_models)
+    else:
+        # the weighted sum over the weights of all sources; summed in input order, as the reference does
+        cluster_of = np.full(n, len(sizes), np.int64)
+        cluster_of[indices] = np.repeat(np.arange(len(sizes)), sizes)
+        parts = scores * (options.factors / options.factor_total)
+        fused_scores = np.bincount(cluster_of, weights=parts, minlength=len(sizes) + 1)[:-1]
+    fused_scores = fused_scores.astype(dtype, copy=False)
+    order = np.argsort(-fused_scores, kind="stable")
+    winners, merged = indices[indptr[:-1]][order], sizes[order] > 1  # the first member of a cluster is its winner
+    members = indices.tolist() if return_groups or geometry == "union" else []
+    spans = [(int(indptr[c]), int(indptr[c + 1])) for c in order] if members else []
+
+    out = _select(detections, winners)
+    if geometry == "oriented":
+        corners = fused_boxes[order].reshape(-1, 4, 2)
+        with np.errstate(over="ignore"):
+            envelope = np.concatenate([corners.min(axis=1), corners.max(axis=1)], axis=1).astype(dtype)
+        envelope[~merged] = detections.xyxy[winners[~merged]]
+        if not np.isfinite(envelope).all():
+            return reference()  # its error
+        out.xyxy = envelope
+        out.data["xyxyxyxy"] = corners.reshape(len(corners), *detections.data["xyxyxyxy"].shape[1:])  # (4, 2) or flat
+    else:
+        out.xyxy = fused_boxes[order].astype(dtype, copy=False)
+    out.confidence = fused_scores[order]
+    if crops is not None:
+        data, starts, offsets, shapes = crops
+        _set_fused_masks(out, _masks.CropMasks(data.view(np.bool_), starts, offsets, shapes, masks.image_shape), order, merged)
+    elif geometry == "union":
+        for row in np.flatnonzero(merged):
+            begin, end = spans[row]
+            for member in members[begin + 1 : end]:
+                np.logical_or(out.mask[row], detections.mask[member], out=out.mask[row])
+    return (out, [members[a:b] for a, b in spans]) if return_groups else out
+
+
+def _set_fused_masks(out, crops, order, merged) -> None:
+    """Replaces the masks of the rows ``merged`` of ``out``: row ``i`` gets crop ``order[i]``. The crop of a cluster
+    contains the mask of its winner, which the row holds already."""
+    if _is_compact(out.mask):
+        rows = np.flatnonzero(merged)
+        out.mask = _with_turned_unions(out.mask, crops, rows, order[rows])
+        return
+    for row in np.flatnonzero(merged):
+        (x, y), (h, w) = crops.offsets[order[row]], crops.shapes[order[row]]
+        out.mask[row, y : y + h, x : x + w] = crops.crop(order[row])
 
 
 def _option(value) -> typing.Any:
@@ -651,17 +826,18 @@ def _turned_crops(cm: _sv.CompactMask) -> _masks.CropMasks:
     )
 
 
-def _with_turned_unions(cm: _sv.CompactMask, unions: _masks.CropMasks, rows: np.ndarray) -> _sv.CompactMask:
-    """``cm`` with the masks ``rows`` replaced by those of ``unions``, whose x and y are exchanged. The other masks keep
-    their run lengths."""
+def _with_turned_unions(cm: _sv.CompactMask, unions: _masks.CropMasks, rows: np.ndarray, crops: np.ndarray | None = None) -> _sv.CompactMask:
+    """``cm`` with the masks ``rows`` replaced by the masks ``crops`` (default: ``rows``) of ``unions``, whose x and y are
+    exchanged. The other masks keep their run lengths."""
     from supervision import CompactMask
 
     rles = list(cm._rles)
     shapes = np.array(cm._crop_shapes, dtype=np.int32).reshape(-1, 2)
     offsets = np.array(cm.offsets, dtype=np.int32).reshape(-1, 2)
-    for i in rows:
-        rles[i] = _run_lengths(unions.data[unions.indptr[i] : unions.indptr[i + 1]])
-    shapes[rows], offsets[rows] = unions.shapes[rows, ::-1], unions.offsets[rows, ::-1]
+    crops = rows if crops is None else crops
+    for i, k in zip(rows, crops):
+        rles[i] = _run_lengths(unions.data[unions.indptr[k] : unions.indptr[k + 1]])
+    shapes[rows], offsets[rows] = unions.shapes[crops, ::-1], unions.offsets[crops, ::-1]
     return CompactMask(rles, shapes, offsets, (int(cm.image_shape[0]), int(cm.image_shape[1])))
 
 

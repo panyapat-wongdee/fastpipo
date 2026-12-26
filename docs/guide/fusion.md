@@ -52,8 +52,24 @@ w = fpp.non_maximum_weighted(boxes, scores, class_ids, threshold=0.55, model_ids
 - `model_ids=` says which pass or model each row came from.
 - Tied scores follow FastPiPo's rule, so the result does not depend on the input order but can differ from
   ensemble-boxes' (even in the number of clusters). Use the drop-in when you need its exact result.
-- supervision's own API (`with_soft_nms`, `box_weighted_box_fusion`) is in `fastpipo.supervision`
+- supervision's own API (`with_soft_nms`, `with_fusion`, `box_weighted_box_fusion`) is in `fastpipo.supervision`
   ([tiled detection](tiling.md#supervision)); `merge_tiles(method="soft_nms")` and `method="wbf"` work on tiles.
+
+## `sv.Detections`
+
+`fastpipo.supervision.with_fusion` is `Detections.with_fusion` (supervision 0.34 and later) on boxes, oriented boxes and masks:
+
+```python
+import fastpipo.supervision as fsv
+
+merged = sv.Detections.merge([first, second])                               # two models, or two passes
+sources = [0] * len(first) + [1] * len(second)
+fused, groups = fsv.with_fusion(merged, threshold=0.55, num_models=2, sources=sources, source_weights=[2, 1],
+                                return_groups=True)
+```
+
+With `sources`, two rows of one model never fuse. The result is the one of supervision, bit for bit; what is passed to
+supervision instead of FastPiPo is in [semantics](../semantics.md#supervision-fusion-detectionswith_fusion-supervision-034-v025).
 
 ## 3D boxes and 1D segments
 

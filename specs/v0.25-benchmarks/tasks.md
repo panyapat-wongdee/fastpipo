@@ -42,11 +42,12 @@
 - [x] `test_adapter_supervision_fusion.py` first (59 failed), then `with_fusion` for plain boxes.
 - [x] `test_random_references.py`; Catch2 3.16.1; `actions/upload-pages-artifact` 5.0.1; the comment of `requirements-bench.txt`.
 
-## Task 10: `with_fusion`, phase 2
+## Task 10: `with_fusion`, phase 2 — done 26 Dec 2026
 
-- [ ] Goldens for `sources`, `source_weights`, `box_weights`, `can_seed`, oriented boxes and masks (dense and compact).
-- [ ] C++: one clustering loop for the three geometries. The adapter uses it; what it leaves to supervision is listed in
-      `docs/semantics.md`.
+- [x] Goldens for every option on boxes, oriented boxes and masks; about 7,200 more random calls with OpenBLAS's Prescott and
+      default kernels and with 4 threads, no difference.
+- [x] C++: `src/core/sv_fusion.cpp`, one clustering loop for the three geometries; thread-equality cases; the benchmark
+      `fusion.with_fusion.synthetic`.
 
 ## Task 11: pose, phase 3
 

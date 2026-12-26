@@ -7,7 +7,7 @@ works on flat arrays; Python adds validation, dtype handling and adapters for SA
 
 ```text
  adapters (lazy imports)         python/fastpipo/sahi.py         Fast{GreedyNMM,NMM,NMS}Postprocess, register()
-                                 python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), with_wbf, array functions
+                                 python/fastpipo/supervision.py  with_nms(), with_nmm(), with_soft_nms(), with_fusion(), array functions
                                  python/fastpipo/ensemble_boxes.py  the six HBB functions, rotated, quadrangle, 3D and 1D WBF (drop-in)
  Python API                      python/fastpipo/_api.py         nms(), greedy_nmm(), nmm(): validation, dtype policy
                                  python/fastpipo/_soft_nms.py, _fusion*.py, _oriented_fusion.py   soft-NMS and fusion
@@ -105,7 +105,7 @@ These do not use `merge()`. Each has a C++ part for pair search and sequential l
 | Which supervision release is installed, and where its helpers live (`overlap.*` from 0.33, `utils.iou_and_nms` in 0.32.3) | `python/fastpipo/_sv_compat.py`, used by `supervision.py` only |
 | ensemble-boxes selection loop (`soft_select`: indexed heap, swap layout, scan fallback); pair weights in NumPy | `soft_nms.cpp`, `_soft_nms.py` (`_eb_soft_arrays`) |
 | ensemble-boxes NMS typing (`eb_nms`, float32 areas and differences widened to float64) | `soft_nms.cpp` |
-| supervision WBF (`sv_wbf`: stable visit order, `frexp`/`ldexp` weights, offsets from the cluster origin) | `src/core/fusion.cpp`; the exact path in `_fusion_exact.py` |
+| supervision WBF (`sv_wbf`: stable visit order, `frexp`/`ldexp` weights, offsets from the cluster origin), oriented boxes and masks (`sv_wbf_oriented`, `sv_wbf_masks`): one clustering loop, three geometries | `src/core/sv_fusion.cpp`; the exact path in `_fusion_exact.py` |
 | ensemble-boxes WBF and NMW clustering and float32 fused rows (`eb_fuse`) | `fusion.cpp` |
 | Moving-box candidate search | `include/fastpipo/spatial/envelope_index.hpp` |
 | Experimental WBF neighbors (`seed_neighbors`); sets and fused box in Python | `fusion.cpp`, `_fusion.py` (`_eb_seed`) |
@@ -376,7 +376,9 @@ fastpipo/
 ├── src/
 │   ├── core/merge.cpp          # shared driver: buckets, rank, candidates, phase 2, output order
 │   ├── core/soft_nms.cpp       # pair lists, decay sum, soft-NMS selection loop, ensemble-boxes NMS
-│   ├── core/fusion.cpp         # supervision WBF, ensemble-boxes WBF/NMW clustering, experimental WBF neighbors
+│   ├── core/fusion.cpp         # ensemble-boxes WBF/NMW clustering, experimental WBF neighbors
+│   ├── core/sv_fusion.cpp      # v0.25: supervision WBF on boxes, oriented boxes and masks (sources, weights, seeds)
+│   ├── core/mask_rows.hpp      # v0.25 internal: row scans shared by masks.cpp and sv_fusion.cpp
 │   ├── core/oriented_fusion.cpp # EbOrientedFusion: reference prefilter, candidate search, member sums, float32 rows
 │   ├── core/fusion_nd.cpp      # eb_fuse_1d, eb_fuse_3d: clustering and fused rows of ensemble-boxes 3D and 1D WBF
 │   ├── core/masks.cpp          # v0.8: everything under include/fastpipo/masks/ (compiled with -O3)
@@ -435,7 +437,7 @@ fastpipo/
 │   ├── _anchors.py             # v0.13: grid_anchors, ssd_default_boxes (bit-exact with torchvision), _TV_ANCHORS presets
 │   ├── _ultra_tiles.py         # v0.16: merge_tiles(semantics="ultralytics") (shift, extents, kernels, two NMS passes, keypoints, masks) and merge_tile_maps
 │   ├── sahi.py                 # array entry points, Fast*Postprocess classes, register() / unregister()
-│   └── supervision.py          # with_nms, with_nmm, with_soft_nms for sv.Detections (also oriented); array soft-NMS (HBB and oriented) and WBF
+│   └── supervision.py          # with_nms, with_nmm, with_soft_nms, with_fusion for sv.Detections (also oriented and masks); array soft-NMS (HBB and oriented) and WBF
 ├── tests/
 │   ├── cmake/                  # v0.11: run_consumer.sh installs Release and Debug and builds consumer/ (a CMake project that builds against the installed package (find_package, exported FP flag)
 │   ├── cpp/                    # Catch2 tests (test_cpu, test_hbb, test_obb, test_grid, test_merge, test_soft_nms, test_fusion, test_eb_polygon, test_oriented_fusion, test_fusion_nd, test_pack, test_masks, test_checks, test_tv_nms, test_scores, test_oks_nms, test_heatmaps, test_pose, test_rtmlib_nms, test_tile_fragments, test_near_pairs, test_pairwise, test_tile_maps; v0.21: test_parallel, test_threads_fusion, test_threads_masks, test_threads_decode, and the thread-count cases in test_merge)

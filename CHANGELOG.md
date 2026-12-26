@@ -7,7 +7,9 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 ### Added
 
 - `fastpipo.supervision.with_fusion`: `Detections.with_fusion` (weighted box fusion, supervision 0.34 and later) computed by
-  FastPiPo, with every argument of the method, `return_groups` included. The result is the same, bit for bit.
+  FastPiPo for boxes, oriented boxes and masks (dense and compact), with every argument of the method: `num_models`,
+  `sources`, `source_weights`, `box_weights`, `can_seed`, `return_groups`. The result is the same, bit for bit.
+- Benchmark `fusion.with_fusion.synthetic` in the `quick` suite.
 
 ### Changed
 

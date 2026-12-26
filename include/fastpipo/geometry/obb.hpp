@@ -28,30 +28,35 @@ public:
     using SvMetric = double;
     static constexpr bool kOriented = true;
 
-    explicit ObbGeometry(const T* corners, std::size_t n)
-        : c_(corners), env_(4 * n), local_(8 * n), area_(n) {
-        for (std::size_t i = 0; i < n; ++i) {
-            const T* p = c_ + kStride * i;
-            T mnx = p[0], mny = p[1], mxx = p[0], mxy = p[1];
-            for (int k = 1; k < 4; ++k) {
-                mnx = std::min(mnx, p[2 * k]);
-                mxx = std::max(mxx, p[2 * k]);
-                mny = std::min(mny, p[2 * k + 1]);
-                mxy = std::max(mxy, p[2 * k + 1]);
-            }
-            T* e = env_.data() + 4 * i;
-            e[0] = mnx;
-            e[1] = mny;
-            e[2] = mxx;
-            e[3] = mxy;
-            float* l = local_.data() + 8 * i;
-            for (int k = 0; k < 4; ++k) {
-                l[2 * k] = static_cast<float>(p[2 * k] - mnx);
-                l[2 * k + 1] = static_cast<float>(p[2 * k + 1] - mny);
-            }
-            area_[i] = polygon_area(p);
-        }
+    // Polygons n .. n + extra - 1 are free slots for set() (the moving clusters of a fusion).
+    explicit ObbGeometry(const T* corners, std::size_t n, std::size_t extra = 0)
+        : c_(corners), env_(4 * (n + extra)), local_(8 * (n + extra)), area_(n + extra) {
+        for (std::size_t i = 0; i < n; ++i) set(i, c_ + kStride * i);
     }
+
+    // Polygon i becomes the one with the corners p (8 values).
+    void set(std::size_t i, const T* p) {
+        T mnx = p[0], mny = p[1], mxx = p[0], mxy = p[1];
+        for (int k = 1; k < 4; ++k) {
+            mnx = std::min(mnx, p[2 * k]);
+            mxx = std::max(mxx, p[2 * k]);
+            mny = std::min(mny, p[2 * k + 1]);
+            mxy = std::max(mxy, p[2 * k + 1]);
+        }
+        T* e = env_.data() + 4 * i;
+        e[0] = mnx;
+        e[1] = mny;
+        e[2] = mxx;
+        e[3] = mxy;
+        float* l = local_.data() + 8 * i;
+        for (int k = 0; k < 4; ++k) {
+            l[2 * k] = static_cast<float>(p[2 * k] - mnx);
+            l[2 * k + 1] = static_cast<float>(p[2 * k + 1] - mny);
+        }
+        area_[i] = polygon_area(p);
+    }
+
+    const T* envelope(std::size_t i) const { return env_.data() + 4 * i; }
 
     // n * 4 envelopes (min x, min y, max x, max y), for the grid.
     const T* grid_boxes() const { return env_.data(); }

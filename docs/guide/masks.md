@@ -46,7 +46,7 @@ r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, m
 
 - These follow supervision 0.33 bit for bit (with distinct scores for NMS and merging). `masks=` takes `(N, H, W)`
   bool or `fpp.CropMasks`, and the result has the same form.
-- `fastpipo.supervision.with_nms`, `with_nmm` and `with_soft_nms` handle masked `sv.Detections` (dense or
+- `fastpipo.supervision.with_nms`, `with_nmm`, `with_soft_nms` and `with_fusion` handle masked `sv.Detections` (dense or
   `CompactMask`).
 - The SAHI drop-in classes accept predictions with masks: FastPiPo finds the groups and SAHI merges the masks itself,
   as polygons, which a pixel rule cannot reproduce. `semantics="sahi"` with `masks=` raises.

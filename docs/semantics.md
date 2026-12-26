@@ -387,6 +387,40 @@ Probe `supervision_fusion`: a loop of plain float64 scalar operations reproduces
 - **Exact path:** when `max(|coordinate|) > float64_max / (2 * n)` or `smallest positive score <= 2 * float64_tiny * max score`, every cluster accumulates `Fraction` totals (weight `Fraction(score)`, or 1 once a cluster's weight sum is 0) and divides before converting to float64. `fastpipo` implements this in Python (`_fusion_exact.py`).
 - Output: classes in `np.unique` order, rows cast to `result_type(dtype, float32)` and stably sorted by descending score.
 
+### supervision fusion (`Detections.with_fusion`, supervision 0.34, v0.25)
+
+`fastpipo.supervision.with_fusion` returns the bits of `Detections.with_fusion`. Plain boxes follow "supervision WBF" above. The
+options and the two other geometries change this:
+
+- **Sources.** A cluster holds at most one row per source. The clusters that hold the row's source are left out before
+  the best overlap is taken. `num_models` rescales the score as above.
+- **`source_weights`.** `factor = weight / max(weights)` of the row's source multiplies its weight in the fused geometry
+  (1 in a cluster whose scores are all 0). The fused score is `sum(score * (factor / sum(factors)))` over the members in input
+  order, without the `num_models` rescale. Equal weights are no weights.
+- **`box_weights="uniform"`.** Each member has the weight 1 (times its factor) in the fused geometry; the score is unchanged.
+- **`can_seed`.** A row that joins nothing and may not seed is in no cluster and in no group.
+- **Oriented boxes.** The overlap is `oriented_box_iou_batch(fused, box)`, the fused polygon first. A cluster has the frame of its
+  first member: origin at corner 0, x axis along the edge from corner 0 to corner 1 (`arctan2`, then `cos` and `sin`). Each
+  member's corners are turned into the frame; the fused box is the weighted mean of the lowest and of the highest x and y,
+  turned back. The two turns are NumPy products `(4, 2) @ (2, 2)`, and the BLAS decides their last bit: with fused
+  multiply-add (OpenBLAS on Haswell and later) `fma(y, m1, x * m0)`, else `x * m0 + y * m1`. FastPiPo compares both with
+  NumPy once per process and uses the one that agrees; when neither does, supervision computes the call. The fused corners are
+  float64; `xyxy` is their envelope, and a cluster of one keeps its own.
+- **Masks.** The overlap counts pixels against the current fused mask (float64, 0 without shared pixels). A member's vote is
+  its score times the unscaled weight of its source, or 1 (times the weight) with `"uniform"`, or 1 in a cluster whose first score
+  is 0. A pixel is kept when its votes are at least half of the total of all members; when no pixel is, the mask is that of
+  the first member. The votes are exact integers in the reference. FastPiPo writes each as an odd integer times a power of
+  two and counts in 64 bits, or in 128 when the class needs more. `xyxy` is the weighted mean of the members' boxes. A
+  `CompactMask` stays compact: the crop of a fused mask is the union of its members' tight rectangles.
+- **`overlap_on="box"` on masks** clusters by the boxes and joins the masks of a cluster.
+- **The dtype** of `xyxy` and `confidence` depends on the release (0.34 counts the class ids, 0.37 will not), so the adapter
+  sends the first row through supervision's own method and takes it from there, its warning included.
+
+Computed by supervision, with the same result but not faster: integer or float16 boxes, scores or corners, `uint64` class ids,
+masks that are not `bool`, `overlap_on="box"` on a `CompactMask`, subclasses of `Detections`, votes that need more than 126 bits
+(scores that differ by a factor of about 10^20 or more), and boxes or scores near the limits of float64, where the reference changes
+to exact fractions (plain boxes without options are the exception, see above). Goldens: `test_adapter_supervision_fusion.py`.
+
 ### ensemble-boxes input handling (WBF, NMW, experimental WBF)
 
 - `weights=None` is all ones. A weight list of the wrong length prints a message and is replaced by ones. `exit()` is called on lists of unequal length and on an unknown `conf_type`; FastPiPo raises `ValueError` with the same text.

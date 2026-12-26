@@ -4,9 +4,9 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.16.0+cpu
 torchvision==0.29.2+cpu
-ultralytics==8.4.254
+ultralytics==8.4.259
 transformers==5.27.1
-sahi==0.16.0
+sahi==0.18.0
 supervision==0.34.2
 ensemble-boxes==1.0.11
 opencv-python==5.1.0.95

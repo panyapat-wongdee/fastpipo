@@ -1,6 +1,6 @@
 name: Upstream (latest reference libraries)
 
-# The golden tests pin SAHI 0.16.0 and supervision 0.34.2 (and run on the previous pins in the `golden-legacy` job of
+# The golden tests pin SAHI 0.18.0 and supervision 0.34.2 (and run on the previous pins in the `golden-legacy` job of
 # ci.yml). This weekly run installs the newest releases instead, to show early when an upstream release changes
 # behavior FastPiPo reproduces. A second job runs the pinned references on the newest NumPy, pre-releases included,
 # which the newest numba may not support yet (v0.24: numba 0.68.1 needs NumPy < 2.6), so that job goes without numba

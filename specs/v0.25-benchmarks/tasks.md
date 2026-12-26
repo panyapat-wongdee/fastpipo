@@ -1,0 +1,44 @@
+# v0.25 Implementation Plan
+
+**Spec:** `specs/v0.25-benchmarks/design.md`
+
+## Global Constraints
+
+- No result changes except where the reference's does; no golden test is loosened; `docs/decisions.md` is append-only.
+- CHANGELOG 0.25.0 undated. No push, tag or release unless the developer asks.
+
+## Task 1: benchmarks on Colab — done 25 Dec 2026
+## Task 2: compact masks — done 25 Dec 2026
+## Task 3: 3D benchmark — done 26 Dec 2026
+
+## Task 4: SAHI 0.18.0 and Ultralytics 8.4.259 — done 26 Dec 2026
+
+- [x] Pins, CI and documents; the drop-in reads `match_metric` as SAHI 0.18.0 does. Before the move: the SAHI tests on 0.17.0 and
+      0.18.0, 3,658 passed on each; the Ultralytics tests on 8.4.259, 766 passed.
+
+## Task 5: supervision 0.36 — done 26 Dec 2026
+
+- [x] `tests/python/golden/supervision_036.py` and `test_supervision_removals.py`. All 20 test files that use supervision passed
+      without what is announced for removal; the adapter tests also passed on supervision's `develop` branch (c25ee59).
+
+## Task 6: randomized goldens — done 26 Dec 2026
+
+- [x] `test_random_sahi.py` and `test_random_supervision.py`. Beyond the fixed seeds: 35,952 calls of the SAHI classes on both
+      backends and more than 10,000 calls of the supervision functions, no difference but the order of the `data` names, which
+      supervision takes from a set. Each of the two bugs of 0.23 put back makes them fail.
+- [x] Found on the way: dense masks in a `np.ma.MaskedArray` (fixed).
+
+## Task 7: benchmark of supervision's box filters — done 26 Dec 2026
+
+- [x] `merge.supervision_filters.synthetic` in the `quick` suite. No published number yet.
+
+## Task 8: NumPy 2.6.0rc1 — done 26 Dec 2026
+
+- [x] The full suite on it without numba, ensemble-boxes and the model runtimes: 5,748 passed, 1,268 skipped.
+- [ ] When NumPy 2.6.0 and a numba that supports it are out: raise the CI cap (not in this version).
+
+## Task 9: checks
+
+- [x] Locally: the full suite with the model runtimes, 8,368 passed, 15 skipped; the adapter goldens on SAHI 0.14.1 and
+      supervision 0.32.3; mypy, `mkdocs build --strict`, generated pages.
+- [ ] After the push (developer): CI on every platform, then the TestPyPI rehearsal.

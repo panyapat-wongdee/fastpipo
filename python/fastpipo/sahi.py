@@ -226,6 +226,15 @@ def _prediction_factory():
     return _construct_prediction
 
 
+def _match_metric(value) -> str:
+    """``"IOU"`` or ``"IOS"`` in any case and with surrounding spaces, as SAHI 0.18.0 reads it. SAHI 0.16.0 and older
+    compute IoS for every string but ``"IOU"``, which hides a typing error, so this raises on every SAHI."""
+    metric = str(value).strip().upper()
+    if metric not in ("IOU", "IOS"):
+        raise ValueError(f"unknown match_metric {value!r}; expected 'IOU' or 'IOS'")
+    return metric
+
+
 class _FastPostprocess:
     """Shared body of the SAHI postprocess classes (boxes and masks).
 
@@ -243,7 +252,7 @@ class _FastPostprocess:
         self, match_threshold: float = 0.5, match_metric: str = "IOU", class_agnostic: bool = True
     ) -> None:
         self.match_threshold = match_threshold
-        self.match_metric = match_metric
+        self.match_metric = _match_metric(match_metric)
         self.class_agnostic = class_agnostic
 
     def __call__(self, object_predictions):

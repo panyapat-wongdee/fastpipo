@@ -124,8 +124,10 @@ detail of each version. Principle: correctness before speed.
   pre-release audits (native oriented boxes in `with_nmm`, the category of merged SAHI rows, NMW on boxes without
   area, big-endian input); faster NMS, mask, heatmap, tile-map, pairwise IoU, decoder and oriented-merge kernels with
   the same bits.
-- v0.25 (in progress): the benchmarks moved to a Google Colab T4 (High-RAM) runtime and the current reference versions; the
-  new run replaced v0.19 to v0.21 everywhere. Later versions are not planned yet. Contributions to SAHI and supervision are not part
+- v0.25 (spec `specs/v0.25-benchmarks/`, in progress): the benchmarks moved to a Google Colab T4 (High-RAM) runtime and the
+  current reference versions, and the new run replaced v0.19 to v0.21 everywhere; faster `with_nmm` on compact masks; SAHI
+  0.18.0 and Ultralytics 8.4.259 as reference pins; goldens on random `data`, ids and names; the adapter tested without what
+  supervision 0.36 removes. Later versions are not planned yet. Contributions to SAHI and supervision are not part
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026, 0.24.0 on
@@ -148,12 +150,12 @@ detail of each version. Principle: correctness before speed.
 | CI | GitHub Actions: `changes` (`tools/ci_changes.py`: documentation-only changes skip the rest but `docs` and the py3.12 / NumPy 2.x leg; sanitizers and wheels need a C++ or build change), `test` (Linux, Python 3.11 × NumPy 1.26, 3.11 to 3.15 × NumPy 2.x), `test-arm`, `test-platform` (Windows, macOS arm64), `wheel-platform`, `lint`, `cpp-sanitizers` (ASan + UBSan and TSan), `golden-ml` (CPU torch, torchvision, ultralytics, transformers), `golden-legacy` (previous pins), `docs`, `package` (`twine check`, `abi3audit`, licenses). `FASTPIPO_REQUIRE_REFERENCES` makes a missing reference library a failure. Python tests run with `pytest-xdist` (`-n auto -m "not wallclock"`, then `-m wallclock` serially). Matrix jobs skip steps, never the whole job (required checks). The developer pushes, so CI results are seen only after a push |
 | Wheels | cibuildwheel: Linux x86_64/aarch64, macOS arm64, Windows x86_64 |
 
-Reference versions for golden tests (v0.24): SAHI 0.16.0, supervision 0.34.2, torch 2.16.0, torchvision 0.29.2,
-Ultralytics 8.4.254, transformers 5.27.1, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
+Reference versions for golden tests (v0.25): SAHI 0.18.0, supervision 0.34.2, torch 2.16.0, torchvision 0.29.2,
+Ultralytics 8.4.259, transformers 5.27.1, ensemble-boxes 1.0.11 (test and benchmark dependency only, never a runtime
 one), plus the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0)
 in `requirements-legacy.txt` for `golden-legacy`, which also runs the SAHI goldens on SAHI 0.15.0. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels
 (`FASTPIPO_MMPOSE_WHEEL`, `FASTPIPO_RTMLIB_WHEEL`), never installed. The benchmarks use the same reference versions
-(`requirements-bench.txt`). Pin them in test requirements and CI.
+(`requirements-bench.txt`; the published run was measured with SAHI 0.16.0 and Ultralytics 8.4.254). Pin them in test requirements and CI.
 
 ### C++ design
 

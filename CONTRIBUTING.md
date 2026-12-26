@@ -38,7 +38,7 @@ Line coverage of the Python package: `pip install -r requirements-cov.txt`, then
 `pytest tests/python --cov --cov-report=term`. CI reports it from the Python 3.12, NumPy 2.x `test` job as the artifact
 `coverage-py3.12-numpy2` (`coverage.xml`); there is no coverage gate.
 
-The Python tests include golden tests against SAHI 0.16.0, 0.15.0 and 0.14.1 (both backends), supervision 0.34.2 and 0.32.3,
+The Python tests include golden tests against SAHI 0.18.0, 0.15.0 and 0.14.1 (both backends), supervision 0.34.2 and 0.32.3,
 ensemble-boxes 1.0.11, torch and torchvision, Ultralytics, transformers, mmpose 1.3.2 and rtmlib 0.0.16 (the pins are in
 the `requirements-*.txt` files), a test that checks every SAHI code path is exercised, and hypothesis property tests. The C++ tests
 use Catch2 and also run under AddressSanitizer and UndefinedBehaviorSanitizer in CI.

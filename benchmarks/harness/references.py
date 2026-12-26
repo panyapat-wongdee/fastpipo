@@ -1,6 +1,6 @@
 """Reference runs and ambiguity checks shared by the golden tests and the benchmarks (moved from bench_common.py).
 
-Everything here uses the installed SAHI (0.16.0 in the goldens and the benchmarks, 0.14.1 and
+Everything here uses the installed SAHI (0.18.0 in the goldens and the benchmarks, 0.14.1 and
 0.15.0 in `golden-legacy`) and supervision (0.34.2 and 0.32.3 the same way) as the reference implementations.
 """
 

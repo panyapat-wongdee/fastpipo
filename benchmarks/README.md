@@ -154,7 +154,7 @@ tests/python/reference/   the probes of reference behavior the bit-exact impleme
 Every current speed number in the README, `docs/`, `AGENTS.md` and the product description comes from one committed run,
 `benchmarks/results/v0.25/` (page: `docs/benchmarks.md`), made on 25 Dec 2026 with `benchmarks/colab.py full` on a Google
 Colab T4 High-RAM runtime: Tesla T4 (15 GB), Intel Xeon at 2.00 GHz with 8 logical CPUs (4 cores), 51 GB of memory,
-FastPiPo 0.24.0 at 1 and at 4 threads, the reference versions of `requirements-bench.txt`. 41 benchmarks, 446 cases, no
+FastPiPo 0.24.0 at 1 and at 4 threads, SAHI 0.16.0, supervision 0.34.2, Ultralytics 8.4.254 and ensemble-boxes 1.0.11. 41 benchmarks, 446 cases, no
 error; every case that is compared with its reference is equal (7 only up to tied scores or threshold pairs,
 `ambiguous`). The p95 is 6.7% above the median in the middle case, 14.8% at the 90th percentile and 61% at worst.
 
@@ -162,6 +162,9 @@ Two benchmarks were measured again with `--again` on a second VM of the same kin
 (commit `ad3f581`): `masks.e2e.inference_slicer`, because 0.25.0 merges compact masks faster, and `fusion.nd.e2e.luna16`,
 which the first run left out. Until 0.25.0 that benchmark sent a whole CT scan through the MONAI detector at once, more than
 the T4's memory holds; it now uses the bundle's sliding window.
+
+`requirements-bench.txt` has moved on to SAHI 0.18.0 and Ultralytics 8.4.259 since. The merge kernels of SAHI 0.18.0 are those of
+0.16.0, so the run stands. `merge.supervision_filters.synthetic` (v0.25) is newer than the run and has no published number yet.
 
 Older numbers (CHANGELOG entries and decision rows of released versions) are records of other machines and older reference
 versions, not claims. Their runs, tables and scripts are in the git history: `git show f1cc3fe:benchmarks/README.md` has the

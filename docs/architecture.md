@@ -312,7 +312,7 @@ Tests compare the grid with brute force for every method and semantics (`tests/p
 
 - `tests/python/test_*.py`: hand-checked cases and validation, without reference libraries.
 - `tests/python/typed_user_code.py`: calls from user code that must run (`test_typing.py`) and pass mypy (the `lint` job).
-- `tests/python/golden/`: bit-level comparison with SAHI 0.16.0, 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.2 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
+- `tests/python/golden/`: bit-level comparison with SAHI 0.18.0, 0.15.0 and 0.14.1 (numpy and numba backends), supervision 0.34.2 and 0.32.3 (`versions.py` says which rule the installed one has; the `golden-legacy` job runs the older pins),
   ensemble-boxes 1.0.11, torchvision, Ultralytics, torch and transformers (the last four need the model runtimes of
   `requirements-ml.txt`), including a test that fails when a SAHI code path is never exercised.
 - `tests/python/property/`: grid against brute force, and hypothesis invariants.
@@ -333,7 +333,7 @@ fastpipo/
 ├── CMakeLists.txt              # target fastpipo / alias fastpipo::fastpipo; options FASTPIPO_BUILD_TESTS, FASTPIPO_BUILD_PYTHON
 ├── pyproject.toml              # scikit-build-core config (version 0.25.0)
 ├── requirements-build.txt      # pinned build tools (scikit-build-core, nanobind, cmake, ninja); PIP_CONSTRAINT points here
-├── requirements-test.txt       # pytest, hypothesis, sahi==0.16.0, supervision==0.34.2, ensemble-boxes==1.0.11, numba, shapely, opencv-python
+├── requirements-test.txt       # pytest, hypothesis, sahi==0.18.0, supervision==0.34.2, ensemble-boxes==1.0.11, numba, shapely, opencv-python
 ├── requirements-docs.txt      # v0.19: mkdocs, mkdocs-material, mkdocs-jupyter (exact pins)
 ├── mkdocs.yml                  # v0.19: the site, docs_dir docs/, hooks tools/mkdocs_hooks.py
 ├── requirements-lint.txt       # pinned clang-format, clang-tidy, mypy (the `lint` job)
@@ -445,7 +445,7 @@ fastpipo/
 │       ├── reference/          # v0.17: the probes of reference behavior (probes_v0_4/5/6.py) and test_probes.py (the 14 probes CI ran as scripts before)
 │       ├── bilinear_reference.py   # test-only NumPy reference of the bilinear kernel (correctly rounded float32 FMA)
 │       ├── conftest.py         # hypothesis profiles; FASTPIPO_REQUIRE_REFERENCES hook (a skipped reference import fails)
-│       ├── golden/             # versions.py, test_versions_helper.py and sv_refs.py (v0.18: which rule the installed reference has, and supervision's array functions without a deprecated name); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
+│       ├── golden/             # versions.py, test_versions_helper.py and sv_refs.py (v0.18: which rule the installed reference has, and supervision's array functions without a deprecated name); test_random_sahi.py and test_random_supervision.py (v0.25: random ids, names, `data`, masks and shifts; every field of the result), supervision_036.py and test_supervision_removals.py (v0.25: the adapter without what supervision 0.36 removes); vs SAHI (numpy and numba), SAHI + PR #1524 rule, supervision and a real InferenceSlicer,
 │       │                       # ensemble-boxes (ensemble_reference.py holds the comparison helpers), torchvision, Ultralytics, torch, transformers;
 │       │                       # sahi_methods.py holds the shared matrix, sahi_reference.py re-exports benchmarks/harness/references.py; decode_compare.py (v0.13) is the comparison helper of the decoder goldens;
 │       │                       # mmpose_reference.py (v0.14) loads mmpose 1.3.2 `nms.py` from the wheel of FASTPIPO_MMPOSE_WHEEL, oks_cases.py generates the OKS cases;

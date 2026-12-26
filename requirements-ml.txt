@@ -2,6 +2,6 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch==2.16.0+cpu
 torchvision==0.29.2+cpu
-ultralytics==8.4.254
+ultralytics==8.4.259
 transformers==5.27.1
 scipy==1.18.1

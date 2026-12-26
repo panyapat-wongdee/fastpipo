@@ -41,7 +41,7 @@ Issues = "https://github.com/panyapat-wongdee/fastpipo/issues"
 
 [project.optional-dependencies]
 # Same pins as requirements-test.txt (reference versions of the golden tests).
-test = ["pytest", "pytest-xdist", "hypothesis", "sahi==0.16.0", "supervision==0.34.2", "numba", "ensemble-boxes==1.0.11", "shapely", "opencv-python==5.1.0.95"]
+test = ["pytest", "pytest-xdist", "hypothesis", "sahi==0.18.0", "supervision==0.34.2", "numba", "ensemble-boxes==1.0.11", "shapely", "opencv-python==5.1.0.95"]
 
 [tool.scikit-build]
 wheel.packages = ["python/fastpipo"]

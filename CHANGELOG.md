@@ -25,6 +25,14 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   memory instead of 25 GB. It measures one scan, and the ranking of all 67 scans that chose it is no longer built.
 - The benchmark inputs: the ActionFormer checkpoint of THUMOS14 is a zip archive in spite of its name, and `run.py fetch`
   could not unpack it.
+- Reference versions: the golden tests, the notebooks and the benchmark pins moved to SAHI 0.18.0 and Ultralytics 8.4.259. No
+  result changes.
+- `fastpipo.sahi`: the postprocess classes read `match_metric` as SAHI 0.18.0 does (any case, surrounding spaces) and raise
+  `ValueError` for another value in the constructor instead of at the first merge.
+- Tests: random goldens for the SAHI and supervision adapters that compare every field of the result (category ids and names,
+  `data`, `metadata`, tracker ids, masks, shifts), and the supervision adapter without everything that supervision 0.36.0 is
+  announced to remove.
+- New benchmark `merge.supervision_filters.synthetic`: supervision's `with_nms` and `with_nmm` on boxes, in the `quick` suite.
 - `benchmarks/colab.py full --again NAME...` measures benchmarks of an existing run again at the present commit.
 
 ### Fixed
@@ -32,6 +40,8 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 - `fastpipo.supervision.with_nmm` returns the compact masks that merged with nothing with the run lengths they came with, as
   supervision does. It encoded them again, which gave other run lengths (never other pixels) for an encoding with empty
   runs.
+- `fastpipo.supervision.with_nms`, `with_nmm` and `with_soft_nms` on dense masks in a `np.ma.MaskedArray` count the hidden
+  pixels as background, as supervision does. They were counted as part of the mask.
 
 ## 0.24.0 - 2026-12-24
 

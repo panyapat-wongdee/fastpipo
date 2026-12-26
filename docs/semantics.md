@@ -1,6 +1,6 @@
 # Merge semantics
 
-FastPiPo reproduces three reference libraries exactly: SAHI (`semantics="sahi"`, default) and supervision (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`. The tests run against SAHI 0.16.0 and supervision 0.34.2 (since v0.24) and, in the `golden-legacy` CI job, against SAHI 0.14.1 and 0.15.0 and supervision 0.32.3; where a release changed behavior both rules are implemented (see "Reference versions" below). Sections marked `[verified from ... 0.14.1]` or `0.32.3` describe the rule of that release, and the section "Reference versions" says what changed after it.
+FastPiPo reproduces three reference libraries exactly: SAHI (`semantics="sahi"`, default) and supervision (`semantics="supervision"`) for merging, and for soft-NMS and weighted box fusion supervision and ensemble-boxes 1.0.11 (`semantics="ensemble_boxes"`; since v0.5 also its rotated and quadrangle fusion, since v0.6 its 3D and 1D fusion, and supervision's oriented soft-NMS). This document lists the rules, as observed in their source code and checked by the golden tests in `tests/python/golden/`. The tests run against SAHI 0.18.0 (since v0.25) and supervision 0.34.2 (since v0.24) and, in the `golden-legacy` CI job, against SAHI 0.14.1 and 0.15.0 and supervision 0.32.3; where a release changed behavior both rules are implemented (see "Reference versions" below). Sections marked `[verified from ... 0.14.1]` or `0.32.3` describe the rule of that release, and the section "Reference versions" says what changed after it.
 
 ## Overview
 
@@ -40,7 +40,7 @@ SAHI changed its merge rule twice, so `semantics=` names three of them. NMS is t
 
 | | `"sahi"` (default) | `"sahi_0_15"` | `"sahi_0_14_1"` |
 | --- | --- | --- | --- |
-| SAHI | 0.16.0 | 0.14.2 to 0.15.0 | 0.14.1 |
+| SAHI | 0.16.0 to 0.18.0 | 0.14.2 to 0.15.0 | 0.14.1 |
 | Greedy NMM: re-check of each member against the grown box | no | yes | yes |
 | NMM: re-check of each member against the grown box | no | no | yes |
 | NMM: boxes with equal scores | the one that sorts first claims the others | only exact duplicates are claimed | only exact duplicates are claimed |
@@ -50,7 +50,7 @@ their `semantics=` and `fastpipo.sahi.register(semantics=...)` force one rule in
 
 ### Reference versions in short
 
-The goldens run on SAHI 0.16.0, supervision 0.34.2, torch 2.16.0, Ultralytics 8.4.254 and transformers 5.27.1, and in a
+The goldens run on SAHI 0.18.0, supervision 0.34.2, torch 2.16.0, Ultralytics 8.4.259 and transformers 5.27.1, and in a
 second CI job on the previous releases (SAHI 0.14.1 and 0.15.0, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers
 5.26.0). Where a release changed behavior, the native API defaults to the newest rule and keeps the older one:
 
@@ -78,10 +78,29 @@ FastPiPo supports both rules where a reference changed behavior. The native API 
 | torch 2.15.0 | bilinear source index `scale * (j + 0.5) - 0.5` has two roundings | the only rule (see "The bilinear kernel") | torch 2.12 to 2.14 fused them; the goldens compare within a bound |
 | Ultralytics 8.4.231 | `max_det` defaults to 1000 (`PREDICT_MAX_DET`) | `decode_yolo`, `decode_end2end`, `merge_tiles(semantics="ultralytics")` | `max_det=300` (8.4.222) |
 
-- **Drop-in version rule.** `fastpipo.supervision` reads the installed supervision once (`importlib.metadata`, the leading integers of the version string, so `0.33.0rc1` is `0.33.0`) and uses the 0.33 rule from `0.33.0` on. `with_nms`, `with_nmm` and `with_soft_nms` take `overlap_on=` (`None`, `"box"`, `"mask"`) and `with_soft_nms` also `overlap_metric=`; on 0.32.3 passing them raises the `TypeError` of supervision, because the call is handed to supervision's own method. A given `overlap_on` is computed by FastPiPo only when it names the geometry FastPiPo decides on anyway (masks when present, else the boxes); any other value is handed to supervision. The array functions (`box_soft_non_max_suppression`, `oriented_box_soft_non_max_suppression`, `box_weighted_box_fusion`) return what the installed version's function returns and never call a function that 0.33 deprecates; where they hand a call to supervision (infinite values, unusual input) they use the private kernel of 0.33 (`overlap.nms._box_soft_non_max_suppression`, `overlap._fusion._box_weighted_box_fusion`) or the public function of 0.32.3, so no `SupervisionWarnings` comes from FastPiPo. supervision 0.36 and later (kernels and deprecated modules removed) is not tested.
+- **Drop-in version rule.** `fastpipo.supervision` reads the installed supervision once (`importlib.metadata`, the leading integers of the version string, so `0.33.0rc1` is `0.33.0`) and uses the 0.33 rule from `0.33.0` on. `with_nms`, `with_nmm` and `with_soft_nms` take `overlap_on=` (`None`, `"box"`, `"mask"`) and `with_soft_nms` also `overlap_metric=`; on 0.32.3 passing them raises the `TypeError` of supervision, because the call is handed to supervision's own method. A given `overlap_on` is computed by FastPiPo only when it names the geometry FastPiPo decides on anyway (masks when present, else the boxes); any other value is handed to supervision. The array functions (`box_soft_non_max_suppression`, `oriented_box_soft_non_max_suppression`, `box_weighted_box_fusion`) return what the installed version's function returns and never call a function that 0.33 deprecates; where they hand a call to supervision (infinite values, unusual input) they use the private kernel of 0.33 (`overlap.nms._box_soft_non_max_suppression`, `overlap._fusion._box_weighted_box_fusion`) or the public function of 0.32.3, so no `SupervisionWarnings` comes from FastPiPo. For supervision 0.36, which is not released, see "SAHI 0.18.0, Ultralytics 8.4.259 and supervision 0.36 (v0.25)" below.
 - **SAHI.** `installed_semantics()` reads the rule from SAHI's code, not its version string: `NMMPostprocess._recheck_match` exists in 0.14.2 to 0.15.0 only (`False`: `"sahi_0_15"`), and without it a `sahi.postprocess.combine` that imports `has_match` is 0.14.1 and one that does not is 0.16.0. FastPiPo 0.23.0 and older took the missing attribute for 0.14.1, so their NMM and greedy NMM drop-ins do not equal SAHI 0.16.0.
 - **Ultralytics CUDA batched NMS.** 8.4.231 runs one `torchvision.ops.nms` call for a whole batch on CUDA (float64 boxes with a per-image offset). FastPiPo follows the per-image CPU loop and the goldens run on CPU only; on GPU a pair at the threshold can fall on either side.
 - **Test environments.** The new pins are `requirements-test.txt` and `requirements-ml.txt`; the legacy pins are `requirements-legacy.txt`. `tests/python/golden/versions.py` tells a golden which rule the installed library has.
+
+### SAHI 0.18.0, Ultralytics 8.4.259 and supervision 0.36 (v0.25)
+
+v0.25 moved the main pins to SAHI 0.18.0 and Ultralytics 8.4.259 (diffs of SAHI 0.16.0 to 0.18.0 read on 26 Dec 2026). No
+result changes:
+
+- SAHI's merge rule and its NumPy and numba kernels are those of 0.16.0. The torchvision backend can follow the model's
+  device.
+- SAHI 0.18.0 reads `match_metric` in any case and with surrounding spaces, and raises `ValueError` for anything but IOU and IOS.
+  Until then every string but `"IOU"`, `"iou"` too, meant IoS. The drop-in classes read it as 0.18.0 does, on every SAHI, and
+  raise in the constructor.
+- A SAHI 0.18.0 `BoundingBox` refuses inverted, NaN and infinite coordinates, so such boxes no longer reach the drop-in.
+
+supervision 0.33 and 0.34 announce what 0.36.0 removes: the public array functions of `detection.overlap.nms` and 27 old
+import paths, and a `ValueError` for NaN confidences (`fastpipo.supervision` raises it already). The array functions of
+`fastpipo.supervision` stay: they belong to FastPiPo's API. `tests/python/golden/supervision_036.py` takes all of it out of the
+installed supervision, and the adapter's goldens pass on the rest. If 0.36 also renames the private kernels
+(`_box_soft_non_max_suppression`, ...), only the array functions are affected, with an `ImportError` that names the kernel;
+the `Detections` functions do not use them.
 
 ### SAHI 0.16.0 and the newest other references (v0.24)
 
@@ -238,6 +257,7 @@ Sort by score descending, then x1, y1, x2, y2 ascending, then original index asc
   - Non-finite confidences: `with_nms` and `with_nmm` raise `ValueError` for NaN and inf. supervision 0.34 accepts both, NaN with a deprecation warning that announces a `ValueError` from 0.36.0.
 - A group of `(N, 4)` boxes whose total area is 0 cannot occur (with masks or corners it can, see their sections): members need a positive metric, so every member has positive area. The `total area <= 0` fallback in supervision is therefore unreachable here.
 - Tiled input (`merge_tiles`, verified on `InferenceSlicer` 0.32.3): each slice's boxes are moved with `xyxy + offset` under NumPy promotion (float32 boxes with integer offsets become float64), slices are concatenated in offset order, and nothing is clamped or filtered. `merge_tiles(semantics="supervision")` does the same and rejects `image_shape`.
+- Dense masks in a `np.ma.MaskedArray`: supervision counts the hidden pixels as background. The adapter hands such detections to supervision (since v0.25).
 - supervision orders equal scores with an unstable `argsort`. FastPiPo uses the SAHI tie rule instead, so golden tests use distinct scores per bucket.
 
 ## `semantics="supervision"` on OBB (verified on supervision 0.32.3)
@@ -750,7 +770,7 @@ Since v0.18 the union follows supervision 0.33 (`a + (b - inter)`, exact); the p
 - Max-subtracted float32 NumPy softmax vs `torch.softmax`: at most 7 ulp over 92 classes and 6 over 81 classes. `S_SOFTMAX = 8` (rounded up to an even number).
 - Both are below the cap of 16 ulp.
 
-### Ultralytics YOLO and end-to-end decoding (`fpp.decode_yolo`, `fpp.decode_end2end`; reference `non_max_suppression` 8.4.222 to 8.4.254)
+### Ultralytics YOLO and end-to-end decoding (`fpp.decode_yolo`, `fpp.decode_end2end`; reference `non_max_suppression` 8.4.222 to 8.4.259)
 
 - `max_det` defaults to 1000 since v0.18 (`PREDICT_MAX_DET` since Ultralytics 8.4.231, for `predict` and `export`; 8.4.222 and `train`/`val` use 300, pass `max_det=300`). The goldens pass the installed Ultralytics' default to both sides.
 
@@ -923,7 +943,7 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 
 ### Tile merge (`merge_tiles(semantics="ultralytics")`, `ultralytics.utils.ops.merge_tiles`)
 
-Read from 8.4.222 and checked on 8.4.231 and 8.4.254 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
+Read from 8.4.222 and checked on 8.4.231, 8.4.254 and 8.4.259 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
 
 1. **Pass-through:** one window equal to `(0, 0, W, H)` returns the payload unchanged: no shift, no NMS, no `max_det`.
 2. **Shift:** boxes are converted to float32 (`.float()`); the window's `(x1, y1)` (float32) is added to `x, y` (xywhr) or to both corners (xyxy).

@@ -59,7 +59,7 @@ def test_other_versions_warn_but_register(stub, caplog):
     fpu.unregister()
 
 
-@pytest.mark.parametrize("version", ["8.4.222", "8.4.231", "8.4.254"])
+@pytest.mark.parametrize("version", ["8.4.222", "8.4.231", "8.4.254", "8.4.259"])
 def test_supported_version_does_not_warn(stub, caplog, version):
     stub[0].__version__ = version
     with caplog.at_level(logging.WARNING, logger="fastpipo"):

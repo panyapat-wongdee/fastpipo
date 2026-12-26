@@ -281,7 +281,7 @@ def decode_yolo(
     coefficients for ``-seg``, ``nk * 3`` values for ``-pose``) that come back in ``DetectionResult.extra``. One image
     is ``x[None]``. ``num_classes=None`` means ``nc = C - 4``.
 
-    The result equals ``ultralytics.utils.nms.non_max_suppression`` (8.4.222 to 8.4.254) on the same tensor: candidates
+    The result equals ``ultralytics.utils.nms.non_max_suppression`` (8.4.222 to 8.4.259) on the same tensor: candidates
     with a score ``> score_threshold``, ``xywh -> xyxy``, the best class (or every class above the threshold with
     ``multi_label=True``), the ``classes`` filter, the ``max_nms`` cut by score, class-aware NMS through the
     ``class * max_wh`` offset with torchvision's rule (suppress when IoU ``> iou_threshold``), and ``max_det``.

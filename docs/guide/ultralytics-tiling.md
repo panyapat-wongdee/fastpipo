@@ -18,7 +18,7 @@ depth = fpp.merge_tile_maps(depth_tiles, tiles, mode="blend")               # cl
 
 ## Equality
 
-- Bit for bit with Ultralytics 8.4.254 on xyxy boxes (rows, order, boxes, scores, classes, keypoints, mask rois) on
+- Bit for bit with Ultralytics 8.4.259 on xyxy boxes (rows, order, boxes, scores, classes, keypoints, mask rois) on
   the CPU, for detection, pose, segmentation, semantic maps and depth. `max_det=1000` is the default since 8.4.231;
   `max_det=300` gives 8.4.222.
 - Oriented boxes (xywhr) use NumPy's `cos`, `sin` and `exp`, so a pair within 1e-5 of the threshold can differ.

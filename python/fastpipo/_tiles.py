@@ -341,7 +341,7 @@ def merge_tiles(
     ``docs/semantics.md``), and integer boxes are converted to float32 first (FastPiPo's dtype policy).
 
     ``semantics="ultralytics"`` (also the default for a ``Tiles`` from ``tile_grid(semantics="ultralytics")``)
-    reproduces the tile merge of Ultralytics 8.4.222 to 8.4.254 (``model.predict(tile=...)``): ``boxes`` are
+    reproduces the tile merge of Ultralytics 8.4.222 to 8.4.259 (``model.predict(tile=...)``): ``boxes`` are
     ``(N, 4)`` xyxy or ``(N, 5)`` xywhr (radians) in window coordinates, converted to float32; ``tiles`` is a ``Tiles`` or a ``(T, 4)``
     integer array of ``(x1, y1, x2, y2)`` windows with ``image_shape`` (``(T, 2)`` offsets and ``(N, 4, 2)``
     corners raise ``ValueError``: the rule needs the window ends). Boxes cut by an interior window edge that another

@@ -28,7 +28,7 @@ from fastpipo._ultra_tiles import merge_tile_maps as _merge_tile_maps
 __all__ = ["merge_tiles_payloads", "register", "unregister"]
 
 #: The Ultralytics versions whose payload format and merge rules this adapter was written against and tested with.
-SUPPORTED_VERSIONS = ("8.4.222", "8.4.231", "8.4.254")
+SUPPORTED_VERSIONS = ("8.4.222", "8.4.231", "8.4.254", "8.4.259")
 
 _log = logging.getLogger("fastpipo")
 _original: Callable[..., Any] | None = None

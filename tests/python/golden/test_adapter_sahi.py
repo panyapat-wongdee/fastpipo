@@ -9,10 +9,13 @@ import pytest
 pytest.importorskip("sahi")
 
 from benchmarks.harness.synthetic import seam, uniform  # noqa: E402
+from sahi.postprocess.combine import GreedyNMMPostprocess, NMMPostprocess, NMSPostprocess  # noqa: E402
 from sahi.prediction import ObjectPrediction  # noqa: E402
 
+import fastpipo.sahi as fs  # noqa: E402
 import sahi_reference as ref  # noqa: E402
 from fastpipo.sahi import FastGreedyNMMPostprocess  # noqa: E402
+from versions import release  # noqa: E402
 
 GENERATORS = {"uniform": uniform, "seam": seam}
 METRIC_NAME = {"iou": "IOU", "ios": "IOS"}
@@ -113,3 +116,23 @@ def test_masks_merge_like_sahi():
 def test_importing_fastpipo_does_not_import_sahi():
     code = "import sys, fastpipo, fastpipo.sahi; assert 'sahi' not in sys.modules, 'sahi was imported'"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.mark.parametrize("fast, reference", [(fs.FastGreedyNMMPostprocess, GreedyNMMPostprocess),
+                                             (fs.FastNMMPostprocess, NMMPostprocess), (fs.FastNMSPostprocess, NMSPostprocess)])
+def test_match_metric_is_read_as_sahi_0_18_does(fast, reference):
+    preds = [ObjectPrediction(bbox=b, category_id=0, score=s) for b, s in
+             (([0, 0, 10, 10], 0.9), ([2, 0, 14, 10], 0.8), ([30, 30, 34, 34], 0.7), ([30, 30, 50, 50], 0.6))]
+    for metric in ("IOU", "IOS"):
+        want = [(p.bbox.to_xyxy(), p.score.value) for p in reference(0.7, metric)(preds)]
+        for text in (metric, metric.lower(), f" {metric.title()} "):
+            post = fast(0.7, text)
+            assert post.match_metric == metric
+            assert [(p.bbox.to_xyxy(), p.score.value) for p in post(preds)] == want
+    for wrong in ("GIOU", "", None):
+        with pytest.raises(ValueError):
+            fast(0.7, wrong)
+    if (release("sahi") or (0,)) >= (0, 18, 0):
+        assert reference(0.7, " ios ").match_metric == "IOS"
+        with pytest.raises(ValueError):
+            reference(0.7, "GIOU")

@@ -1,7 +1,7 @@
 pytest
 pytest-xdist
 hypothesis
-sahi==0.16.0
+sahi==0.18.0
 supervision==0.34.2
 numba
 ensemble-boxes==1.0.11

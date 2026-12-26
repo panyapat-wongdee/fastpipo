@@ -41,6 +41,7 @@ Make a run with `python benchmarks/run.py run --suite quick` (CPU, about ten min
 | `merge.nms_kernel.synthetic` | kernel | quick, full | cpu |
 | `merge.nms_postprocess.real` | postprocess | full | gpu, visdrone-captures |
 | `merge.nms_postprocess.synthetic` | postprocess | quick, full | cpu |
+| `merge.supervision_filters.synthetic` | postprocess | quick, full | cpu |
 | `obb.e2e.dota` | end to end | full | gpu, dota-captures, dota8, dota-v1, yolo26n-obb |
 | `obb.kernel.dota` | kernel | full | gpu, dota-captures |
 | `obb.postprocess.dota` | postprocess | full | gpu, dota-captures |

@@ -187,6 +187,10 @@ def test_page_lists_updates(tmp_path):
     (tmp_path / "r1" / "run.json").write_text(json.dumps(meta))
     text = page.render_page([tmp_path / "r1"])
     assert "- rerun: `merge.toy.kernel` at 2025-12-10 20:53 UTC (FastPiPo 9.9.9, commit def5678)" in text
+    # a library with another version than in the run (FastPiPo's own is named already)
+    meta["updates"][0]["libs"] = {**meta["environment"]["libs"], "sahi": "99.0", "fastpipo": "9.9.9"}
+    (tmp_path / "r1" / "run.json").write_text(json.dumps(meta))
+    assert "(FastPiPo 9.9.9, commit def5678, sahi 99.0)" in page.render_page([tmp_path / "r1"])
 
 
 def test_page_names_idle_processes_of_other_programs(tmp_path):

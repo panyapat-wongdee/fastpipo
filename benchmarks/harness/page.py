@@ -78,10 +78,13 @@ def _machine(run: dict) -> list[str]:
     for upd in run.get("updates") or ():
         when = datetime.fromtimestamp(upd["started"], tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         names = ", ".join(f"`{n}`" for n in upd["names"]) or "nothing completed"
+        moved = [f"{lib} {v}" for lib, v in sorted((upd.get("libs") or {}).items())
+                 if lib != "fastpipo" and v != (env.get("libs") or {}).get(lib)]
         lines.append(f"- rerun: {names} at {when} ("
                      + (f"FastPiPo {upd['fastpipo_version']}, " if upd.get("fastpipo_version") else "")
                      + f"commit {upd.get('git_commit')}"
-                     + (", working tree dirty" if upd.get("git_dirty") else "") + ")")
+                     + (", working tree dirty" if upd.get("git_dirty") else "")
+                     + "".join(f", {m}" for m in moved) + ")")
     if run.get("skipped"):
         lines.append("- skipped: " + ", ".join(f"`{s['name']}` (missing {', '.join(s['missing'])})" for s in run["skipped"]))
     if run.get("errors"):

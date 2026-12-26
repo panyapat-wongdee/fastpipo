@@ -1,4 +1,5 @@
-"""HBB merging against SAHI: greedy NMM and NMS, kernel and full postprocess, synthetic and real box sets.
+"""HBB merging against SAHI: greedy NMM and NMS, kernel and full postprocess, synthetic and real box sets; and
+supervision's box filters (``Detections.with_nms`` and ``with_nmm``) on synthetic sets (v0.25).
 
 Ported from ``bench_postprocess.py`` (the spike day 2 and v0.1 benchmarks). Baseline: SAHI (the release pinned in ``requirements-bench.txt``) with the numba backend,
 warmed up; the numpy backend and "vs auto" (torchvision on a GPU machine) are separate labeled variants. powerboxes is the
@@ -335,3 +336,48 @@ _register("merge.greedy_nmm_kernel.real", "kernel", greedy_kernel_case, "ios", s
 _register("merge.greedy_nmm_postprocess.real", "postprocess", greedy_postprocess_case, "ios", synthetic=False)
 _register("merge.nms_kernel.real", "kernel", nms_kernel_case, "iou", synthetic=False)
 _register("merge.nms_postprocess.real", "postprocess", nms_postprocess_case, "iou", synthetic=False)
+
+
+# ------------------------------------------------------------------ supervision's box filters (v0.25)
+
+
+@benchmark(
+    name="merge.supervision_filters.synthetic", level="postprocess", suites=("quick",), params=_COMMON, quick_params=_QUICK,
+    smoke_params=_SMOKE,
+    notes=("Detections.with_nms (IoU 0.5) and with_nmm (IoS 0.5) of the installed supervision against fastpipo.supervision, on "
+           "boxes, class-aware. supervision 0.34 made both much faster than 0.33: a change of the reference shows here "
+           "without a GPU. Synthetic sets are not evidence about real data." + _THREADS_NOTE),
+)
+def supervision_filters(ctx: Context):
+    import supervision as sv
+
+    import fastpipo.supervision as fsv
+    from benchmarks.harness import synthetic
+
+    def check(boxes, calls):
+        for method, args in calls.items():
+            want, got = getattr(boxes, method)(*args), getattr(fsv, method)(boxes, *args)
+            for name in ("xyxy", "confidence", "class_id"):
+                a, b = getattr(want, name), getattr(got, name)
+                if a.dtype != b.dtype or not np.array_equal(a, b):
+                    raise AssertionError(f"{method} on {len(boxes)} boxes differs from supervision in {name}")
+        return "equal"
+
+    for set_name in ctx.params["sets"]:
+        for n in ctx.params["sizes"]:
+            arr = synthetic.distinct_scores(getattr(synthetic, set_name)(n, seed=1), seed=2)
+            boxes = sv.Detections(xyxy=arr[:, :4].astype(np.float32), confidence=arr[:, 4].astype(np.float32),
+                                  class_id=arr[:, 5].astype(np.int64))
+            nms, nmm = (THRESHOLD, False, sv.OverlapMetric.IOU), (THRESHOLD, False, sv.OverlapMetric.IOS)
+            variants = {
+                "supervision_nms": lambda d=boxes, a=nms: d.with_nms(*a),
+                "fastpipo_nms": lambda d=boxes, a=nms: fsv.with_nms(d, *a),
+                "supervision_nmm": lambda d=boxes, a=nmm: d.with_nmm(*a),
+                "fastpipo_nmm": lambda d=boxes, a=nmm: fsv.with_nmm(d, *a),
+            }
+            infeasible, slowest = _guard(variants, {}, ["supervision_nms", "supervision_nmm"])
+            yield _slow_aware(Case(f"{set_name}_{n}", {"set": set_name, "n": len(boxes)}, variants,
+                                   check=lambda d=boxes: check(d, {"with_nms": nms, "with_nmm": nmm}),
+                                   extra=lambda bad=infeasible: {"infeasible": bad},
+                                   pairs={"fastpipo_nms": "supervision_nms", "fastpipo_nmm": "supervision_nmm"}),
+                              slowest, ctx)

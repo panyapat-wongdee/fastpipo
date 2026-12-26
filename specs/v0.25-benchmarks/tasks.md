@@ -56,6 +56,8 @@
 
 ## Task 12: checks
 
-- [x] Locally: the full suite with the model runtimes, 8,368 passed, 15 skipped; the adapter goldens on SAHI 0.14.1 and
-      supervision 0.32.3; mypy, `mkdocs build --strict`, generated pages.
+- [x] Locally, after phase 3: the full suite with the model runtimes, 9,109 passed, 15 skipped; 18 wall-clock tests; the
+      supervision goldens on supervision 0.32.3 and without what 0.36 removes; the C++ tests (290), those of fusion, masks and
+      oriented boxes also with ASan and UBSan; clang-format, clang-tidy on the changed files, mypy, `mkdocs build --strict`,
+      generated pages. The mask and oriented kernels are as fast as before the row helpers moved.
 - [ ] After the push (developer): CI on every platform, then the TestPyPI rehearsal.

@@ -2,6 +2,7 @@
 
 import json
 import shlex
+import subprocess
 import sys
 
 import pytest
@@ -98,6 +99,11 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setattr(colab, "ANSWER", 5)
     monkeypatch.setattr(colab.Session, "vm", staticmethod(lambda *args: (sys.executable, str(vm_script), *args)))
     monkeypatch.setattr(colab, "_need_clean_tree", lambda: None)
+    checkout = tmp_path / "checkout"  # its own: the wheel tests run on a copy of tests/ and benchmarks/ without git
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q", str(checkout)], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "empty"], cwd=checkout, check=True)
+    monkeypatch.setattr(colab, "ROOT", checkout)
     return tmp_path, [sys.executable, str(script)]
 
 

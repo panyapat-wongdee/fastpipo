@@ -2,7 +2,7 @@
 FastPiPo, plus the array functions ``box_soft_non_max_suppression``, ``oriented_box_soft_non_max_suppression``
 and ``box_weighted_box_fusion``.
 
-Both functions take the same arguments as ``Detections.with_nms`` / ``with_nmm`` and return the
+The four take the arguments of the ``Detections`` methods of the same name and return the
 same result (boxes, confidences, class ids, tracker ids, ``data`` columns and metadata of the
 winners). Masks (dense ``bool`` arrays and ``CompactMask``) are decided on pixels by FastPiPo. Detections that
 FastPiPo does not handle (uint8 masks, masks with oriented boxes, integer boxes or corners, odd dtypes,
@@ -651,8 +651,9 @@ def _fusion_options(n, num_models, sources, box_weights, source_weights, can_see
     return out
 
 
-def _fusion_needs_fractions(boxes, scores, options, masks) -> bool:
-    """True when supervision may use exact fractions for some class. Its limits depend on the class; these hold for all."""
+def _boxes_need_fractions(boxes, scores, options, masks) -> bool:
+    """True when supervision may average the boxes of some class with exact fractions. Its limits depend on the class; these
+    hold for all."""
     limits = np.finfo(np.float64)
     effective = scores if options.factors is None else scores * options.factors
     if np.abs(boxes).max() > limits.max / (2 * len(boxes)):
@@ -660,12 +661,15 @@ def _fusion_needs_fractions(boxes, scores, options, masks) -> bool:
     if masks and np.abs(boxes).min(where=boxes != 0, initial=np.inf) <= 2 * limits.tiny:
         return True
     if options.uniform:
-        if options.factors is not None and options.factors.min() <= 2 * limits.tiny:
-            return True
-    elif effective.min(where=scores > 0, initial=np.inf) <= 2 * limits.tiny * max(1.0, scores.max()):
-        return True
+        return options.factors is not None and bool(options.factors.min() <= 2 * limits.tiny)
+    return bool(effective.min(where=scores > 0, initial=np.inf) <= 2 * limits.tiny * max(1.0, scores.max()))
+
+
+def _scores_need_fractions(scores, options) -> bool:
+    """The same for the sum of the scores with source weights, which every geometry shares."""
     if options.factors is None:
         return False
+    limits = np.finfo(np.float64)
     parts = scores * (options.factors / options.factor_total)
     return bool(scores.max() > limits.max / 2 or ((scores > 0) & (parts <= limits.tiny)).any())
 
@@ -696,9 +700,10 @@ def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnost
         return reference()
     boxes = np.ascontiguousarray(detections.xyxy, dtype=np.float64)
     scores = np.ascontiguousarray(_confidence(detections), dtype=np.float64)
-    exact = geometry != "oriented" and _fusion_needs_fractions(boxes, scores, options, geometry == "mask")
+    # supervision has no exact path for the corners of oriented boxes
+    exact = geometry != "oriented" and _boxes_need_fractions(boxes, scores, options, geometry == "mask")
     plain = options.sources is None and options.can_seed is None and not options.uniform
-    if exact and not (plain and geometry in ("box", "union")):
+    if _scores_need_fractions(scores, options) or (exact and not (plain and geometry in ("box", "union"))):
         return reference()
     # One row through supervision's own method: it checks the arguments, and it says the dtype of the result, which
     # depends on its release (0.37 stops counting the class ids) and may come with a deprecation warning.

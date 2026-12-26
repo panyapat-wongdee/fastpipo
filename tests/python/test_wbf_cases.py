@@ -147,3 +147,27 @@ def test_huge_model_id_without_weights_is_rejected(shape):
     if shape[-1] == 4:
         with pytest.raises(ValueError, match="model_weights"):
             fpp.non_maximum_weighted(boxes, scores, model_ids=ids)
+
+
+@pytest.mark.parametrize("conf_type", ["avg", "max", "box_and_model_avg", "absent_model_aware_avg"])
+def test_seed_clustering_keeps_a_box_that_does_not_match_itself(conf_type):
+    """A box without area has IoU 0 with itself, and no IoU is above a threshold of 1: such a box is a cluster of its own."""
+    boxes = np.array([[5, 5, 5, 5], [0, 0, 4, 4], [5, 5, 9, 5], [9, 9, 6, 6]], np.float32)
+    scores = np.array([0.9, 0.8, 0.7, 0.6], np.float32)
+    kwargs = dict(semantics="ensemble_boxes", clustering="seed", conf_type=conf_type)
+    for threshold in (0.5, 1.0):
+        r = fpp.weighted_boxes_fusion(boxes, scores, threshold=threshold, **kwargs)
+        np.testing.assert_allclose(r.boxes, boxes, rtol=1e-6)
+        np.testing.assert_allclose(r.scores, scores, rtol=1e-6)
+        assert r.groups.indptr.tolist() == [0, 1, 2, 3, 4] and r.groups.indices.tolist() == [0, 1, 2, 3]
+
+
+def test_seed_clustering_with_the_highest_score():
+    """The reference fails on every input with ``conf_type="max"``; the native call applies the rule its code has for it."""
+    boxes = np.array([[0, 0, 4, 4], [0, 0, 4, 4.2], [9, 9, 12, 12]], np.float32)
+    kwargs = dict(semantics="ensemble_boxes", clustering="seed", model_ids=[0, 1, 0], model_weights=[1.0, 2.0])
+    r = fpp.weighted_boxes_fusion(boxes, np.array([0.8, 0.3, 0.5]), threshold=0.5, conf_type="max", **kwargs)
+    mean = fpp.weighted_boxes_fusion(boxes, np.array([0.8, 0.3, 0.5]), threshold=0.5, conf_type="avg", **kwargs)
+    assert r.groups.indptr.tolist() == [0, 2, 3]
+    np.testing.assert_allclose(r.scores, [0.8 / 2, 0.5 / 2], rtol=1e-6)
+    np.testing.assert_array_equal(r.boxes, mean.boxes)

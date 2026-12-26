@@ -584,6 +584,10 @@ def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, 
             if j in used:
                 continue
             set_loc = set(indices[indptr[j] : indptr[j + 1]].tolist())
+            if not reference_order:
+                # The best box belongs to its cluster also when its IoU with itself is not above the threshold (no area, or
+                # a threshold of 1). The reference fails there, and so does the drop-in.
+                set_loc.add(j)
             locations = list(set_loc - used)
             bs = rows[locations]
             if conf_type == "avg":
@@ -595,7 +599,8 @@ def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, 
             used |= set_loc
         table = np.stack(weighted_boxes, axis=0)
         for i in range(len(table)):
-            clustered = new_boxes[i]
+            # with "max" the reference reads an empty list here, and so does the drop-in
+            clustered = None if conf_type == "max" and not reference_order else new_boxes[i]
             if conf_type == "box_and_model_avg":
                 clustered = np.array(clustered)
                 table[i, 1] = table[i, 1] * len(clustered) / table[i, 2]

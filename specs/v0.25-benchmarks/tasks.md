@@ -54,7 +54,20 @@
 - [x] Flip testing (`average_flipped_heatmaps`, `average_flipped_simcc`) against mmpose 1.3.2 and transformers.
 - [x] 3D SimCC (`decode_simcc_3d`) against rtmlib 0.0.16. The RTMW3D head has no flip test, so z is not flipped.
 
-## Task 12: checks
+## Task 12: audit of the whole project — done 26 Dec 2026
+
+- [x] Fixed, each with a test that failed first: `with_fusion` on oriented boxes with unequal source weights and extreme scores
+      (supervision sums them as exact fractions); `clustering="seed"` of the native WBF with `conf_type="max"`, a box without
+      area or a threshold of 1 (`IndexError`); `crop_tiles` on input of another type (`AttributeError`).
+- [x] A C++ thread test for the fusion of oriented boxes and masks (TSan sees only the C++ tests); the binding `rtmlib_nms_f64`,
+      which nothing used, is gone; a stale path in `docs/semantics.md`.
+- [x] Without a finding: about 117,000 random calls of the SAHI classes against SAHI 0.18.0, random and mutated input to the
+      public functions (no crash, no other exception type), the pose functions at 1 and 4 threads, every call in the documents
+      against the signatures, the source distribution, the pins of CI, and the suite on Python 3.11 with NumPy 1.26 (8,328 passed).
+- [x] After the fixes: the full suite on the newest pins, 9,126 passed, 15 skipped; 18 wall-clock tests; 291 C++ tests; the
+      changed areas on the previous pins; format, mypy, documentation. TSan was not run locally (its runtime is incomplete there).
+
+## Task 13: checks
 
 - [x] Locally, after phase 3: the full suite with the model runtimes, 9,109 passed, 15 skipped; 18 wall-clock tests; the
       supervision goldens on supervision 0.32.3 and without what 0.36 removes; the C++ tests (290), those of fusion, masks and

@@ -333,6 +333,10 @@ def crop_tiles(image: np.ndarray, tiles: Tiles, *, layout: str = "hwc") -> list[
     """
     if layout not in ("hwc", "chw"):
         raise ValueError(f"layout must be 'hwc' or 'chw', got {layout!r}")
+    if not isinstance(tiles, Tiles):
+        raise TypeError(f"tiles must be an fpp.Tiles, got {type(tiles).__name__}")
+    if not hasattr(image, "shape"):
+        raise TypeError(f"image must be an array, got {type(image).__name__}")
     shape = tuple(image.shape)
     spatial = shape[:2] if layout == "hwc" else shape[-2:]
     if len(shape) < 2 or tuple(int(v) for v in spatial) != tuple(tiles.image_shape):

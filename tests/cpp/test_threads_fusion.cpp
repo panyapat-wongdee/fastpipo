@@ -218,6 +218,61 @@ TEST_CASE("WBF, NMW and the seed neighbours are the same at 1 and 7 threads", "[
     }
 }
 
+TEST_CASE("supervision fusion of oriented boxes and masks is the same at 1 and 7 threads",
+          "[threads][fusion]") {
+    const Scene& s = five_classes();
+    const std::size_t n = 4000;
+    const auto same = [](const SvFusion& a, const SvFusion& b) {
+        CHECK(a.boxes == b.boxes);
+        CHECK(a.weight_sums == b.weight_sums);
+        CHECK(a.indices == b.indices);
+        CHECK(a.indptr == b.indptr);
+    };
+    std::vector<double> corners, frames;
+    std::vector<std::uint8_t> pixels;
+    std::vector<std::int64_t> start{0};
+    std::vector<std::int32_t> offsets, shapes;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double* b = &s.boxes[4 * i];
+        for (const double v : {b[0], b[1], b[2], b[1], b[2], b[3], b[0], b[3]})
+            corners.push_back(v);
+        frames.push_back(1.0);
+        frames.push_back(0.0);
+        const auto x = static_cast<std::int32_t>(b[0] * 1000),
+                   y = static_cast<std::int32_t>(b[1] * 1000);
+        const std::int32_t w = 6 + static_cast<std::int32_t>(i % 5),
+                           h = 6 + static_cast<std::int32_t>(i % 3);
+        for (std::int32_t k = 0; k < w * h; ++k) pixels.push_back(k % 7 != 0);
+        start.push_back(static_cast<std::int64_t>(pixels.size()));
+        offsets.push_back(x);
+        offsets.push_back(y);
+        shapes.push_back(h);
+        shapes.push_back(w);
+    }
+    SvFusionOptions options;
+    options.thr = 0.4;
+    const auto oriented = [&] {
+        return sv_wbf_oriented(corners.data(), frames.data(), false, s.scores.data(),
+                               s.classes.data(), n, options);
+    };
+    const auto a = at(1, oriented);
+    CHECK(a.sizes.size() < n);
+    same(a, at(7, oriented));
+    const masks::CropSet crops{pixels.data(), start.data(), offsets.data(), shapes.data(), n,
+                               1100,          1100};
+    const auto fused = [&] {
+        return sv_wbf_masks(crops, s.boxes.data(), s.scores.data(), s.classes.data(), nullptr,
+                            options);
+    };
+    const auto c = at(1, fused), d = at(7, fused);
+    CHECK(c.rows.sizes.size() < n);
+    same(c.rows, d.rows);
+    CHECK(c.fused.data == d.fused.data);
+    CHECK(c.fused.offsets == d.fused.offsets);
+    CHECK(c.fused.shapes == d.fused.shapes);
+    CHECK(c.fused.indptr == d.fused.indptr);
+}
+
 TEST_CASE("1D and 3D WBF are the same at 1 and 7 threads", "[threads][fusion]") {
     const Scene& s = five_classes();
     const std::size_t n = s.scores.size();

@@ -52,6 +52,11 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   runs.
 - `fastpipo.supervision.with_nms`, `with_nmm` and `with_soft_nms` on dense masks in a `np.ma.MaskedArray` count the hidden
   pixels as background, as supervision does. They were counted as part of the mask.
+- `fpp.weighted_boxes_fusion(semantics="ensemble_boxes", clustering="seed")` raised `IndexError` for `conf_type="max"`, for a box
+  without area and at a threshold of 1. With `"max"` a fused box now has its highest score divided by the highest model weight,
+  and a box that matches nothing, itself included, is a cluster of its own. The drop-in still raises where ensemble-boxes does.
+- `fpp.crop_tiles` raises `TypeError` that names the argument for an image that is not an array or tiles that are not an
+  `fpp.Tiles`, instead of `AttributeError`.
 
 ## 0.24.0 - 2026-12-24
 

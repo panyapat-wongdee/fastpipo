@@ -1763,8 +1763,6 @@ NB_MODULE(_core, m) {
           nb::arg("area_f32"));
     m.def("rtmlib_nms_f32", &rtmlib_nms_py<float>, nb::arg("boxes"), nb::arg("order"),
           nb::arg("threshold"));
-    m.def("rtmlib_nms_f64", &rtmlib_nms_py<double>, nb::arg("boxes"), nb::arg("order"),
-          nb::arg("threshold"));
     m.def("row_argmax_finite_f32", &row_argmax_finite_py<float>, nb::arg("a"), nb::arg("name"));
     m.def("row_argmax_finite_f64", &row_argmax_finite_py<double>, nb::arg("a"), nb::arg("name"));
     m.def("row_argmax_f32", &row_argmax_py<float>, nb::arg("a"));

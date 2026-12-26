@@ -92,8 +92,7 @@ private:
 // envelopes: rows * 4 boxes that contain the geometry of each row.
 // overlap(c, v): cluster c against row v. open(c, v): row v starts cluster c. join(c, v, ...): row
 // v (the first one too) is a member of c with the weight `w`; `weights` and `size` include it.
-// emit(c,
-// ...) appends the fused geometry.
+// emit(c, out) appends the fused geometry.
 
 class Boxes {
 public:

@@ -327,3 +327,21 @@ def test_bad_sources(kwargs):
 def test_masks_with_oriented_boxes_are_an_error():
     rng = np.random.default_rng(11)
     assert_same_error(with_masks(rng, with_corners(rng, detections(rng, 10)), False), {})
+
+
+@pytest.mark.parametrize("scale", [1.7e308, 1e-320])
+@pytest.mark.parametrize("geometry", GEOMETRIES)
+def test_weighted_scores_that_need_exact_arithmetic(geometry, scale):
+    """With source weights supervision adds the scores as exact fractions when a float sum could overflow or lose a term."""
+    for seed in range(12):
+        rng = np.random.default_rng([seed, 11])
+        d = detections(rng, 14, np.float64, np.float64, sizes=(30, 45))
+        if geometry == "obb":
+            d = with_corners(rng, d)
+        elif geometry != "box":
+            d = with_masks(rng, d, geometry == "compact")
+        d.confidence = d.confidence * scale
+        options = dict(threshold=0.2, num_models=3, sources=rng.integers(0, 3, 14), source_weights=[1.0, 0.3, 4e-5],
+                       return_groups=True)
+        with np.errstate(all="ignore"):
+            assert_same(d.with_fusion(**options), fs.with_fusion(d, **options))

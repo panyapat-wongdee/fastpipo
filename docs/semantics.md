@@ -446,7 +446,7 @@ to exact fractions (plain boxes without options are the exception, see above). G
 
 - Per label, a dense IoU matrix of the sorted rows (`inter / (sumArea - inter)`, no zero guard). Seeds in row order: an unused row `j` takes `np.where(iou[j] > thr)[0]` as a set, and the cluster is `list(set_loc - used)`; then `used |= set_loc`. **The member order is CPython set iteration order**, and it decides the rounding of the fused box, so the order comes from the same `set` operations in Python.
 - Fused box: `conf = boxes[:, 1].sum()` and `w = boxes[:, 2].sum()` (pairwise sums of strided columns), `box[4:] = (boxes[:, 1:2] * boxes[:, 4:]).sum(axis=0)` (row-by-row, rounded to float32), `box[1] = conf / n` or the maximum score, `box[4:] /= conf` (NEP 50 rule). The rescale runs on float32 table entries, so `np.float32 * int` follows the installed NumPy (float32 on 2.x, float64 on 1.26): the same expressions run in Python.
-- dtype float32. A label whose boxes are all filtered raises `ValueError` from `np.stack`; `conf_type="max"` raises `IndexError` (it indexes an empty list). An `iou_thr` of 1 or more leaves a seed with no members: `IndexError` (index 0 of an empty array). The drop-in raises the same exceptions.
+- dtype float32. A label whose boxes are all filtered raises `ValueError` from `np.stack`; `conf_type="max"` raises `IndexError` (it indexes an empty list). An `iou_thr` of 1 or more leaves a seed with no members: `IndexError` (index 0 of an empty array). The drop-in raises the same exceptions. The native `fpp.weighted_boxes_fusion(clustering="seed")` does not fail (v0.25): with `"max"` it applies the rule the reference's code has for it (highest score / highest weight), and a box that does not match itself (no area, or a threshold of 1) is a cluster of its own.
 
 ### ensemble-boxes soft-NMS and NMS (`nms_method`)
 
@@ -996,7 +996,7 @@ FastPiPo v0.16 reproduces the tiling of Ultralytics 8.4.222 (`ultralytics.data.u
 
 ### Tile merge (`merge_tiles(semantics="ultralytics")`, `ultralytics.utils.ops.merge_tiles`)
 
-Read from 8.4.222 and checked on 8.4.231, 8.4.254 and 8.4.259 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`tests/python/golden/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
+Read from 8.4.222 and checked on 8.4.231, 8.4.254 and 8.4.259 (`ops.merge_tiles` takes `max_det` explicitly; `predict(tile=...)` passes `args.max_det`, which defaults to 1000 from 8.4.231, so `merge_tiles(semantics="ultralytics")` defaults to `max_det=1000`; `max_det=300` gives 8.4.222); `fpp.merge_tiles` implements steps 1 to 10 on arrays. The goldens run the same steps behind Ultralytics' payload format (`benchmarks/harness/ultralytics_shim.py`, the former adapter) through the real `predict`, `val` and `Results.merge_tiles` paths.
 
 1. **Pass-through:** one window equal to `(0, 0, W, H)` returns the payload unchanged: no shift, no NMS, no `max_det`.
 2. **Shift:** boxes are converted to float32 (`.float()`); the window's `(x1, y1)` (float32) is added to `x, y` (xywhr) or to both corners (xyxy).

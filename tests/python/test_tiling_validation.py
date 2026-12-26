@@ -154,3 +154,14 @@ def test_tiles_equality_and_hash():
     assert a != c
     assert a != fpp.tile_grid((1000, 1000), 512, overlap_px=100, semantics="supervision")
     assert {a, b, c} == {a, c}
+
+
+@pytest.mark.parametrize("image, tiles, name", [
+    (np.zeros((8, 8, 3)).tolist(), fpp.tile_grid((8, 8), 8), "image"),
+    (None, fpp.tile_grid((8, 8), 8), "image"),
+    (np.zeros((8, 8, 3)), [[0, 0, 8, 8]], "tiles"),
+    (np.zeros((8, 8, 3)), None, "tiles"),
+])
+def test_crop_tiles_rejects_other_types(image, tiles, name):
+    with pytest.raises(TypeError, match=name):
+        fpp.crop_tiles(image, tiles)

@@ -15,7 +15,7 @@ and rtmlib.
 It is fastest where post-processing is a visible part of the time: dense scenes (about 1,000 or more raw boxes per
 image) with fast GPU inference. It does not run models and is not a CPU or edge-device accelerator.
 
-**Status:** 0.24.0, early. The API may change before 1.0
+**Status:** 0.25.0, early. The API may change before 1.0
 ([stability policy](https://github.com/panyapat-wongdee/fastpipo/blob/main/CONTRIBUTING.md#api-stability)).
 
 **Documentation:** https://panyapat-wongdee.github.io/fastpipo/

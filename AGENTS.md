@@ -125,7 +125,7 @@ detail of each version. Principle: correctness before speed.
   pre-release audits (native oriented boxes in `with_nmm`, the category of merged SAHI rows, NMW on boxes without
   area, big-endian input); faster NMS, mask, heatmap, tile-map, pairwise IoU, decoder and oriented-merge kernels with
   the same bits.
-- v0.25 (spec `specs/v0.25-benchmarks/`, in progress): the benchmarks moved to a Google Colab T4 (High-RAM) runtime and the
+- v0.25 (spec `specs/v0.25-benchmarks/`, released as 0.25.0): the benchmarks moved to a Google Colab T4 (High-RAM) runtime and the
   current reference versions, and the new run replaced v0.19 to v0.21 everywhere; faster `with_nmm` on compact masks; SAHI
   0.18.0 and Ultralytics 8.4.259 as reference pins; goldens on random `data`, ids and names; the adapter tested without what
   supervision 0.36 removes; `fastpipo.supervision.with_fusion` on boxes, oriented boxes and masks (`src/core/sv_fusion.cpp`);
@@ -133,7 +133,7 @@ detail of each version. Principle: correctness before speed.
   of FastPiPo's roadmap (decision log, 13 Dec 2026).
 - Releases: 0.1.0, 0.2.0, then 0.3.0 to 0.21.0 together on 14 Dec 2026 (one tag each, on the last commit of each
   version plus a commit that dates its CHANGELOG heading), 0.22.0 on 21 Dec 2026, 0.23.0 on 22 Dec 2026, 0.24.0 on
-  24 Dec 2026. 1.0 when the developer decides. No release until the developer says so.
+  24 Dec 2026, 0.25.0 on 26 Dec 2026. 1.0 when the developer decides. No release until the developer says so.
 
 ## Tech stack and conventions
 

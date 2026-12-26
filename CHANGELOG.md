@@ -2,7 +2,7 @@
 
 FastPiPo follows semantic versioning. While the major version is 0, the API may still change.
 
-## 0.25.0 - unreleased
+## 0.25.0 - 2026-12-26
 
 ### Added
 

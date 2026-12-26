@@ -91,4 +91,8 @@
       supervision goldens on supervision 0.32.3 and without what 0.36 removes; the C++ tests (290), those of fusion, masks and
       oriented boxes also with ASan and UBSan; clang-format, clang-tidy on the changed files, mypy, `mkdocs build --strict`,
       generated pages. The mask and oriented kernels are as fast as before the row helpers moved.
-- [ ] After the push (developer): CI on every platform, then the TestPyPI rehearsal.
+- [x] After the push: every check of `fc8213b` passed (CI run 51939844704; the sanitizers and the Windows wheel ran on `16d9ae2`,
+      which has the same package code). The macOS wheel job found eight tests of the Colab driver that needed a git checkout;
+      they bring their own repository now.
+- [x] Release workflow without publishing on `fc8213b` (run 51945520602): every wheel built and tested, goldens on the
+      Linux x86-64, Windows and macOS wheels. Nothing was uploaded to TestPyPI.

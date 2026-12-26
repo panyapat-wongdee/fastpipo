@@ -51,6 +51,19 @@ pose.keypoints          # (N, K, 2) in the image
 pose.keypoints_3d       # (N, K, 3): x and y in pixels of the model input, z as rtmlib scales it
 ```
 
+Flip testing for these models has no function for the z axis, because neither mmpose nor rtmlib has a flip test to compare
+with. A mirror image does not change depth, so z only exchanges its keypoints:
+
+```python
+x, y = fpp.average_flipped_simcc(simcc_x, simcc_y, flipped_x, flipped_y, flip_indices)
+z = (simcc_z + flipped_z[:, flip_indices]) * 0.5        # not reversed
+pose = fpp.decode_simcc_3d(x, y, z, meta)
+```
+
+This follows from the geometry. It matches no reference, and its effect on accuracy has not been measured. `flip_indices` must be
+that of the model's own keypoints (133 for RTMW3D, `flip_indices` in the metadata of mmpose's COCO-WholeBody dataset), not the
+17 of COCO above.
+
 ## Notes
 
 - `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout that `fpp.oks_nms(visibility_threshold=)` takes.
@@ -60,8 +73,8 @@ pose.keypoints_3d       # (N, K, 3): x and y in pixels of the model input, z as 
   `top_down_crop` uses it. If you crop from several threads, call `cv2.setNumThreads(1)` once or use another OpenCV
   release (4.13.0, 4.14.0 and 5.0.0 did not show it). Calls from one thread are not affected, nor is `Preprocessor`.
 - `decode_rtmo` returns no rows where rtmlib returns one zero row.
-- Flip testing covers plain heatmaps and SimCC, not maps with offset channels, and not the z axis of a 3D model (mmpose
-  has no flip test for it).
+- Flip testing covers plain heatmaps and SimCC, not maps with offset channels. For the z axis of a 3D model see
+  [3D keypoints](#3d-keypoints-rtmw3d).
 - Speed is a by-product: from 8 boxes, SimCC and ViTPose decoding are 2.0× to 2.9× faster than rtmlib's and
   ViTPose decoding 14× to 22× faster than transformers'; RTMO is 5.4× to 8.2× and the crop and normalization 1.8× to
   4.7× faster than rtmlib's ([benchmark page](../benchmarks.md), `top_down.*`).

@@ -5,6 +5,7 @@
 - [`fastpipo.supervision.with_nms`](#fastpiposupervisionwith_nms)
 - [`fastpipo.supervision.with_nmm`](#fastpiposupervisionwith_nmm)
 - [`fastpipo.supervision.with_soft_nms`](#fastpiposupervisionwith_soft_nms)
+- [`fastpipo.supervision.with_fusion`](#fastpiposupervisionwith_fusion)
 - [`fastpipo.supervision.box_soft_non_max_suppression`](#fastpiposupervisionbox_soft_non_max_suppression)
 - [`fastpipo.supervision.oriented_box_soft_non_max_suppression`](#fastpiposupervisionoriented_box_soft_non_max_suppression)
 - [`fastpipo.supervision.box_weighted_box_fusion`](#fastpiposupervisionbox_weighted_box_fusion)
@@ -73,6 +74,33 @@ current score is selected again after every decay, in 0.32.3 one pass in the ord
 detections, masks with oriented boxes, other mask types, and detections with an infinite box coordinate or
 confidence, are passed to supervision. NaN in the boxes, the confidence or
 `sigma` raises `ValueError`.
+
+## fastpipo.supervision.with_fusion
+
+```python
+with_fusion(
+    detections: _sv.Detections,
+    threshold: float = 0.5,
+    class_agnostic: bool = False,
+    overlap_metric: str | _sv.OverlapMetric = 'IOU',
+    overlap_on: typing.Any = None,
+    num_models: int | None = None,
+    sources: npt.ArrayLike | None = None,
+    box_weights: typing.Any = 'confidence',
+    source_weights: npt.ArrayLike | None = None,
+    can_seed: npt.ArrayLike | None = None,
+    *,
+    return_groups: bool = False,
+) -> typing.Any
+```
+
+`detections.with_fusion(...)` (weighted box fusion, supervision 0.34 and later) computed by FastPiPo.
+
+Each cluster becomes one detection: the confidence-weighted mean box, the mean confidence (times
+`min(size, num_models) / num_models` with `num_models`), and the class id, tracker id and `data` of its
+highest-scoring member. With `return_groups=True` the result is `(detections, groups)`, where `groups[i]` lists
+the input rows of row `i`. FastPiPo fuses plain boxes; masks, oriented boxes, `sources`, `box_weights="uniform"`,
+`source_weights` and `can_seed` are passed to supervision, whose result is the same but not faster.
 
 ## fastpipo.supervision.box_soft_non_max_suppression
 

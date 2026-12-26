@@ -4,6 +4,11 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 
 ## 0.25.0 - unreleased
 
+### Added
+
+- `fastpipo.supervision.with_fusion`: `Detections.with_fusion` (weighted box fusion, supervision 0.34 and later) computed by
+  FastPiPo, with every argument of the method, `return_groups` included. The result is the same, bit for bit.
+
 ### Changed
 
 - The benchmarks use the reference versions of the golden tests (SAHI 0.16.0, supervision 0.34.2, Ultralytics 8.4.254,
@@ -31,7 +36,7 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   `ValueError` for another value in the constructor instead of at the first merge.
 - Tests: random goldens for the SAHI and supervision adapters that compare every field of the result (category ids and names,
   `data`, `metadata`, tracker ids, masks, shifts), and the supervision adapter without everything that supervision 0.36.0 is
-  announced to remove.
+  announced to remove. Random goldens for the ensemble-boxes drop-in, YOLO decoding, keypoint NMS and the tile grid.
 - New benchmark `merge.supervision_filters.synthetic`: supervision's `with_nms` and `with_nmm` on boxes, in the `quick` suite.
 - `benchmarks/colab.py full --again NAME...` measures benchmarks of an existing run again at the present commit.
 

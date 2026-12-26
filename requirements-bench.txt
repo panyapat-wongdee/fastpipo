@@ -1,6 +1,6 @@
 # Everything the full benchmark suite needs (python benchmarks/run.py run --suite full); see benchmarks/README.md.
 # The same reference versions as the golden tests (requirements-ml.txt, with CUDA builds here): torch from PyPI needs a
-# driver for its CUDA version (13.2 for torch 2.16.0). The benchmarks run on a Google Colab L4 runtime
+# driver for its CUDA version (13.2 for torch 2.16.0). The benchmarks run on a Google Colab T4 (High-RAM) runtime
 # (benchmarks/colab.py). The CPU quick suite needs only benchmarks/requirements-quick.txt.
 supervision==0.34.2
 ultralytics==8.4.259

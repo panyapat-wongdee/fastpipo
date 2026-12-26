@@ -1,4 +1,4 @@
-"""supervision adapter: ``with_nms``, ``with_nmm`` and ``with_soft_nms`` for ``_sv.Detections`` backed by
+"""supervision adapter: ``with_nms``, ``with_nmm``, ``with_soft_nms`` and ``with_fusion`` for ``_sv.Detections`` backed by
 FastPiPo, plus the array functions ``box_soft_non_max_suppression``, ``oriented_box_soft_non_max_suppression``
 and ``box_weighted_box_fusion``.
 
@@ -22,6 +22,7 @@ import types
 import typing
 
 import numpy as np
+import numpy.typing as npt
 
 from . import _api, _mask_merge, _masks, _obb, _sv_compat, _types
 from ._keypoints import oks_nms as _oks_nms, soft_oks_nms as _soft_oks_nms
@@ -43,6 +44,7 @@ __all__ = [
     "key_points_with_oks_nms",
     "oriented_box_soft_non_max_suppression",
     "to_compact_mask",
+    "with_fusion",
     "with_nmm",
     "with_nms",
     "with_soft_nms",
@@ -549,6 +551,66 @@ def box_weighted_box_fusion(predictions: np.ndarray, iou_threshold: float = 0.5,
     if with_class:
         columns.append(typing.cast(np.ndarray, unique)[result.class_ids].astype(output_dtype)[:, None])
     return np.hstack(columns)
+
+
+def _fusion_fast_path(detections, class_agnostic) -> bool:
+    """True when FastPiPo reproduces ``Detections.with_fusion`` for the rows of these detections."""
+    from supervision import Detections
+
+    if type(detections) is not Detections or detections.mask is not None or _has_obb(detections):
+        return False
+    xyxy, conf = detections.xyxy, detections.confidence
+    if conf is None or xyxy.dtype not in _FLOATS or conf.dtype not in _FLOATS:
+        return False
+    if not class_agnostic:
+        cid = detections.class_id
+        if cid is None or cid.dtype.kind not in "iu" or cid.dtype == np.uint64:
+            return False
+    # supervision names the bad rows in its error, so rows it rejects go to it
+    return bool(np.isfinite(xyxy).all() and np.isfinite(conf).all() and (conf >= 0).all() and (xyxy[:, 2:] >= xyxy[:, :2]).all())
+
+
+def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU", overlap_on: typing.Any = None, num_models: int | None = None, sources: npt.ArrayLike | None = None, box_weights: typing.Any = "confidence", source_weights: npt.ArrayLike | None = None, can_seed: npt.ArrayLike | None = None, *, return_groups: bool = False) -> typing.Any:
+    """``detections.with_fusion(...)`` (weighted box fusion, supervision 0.34 and later) computed by FastPiPo.
+
+    Each cluster becomes one detection: the confidence-weighted mean box, the mean confidence (times
+    ``min(size, num_models) / num_models`` with ``num_models``), and the class id, tracker id and ``data`` of its
+    highest-scoring member. With ``return_groups=True`` the result is ``(detections, groups)``, where ``groups[i]`` lists
+    the input rows of row ``i``. FastPiPo fuses plain boxes; masks, oriented boxes, ``sources``, ``box_weights="uniform"``,
+    ``source_weights`` and ``can_seed`` are passed to supervision, whose result is the same but not faster.
+    """
+    if not hasattr(detections, "with_fusion"):
+        raise AttributeError("with_fusion needs a supervision release that has Detections.with_fusion (0.34 or later)")
+    options = {"threshold": threshold, "class_agnostic": class_agnostic, "overlap_metric": overlap_metric,
+               "overlap_on": overlap_on, "num_models": num_models, "sources": sources, "box_weights": box_weights,
+               "source_weights": source_weights, "can_seed": can_seed}
+    plain = sources is None and source_weights is None and can_seed is None and _option(box_weights) == "confidence"
+    if not plain or len(detections) == 0 or _option(overlap_on) not in (None, "box") or not _fusion_fast_path(detections, class_agnostic):
+        return detections.with_fusion(**options, return_groups=return_groups)
+    # One row through supervision's own method: it checks the arguments, and it says the dtype of the result, which
+    # depends on its release (0.37 stops counting the class ids) and may come with a deprecation warning.
+    first = type(detections)(
+        xyxy=detections.xyxy[:1], confidence=_confidence(detections)[:1],
+        class_id=None if detections.class_id is None else detections.class_id[:1],
+    ).with_fusion(**options)
+    fused = _sv_fusion_rows(
+        np.ascontiguousarray(detections.xyxy, dtype=np.float64),
+        np.ascontiguousarray(_confidence(detections), dtype=np.float64),
+        None if class_agnostic else np.ascontiguousarray(detections.class_id, dtype=np.int64),
+        _api._METRICS[_metric_name(overlap_metric)], float(threshold), num_models, first.xyxy.dtype, validate=False,
+    )
+    indptr, indices = fused.groups.indptr, fused.groups.indices
+    out = _select(detections, indices[indptr[:-1]])  # the first member of a cluster is its winner
+    out.xyxy, out.confidence = fused.boxes, fused.scores
+    if not return_groups:
+        return out
+    members, ends = indices.tolist(), indptr.tolist()
+    return out, [members[a:b] for a, b in zip(ends, ends[1:])]
+
+
+def _option(value) -> typing.Any:
+    """The text of a supervision option given as a string or as its enum member, ``None`` as it is."""
+    return None if value is None else str(getattr(value, "value", value)).lower()
 
 
 def from_compact_mask(cm: _sv.CompactMask) -> _masks.CropMasks:

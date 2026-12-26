@@ -37,7 +37,22 @@
 - [x] The full suite on it without numba, ensemble-boxes and the model runtimes: 5,748 passed, 1,268 skipped.
 - [ ] When NumPy 2.6.0 and a numba that supports it are out: raise the CI cap (not in this version).
 
-## Task 9: checks
+## Task 9: `with_fusion`, phase 1 — done 26 Dec 2026
+
+- [x] `test_adapter_supervision_fusion.py` first (59 failed), then `with_fusion` for plain boxes.
+- [x] `test_random_references.py`; Catch2 3.16.1; `actions/upload-pages-artifact` 5.0.1; the comment of `requirements-bench.txt`.
+
+## Task 10: `with_fusion`, phase 2
+
+- [ ] Goldens for `sources`, `source_weights`, `box_weights`, `can_seed`, oriented boxes and masks (dense and compact).
+- [ ] C++: one clustering loop for the three geometries. The adapter uses it; what it leaves to supervision is listed in
+      `docs/semantics.md`.
+
+## Task 11: pose, phase 3
+
+- [ ] Flip test-time augmentation and 3D SimCC: rule of the reference in `docs/semantics.md`, goldens, decoders.
+
+## Task 12: checks
 
 - [x] Locally: the full suite with the model runtimes, 8,368 passed, 15 skipped; the adapter goldens on SAHI 0.14.1 and
       supervision 0.32.3; mypy, `mkdocs build --strict`, generated pages.

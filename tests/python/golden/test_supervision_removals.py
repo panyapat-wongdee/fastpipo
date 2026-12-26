@@ -15,7 +15,7 @@ import versions  # noqa: E402
 HERE = Path(__file__).parent
 FILES = ("test_random_supervision.py", "test_adapter_supervision_soft_wbf.py", "test_adapter_supervision_obb_soft.py",
          "test_adapter_supervision_native_obb.py", "test_adapter_supervision_masks.py",
-         "test_adapter_supervision_keypoints.py")
+         "test_adapter_supervision_keypoints.py", "test_adapter_supervision_fusion.py")
 
 
 @pytest.mark.skipif(not (0, 33) <= (versions.release("supervision") or (0,)) < (0, 36),

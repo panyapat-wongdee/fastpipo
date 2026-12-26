@@ -45,7 +45,7 @@ shared by every function (dtypes, empty input, NaN, errors) are in the
 
 ## [supervision adapter (fastpipo.supervision)](supervision.md)
 
-`fastpipo.supervision.with_nms`, `fastpipo.supervision.with_nmm`, `fastpipo.supervision.with_soft_nms`, `fastpipo.supervision.box_soft_non_max_suppression`, `fastpipo.supervision.oriented_box_soft_non_max_suppression`, `fastpipo.supervision.box_weighted_box_fusion`, `fastpipo.supervision.key_points_with_nms`, `fastpipo.supervision.key_points_with_oks_nms`, `fastpipo.supervision.from_compact_mask`, `fastpipo.supervision.to_compact_mask`
+`fastpipo.supervision.with_nms`, `fastpipo.supervision.with_nmm`, `fastpipo.supervision.with_soft_nms`, `fastpipo.supervision.with_fusion`, `fastpipo.supervision.box_soft_non_max_suppression`, `fastpipo.supervision.oriented_box_soft_non_max_suppression`, `fastpipo.supervision.box_weighted_box_fusion`, `fastpipo.supervision.key_points_with_nms`, `fastpipo.supervision.key_points_with_oks_nms`, `fastpipo.supervision.from_compact_mask`, `fastpipo.supervision.to_compact_mask`
 
 ## [ensemble-boxes drop-in (fastpipo.ensemble_boxes)](ensemble_boxes.md)
 

@@ -36,6 +36,26 @@ that there is one release.
 - Randomized goldens use fixed seeds, so a failure can be repeated and CI does not depend on luck. A difference is either a
   bug or a rule that `docs/semantics.md` already lists; a test is never loosened.
 
+## Fusion of `sv.Detections`, and pose (developer, 26 Dec 2026)
+
+10. **`Detections.with_fusion`** (supervision 0.34) had no counterpart in `fastpipo.supervision`. Its rule for plain boxes is
+    the one `sv_wbf` already computes (19,389 random calls, no difference).
+11. Its oriented and mask fusion, `sources`, `source_weights`, `box_weights="uniform"` and `can_seed` have no FastPiPo code.
+12. Flip test-time augmentation of pose heatmaps and 3D SimCC were left out in v0.15 "on request".
+
+Three phases, one release:
+
+- **Phase 1:** `fastpipo.supervision.with_fusion` with the arguments of the method. Plain boxes are fused by FastPiPo and
+  everything else by supervision. One row goes through supervision's own method, which checks the arguments and shows the dtype of
+  the result (it depends on the release). Random goldens for the ensemble-boxes drop-in, YOLO decoding, keypoint NMS
+  and the tile grid.
+- **Phase 2:** the clustering loop of supervision in C++ for the three geometries and all options. Only the overlap and the
+  mean differ between them. The projection of oriented corners is a NumPy `@` in the reference, whose last bit depends on
+  whether the BLAS uses fused multiply-add: FastPiPo asks NumPy which arithmetic it uses, and leaves the call to supervision if it
+  is neither. Mask votes are exact in the reference (integers of any size): FastPiPo counts them in 64 or 128 bits and leaves
+  a wider range of scores to supervision. The native functions (`fpp.*`) do not change.
+- **Phase 3:** flip test-time augmentation and 3D SimCC for the pose decoders, against their references.
+
 ## Not in this version
 
 - Raising the NumPy cap: when numba supports 2.6 (the weekly `upstream` job `numpy-pre` watches it).

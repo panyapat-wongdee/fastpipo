@@ -53,7 +53,7 @@ TOPICS: dict[str, tuple[str, tuple[str, ...]]] = {
         "register", "unregister", "FastGreedyNMMPostprocess", "FastNMMPostprocess", "FastNMSPostprocess",
         "greedy_nmm", "nmm", "nms", "installed_semantics"))),
     "supervision.md": ("supervision adapter (fastpipo.supervision)", tuple(_SV + n for n in (
-        "with_nms", "with_nmm", "with_soft_nms", "box_soft_non_max_suppression",
+        "with_nms", "with_nmm", "with_soft_nms", "with_fusion", "box_soft_non_max_suppression",
         "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion", "key_points_with_nms",
         "key_points_with_oks_nms", "from_compact_mask", "to_compact_mask"))),
     "ensemble_boxes.md": ("ensemble-boxes drop-in (fastpipo.ensemble_boxes)", tuple(_EB + n for n in (

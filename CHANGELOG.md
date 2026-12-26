@@ -10,6 +10,9 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   FastPiPo for boxes, oriented boxes and masks (dense and compact), with every argument of the method: `num_models`,
   `sources`, `source_weights`, `box_weights`, `can_seed`, `return_groups`. The result is the same, bit for bit.
 - Benchmark `fusion.with_fusion.synthetic` in the `quick` suite.
+- `fpp.average_flipped_heatmaps` and `fpp.average_flipped_simcc`: flip testing for ViTPose and SimCC models, with the bits of
+  mmpose 1.3.2 and transformers.
+- `fpp.decode_simcc_3d` and `fpp.Pose3DResult`: 3D keypoints of RTMW3D and RTMPose3d, with the bits of rtmlib 0.0.16.
 
 ### Changed
 

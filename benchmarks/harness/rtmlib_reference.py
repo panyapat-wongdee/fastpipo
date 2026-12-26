@@ -2,7 +2,7 @@
 
 rtmlib requires `opencv-contrib-python`, which conflicts with the pinned `opencv-python`, and its package
 `__init__` files import onnxruntime-based models. The helper builds empty package modules and executes only
-the files the goldens need (`pre_processings`, `post_processings`, `rtmpose`, `vitpose`, `rtmo`, `base` and
+the files the goldens need (`pre_processings`, `post_processings`, `rtmpose`, `rtmpose3d`, `vitpose`, `rtmo`, `base` and
 `object_detection.post_processings`); `rtmlib.tools.file` (the checkpoint downloader) is a stub. The wheel is
 Apache-2.0 and is read from `FASTPIPO_RTMLIB_WHEEL`, never copied into the repository.
 """
@@ -24,6 +24,7 @@ _MODULES = {
     "rtmlib.tools.pose_estimation.pre_processings": "rtmlib/tools/pose_estimation/pre_processings.py",
     "rtmlib.tools.pose_estimation.post_processings": "rtmlib/tools/pose_estimation/post_processings.py",
     "rtmlib.tools.pose_estimation.rtmpose": "rtmlib/tools/pose_estimation/rtmpose.py",
+    "rtmlib.tools.pose_estimation.rtmpose3d": "rtmlib/tools/pose_estimation/rtmpose3d.py",
     "rtmlib.tools.pose_estimation.vitpose": "rtmlib/tools/pose_estimation/vitpose.py",
     "rtmlib.tools.pose_estimation.rtmo": "rtmlib/tools/pose_estimation/rtmo.py",
 }
@@ -94,6 +95,7 @@ def load() -> types.SimpleNamespace:
         pre_processings=loaded["rtmlib.tools.pose_estimation.pre_processings"],
         post_processings=loaded["rtmlib.tools.pose_estimation.post_processings"],
         rtmpose=loaded["rtmlib.tools.pose_estimation.rtmpose"],
+        rtmpose3d=loaded["rtmlib.tools.pose_estimation.rtmpose3d"],
         vitpose=loaded["rtmlib.tools.pose_estimation.vitpose"],
         rtmo=loaded["rtmlib.tools.pose_estimation.rtmo"],
     )

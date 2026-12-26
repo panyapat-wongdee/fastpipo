@@ -161,6 +161,13 @@ def full(ctx: Context):
             "rtmlib_postprocess_loop": lambda sx=sx, sy=sy, meta=meta, n=n: [
                 pose_tool.postprocess((sx[i : i + 1], sy[i : i + 1]), meta.centers[i], meta.scales[i]) for i in range(n)]},
             check=_unchecked)
+        depth_tool = rtmlib_reference.tool(rt.rtmpose3d.RTMPose3d, (IN_HW[1], IN_HW[0]), z_range=2.1744869)
+        yield Case(f"decode_simcc_3d N={n}, K=133", {"n": n}, {
+            "fastpipo_decode_simcc_3d": lambda sx=sx, sy=sy, meta=meta: fpp.decode_simcc_3d(sx, sy, sy, meta),
+            "rtmlib_postprocess_loop": lambda sx=sx, sy=sy, meta=meta, n=n: [
+                depth_tool.postprocess((sx[i : i + 1], sy[i : i + 1], sy[i : i + 1]), meta.centers[i], meta.scales[i])
+                for i in range(n)]},
+            check=_unchecked)
     vit_tool = rtmlib_reference.tool(rt.vitpose.ViTPose, (IN_HW[1], IN_HW[0]))
     for n in ((1, 4) if small else (1, 8, 32)):
         maps = synthetic_heatmaps(n, 17)

@@ -28,7 +28,7 @@ def _skip(reason: str):
     pytest.skip(f"could not import 'mmpose': {reason}")
 
 
-def _wheel_source() -> str:
+def _wheel_source(member: str = _MEMBER) -> str:
     path = os.environ.get("FASTPIPO_MMPOSE_WHEEL", "")
     if not path or not Path(path).is_file():
         _skip("set FASTPIPO_MMPOSE_WHEEL to the mmpose 1.3.2 wheel")
@@ -36,7 +36,7 @@ def _wheel_source() -> str:
     if digest != WHEEL_SHA256:
         _skip(f"the wheel at FASTPIPO_MMPOSE_WHEEL is not mmpose 1.3.2 (sha256 {digest})")
     with zipfile.ZipFile(path) as z:
-        return z.read(_MEMBER).decode("utf-8")
+        return z.read(member).decode("utf-8")
 
 
 def load() -> types.ModuleType:
@@ -90,3 +90,11 @@ def to_kpts_db(kpts, scores, areas) -> list[dict]:
     if kpts.shape[2] == 2:
         kpts = np.concatenate([kpts, np.zeros(kpts.shape[:2] + (1,), kpts.dtype)], axis=2)
     return [{"keypoints": kpts[i], "score": scores[i], "area": areas[i]} for i in range(kpts.shape[0])]
+
+
+def load_tta() -> types.ModuleType:
+    """`mmpose/models/utils/tta.py` (`flip_heatmaps`, `flip_vectors`); it needs torch and nothing of mmpose."""
+    pytest.importorskip("torch")
+    module = types.ModuleType("mmpose_reference_tta")
+    exec(compile(_wheel_source("mmpose/models/utils/tta.py"), "mmpose/models/utils/tta.py", "exec"), module.__dict__)
+    return module

@@ -18,9 +18,9 @@ import numpy.typing as npt
 from . import _types
 from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
 from ._api import _as_numeric
-from ._checks import check_int, check_option, check_real, check_real_type
+from ._checks import check_bool, check_int, check_option, check_real, check_real_type
 from ._resize import _hw
-from ._result import PoseResult
+from ._result import Pose3DResult, PoseResult
 from ._types import BoxFormat, TopDownRule
 
 _log = logging.getLogger("fastpipo")
@@ -388,6 +388,31 @@ def _row_argmax_finite(a: np.ndarray, name: str) -> tuple[np.ndarray, np.ndarray
     return kernel(a, name)
 
 
+def _simcc_axes(axes: dict[str, Any], meta: Any, split_ratio: Any) -> tuple[list[np.ndarray], TopDownMeta, float]:
+    """The checked SimCC arrays of a decoder (NaN and inf are left to the argmax), its meta and the split ratio."""
+    meta = _check_meta(meta, "rtmlib")
+    ratio = check_real_type(split_ratio, "split_ratio")
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise ValueError(f"split_ratio must be a positive finite number, got {split_ratio!r}")
+    arrays = [_prepare_simcc(a, name, False) for name, a in axes.items()]
+    first, x = next(iter(axes)), arrays[0]
+    for name, a in zip(axes, arrays):
+        if a.dtype != x.dtype:
+            raise ValueError(f"{first} ({x.dtype}) and {name} ({a.dtype}) must have the same dtype")
+        if a.shape[:2] != x.shape[:2]:
+            raise ValueError(f"{first} {x.shape} and {name} {a.shape} must agree in N and K")
+    if len(x) != len(meta):
+        raise ValueError(f"simcc has {len(x)} rows but the meta has {len(meta)} boxes")
+    return arrays, meta, ratio
+
+
+def _input_to_image(points: np.ndarray, meta: TopDownMeta) -> np.ndarray:
+    """`(N, K, 2)` pixels of the model input to image coordinates, with rtmlib's operations."""
+    in_h, in_w = meta.input_size
+    points = points / np.array((in_w, in_h)) * meta.scales[:, None, :]
+    return points + meta.centers[:, None, :] - meta.scales[:, None, :] / 2
+
+
 def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMeta, *, split_ratio: _types.Real = 2.0) -> PoseResult:
     """Decode SimCC outputs (RTMPose, RTMW, DWPose) to image coordinates, as rtmlib 0.0.16 does.
 
@@ -398,18 +423,8 @@ def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMe
     scale + center - scale / 2``. Keypoints are float64, scores keep the input dtype. Bit-exact with
     ``RTMPose.postprocess`` called per box.
     """
-    meta = _check_meta(meta, "rtmlib")
-    ratio = check_real_type(split_ratio, "split_ratio")
-    if not math.isfinite(ratio) or ratio <= 0:
-        raise ValueError(f"split_ratio must be a positive finite number, got {split_ratio!r}")
-    x, y = _prepare_simcc(simcc_x, "simcc_x", False), _prepare_simcc(simcc_y, "simcc_y", False)
-    if x.dtype != y.dtype:
-        raise ValueError(f"simcc_x ({x.dtype}) and simcc_y ({y.dtype}) must have the same dtype")
-    if x.shape[:2] != y.shape[:2]:
-        raise ValueError(f"simcc_x {x.shape} and simcc_y {y.shape} must agree in N and K")
+    (x, y), meta, ratio = _simcc_axes({"simcc_x": simcc_x, "simcc_y": simcc_y}, meta, split_ratio)
     n, k = x.shape[:2]
-    if n != len(meta):
-        raise ValueError(f"simcc has {n} rows but the meta has {len(meta)} boxes")
     if n == 0:
         return PoseResult(np.empty((0, k, 2), np.float64), np.empty((0, k), x.dtype))
     ix, mx = _row_argmax_finite(x.reshape(n * k, -1), "simcc_x")
@@ -417,37 +432,68 @@ def decode_simcc(simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, meta: TopDownMe
     locs = np.stack((ix, iy), axis=-1).astype(np.float32)
     vals = 0.5 * (mx + my)
     locs[vals <= 0.0] = -1
-    locs = locs.reshape(n, k, 2)
-    vals = vals.reshape(n, k)
-    in_h, in_w = meta.input_size
-    keypoints = locs / ratio
-    keypoints = keypoints / np.array((in_w, in_h)) * meta.scales[:, None, :]
-    keypoints = keypoints + meta.centers[:, None, :] - meta.scales[:, None, :] / 2
-    return PoseResult(keypoints, vals)
+    return PoseResult(_input_to_image(locs.reshape(n, k, 2) / ratio, meta), vals.reshape(n, k))
+
+
+def decode_simcc_3d(
+    simcc_x: npt.ArrayLike,
+    simcc_y: npt.ArrayLike,
+    simcc_z: npt.ArrayLike,
+    meta: TopDownMeta,
+    *,
+    split_ratio: _types.Real = 2.0,
+    z_range: _types.Real = 2.1744869,
+) -> Pose3DResult:
+    """Decode 3D SimCC outputs (RTMW3D, RTMPose3d), as rtmlib 0.0.16 does.
+
+    ``simcc_x`` ``(N, K, Wx)``, ``simcc_y`` ``(N, K, Wy)`` and ``simcc_z`` ``(N, K, Wz)`` are float32 or float64 (all the same
+    dtype), one row per box of ``meta``, which must come from ``rule="rtmlib"``. As ``get_simcc_maximum3d``: the first
+    maximum per axis, ``score = min(max_x, max_y)`` (`decode_simcc` takes their mean; z does not count), location ``-1`` on
+    all three axes where the score is ``<= 0``. Depth is ``(location_z / split_ratio / (in_h / 2) - 1) * z_range``.
+    Bit-exact with ``RTMPose3d.postprocess`` called per box.
+    """
+    (x, y, z), meta, ratio = _simcc_axes({"simcc_x": simcc_x, "simcc_y": simcc_y, "simcc_z": simcc_z}, meta, split_ratio)
+    depth = check_real_type(z_range, "z_range")
+    if not math.isfinite(depth) or depth <= 0:
+        raise ValueError(f"z_range must be a positive finite number, got {z_range!r}")
+    n, k = x.shape[:2]
+    if n == 0:
+        flat, solid = np.empty((0, k, 2), np.float64), np.empty((0, k, 3), np.float32)
+        return Pose3DResult(flat, np.empty((0, k), x.dtype), solid, solid.copy())
+    ix, mx = _row_argmax_finite(x.reshape(n * k, -1), "simcc_x")
+    iy, my = _row_argmax_finite(y.reshape(n * k, -1), "simcc_y")
+    iz, _ = _row_argmax_finite(z.reshape(n * k, -1), "simcc_z")
+    locs = np.stack((ix, iy, iz), axis=-1).astype(np.float32)
+    vals = np.minimum(mx, my)
+    locs[vals <= 0.0] = -1
+    simcc = locs.reshape(n, k, 3) / ratio
+    solid = simcc.copy()
+    solid[..., 2] = (simcc[..., 2] / (meta.input_size[0] / 2) - 1) * depth
+    return Pose3DResult(_input_to_image(simcc[..., :2], meta), vals.reshape(n, k), solid, simcc)
 
 
 # ---- ViTPose heatmaps --------------------------------------------------------------------------------------------------
 
 
-def _prepare_heatmaps(a: Any) -> np.ndarray:
+def _prepare_heatmaps(a: Any, name: str = "heatmaps") -> np.ndarray:
     """`(N, K, H, W)` float32 C-contiguous, finite, H and W >= 2. An empty list or a `(0,)` array is N = 0."""
-    arr = _as_numeric(a, "heatmaps")
+    arr = _as_numeric(a, name)
     if arr.shape == (0,):
         arr = arr.reshape(0, 0, 2, 2)
     if arr.ndim != 4:
-        raise ValueError(f"heatmaps must have shape (N, K, H, W), got {arr.shape}")
+        raise ValueError(f"{name} must have shape (N, K, H, W), got {arr.shape}")
     if arr.shape[0] > 0 and (arr.shape[1] == 0 or arr.shape[2] < 2 or arr.shape[3] < 2):
         raise ValueError(
-            f"heatmaps must have K >= 1 and H, W >= 2 (both references divide by size - 1), got {arr.shape}"
+            f"{name} must have K >= 1 and H, W >= 2 (both references divide by size - 1), got {arr.shape}"
         )
     if arr.dtype != np.float32:
-        _log.debug("heatmaps: converting dtype %s to float32", arr.dtype)
+        _log.debug("%s: converting dtype %s to float32", name, arr.dtype)
         arr = arr.astype(np.float32)
     if not arr.flags.c_contiguous:
-        _log.debug("heatmaps: copying non-contiguous input to a contiguous array")
+        _log.debug("%s: copying non-contiguous input to a contiguous array", name)
         arr = np.ascontiguousarray(arr)
     if not _all_finite(arr):
-        raise ValueError("heatmaps contain NaN or inf")
+        raise ValueError(f"{name} contain NaN or inf")
     return arr
 
 
@@ -625,3 +671,74 @@ def decode_vitpose(
         keypoints = refined / (np.array([w, h]) - 1) * scale
         keypoints = keypoints + center - scale / 2
     return PoseResult(keypoints, np.squeeze(scores, axis=2))
+
+
+# ---- flip testing ------------------------------------------------------------------------------------------------------
+
+
+def _flip_table(flip_indices: Any, k: int) -> np.ndarray:
+    """The checked ``flip_indices``: every keypoint's mirrored partner, itself for one on the middle line."""
+    table = np.asarray(flip_indices)
+    if table.dtype.kind not in "iu":
+        raise TypeError(f"flip_indices must be integers, got dtype {table.dtype}")
+    if table.shape != (k,):
+        raise ValueError(f"flip_indices must have one index per keypoint ({k}), got shape {table.shape}")
+    if table.min() < 0 or table.max() >= k:
+        raise ValueError(f"flip_indices must be between 0 and {k - 1}")
+    if not np.array_equal(table[table], np.arange(k)):
+        raise ValueError("flip_indices must list pairs: when keypoint a mirrors to b, b must mirror to a")
+    return table
+
+
+def _half_sum(a: np.ndarray, flipped: np.ndarray) -> np.ndarray:
+    out = a + flipped
+    out *= 0.5
+    return out
+
+
+def average_flipped_heatmaps(
+    heatmaps: npt.ArrayLike, flipped: npt.ArrayLike, flip_indices: npt.ArrayLike, *, shift: bool = False
+) -> np.ndarray:
+    """Average the heatmaps of an image and of its mirror image (flip testing), before `decode_vitpose`.
+
+    ``heatmaps`` and ``flipped`` are ``(N, K, H, W)``: the outputs of the model for the crops and for ``crops[:, :, ::-1]``.
+    ``flip_indices[k]`` is the keypoint that keypoint ``k`` becomes in a mirror (left eye and right eye), as in the metadata of
+    mmpose's datasets. The second maps are mirrored back, their keypoints exchanged, and the mean is taken in float32.
+    ``shift=True`` moves the mirrored maps one column to the right first (mmpose's ``shift_heatmap``, for models without UDP).
+    Bit-exact with the flip test of mmpose 1.3.2 and with transformers' ``flip_back`` followed by the mean. Do not
+    pass ``flip_pairs`` to transformers' ViTPose as well: it would mirror the maps back twice.
+    """
+    shift = check_bool(shift, "shift")
+    maps, mirrored = _prepare_heatmaps(heatmaps), _prepare_heatmaps(flipped, "flipped")
+    if maps.shape != mirrored.shape:
+        raise ValueError(f"heatmaps {maps.shape} and flipped {mirrored.shape} must have the same shape")
+    if len(maps) == 0:
+        return maps.copy()
+    back = mirrored[:, _flip_table(flip_indices, maps.shape[1]), :, ::-1]
+    if shift:
+        back = np.concatenate([back[..., :1], back[..., :-1]], axis=-1)
+    return _half_sum(maps, back)
+
+
+def average_flipped_simcc(
+    simcc_x: npt.ArrayLike, simcc_y: npt.ArrayLike, flipped_x: npt.ArrayLike, flipped_y: npt.ArrayLike, flip_indices: npt.ArrayLike
+) -> tuple[np.ndarray, np.ndarray]:
+    """Average the SimCC outputs of an image and of its mirror image (flip testing), before `decode_simcc`.
+
+    ``simcc_x`` and ``flipped_x`` are ``(N, K, Wx)``, ``simcc_y`` and ``flipped_y`` ``(N, K, Wy)``, all float32 or all float64.
+    ``flip_indices`` is that of `average_flipped_heatmaps`. The keypoints of the mirrored output are exchanged and its x axis
+    is reversed. Returns ``(x, y)`` in the input dtype. Bit-exact with the flip test of mmpose 1.3.2 (``RTMCCHead``).
+    """
+    arrays = {"simcc_x": simcc_x, "flipped_x": flipped_x, "simcc_y": simcc_y, "flipped_y": flipped_y}
+    x, back_x, y, back_y = (_prepare_simcc(a, name) for name, a in arrays.items())
+    if len({a.dtype for a in (x, back_x, y, back_y)}) > 1:
+        raise ValueError("simcc_x, simcc_y, flipped_x and flipped_y must have the same dtype")
+    for name, a, b in (("x", x, back_x), ("y", y, back_y)):
+        if a.shape != b.shape:
+            raise ValueError(f"simcc_{name} {a.shape} and flipped_{name} {b.shape} must have the same shape")
+    if x.shape[:2] != y.shape[:2]:
+        raise ValueError(f"simcc_x {x.shape} and simcc_y {y.shape} must agree in N and K")
+    if len(x) == 0:
+        return x.copy(), y.copy()
+    table = _flip_table(flip_indices, x.shape[1])
+    return _half_sum(x, back_x[:, table, ::-1]), _half_sum(y, back_y[:, table])

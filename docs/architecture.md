@@ -211,7 +211,7 @@ reference, loaded from its pinned wheel in the tests only.
 | --- | --- |
 | Crop geometry of both references (rtmlib `bbox_xyxy2cs` / `top_down_affine`, transformers `box_to_center_and_scale` / `get_warp_matrix`) run with the references' operand types (transformers per box, rtmlib on all boxes with one `cv2.getAffineTransform` each since v0.24); `TopDownMeta`; `top_down_crop` (lazy `cv2.warpAffine`, the transformers out-of-image mask) | `python/fastpipo/_top_down.py` |
 | `row_argmax` (first maximum per row: SimCC axes, flattened heatmaps) and `gaussian_reflect` (scipy's reflect-mode Gaussian, centre tap then pairs from the outermost, float64 accumulation, float32 storage per axis; 16 columns at a time with AVX2 since v0.24; `gaussian_reflect_at` computes chosen pixels only, for the DARK refinement of `decode_vitpose`) | `include/fastpipo/decode/pose.hpp`, `src/core/pose.cpp` |
-| `decode_simcc`, `decode_vitpose` (the DARK step runs per box with the references' NumPy calls and shapes) | `python/fastpipo/_top_down.py` |
+| `decode_simcc`, `decode_simcc_3d`, `average_flipped_heatmaps`, `average_flipped_simcc`, `decode_vitpose` (the DARK step runs per box with the references' NumPy calls and shapes) | `python/fastpipo/_top_down.py` |
 | rtmlib's NMS (`+ 1` areas, `ovr <= threshold` in T; v0.24: a grid of the boxes grown by one pixel from 256 rows) and `decode_rtmo` | `include/fastpipo/algorithms/rtmlib_nms.hpp`, `src/core/rtmlib_nms.cpp`, `python/fastpipo/_decode_detect.py` |
 | `Normalize(arithmetic="float64")`: a float64 uint8 table in `pack` (`PackParams::f64_arith`) | `include/fastpipo/preprocess/pack.hpp` |
 
@@ -432,7 +432,7 @@ fastpipo/
 │   ├── _mask_merge.py          # nms / greedy_nmm / soft_nms decided on masks (supervision semantics)
 │   ├── _decode_detect.py       # v0.13: decode_yolo (also OBB, probiou), decode_end2end, decode_detr, decode_detr_topk, _prepare_raw, _map_boxes
 │   ├── _decode_torchvision.py  # v0.13: decode_faster_rcnn / retinanet / fcos / ssd, box coders, clipping, resize_boxes
-│   ├── _top_down.py            # v0.15: TopDownMeta, top_down_crop (lazy cv2), decode_simcc, decode_vitpose (rtmlib and transformers rules)
+│   ├── _top_down.py            # v0.15: TopDownMeta, top_down_crop (lazy cv2), decode_simcc(_3d), flip averaging, decode_vitpose (rtmlib and transformers rules)
 │   ├── _keypoints.py           # v0.14: oks_nms, soft_oks_nms, keypoint validation (_prepare_keypoints), extent boxes and areas, keypoints= carrying (_carried)
 │   ├── _anchors.py             # v0.13: grid_anchors, ssd_default_boxes (bit-exact with torchvision), _TV_ANCHORS presets
 │   ├── _ultra_tiles.py         # v0.16: merge_tiles(semantics="ultralytics") (shift, extents, kernels, two NMS passes, keypoints, masks) and merge_tile_maps

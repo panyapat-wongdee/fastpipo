@@ -33,7 +33,7 @@ shared by every function (dtypes, empty input, NaN, errors) are in the
 
 ## [Top-down pose](top_down.md)
 
-`fpp.top_down_crop`, `fpp.TopDownMeta`, `fpp.decode_simcc`, `fpp.decode_vitpose`, `fpp.PoseResult`
+`fpp.top_down_crop`, `fpp.TopDownMeta`, `fpp.decode_simcc`, `fpp.decode_simcc_3d`, `fpp.decode_vitpose`, `fpp.average_flipped_heatmaps`, `fpp.average_flipped_simcc`, `fpp.PoseResult`, `fpp.Pose3DResult`
 
 ## [Threads](threads.md)
 

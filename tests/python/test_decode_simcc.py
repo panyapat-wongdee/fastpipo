@@ -120,3 +120,31 @@ def test_pose_result_is_identity_compared():
     a = fpp.PoseResult(np.zeros((1, 2, 2)), np.zeros((1, 2)))
     b = fpp.PoseResult(np.zeros((1, 2, 2)), np.zeros((1, 2)))
     assert a != b and a == a
+
+
+def test_3d_hand_checked(meta):
+    x, y, z = np.zeros((2, 1, 384), np.float32), np.zeros((2, 1, 512), np.float32), np.zeros((2, 1, 512), np.float32)
+    x[:, 0, 100], y[:, 0, 200], z[:, 0, 384] = 0.8, 0.6, 9.0
+    r = fpp.decode_simcc_3d(x, y, z, meta, z_range=2.0)
+    assert isinstance(r, fpp.Pose3DResult) and isinstance(r, fpp.PoseResult)
+    np.testing.assert_array_equal(r.keypoints, fpp.decode_simcc(x, y, meta).keypoints)
+    np.testing.assert_allclose(r.scores, 0.6)  # the lower of the two maxima; z does not count
+    np.testing.assert_array_equal(r.keypoints_simcc[0, 0], [50, 100, 192])
+    np.testing.assert_array_equal(r.keypoints_3d[0, 0], [50, 100, 1.0])  # (192 / (256 / 2) - 1) * 2
+    assert r.keypoints_with_scores().shape == (2, 1, 3)
+
+
+def test_3d_validation(meta):
+    x, y = blobs()
+    with pytest.raises(ValueError, match="simcc_z"):
+        fpp.decode_simcc_3d(x, y, y[:, :2], meta)
+    with pytest.raises(ValueError, match="same dtype"):
+        fpp.decode_simcc_3d(x, y, y.astype(np.float64), meta)
+    with pytest.raises(ValueError, match="simcc_z contains NaN or inf"):
+        fpp.decode_simcc_3d(x, y, np.full_like(y, np.inf), meta)
+    for bad in (0, -1.0, np.nan):
+        with pytest.raises(ValueError, match="z_range"):
+            fpp.decode_simcc_3d(x, y, y, meta, z_range=bad)
+    empty = fpp.TopDownMeta.from_boxes(np.zeros((0, 4), np.float32), input_size=IN_HW, rule="rtmlib")
+    r = fpp.decode_simcc_3d(x[:0], y[:0], y[:0], empty)
+    assert r.keypoints.shape == (0, 3, 2) and r.keypoints_3d.shape == r.keypoints_simcc.shape == (0, 3, 3)

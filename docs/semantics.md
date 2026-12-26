@@ -941,6 +941,25 @@ The reference file is loaded from the pinned wheel by `tests/python/golden/mmpos
 - Since v0.20 one C++ pass per row finds the first maximum and checks for NaN and inf (`row_argmax_finite`); the score uses the element at that index. Where a row's maximum is a zero present with both signs, `np.amax` may return either zero (NumPy's choice depends on its SIMD path), so the sign of a score of exactly 0 can differ from rtmlib's; the location is `-1` either way. Validation order changed with the fused check: a non-finite value is reported after the dtype, shape and meta checks of both inputs, not before.
 - The golden calls `RTMPose.postprocess` per box, as rtmlib does, on Gaussian blobs plus noise with some all-nonpositive rows: bit-exact for K = 17 and 133, float32 and float64 outputs, 256 x 192 and 384 x 288 inputs, boxes given as float32 and float64 arrays, on NumPy 2.5.4 and 1.26.4. rtmlib's `scale` and `center` are float32 or float64 as the boxes were, which the meta keeps.
 
+### 3D SimCC (`fpp.decode_simcc_3d`, v0.25; reference rtmlib 0.0.16 `get_simcc_maximum3d`, `RTMPose3d.postprocess`)
+
+- As the 2D decoder with three axes, except the score: `min(max_x, max_y)` instead of the mean. The z maximum does not count. A
+  score `<= 0` puts all three locations at `-1`.
+- `keypoints_simcc = location / split_ratio` (float32). `keypoints_3d` is a copy with `z = (z / (in_h / 2) - 1) * z_range`, float32;
+  its x and y stay in pixels of the model input. `keypoints` (rtmlib's `keypoints_2d`) goes through the 2D map to the image, float64.
+- `z_range` is 2.1744869 as in rtmlib, whose z axis has the length `split_ratio * in_h`.
+- mmpose's RTMW3D codec computes the same without DARK (`use_dark=False`).
+
+### Flip testing (`fpp.average_flipped_heatmaps`, `fpp.average_flipped_simcc`, v0.25; references mmpose 1.3.2 `flip_heatmaps`, `flip_vectors`, transformers `flip_back`)
+
+- The output for the mirrored crop is mirrored back: `flipped[:, flip_indices]` reversed on the x axis (the y vectors of
+  SimCC only exchange their keypoints). The result is `(a + b) * 0.5` in the dtype of the outputs, and is then decoded as usual.
+- `shift=True` is mmpose's `shift_heatmap`: the mirrored-back maps move one column to the right and the first column stays.
+- transformers' `flip_back` takes pairs and does the same without the shift; the caller averages.
+- mmpose's modes `udp_combined` and `offset` (maps with offset channels) are not included: FastPiPo has no decoder for
+  them. The head of RTMW3D in mmpose has no flip test, so there is no reference for a z axis.
+- FastPiPo requires `flip_indices` to be its own inverse; mmpose checks only the length.
+
 ### ViTPose heatmaps (`fpp.decode_vitpose`; references transformers 5.26.0 `keypoints_from_heatmaps` and rtmlib 0.0.16 `ViTPose.postprocess`)
 
 - **Two rules, from `meta.rule`.** Both take the first maximum of each flattened map (`np.argmax`, first index on ties; `-1` where the maximum is not above 0, or above `score_threshold` for rtmlib), blur the maps, clip to `[0.001, 50]`, take the log, pad by one pixel with edge values, and refine the integer location with the DARK gradient and Hessian (`inv(H + eps * I)` with the float32 `eps`). They differ in the blur and the map back:

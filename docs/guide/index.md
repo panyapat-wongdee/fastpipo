@@ -40,7 +40,8 @@ Every version below but 0.25 is released; the [changelog](../../CHANGELOG.md) ha
 - 0.24: Python 3.11 to 3.15 (3.10 dropped), NumPy 2.6 tested before its release, the merge rule of SAHI 0.16.0,
   and fixes in the SAHI and supervision drop-ins.
 - 0.25 (in progress): the benchmarks run on a Google Colab T4 runtime anyone can rent; faster `with_nmm` on compact masks;
-  tested with SAHI 0.18.0 and for the removals of supervision 0.36.
+  tested with SAHI 0.18.0 and for the removals of supervision 0.36; `with_fusion` of supervision on boxes, oriented boxes and
+  masks; flip testing and 3D keypoints for pose models.
 
 Later versions are FastPiPo work that is not planned yet; 1.0 has no date yet. Design and decisions:
 [architecture](../architecture.md), [semantics](../semantics.md), [decision log](../decisions.md).

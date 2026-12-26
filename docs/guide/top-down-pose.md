@@ -1,6 +1,6 @@
 # Top-down pose and RTMO
 
-Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose (SimCC), ViTPose and RTMO, each
+Crops per person box, the inverse maps, and the decoders of RTMPose / RTMW / DWPose / RTMW3D (SimCC), ViTPose and RTMO, each
 equal to its reference (rtmlib 0.0.16; transformers 5.27.1, and 5.26.0 in the legacy job). The crop pixels come from
 `cv2.warpAffine`, so install `opencv-python` or `opencv-python-headless`.
 
@@ -28,6 +28,29 @@ pre = fpp.Preprocessor(resize=fpp.Letterbox(640, center=False, pad_value=114, ro
 dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoints, keypoint_scores per image
 ```
 
+## Flip testing
+
+Run the model on the crops and on their mirror images, average the raw outputs, then decode as before:
+
+```python
+flip_indices = [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 16, 15]           # COCO: left and right exchanged
+mirrored = batch[:, :, :, ::-1]                                                     # (N, 3, H, W)
+
+x, y = fpp.average_flipped_simcc(simcc_x, simcc_y, flipped_x, flipped_y, flip_indices)
+pose = fpp.decode_simcc(x, y, meta)
+
+maps = fpp.average_flipped_heatmaps(heatmaps, flipped_heatmaps, flip_indices)       # shift=True for models without UDP
+pose = fpp.decode_vitpose(maps, meta)
+```
+
+## 3D keypoints (RTMW3D)
+
+```python
+pose = fpp.decode_simcc_3d(simcc_x, simcc_y, simcc_z, meta)
+pose.keypoints          # (N, K, 2) in the image
+pose.keypoints_3d       # (N, K, 3): x and y in pixels of the model input, z as rtmlib scales it
+```
+
 ## Notes
 
 - `pose.keypoints_with_scores()` gives the `(N, K, 3)` layout that `fpp.oks_nms(visibility_threshold=)` takes.
@@ -37,7 +60,8 @@ dets = fpp.decode_rtmo(det_outputs, pose_outputs, ratio=ratio)   # boxes, keypoi
   `top_down_crop` uses it. If you crop from several threads, call `cv2.setNumThreads(1)` once or use another OpenCV
   release (4.13.0, 4.14.0 and 5.0.0 did not show it). Calls from one thread are not affected, nor is `Preprocessor`.
 - `decode_rtmo` returns no rows where rtmlib returns one zero row.
-- Not included: flip test-time augmentation, 3D SimCC (RTMPose3d, RTMW3D).
+- Flip testing covers plain heatmaps and SimCC, not maps with offset channels, and not the z axis of a 3D model (mmpose
+  has no flip test for it).
 - Speed is a by-product: from 8 boxes, SimCC and ViTPose decoding are 2.0× to 2.9× faster than rtmlib's and
   ViTPose decoding 14× to 22× faster than transformers'; RTMO is 5.4× to 8.2× and the crop and normalization 1.8× to
   4.7× faster than rtmlib's ([benchmark page](../benchmarks.md), `top_down.*`).

@@ -1,4 +1,4 @@
-"""decode_simcc against rtmlib 0.0.16 (RTMPose.postprocess per box, bit-exact)."""
+"""decode_simcc against rtmlib 0.0.16 (RTMPose.postprocess and RTMPose3d.postprocess per box, bit-exact)."""
 
 import numpy as np
 import pytest
@@ -74,3 +74,26 @@ def test_simcc_nonpositive_rows(dtype):
     np.testing.assert_array_equal(got.keypoints, ref_k)
     np.testing.assert_array_equal(got.scores, ref_s)
     assert (got.scores <= 0).any()
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("in_hw, k, z_range", [((384, 288), 133, None), ((256, 192), 17, 1.5)])
+def test_simcc_3d_bit_exact(in_hw, k, z_range, dtype):
+    rt = rtmlib_reference.load()
+    tool = rtmlib_reference.tool(rt.rtmpose3d.RTMPose3d, (in_hw[1], in_hw[0]))
+    tool.z_range = 2.1744869 if z_range is None else z_range  # RTMPose3d.__init__
+    options = {} if z_range is None else {"z_range": z_range}
+    boxes = make_boxes("inside", n=12)
+    for variant in (boxes.astype(np.float32), boxes):
+        meta = fpp.TopDownMeta.from_boxes(variant, input_size=in_hw, rule="rtmlib")
+        x, y = synthetic(len(boxes), k, in_hw, dtype, seed=k)
+        z, _ = synthetic(len(boxes), k, in_hw, dtype, seed=k + 1)
+        x[0, 0] = 0  # a score of exactly 0
+        got = fpp.decode_simcc_3d(x, y, z, meta, **options)
+        rows = [tool.postprocess((x[i : i + 1], y[i : i + 1], z[i : i + 1]), meta.centers[i], meta.scales[i])
+                for i in range(len(boxes))]
+        want = [np.concatenate(part) for part in zip(*rows)]
+        for name, a, b in zip(("keypoints_3d", "scores", "keypoints_simcc", "keypoints"),
+                              (got.keypoints_3d, got.scores, got.keypoints_simcc, got.keypoints), want):
+            assert a.dtype == b.dtype, name
+            np.testing.assert_array_equal(a, b, err_msg=name)

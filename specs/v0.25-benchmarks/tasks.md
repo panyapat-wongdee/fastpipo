@@ -49,9 +49,10 @@
 - [x] C++: `src/core/sv_fusion.cpp`, one clustering loop for the three geometries; thread-equality cases; the benchmark
       `fusion.with_fusion.synthetic`.
 
-## Task 11: pose, phase 3
+## Task 11: pose, phase 3 — done 26 Dec 2026
 
-- [ ] Flip test-time augmentation and 3D SimCC: rule of the reference in `docs/semantics.md`, goldens, decoders.
+- [x] Flip testing (`average_flipped_heatmaps`, `average_flipped_simcc`) against mmpose 1.3.2 and transformers.
+- [x] 3D SimCC (`decode_simcc_3d`) against rtmlib 0.0.16. The RTMW3D head has no flip test, so z is not flipped.
 
 ## Task 12: checks
 

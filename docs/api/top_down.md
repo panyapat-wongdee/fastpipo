@@ -5,8 +5,12 @@
 - [`fpp.top_down_crop`](#fpptop_down_crop)
 - [`fpp.TopDownMeta`](#fpptopdownmeta)
 - [`fpp.decode_simcc`](#fppdecode_simcc)
+- [`fpp.decode_simcc_3d`](#fppdecode_simcc_3d)
 - [`fpp.decode_vitpose`](#fppdecode_vitpose)
+- [`fpp.average_flipped_heatmaps`](#fppaverage_flipped_heatmaps)
+- [`fpp.average_flipped_simcc`](#fppaverage_flipped_simcc)
 - [`fpp.PoseResult`](#fppposeresult)
+- [`fpp.Pose3DResult`](#fpppose3dresult)
 
 ## fpp.top_down_crop
 
@@ -130,6 +134,28 @@ the input dtype, location `-1` where the score is `<= 0`; then `location / split
 scale + center - scale / 2`. Keypoints are float64, scores keep the input dtype. Bit-exact with
 `RTMPose.postprocess` called per box.
 
+## fpp.decode_simcc_3d
+
+```python
+decode_simcc_3d(
+    simcc_x: npt.ArrayLike,
+    simcc_y: npt.ArrayLike,
+    simcc_z: npt.ArrayLike,
+    meta: TopDownMeta,
+    *,
+    split_ratio: float = 2.0,
+    z_range: float = 2.1744869,
+) -> Pose3DResult
+```
+
+Decode 3D SimCC outputs (RTMW3D, RTMPose3d), as rtmlib 0.0.16 does.
+
+`simcc_x` `(N, K, Wx)`, `simcc_y` `(N, K, Wy)` and `simcc_z` `(N, K, Wz)` are float32 or float64 (all the same
+dtype), one row per box of `meta`, which must come from `rule="rtmlib"`. As `get_simcc_maximum3d`: the first
+maximum per axis, `score = min(max_x, max_y)` (`decode_simcc` takes their mean; z does not count), location `-1` on
+all three axes where the score is `<= 0`. Depth is `(location_z / split_ratio / (in_h / 2) - 1) * z_range`.
+Bit-exact with `RTMPose3d.postprocess` called per box.
+
 ## fpp.decode_vitpose
 
 ```python
@@ -154,6 +180,45 @@ previous box, which this function never does (it equals the references called pe
 to the rtmlib rule only (transformers' `threshold` returns ragged lists: mask `scores > t` instead). The
 input array is not modified.
 
+## fpp.average_flipped_heatmaps
+
+```python
+average_flipped_heatmaps(
+    heatmaps: npt.ArrayLike,
+    flipped: npt.ArrayLike,
+    flip_indices: npt.ArrayLike,
+    *,
+    shift: bool = False,
+) -> np.ndarray
+```
+
+Average the heatmaps of an image and of its mirror image (flip testing), before `decode_vitpose`.
+
+`heatmaps` and `flipped` are `(N, K, H, W)`: the outputs of the model for the crops and for `crops[:, :, ::-1]`.
+`flip_indices[k]` is the keypoint that keypoint `k` becomes in a mirror (left eye and right eye), as in the metadata of
+mmpose's datasets. The second maps are mirrored back, their keypoints exchanged, and the mean is taken in float32.
+`shift=True` moves the mirrored maps one column to the right first (mmpose's `shift_heatmap`, for models without UDP).
+Bit-exact with the flip test of mmpose 1.3.2 and with transformers' `flip_back` followed by the mean. Do not
+pass `flip_pairs` to transformers' ViTPose as well: it would mirror the maps back twice.
+
+## fpp.average_flipped_simcc
+
+```python
+average_flipped_simcc(
+    simcc_x: npt.ArrayLike,
+    simcc_y: npt.ArrayLike,
+    flipped_x: npt.ArrayLike,
+    flipped_y: npt.ArrayLike,
+    flip_indices: npt.ArrayLike,
+) -> tuple[np.ndarray, np.ndarray]
+```
+
+Average the SimCC outputs of an image and of its mirror image (flip testing), before `decode_simcc`.
+
+`simcc_x` and `flipped_x` are `(N, K, Wx)`, `simcc_y` and `flipped_y` `(N, K, Wy)`, all float32 or all float64.
+`flip_indices` is that of `average_flipped_heatmaps`. The keypoints of the mirrored output are exchanged and its x axis
+is reversed. Returns `(x, y)` in the input dtype. Bit-exact with the flip test of mmpose 1.3.2 (`RTMCCHead`).
+
 ## fpp.PoseResult
 
 ```python
@@ -170,6 +235,34 @@ Rows follow the boxes of the `TopDownMeta` that was decoded with. Results compar
 | `scores` | `np.ndarray` | `(N, K)` keypoint scores (the map or SimCC maximum). |
 
 ### PoseResult.keypoints_with_scores
+
+```python
+keypoints_with_scores() -> np.ndarray
+```
+
+`(N, K, 3)` `(x, y, score)` in the dtype of `keypoints`, the layout of `fpp.oks_nms(visibility_threshold=)`.
+
+## fpp.Pose3DResult
+
+```python
+Pose3DResult(
+    keypoints: np.ndarray,
+    scores: np.ndarray,
+    keypoints_3d: np.ndarray,
+    keypoints_simcc: np.ndarray,
+)
+```
+
+Keypoints of N instances decoded by `decode_simcc_3d`: a `PoseResult` with the depth of each keypoint.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `keypoints` | `np.ndarray` | `(N, K, 2)` `(x, y)` in the original image, float64. |
+| `scores` | `np.ndarray` | `(N, K)` keypoint scores. |
+| `keypoints_3d` | `np.ndarray` | `(N, K, 3)` float32 `(x, y, z)`: x and y in pixels of the model input, z in the unit of `z_range`, 0 in the middle of the depth axis. |
+| `keypoints_simcc` | `np.ndarray` | `(N, K, 3)` float32, the same x and y with z in the pixels of the depth axis. |
+
+### Pose3DResult.keypoints_with_scores
 
 ```python
 keypoints_with_scores() -> np.ndarray

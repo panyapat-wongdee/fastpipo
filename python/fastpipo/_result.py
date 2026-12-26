@@ -139,6 +139,22 @@ class PoseResult:
 
 
 @dataclass(frozen=True, eq=False)
+class Pose3DResult(PoseResult):
+    """Keypoints of N instances decoded by `decode_simcc_3d`: a :class:`PoseResult` with the depth of each keypoint.
+
+    Attributes:
+        keypoints: `(N, K, 2)` ``(x, y)`` in the original image, float64.
+        scores: `(N, K)` keypoint scores.
+        keypoints_3d: `(N, K, 3)` float32 ``(x, y, z)``: x and y in pixels of the model input, z in the unit of ``z_range``,
+            0 in the middle of the depth axis.
+        keypoints_simcc: `(N, K, 3)` float32, the same x and y with z in the pixels of the depth axis.
+    """
+
+    keypoints_3d: np.ndarray
+    keypoints_simcc: np.ndarray
+
+
+@dataclass(frozen=True, eq=False)
 class SoftNmsResult:
     """Result of `soft_nms` and `soft_oks_nms`.
 

@@ -15,7 +15,15 @@ from ._fusion import non_maximum_weighted, weighted_boxes_fusion
 from ._keypoints import oks_nms, soft_oks_nms
 from ._masks import CropMasks
 from ._meta import BatchMeta, ImageMeta
-from ._top_down import TopDownMeta, decode_simcc, decode_vitpose, top_down_crop
+from ._top_down import (
+    TopDownMeta,
+    average_flipped_heatmaps,
+    average_flipped_simcc,
+    decode_simcc,
+    decode_simcc_3d,
+    decode_vitpose,
+    top_down_crop,
+)
 from ._pairwise import box_iou, mask_iou
 from ._normalize import Normalize, Quantize
 from ._preprocess import Preprocessor
@@ -27,6 +35,7 @@ from ._result import (
     Groups,
     MergeResult,
     MultiLabel,
+    Pose3DResult,
     PoseResult,
     SoftNmsResult,
 )
@@ -76,6 +85,7 @@ __all__ = [
     "SoftNmsResult",
     "ClassifyResult",
     "DetectionResult",
+    "Pose3DResult",
     "PoseResult",
     "CropMasks",
     "MultiLabel",
@@ -95,6 +105,7 @@ __all__ = [
     "decode_detr_topk",
     "decode_end2end",
     "decode_simcc",
+    "decode_simcc_3d",
     "decode_vitpose",
     "decode_faster_rcnn",
     "decode_fcos",
@@ -104,6 +115,8 @@ __all__ = [
     "decode_ssd",
     "decode_yolo",
     "tile_grid",
+    "average_flipped_heatmaps",
+    "average_flipped_simcc",
     "box_iou",
     "greedy_nmm",
     "grid_anchors",

@@ -211,6 +211,7 @@ def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
     threshold = _number(threshold)
     if not _fast_path(detections, class_agnostic):
         return _delegate(detections, "with_nms", threshold, class_agnostic, overlap_metric)
+    crops = _turned_crops(detections.mask) if _is_compact(detections.mask) else _crop_masks(detections)
     r = _api._merge_impl(
         "nms",
         _corners(detections) if _has_obb(detections) else detections.xyxy,
@@ -220,11 +221,11 @@ def with_nms(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
         metric=_metric_name(overlap_metric),
         class_agnostic=bool(class_agnostic),
         semantics="supervision",
-        masks=_turned_crops(detections.mask) if _is_compact(detections.mask) else _crop_masks(detections),
+        masks=crops,
         mask_output=False,
         reorder=False,  # the adapter returns supervision's input order
     )
-    return _select(detections, np.sort(r.keep))  # supervision keeps the input order
+    return _select(detections, np.sort(r.keep), crops=crops)  # supervision keeps the input order
 
 
 def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic: bool = False, overlap_metric: str | _sv.OverlapMetric = "IOU", overlap_on: typing.Any = None) -> _sv.Detections:
@@ -296,9 +297,10 @@ def with_nmm(detections: _sv.Detections, threshold: float = 0.5, class_agnostic:
 # soft-NMS and weighted box fusion
 
 
-def _select(detections, indices, with_mask=True):
+def _select(detections, indices, with_mask=True, crops=None):
     """``detections[indices]``. supervision's ``select`` copies a dense mask array twice (about 85 ms per 100 masks
-    at 1080p each); this copies it once, or not at all with ``with_mask=False`` (the caller sets ``mask`` itself)."""
+    at 1080p each); this copies it once, or not at all with ``with_mask=False`` (the caller sets ``mask`` itself).
+    ``crops``, the masks as `fpp.CropMasks`, saves reading and writing the background."""
     mask = detections.mask
     if not isinstance(mask, np.ndarray):
         return detections[indices]
@@ -307,7 +309,12 @@ def _select(detections, indices, with_mask=True):
     shell = copy.copy(detections)
     shell.mask = None
     out = shell[indices]
-    out.mask = mask[indices] if with_mask else None
+    if not with_mask:
+        out.mask = None
+    elif crops is not None and type(mask) is np.ndarray:  # a masked array keeps its type
+        out.mask = crops._dense_rows(np.ascontiguousarray(indices, np.int64))
+    else:
+        out.mask = mask[indices]
     return out
 
 
@@ -388,7 +395,8 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
         raise ValueError("score_threshold must not be NaN")
     metric = typing.cast(_types.Metric, "iou" if overlap_metric is None else _metric_name(_metric_from(overlap_metric)))
     rule = typing.cast(_types.SoftSemantics, _sv_compat.soft_rule())
-    crops = _crop_masks(detections)
+    # overlaps count pixels, so the cheaper turned crops of a CompactMask give the same scores
+    crops = _turned_crops(detections.mask) if _is_compact(detections.mask) else _crop_masks(detections)
     if crops is not None:
         from ._mask_merge import run_soft_nms
 
@@ -405,11 +413,12 @@ def with_soft_nms(detections: _sv.Detections, sigma: float = 0.5, class_agnostic
             boxes, conf, _class_ids(detections, class_agnostic), sigma=sigma, metric=metric,
             class_agnostic=bool(class_agnostic), semantics=rule,
         )
-    out = _select(detections, np.arange(len(detections), dtype=np.int64))
-    out.confidence = result.scores
-    if score_threshold is None:
-        return out
-    return out[result.scores > score_threshold]
+    rows = np.arange(len(detections), dtype=np.int64)
+    if score_threshold is not None:
+        rows = np.flatnonzero(result.scores > score_threshold)
+    out = _select(detections, rows, crops=crops)
+    out.confidence = result.scores[rows]
+    return out
 
 
 def _metric_from(overlap_metric):
@@ -715,7 +724,7 @@ def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnost
     classes = None if class_agnostic else np.ascontiguousarray(detections.class_id, dtype=np.int64)
     metric, thr = _api._METRICS[_metric_name(overlap_metric)], float(threshold)
     kernel: dict[str, typing.Any] = {"sources": options.sources, "factors": options.factors, "can_seed": options.can_seed, "uniform": options.uniform}
-    crops = None
+    crops = masks = None
     if geometry == "oriented":
         corners = typing.cast(np.ndarray, _fusion_corners(detections))
         edge = np.arctan2(corners[:, 3] - corners[:, 1], corners[:, 2] - corners[:, 0])
@@ -752,7 +761,7 @@ def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnost
     members = indices.tolist() if return_groups or geometry == "union" else []
     spans = [(int(indptr[c]), int(indptr[c + 1])) for c in order] if members else []
 
-    out = _select(detections, winners)
+    out = _select(detections, winners, crops=masks)
     if geometry == "oriented":
         corners = fused_boxes[order].reshape(-1, 4, 2)
         with np.errstate(over="ignore"):
@@ -765,7 +774,7 @@ def with_fusion(detections: _sv.Detections, threshold: float = 0.5, class_agnost
     else:
         out.xyxy = fused_boxes[order].astype(dtype, copy=False)
     out.confidence = fused_scores[order]
-    if crops is not None:
+    if crops is not None and masks is not None:
         data, starts, offsets, shapes = crops
         _set_fused_masks(out, _masks.CropMasks(data.view(np.bool_), starts, offsets, shapes, masks.image_shape), order, merged)
     elif geometry == "union":

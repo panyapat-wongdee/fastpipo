@@ -67,7 +67,23 @@
 - [x] After the fixes: the full suite on the newest pins, 9,126 passed, 15 skipped; 18 wall-clock tests; 291 C++ tests; the
       changed areas on the previous pins; format, mypy, documentation. TSan was not run locally (its runtime is incomplete there).
 
-## Task 13: checks
+## Task 13: speed review of the whole project — done 26 Dec 2026
+
+- [x] Every public function profiled for its share of Python and C++ time, and the drop-ins also on lists of 6, 30 and 100 boxes.
+      Changed: the list "Faster, with the same results" of the CHANGELOG. The old and the new package return the same digests on
+      random calls (boxes, scores, groups, warnings and errors) of the ensemble-boxes drop-in, seed clustering, the
+      supervision adapter and `near_pairs`; each new kernel has a Catch2 case.
+- [x] Tried and dropped: a vectorized test of every pair in `near_pairs` (no gain; binning the points along x is what helped).
+- [x] Left as they are: NMS and greedy NMM, oriented merges, `box_iou`, mask crops and the resize, where the kernels take
+      nearly all of the time. On lists of about 6 boxes ensemble-boxes itself is still as fast or faster than its drop-in (a
+      fraction of a millisecond per call); from about 30 boxes the drop-in is faster.
+- [x] After it: the full suite on the newest pins, 9,126 passed, 15 skipped; 18 wall-clock tests; 299 C++ tests; Python 3.11
+      with NumPy 1.26, 8,337 passed; the changed areas on the previous pins, 2,678 passed; format, clang-tidy on the changed
+      files, mypy, documentation. No new parallel section.
+- [ ] No published number changes. Some benchmarks time code that this task made faster, so new numbers need a run on Colab
+      (developer).
+
+## Task 14: checks
 
 - [x] Locally, after phase 3: the full suite with the model runtimes, 9,109 passed, 15 skipped; 18 wall-clock tests; the
       supervision goldens on supervision 0.32.3 and without what 0.36 removes; the C++ tests (290), those of fusion, masks and

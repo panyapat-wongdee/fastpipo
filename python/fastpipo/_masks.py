@@ -82,9 +82,13 @@ class CropMasks:
         return cls(data.view(np.bool_), indptr, offsets, shapes, (m.shape[1], m.shape[2]))
 
     def to_dense(self) -> np.ndarray:
+        return self._dense_rows(None)
+
+    def _dense_rows(self, rows: np.ndarray | None) -> np.ndarray:
+        """``select(rows).to_dense()`` without the crops in between (every mask for None)."""
         h, w = self.image_shape
         return _core.crops_to_dense(
-            self.data.view(np.uint8), self.indptr, self.offsets, self.shapes, h, w
+            self.data.view(np.uint8), self.indptr, self.offsets, self.shapes, h, w, rows
         ).view(np.bool_)
 
     def crop(self, i: int) -> np.ndarray:

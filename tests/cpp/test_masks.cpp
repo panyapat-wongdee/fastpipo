@@ -64,6 +64,16 @@ TEST_CASE("crops_to_dense into a zeroed buffer writes only the crops (v0.20)") {
     CHECK(marked[0] == 7);
 }
 
+TEST_CASE("crops_to_dense writes the masks of the rows asked for") {
+    const std::vector<std::uint8_t> m = {1, 0, 0,      0, /**/ 0, 1,
+                                         1, 0, /**/ 0, 0, 0,      1};  // three 2 x 2 masks
+    OwnedCrops oc = dense_to_crops(m.data(), 3, 2, 2);
+    const std::vector<std::int64_t> rows = {2, 0};
+    std::vector<std::uint8_t> out(8, 9);
+    crops_to_dense(oc.view(2, 2), out.data(), false, rows.data(), rows.size());
+    CHECK(out == std::vector<std::uint8_t>{0, 0, 0, 1, 1, 0, 0, 0});
+}
+
 #include "fastpipo/masks/bilinear.hpp"
 
 TEST_CASE("bilinear_axis follows the torch float32 formula") {

@@ -564,4 +564,60 @@ void row_argmax(const double* a, std::size_t rows, std::size_t cols, std::int64_
     row_argmax_fast_dispatch<double, 8>(a, rows, cols, index, value);
 }
 
+namespace {
+
+// 1 when the value is NaN or infinite, in the unsigned type of T's size, so that the loop
+// vectorizes.
+inline std::uint32_t not_finite(float v) {
+    std::uint32_t bits;
+    std::memcpy(&bits, &v, sizeof bits);
+    return static_cast<std::uint32_t>((bits & 0x7f800000u) == 0x7f800000u);
+}
+inline std::uint64_t not_finite(double v) {
+    std::uint64_t bits;
+    std::memcpy(&bits, &v, sizeof bits);
+    return static_cast<std::uint64_t>((bits & 0x7ff0000000000000ull) == 0x7ff0000000000000ull);
+}
+
+template <typename T>
+bool flip_average_impl(const T* maps, const T* flipped, const FlipShape& s,
+                       const std::int64_t* partner, bool mirror, bool shift, T* out) {
+    const std::size_t cols = s.cols, plane = s.rows * cols;
+    for (std::size_t n = 0; n < s.people; ++n)
+        for (std::size_t k = 0; k < s.joints; ++k) {
+            decltype(not_finite(T{})) bad = 0;
+            for (std::size_t r = 0; r < s.rows; ++r) {
+                const std::size_t row = r * cols;
+                const T* a = maps + (n * s.joints + k) * plane + row;
+                const T* b =
+                    flipped + (n * s.joints + static_cast<std::size_t>(partner[k])) * plane + row;
+                T* o = out + (n * s.joints + k) * plane + row;
+                for (std::size_t c = 0; c < cols; ++c) bad |= not_finite(a[c]) | not_finite(b[c]);
+                if (!mirror) {
+                    for (std::size_t c = 0; c < cols; ++c) o[c] = (a[c] + b[c]) * T(0.5);
+                } else if (!shift) {
+                    const T* last = b + cols - 1;
+                    for (std::size_t c = 0; c < cols; ++c) o[c] = (a[c] + *(last - c)) * T(0.5);
+                } else {
+                    const T* last = b + cols;
+                    o[0] = (a[0] + b[cols - 1]) * T(0.5);
+                    for (std::size_t c = 1; c < cols; ++c) o[c] = (a[c] + *(last - c)) * T(0.5);
+                }
+            }
+            if (bad) return false;
+        }
+    return true;
+}
+
+}  // namespace
+
+bool flip_average(const float* maps, const float* flipped, FlipShape shape,
+                  const std::int64_t* partner, bool mirror, bool shift, float* out) {
+    return flip_average_impl(maps, flipped, shape, partner, mirror, shift, out);
+}
+bool flip_average(const double* maps, const double* flipped, FlipShape shape,
+                  const std::int64_t* partner, bool mirror, bool shift, double* out) {
+    return flip_average_impl(maps, flipped, shape, partner, mirror, shift, out);
+}
+
 }  // namespace fastpipo

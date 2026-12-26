@@ -8,6 +8,7 @@
 #include "checks.hpp"
 #include "fastpipo/spatial/envelope_index.hpp"
 #include "fastpipo/spatial/grid.hpp"
+#include "pairwise_sum.hpp"
 #include "parallel_buckets.hpp"
 #include "score_order.hpp"
 
@@ -372,6 +373,44 @@ Csr seed_neighbors(const double* boxes, const std::int64_t* class_ids, std::size
         out.indices.insert(out.indices.end(), rows[r].begin(), rows[r].end());
     }
     return out;
+}
+
+bool seed_fuse(const double* rows, std::size_t n, const std::int64_t* indptr,
+               const std::int64_t* indices, std::size_t clusters, bool conf_max, bool f32_division,
+               float* out) {
+    bool ordinary = true;
+    std::vector<double> score, weight;
+    for (std::size_t c = 0; c < clusters; ++c) {
+        const std::int64_t first = indptr[c], last = indptr[c + 1];
+        if (first < 0 || last <= first) throw std::invalid_argument("seed_fuse: an empty cluster");
+        const std::size_t count = static_cast<std::size_t>(last - first);
+        score.resize(count);
+        weight.resize(count);
+        double sums[4] = {0.0, 0.0, 0.0, 0.0};  // np.sum starts at 0.0: a lone -0.0 becomes 0.0
+        double label = 0.0;
+        for (std::size_t m = 0; m < count; ++m) {
+            const std::int64_t at = indices[static_cast<std::size_t>(first) + m];
+            if (at < 0 || static_cast<std::size_t>(at) >= n)
+                throw std::invalid_argument("seed_fuse: a member is out of range");
+            const double* row = rows + 8 * static_cast<std::size_t>(at);
+            if (m == 0) label = row[0];
+            score[m] = row[1];
+            weight[m] = row[2];
+            for (std::size_t k = 0; k < 4; ++k) sums[k] += row[1] * row[4 + k];
+        }
+        const double conf = detail::pairwise_sum(score.data(), count);
+        float* fused = out + 8 * c;
+        fused[0] = static_cast<float>(label);
+        fused[1] = static_cast<float>(conf_max ? *std::max_element(score.begin(), score.end())
+                                               : conf / static_cast<double>(count));
+        fused[2] = static_cast<float>(detail::pairwise_sum(weight.data(), count));
+        fused[3] = -1.0f;
+        for (std::size_t k = 0; k < 4; ++k)
+            fused[4 + k] = divide_f32(static_cast<float>(sums[k]), conf, f32_division);
+        ordinary = ordinary && conf != 0.0;
+        for (std::size_t k = 0; k < 8; ++k) ordinary = ordinary && std::isfinite(fused[k]);
+    }
+    return ordinary;
 }
 
 }  // namespace fastpipo

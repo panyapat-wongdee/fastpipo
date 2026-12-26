@@ -349,20 +349,14 @@ def decode_ssd(
     for b in range(batch):
         kept, prob = _softmax_above(logits[b], score_threshold, slice(1, None))
         prob = np.ascontiguousarray(prob.T)  # one row per class
-        scores, labels, rows = [], [], []
-        for label in range(1, classes):
-            flat, score = _core.scan_topk(prob[label : label + 1], None, 0, score_threshold, topk_candidates)
-            if flat.shape[0] == 0:
-                continue
-            scores.append(score)
-            labels.append(np.full(flat.shape[0], label, np.int64))
-            rows.append(kept[flat])
-        if not rows:
+        column, score, count = _core.scan_topk_rows(prob[1:], score_threshold, topk_candidates)
+        if column.shape[0] == 0:
             results.append(_empty(4, None))
             continue
-        row = np.concatenate(rows)
+        label = np.repeat(np.arange(1, classes, dtype=np.int64), count)
+        row = kept[column]
         decoded = _clip(_box_decode(reg[b][row], per_anchors[b][row], (10.0, 10.0, 5.0, 5.0)), sizes[b])
-        results.append(_finish(decoded, np.concatenate(scores), np.concatenate(labels), row, iou_threshold, max_det))
+        results.append(_finish(decoded, score, label, row, iou_threshold, max_det))
     return _to_output_frame(results, sizes, originals, meta)
 
 

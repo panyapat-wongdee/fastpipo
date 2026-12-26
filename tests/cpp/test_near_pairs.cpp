@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -52,4 +53,32 @@ TEST_CASE("near_pairs of an empty block", "[near_pairs]") {
     const double one = 1.0;
     CHECK(near_pairs(&one, &one, &one, 1, 1, 1.0).i.empty());
     CHECK_THROWS_AS(near_pairs(&one, &one, &one, 1, 0, 1.0), std::invalid_argument);
+}
+
+TEST_CASE("near_pairs with bins along x lists the pairs of the full search", "[near_pairs]") {
+    std::mt19937 gen(7);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    for (const double classes : {1.0, 12.0}) {
+        const std::size_t n = 700;  // above the size from which the points are binned
+        std::vector<double> x(n), y(n), size(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            x[i] = 900.0 * unit(gen) + 7680.0 * std::floor(classes * unit(gen));
+            y[i] = 900.0 * unit(gen);
+            size[i] = 400.0 * unit(gen);
+        }
+        Ids i_all, j_all;
+        const double reach = 3.0;
+        for (std::size_t j = 500; j < n; ++j)
+            for (std::size_t i = 0; i < j; ++i) {
+                const double dx = x[i] - x[j], dy = y[i] - y[j];
+                if (dx * dx + dy * dy <= reach * (size[i] + size[j])) {
+                    i_all.push_back(static_cast<std::int64_t>(i));
+                    j_all.push_back(static_cast<std::int64_t>(j));
+                }
+            }
+        const auto p = near_pairs(x.data(), y.data(), size.data(), 500, n, reach);
+        REQUIRE(!i_all.empty());
+        CHECK(p.i == i_all);
+        CHECK(p.j == j_all);
+    }
 }

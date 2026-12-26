@@ -475,8 +475,9 @@ def decode_simcc_3d(
 # ---- ViTPose heatmaps --------------------------------------------------------------------------------------------------
 
 
-def _prepare_heatmaps(a: Any, name: str = "heatmaps") -> np.ndarray:
-    """`(N, K, H, W)` float32 C-contiguous, finite, H and W >= 2. An empty list or a `(0,)` array is N = 0."""
+def _prepare_heatmaps(a: Any, name: str = "heatmaps", check_finite: bool = True) -> np.ndarray:
+    """`(N, K, H, W)` float32 C-contiguous, finite, H and W >= 2. An empty list or a `(0,)` array is N = 0.
+    ``check_finite=False`` leaves the NaN / inf check to the caller."""
     arr = _as_numeric(a, name)
     if arr.shape == (0,):
         arr = arr.reshape(0, 0, 2, 2)
@@ -492,7 +493,7 @@ def _prepare_heatmaps(a: Any, name: str = "heatmaps") -> np.ndarray:
     if not arr.flags.c_contiguous:
         _log.debug("%s: copying non-contiguous input to a contiguous array", name)
         arr = np.ascontiguousarray(arr)
-    if not _all_finite(arr):
+    if check_finite and not _all_finite(arr):
         raise ValueError(f"{name} contain NaN or inf")
     return arr
 
@@ -687,12 +688,19 @@ def _flip_table(flip_indices: Any, k: int) -> np.ndarray:
         raise ValueError(f"flip_indices must be between 0 and {k - 1}")
     if not np.array_equal(table[table], np.arange(k)):
         raise ValueError("flip_indices must list pairs: when keypoint a mirrors to b, b must mirror to a")
-    return table
+    return np.ascontiguousarray(table, np.int64)
 
 
-def _half_sum(a: np.ndarray, flipped: np.ndarray) -> np.ndarray:
-    out = a + flipped
-    out *= 0.5
+def _flip_average(
+    maps: np.ndarray, flipped: np.ndarray, table: np.ndarray, names: tuple[str, str], mirror: bool = True, shift: bool = False
+) -> np.ndarray:
+    """The float mean of ``maps`` and the joints ``table`` of ``flipped``, whose last axis is reversed with ``mirror`` and then
+    moved one column to the right with ``shift``. The NaN / inf check of both is part of the same pass."""
+    out = np.empty_like(maps)
+    kernel = _core.flip_average_f32 if maps.dtype == np.float32 else _core.flip_average_f64
+    four = (*maps.shape[:2], -1, maps.shape[-1])
+    if not kernel(maps.reshape(four), flipped.reshape(four), table, mirror, shift, out.reshape(four)):
+        raise ValueError(f"{names[1] if _all_finite(maps) else names[0]} contains NaN or inf")
     return out
 
 
@@ -709,15 +717,12 @@ def average_flipped_heatmaps(
     pass ``flip_pairs`` to transformers' ViTPose as well: it would mirror the maps back twice.
     """
     shift = check_bool(shift, "shift")
-    maps, mirrored = _prepare_heatmaps(heatmaps), _prepare_heatmaps(flipped, "flipped")
+    maps, mirrored = _prepare_heatmaps(heatmaps, check_finite=False), _prepare_heatmaps(flipped, "flipped", False)
     if maps.shape != mirrored.shape:
         raise ValueError(f"heatmaps {maps.shape} and flipped {mirrored.shape} must have the same shape")
     if len(maps) == 0:
         return maps.copy()
-    back = mirrored[:, _flip_table(flip_indices, maps.shape[1]), :, ::-1]
-    if shift:
-        back = np.concatenate([back[..., :1], back[..., :-1]], axis=-1)
-    return _half_sum(maps, back)
+    return _flip_average(maps, mirrored, _flip_table(flip_indices, maps.shape[1]), ("heatmaps", "flipped"), shift=shift)
 
 
 def average_flipped_simcc(
@@ -730,7 +735,7 @@ def average_flipped_simcc(
     is reversed. Returns ``(x, y)`` in the input dtype. Bit-exact with the flip test of mmpose 1.3.2 (``RTMCCHead``).
     """
     arrays = {"simcc_x": simcc_x, "flipped_x": flipped_x, "simcc_y": simcc_y, "flipped_y": flipped_y}
-    x, back_x, y, back_y = (_prepare_simcc(a, name) for name, a in arrays.items())
+    x, back_x, y, back_y = (_prepare_simcc(a, name, False) for name, a in arrays.items())
     if len({a.dtype for a in (x, back_x, y, back_y)}) > 1:
         raise ValueError("simcc_x, simcc_y, flipped_x and flipped_y must have the same dtype")
     for name, a, b in (("x", x, back_x), ("y", y, back_y)):
@@ -741,4 +746,7 @@ def average_flipped_simcc(
     if len(x) == 0:
         return x.copy(), y.copy()
     table = _flip_table(flip_indices, x.shape[1])
-    return _half_sum(x, back_x[:, table, ::-1]), _half_sum(y, back_y[:, table])
+    return (
+        _flip_average(x, back_x, table, ("simcc_x", "flipped_x")),
+        _flip_average(y, back_y, table, ("simcc_y", "flipped_y"), mirror=False),
+    )

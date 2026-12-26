@@ -25,6 +25,7 @@
 #include "fastpipo/algorithms/oks_nms.hpp"
 #include "fastpipo/algorithms/oriented_fusion.hpp"
 #include "fastpipo/algorithms/pairwise.hpp"
+#include "fastpipo/algorithms/row_tools.hpp"
 #include "fastpipo/algorithms/rtmlib_nms.hpp"
 #include "fastpipo/algorithms/soft_nms.hpp"
 #include "fastpipo/algorithms/tile_fragments.hpp"
@@ -546,6 +547,30 @@ nb::tuple scan_topk_py(
     }
     const std::size_t n = t.flat.size();
     return nb::make_tuple(wrap(std::move(t.flat), {n}), wrap(std::move(t.score), {n}));
+}
+
+// scan_topk (identity) on every row alone: the hits of row 0, then row 1, ... and the number of
+// each row.
+nb::tuple scan_topk_rows_py(
+    nb::ndarray<const float, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu> values,
+    float threshold, std::int64_t k) {
+    const std::size_t rows = values.shape(0), cols = values.shape(1);
+    std::vector<std::int64_t> column, count(rows);
+    std::vector<float> score;
+    {
+        nb::gil_scoped_release release;
+        for (std::size_t r = 0; r < rows; ++r) {
+            const TopK t =
+                scan_topk(values.data() + r * cols, nullptr, 1, static_cast<std::int64_t>(cols),
+                          Activation::Identity, true, threshold, k);
+            column.insert(column.end(), t.flat.begin(), t.flat.end());
+            score.insert(score.end(), t.score.begin(), t.score.end());
+            count[r] = static_cast<std::int64_t>(t.flat.size());
+        }
+    }
+    const std::size_t n = column.size();
+    return nb::make_tuple(wrap(std::move(column), {n}), wrap(std::move(score), {n}),
+                          wrap(std::move(count), {rows}));
 }
 
 template <typename T>
@@ -1078,10 +1103,86 @@ nb::tuple seed_neighbors_py(Mat<double> boxes, std::optional<ClassVec> class_ids
     return nb::make_tuple(wrap(std::move(r.indptr), {n + 1}), wrap(std::move(r.indices), {m}));
 }
 
+using DMat = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
+
+template <typename T>
+using Maps4 = nb::ndarray<const T, nb::shape<-1, -1, -1, -1>, nb::c_contig, nb::device::cpu>;
+
+template <typename T>
+bool flip_average_py(Maps4<T> maps, Maps4<T> flipped, Vec<std::int64_t> partner, bool mirror,
+                     bool shift,
+                     nb::ndarray<T, nb::shape<-1, -1, -1, -1>, nb::c_contig, nb::device::cpu> out) {
+    for (std::size_t d = 0; d < 4; ++d)
+        if (maps.shape(d) != flipped.shape(d) || maps.shape(d) != out.shape(d))
+            throw std::invalid_argument("maps, flipped and out must have the same shape");
+    const FlipShape s{maps.shape(0), maps.shape(1), maps.shape(2), maps.shape(3)};
+    if (partner.shape(0) != s.joints)
+        throw std::invalid_argument("partner must have one index per joint");
+    for (std::size_t k = 0; k < s.joints; ++k)
+        if (partner.data()[k] < 0 || static_cast<std::size_t>(partner.data()[k]) >= s.joints)
+            throw std::invalid_argument("partner must hold joint indices");
+    if (s.cols == 0) return true;
+    nb::gil_scoped_release release;
+    return flip_average(maps.data(), flipped.data(), s, partner.data(), mirror, shift, out.data());
+}
+
+bool rows_in_unit_range_py(DMat boxes, Vec<double> scores) {
+    if (boxes.shape(1) % 2 != 0 || boxes.shape(0) != scores.shape(0))
+        throw std::invalid_argument("boxes must have 2 columns per axis and one row per score");
+    return rows_in_unit_range(boxes.data(), scores.data(), boxes.shape(0), boxes.shape(1) / 2);
+}
+
+nb::tuple first_seen_codes_py(Vec<std::int64_t> class_ids) {
+    ClassCodes r = first_seen_codes(class_ids.data(), class_ids.shape(0));
+    const std::size_t n = r.codes.size(), k = r.classes.size();
+    return nb::make_tuple(wrap(std::move(r.codes), {n}), wrap(std::move(r.classes), {k}));
+}
+
+nb::ndarray<nb::numpy, std::int64_t> largest_first_py(Vec<float> scores, std::int64_t k) {
+    if (k < 0) throw std::invalid_argument("k must not be negative");
+    std::vector<std::int64_t> rows;
+    {
+        nb::gil_scoped_release release;
+        rows = largest_first(scores.data(), scores.shape(0), static_cast<std::size_t>(k));
+    }
+    const std::size_t n = rows.size();
+    return wrap(std::move(rows), {n});
+}
+
+nb::tuple take_groups_py(Vec<std::int64_t> indptr, Vec<std::int64_t> indices,
+                         Vec<std::int64_t> order) {
+    if (indptr.shape(0) < 1) throw std::invalid_argument("indptr must not be empty");
+    RowGroups r = take_groups(indptr.data(), indptr.shape(0) - 1, indices.data(), indices.shape(0),
+                              order.data(), order.shape(0));
+    const std::size_t k = r.indptr.size(), m = r.indices.size();
+    return nb::make_tuple(wrap(std::move(r.indptr), {k}), wrap(std::move(r.indices), {m}));
+}
+
+// The (clusters, 8) float32 table of seed_fuse, or None when NumPy would warn.
+std::optional<nb::ndarray<nb::numpy, float>> seed_fuse_py(
+    nb::ndarray<const double, nb::shape<-1, 8>, nb::c_contig, nb::device::cpu> rows,
+    Vec<std::int64_t> indptr, Vec<std::int64_t> indices, bool conf_max, bool f32_division) {
+    if (indptr.shape(0) < 1 || indptr.data()[0] != 0 ||
+        indptr.data()[indptr.shape(0) - 1] != static_cast<std::int64_t>(indices.shape(0)))
+        throw std::invalid_argument("indptr must start at 0 and end at the number of indices");
+    const std::size_t clusters = indptr.shape(0) - 1;
+    for (std::size_t c = 0; c < clusters; ++c)
+        if (indptr.data()[c + 1] < indptr.data()[c])
+            throw std::invalid_argument("indptr must not decrease");
+    std::vector<float> out(8 * clusters);
+    bool ordinary = false;
+    {
+        nb::gil_scoped_release release;
+        ordinary = seed_fuse(rows.data(), rows.shape(0), indptr.data(), indices.data(), clusters,
+                             conf_max, f32_division, out.data());
+    }
+    if (!ordinary) return std::nullopt;
+    return wrap(std::move(out), {clusters, 8});
+}
+
 // ---- oriented fusion (v0.5): the stepwise state of weighted_boxes_fusion_rotated / _quadrangle
 // ----
 
-using DMat = nb::ndarray<const double, nb::shape<-1, -1>, nb::c_contig, nb::device::cpu>;
 using DCorners = nb::ndarray<const double, nb::shape<-1, 4, 2>, nb::c_contig, nb::device::cpu>;
 using DQuad = nb::ndarray<const double, nb::shape<4, 2>, nb::c_contig, nb::device::cpu>;
 
@@ -1263,13 +1364,17 @@ nb::ndarray<nb::numpy, std::uint8_t> crops_to_dense_py(
     Vec<std::uint8_t> data, Vec<std::int64_t> indptr,
     nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> offsets,
     nb::ndarray<const std::int32_t, nb::shape<-1, 2>, nb::c_contig, nb::device::cpu> shapes,
-    std::int64_t h, std::int64_t w) {
-    const std::size_t n = offsets.shape(0);
+    std::int64_t h, std::int64_t w, std::optional<Vec<std::int64_t>> rows) {
     const masks::CropSet c = crop_set_from(data, indptr, offsets, shapes, h, w);
+    const std::size_t n = rows ? rows->shape(0) : c.n;
+    const std::int64_t* chosen = rows ? rows->data() : nullptr;
+    for (std::size_t k = 0; chosen && k < n; ++k)
+        if (chosen[k] < 0 || static_cast<std::size_t>(chosen[k]) >= c.n)
+            throw nb::index_error("crops_to_dense: a row is out of range");
     const ZeroedMasks out(n, static_cast<std::size_t>(h), static_cast<std::size_t>(w));
     {
         nb::gil_scoped_release release;
-        if (h > 0 && w > 0) masks::crops_to_dense(c, out.data, /*out_is_zero=*/true);
+        if (h > 0 && w > 0) masks::crops_to_dense(c, out.data, /*out_is_zero=*/true, chosen, n);
     }
     return out.array();
 }
@@ -1688,6 +1793,16 @@ NB_MODULE(_core, m) {
           nb::arg("float32_labels") = true);
     m.def("seed_neighbors", &seed_neighbors_py, nb::arg("boxes"), nb::arg("class_ids").none(),
           nb::arg("thr"), nb::arg("pair_search") = 0);
+    m.def("flip_average_f32", &flip_average_py<float>, nb::arg("maps"), nb::arg("flipped"),
+          nb::arg("partner"), nb::arg("mirror"), nb::arg("shift"), nb::arg("out"));
+    m.def("flip_average_f64", &flip_average_py<double>, nb::arg("maps"), nb::arg("flipped"),
+          nb::arg("partner"), nb::arg("mirror"), nb::arg("shift"), nb::arg("out"));
+    m.def("rows_in_unit_range", &rows_in_unit_range_py, nb::arg("boxes"), nb::arg("scores"));
+    m.def("first_seen_codes", &first_seen_codes_py, nb::arg("class_ids"));
+    m.def("largest_first", &largest_first_py, nb::arg("scores"), nb::arg("k"));
+    m.def("take_groups", &take_groups_py, nb::arg("indptr"), nb::arg("indices"), nb::arg("order"));
+    m.def("seed_fuse", &seed_fuse_py, nb::arg("rows"), nb::arg("indptr"), nb::arg("indices"),
+          nb::arg("conf_max"), nb::arg("f32_division"));
     m.def("sv_wbf", &sv_wbf_py, nb::arg("boxes"), nb::arg("scores"), nb::arg("class_ids").none(),
           nb::arg("metric"), nb::arg("thr"), nb::arg("pair_search") = 0,
           nb::arg("sources").none() = nb::none(), nb::arg("factors").none() = nb::none(),
@@ -1729,6 +1844,8 @@ NB_MODULE(_core, m) {
           nb::arg("num_classes"), nb::arg("multi_label"));
     m.def("scan_topk", &scan_topk_py, nb::arg("logits"), nb::arg("aux").none(),
           nb::arg("activation"), nb::arg("threshold").none(), nb::arg("k"));
+    m.def("scan_topk_rows", &scan_topk_rows_py, nb::arg("values"), nb::arg("threshold"),
+          nb::arg("k"));
     m.def("tv_nms_f32", &tv_nms_py<float>, nb::arg("boxes"), nb::arg("scores"),
           nb::arg("threshold"), nb::arg("class_ids") = nb::none());
     m.def("tv_nms_f64", &tv_nms_py<double>, nb::arg("boxes"), nb::arg("scores"),
@@ -1859,7 +1976,8 @@ NB_MODULE(_core, m) {
     });
     m.def("dense_to_crops", &dense_to_crops_py, nb::arg("dense"));
     m.def("crops_to_dense", &crops_to_dense_py, nb::arg("data"), nb::arg("indptr"),
-          nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"));
+          nb::arg("offsets"), nb::arg("shapes"), nb::arg("h"), nb::arg("w"),
+          nb::arg("rows") = nb::none());
 
     // Diagnostic: force the baseline (non-AVX2) pack loops; returns the previous setting.
     m.def("_simd_info", [] {

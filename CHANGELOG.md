@@ -31,6 +31,14 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   and greedy NMM on masks no longer copies a mask that nothing joins or counts the pixels of pairs that cannot have
   changed. The results are the same. `with_nmm` on compact masks is now 1.8× to 2.0× faster than supervision 0.34's; 0.24.0
   took 1.4 to 1.7 times as long as supervision.
+- Faster, with the same results:
+  - `with_nms`, `with_soft_nms` and `with_fusion` on dense masks write the masks of the result from their crops, and
+    `fpp.mask_iou(a, a)` computes the crops of `a` once;
+  - `weighted_boxes_fusion_experimental` and `clustering="seed"` fuse their clusters in C++;
+  - the ensemble-boxes drop-in prepares its rows in one pass when no box needs a repair, which matters for short lists;
+  - `average_flipped_heatmaps` and `average_flipped_simcc` are one pass over the inputs;
+  - `decode_yolo(rotated=True)` on dense scenes, `decode_yolo` with more candidates than `max_nms`, `decode_ssd`, and
+    `with_soft_nms` on compact masks.
 - The 3D benchmark runs the detector as its MONAI bundle does, with the sliding window for large scans: it needs 11 GB of GPU
   memory instead of 25 GB. It measures one scan, and the ranking of all 67 scans that chose it is no longer built.
 - The benchmark inputs: the ActionFormer checkpoint of THUMOS14 is a zip archive in spite of its name, and `run.py fetch`

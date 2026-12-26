@@ -109,7 +109,8 @@ def mask_iou(a: npt.ArrayLike | CropMasks, b: npt.ArrayLike | CropMasks, *, metr
     overlapping the inputs.
     """
     code = _metric_code(metric)
-    ca, cb = _mask_crops(a, "a"), _mask_crops(b, "b")
+    ca = _mask_crops(a, "a")
+    cb = ca if b is a else _mask_crops(b, "b")
     if tuple(ca.image_shape) != tuple(cb.image_shape):
         raise ValueError(f"a and b must have the same image shape, got {tuple(ca.image_shape)} and {tuple(cb.image_shape)}")
     n, m = len(ca), len(cb)

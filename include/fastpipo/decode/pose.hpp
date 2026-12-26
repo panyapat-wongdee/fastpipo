@@ -61,4 +61,17 @@ void gaussian_reflect_baseline(const float* in, float* out, std::size_t maps, st
                                std::size_t w, const double* weights, std::size_t radius);
 }  // namespace detail
 
+// Flip testing: the mean of `maps`, (people, joints, rows, cols), and of the output for the
+// mirrored image,
+// `(a + b) * 0.5` in T. Joint k is averaged with joint `partner[k]` of `flipped`. With `mirror`
+// each row of `flipped` is read backwards; `shift` then moves it one column to the right (column 0
+// stays). Returns false when a value is NaN or infinite; `out` is then unspecified.
+struct FlipShape {
+    std::size_t people, joints, rows, cols;
+};
+bool flip_average(const float* maps, const float* flipped, FlipShape shape,
+                  const std::int64_t* partner, bool mirror, bool shift, float* out);
+bool flip_average(const double* maps, const double* flipped, FlipShape shape,
+                  const std::int64_t* partner, bool mirror, bool shift, double* out);
+
 }  // namespace fastpipo

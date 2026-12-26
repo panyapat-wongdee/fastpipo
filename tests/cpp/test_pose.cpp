@@ -299,3 +299,23 @@ TEST_CASE("gaussian_reflect_at reads the pixels of the whole blurred map", "[pos
         }
     }
 }
+
+TEST_CASE("flip_average mirrors the rows, exchanges the joints and shifts", "[pose]") {
+    const std::vector<double> maps = {1, 2, 3, 0, 0, 0}, flipped = {0, 0, 0, 10, 20, 30};
+    const std::vector<std::int64_t> partner = {1, 0};
+    const FlipShape shape{1, 2, 1, 3};
+    std::vector<double> out(6);
+    REQUIRE(
+        flip_average(maps.data(), flipped.data(), shape, partner.data(), true, false, out.data()));
+    CHECK(out == std::vector<double>{15.5, 11, 6.5, 0, 0, 0});
+    REQUIRE(
+        flip_average(maps.data(), flipped.data(), shape, partner.data(), true, true, out.data()));
+    CHECK(out == std::vector<double>{15.5, 16, 11.5, 0, 0, 0});
+    REQUIRE(
+        flip_average(maps.data(), flipped.data(), shape, partner.data(), false, false, out.data()));
+    CHECK(out == std::vector<double>{5.5, 11, 16.5, 0, 0, 0});
+    std::vector<double> bad = flipped;
+    bad[4] = std::numeric_limits<double>::infinity();
+    CHECK_FALSE(
+        flip_average(maps.data(), bad.data(), shape, partner.data(), true, false, out.data()));
+}

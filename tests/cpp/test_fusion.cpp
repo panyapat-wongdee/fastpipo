@@ -490,3 +490,19 @@ TEST_CASE("sv_wbf_masks counts votes exactly in 64 and 128 bits", "[fusion]") {
     REQUIRE(r.complete);
     REQUIRE(fuse_runs({half, half, 1e-200}).complete == false);
 }
+
+TEST_CASE("seed_fuse averages the members of a cluster and reports what NumPy would warn about",
+          "[fusion]") {
+    // label, score, weight, model, x1, y1, x2, y2
+    std::vector<double> rows = {2, 0.75, 1, 0, 0.0, 0.0, 0.5, 0.5,
+                                2, 0.25, 1, 1, 0.5, 0.0, 1.0, 0.5};
+    const std::vector<std::int64_t> indptr = {0, 2}, indices = {0, 1};
+    std::vector<float> out(8);
+    REQUIRE(seed_fuse(rows.data(), 2, indptr.data(), indices.data(), 1, false, true, out.data()));
+    CHECK(out == std::vector<float>{2.f, 0.5f, 2.f, -1.f, 0.125f, 0.f, 0.625f, 0.5f});
+    REQUIRE(seed_fuse(rows.data(), 2, indptr.data(), indices.data(), 1, true, true, out.data()));
+    CHECK(out[1] == 0.75f);
+    rows[1] = rows[9] = 0.0;  // the scores add up to 0
+    CHECK_FALSE(
+        seed_fuse(rows.data(), 2, indptr.data(), indices.data(), 1, false, true, out.data()));
+}

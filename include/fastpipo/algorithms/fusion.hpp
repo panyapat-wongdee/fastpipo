@@ -117,4 +117,13 @@ struct Csr {
 Csr seed_neighbors(const double* boxes, const std::int64_t* class_ids, std::size_t n, double thr,
                    PairSearch search = PairSearch::Auto);
 
+// Experimental WBF: the fused rows of clusters given as CSR (`get_weighted_box`). `rows` is the (n,
+// 8) table of the reference: label, score, weight, model, x1, y1, x2, y2. Writes (clusters, 8)
+// float32 in the same layout (model -1). The member order is the caller's and decides the rounding
+// of the sums. Returns false when a value is not finite or the scores of a cluster add up to 0:
+// NumPy warns there.
+bool seed_fuse(const double* rows, std::size_t n, const std::int64_t* indptr,
+               const std::int64_t* indices, std::size_t clusters, bool conf_max,
+               bool f32_scalar_division, float* out);
+
 }  // namespace fastpipo

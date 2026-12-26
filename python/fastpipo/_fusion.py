@@ -227,6 +227,7 @@ def _sv_fusion_rows(b, s, c, metric_code, thr, num_models, out_dtype, validate=T
 # ensemble-boxes rule
 
 _CONF_TYPES = ("avg", "max", "box_and_model_avg", "absent_model_aware_avg")
+_SCALAR_PRODUCT = (np.float32(1) * 3).dtype  # of a float32 scalar and a Python int: float64 on NumPy 1.x
 _F32_DIVISION = np.lib.NumpyVersion(np.__version__) < "2.0.0"  # `float32_array /= np.float64`, see semantics.md
 
 
@@ -304,17 +305,8 @@ def _eb_prepare(boxes, scores, class_ids, model_ids, model_weights):
 
 def _first_seen_codes(c):
     """Class codes in first-seen order, and the class id of each code."""
-    n = len(c)
-    low = int(c.min()) if n and c.dtype == np.int64 else 0
-    span = int(c.max()) - low + 1 if n and c.dtype == np.int64 else 0
-    if 0 < span <= 4 * n + 1024:  # small class ids: a table instead of the sort of `np.unique`
-        offset = c - low
-        table = np.full(span, n, dtype=np.int64)
-        table[offset[::-1]] = np.arange(n - 1, -1, -1, dtype=np.int64)  # the last write is the first row of a class
-        present = np.flatnonzero(table < n)
-        present = present[np.argsort(table[present])]
-        table[present] = np.arange(len(present), dtype=np.int64)
-        return table[offset], present + low
+    if c.dtype == np.int64:
+        return _core.first_seen_codes(np.ascontiguousarray(c))
     uniq, first, inverse = np.unique(c, return_index=True, return_inverse=True)
     by_first = np.argsort(first, kind="stable")
     rank = np.empty(len(uniq), dtype=np.int64)
@@ -335,11 +327,11 @@ def _tie_order(b, score, *leading):
     return order
 
 
-def _reference_visit_order(labels, s_eff, columns):
+def _reference_visit_order(codes, s_eff, columns):
     """The visit order of ensemble-boxes: labels in first-seen order, and per label the rows sorted by
     `current_boxes[:, 1].argsort()[::-1]` on the reference's own table layout (`columns` float64 columns, the score in
-    column 1). The call is the reference's, so equal scores come out in the order the installed NumPy gives them."""
-    codes, _ = _first_seen_codes(labels)
+    column 1). The call is the reference's, so equal scores come out in the order the installed NumPy gives them.
+    ``codes`` are those of `_first_seen_codes`."""
     grouped = np.argsort(codes, kind="stable")  # rows of a label in input order, labels in first-seen order
     bounds = np.concatenate([[0], np.cumsum(np.bincount(codes))])
     parts = []
@@ -369,11 +361,8 @@ def _empty_fusion(dtype, with_class=True):
 
 
 def _permute_groups(indptr, indices, order):
-    sizes = np.diff(indptr)[order]
-    new_indptr = np.concatenate([[0], np.cumsum(sizes)]).astype(np.int64)
-    total = int(new_indptr[-1])
-    gather = np.repeat(indptr[:-1][order] - new_indptr[:-1], sizes) + np.arange(total, dtype=np.int64)
-    return Groups(indptr=new_indptr, indices=indices[gather], merged=np.ones(total, dtype=np.bool_))
+    new_indptr, members = _core.take_groups(indptr, indices, np.ascontiguousarray(order, np.int64))
+    return Groups(indptr=new_indptr, indices=members, merged=np.ones(len(members), dtype=np.bool_))
 
 
 def _model_aware_rescale(conf_type, row_scores, row_weights, sizes, indices, ids, w_eff, weights):
@@ -465,7 +454,7 @@ def _eb_wbf_rows(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overfl
         return _empty_fusion(np.float64, with_class)
     codes, class_of_code = _first_seen_codes(c)
     if reference_order:
-        order = _reference_visit_order(c, s_eff, 8)
+        order = _reference_visit_order(codes, s_eff, 8)
     else:
         order = _tie_order(b, s_eff, codes)
     fused, row_scores, row_weights, code_k, indptr, indices = _core.eb_fuse(
@@ -511,7 +500,7 @@ def _eb_nmw_rows(b, s_eff, c, thr, with_class, reference_order=False):
     if n == 0:
         return _empty_fusion(np.float32, with_class)
     codes, class_of_code = _first_seen_codes(c)
-    order = _reference_visit_order(c, s_eff, 6) if reference_order else _tie_order(b, s_eff, codes)
+    order = _reference_visit_order(codes, s_eff, 6) if reference_order else _tie_order(b, s_eff, codes)
     fused, row_scores, _, code_k, indptr, indices = _core.eb_fuse(
         b, s_eff, np.zeros(n), codes, order.astype(np.int64), thr, 1, False, _F32_DIVISION
     )
@@ -555,6 +544,38 @@ def _experimental_weighted_box(boxes, conf_type):
     return box
 
 
+def _seed_rescale(table, rows, members, starts, weights, conf_type, allows_overflow):
+    """Rescales the scores (column 1 of the float32 ``table``) by the number of models and boxes, with the reference's
+    expressions on NumPy scalars; the two rules without a look at the models run on the column when nothing divides by 0."""
+    total = weights.sum()
+    if conf_type in ("avg", "max") and total != 0 and weights.max() != 0:
+        if conf_type == "max":
+            table[:, 1] = table[:, 1].astype(np.float64) / weights.max()
+            return
+        counts = np.diff(starts)
+        if not allows_overflow:
+            counts = np.minimum(len(weights), counts)
+        table[:, 1] = table[:, 1].astype(_SCALAR_PRODUCT) * counts.astype(_SCALAR_PRODUCT) / total
+        return
+    for i in range(len(table)):
+        clustered = rows[members[starts[i] : starts[i + 1]]]
+        if conf_type == "box_and_model_avg":
+            table[i, 1] = table[i, 1] * len(clustered) / table[i, 2]
+            _, idx = np.unique(clustered[:, 3], return_index=True)
+            table[i, 1] = table[i, 1] * clustered[idx, 2].sum() / total
+        elif conf_type == "absent_model_aware_avg":
+            models = np.unique(clustered[:, 3]).astype(np.int64)
+            mask = np.ones(len(weights), dtype=bool)
+            mask[models] = False
+            table[i, 1] = table[i, 1] * len(clustered) / (table[i, 2] + weights[mask].sum())
+        elif conf_type == "max":
+            table[i, 1] = table[i, 1] / weights.max()
+        elif not allows_overflow:
+            table[i, 1] = table[i, 1] * min(len(weights), len(clustered)) / total
+        else:
+            table[i, 1] = table[i, 1] * len(clustered) / total
+
+
 def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, with_class, reference_order=False):
     n = len(b)
     if n == 0:
@@ -569,63 +590,47 @@ def _eb_seed(b, s_eff, w_eff, c, ids, weights, thr, conf_type, allows_overflow, 
     data = np.column_stack([c.astype(np.float64), s_eff, w_eff, ids.astype(np.float64), b])[global_order]
     origin = global_order
     overall = []
-    members_all = []
-    labels_all = []
+    members_all: list = []
+    sizes_all: list = []
+    labels_all: list = []
     for label in np.unique(data[:, 0]):
         cond = data[:, 0] == label
         rows = data[cond]
-        rows_origin = origin[cond]
         indptr, indices = _core.seed_neighbors(np.ascontiguousarray(rows[:, 4:]), None, thr)
-        new_boxes = []
-        weighted_boxes = []
-        member_lists = []
-        used = set()
+        bounds, neighbors = indptr.tolist(), indices.tolist()
+        members: list = []  # of every cluster, one after the other
+        starts = [0]
+        used: set = set()
         for j in range(len(rows)):
             if j in used:
                 continue
-            set_loc = set(indices[indptr[j] : indptr[j + 1]].tolist())
+            set_loc = set(neighbors[bounds[j] : bounds[j + 1]])
             if not reference_order:
                 # The best box belongs to its cluster also when its IoU with itself is not above the threshold (no area, or
                 # a threshold of 1). The reference fails there, and so does the drop-in.
                 set_loc.add(j)
-            locations = list(set_loc - used)
-            bs = rows[locations]
-            if conf_type == "avg":
-                new_boxes.append(len(bs))
-            elif conf_type in ("box_and_model_avg", "absent_model_aware_avg"):
-                new_boxes.append(bs)
-            weighted_boxes.append(_experimental_weighted_box(bs, conf_type))
-            member_lists.append(rows_origin[locations])
+            members.extend(set_loc - used)
             used |= set_loc
-        table = np.stack(weighted_boxes, axis=0)
-        for i in range(len(table)):
-            # with "max" the reference reads an empty list here, and so does the drop-in
-            clustered = None if conf_type == "max" and not reference_order else new_boxes[i]
-            if conf_type == "box_and_model_avg":
-                clustered = np.array(clustered)
-                table[i, 1] = table[i, 1] * len(clustered) / table[i, 2]
-                _, idx = np.unique(clustered[:, 3], return_index=True)
-                table[i, 1] = table[i, 1] * clustered[idx, 2].sum() / weights.sum()
-            elif conf_type == "absent_model_aware_avg":
-                clustered = np.array(clustered)
-                models = np.unique(clustered[:, 3]).astype(np.int64)
-                mask = np.ones(len(weights), dtype=bool)
-                mask[models] = False
-                table[i, 1] = table[i, 1] * len(clustered) / (table[i, 2] + weights[mask].sum())
-            elif conf_type == "max":
-                table[i, 1] = table[i, 1] / weights.max()
-            elif not allows_overflow:
-                table[i, 1] = table[i, 1] * min(len(weights), clustered) / weights.sum()
-            else:
-                table[i, 1] = table[i, 1] * clustered / weights.sum()
+            starts.append(len(members))
+            if starts[-1] == starts[-2]:
+                break  # a cluster without a member: the reference's code below raises
+        ptr, flat = np.array(starts, dtype=np.int64), np.array(members, dtype=np.int64)
+        table = None
+        if starts[-1] > starts[-2]:
+            table = _core.seed_fuse(rows, ptr, flat, conf_type == "max", _F32_DIVISION)
+        if table is None:  # values that make NumPy warn, or an empty cluster
+            table = np.stack([_experimental_weighted_box(rows[members[a:b]], conf_type) for a, b in zip(starts, starts[1:])])
+        if conf_type == "max" and reference_order:
+            raise IndexError("list index out of range")  # the reference reads an empty list here
+        _seed_rescale(table, rows, members, starts, weights, conf_type, allows_overflow)
         overall.append(table)
-        members_all.extend(member_lists)
+        members_all.append(origin[cond][flat])
+        sizes_all.append(np.diff(ptr))
         labels_all.extend([int(label)] * len(table))
     overall = np.concatenate(overall, axis=0)
     fused, row_scores = overall[:, 4:], overall[:, 1]
     final = _reference_final_order(row_scores, 8, True) if reference_order else _tie_order(fused, row_scores)
-    sizes = np.array([len(m) for m in members_all], dtype=np.int64)
-    indptr = np.concatenate([[0], np.cumsum(sizes)]).astype(np.int64)
+    indptr = np.concatenate([[0], np.cumsum(np.concatenate(sizes_all))]).astype(np.int64)
     indices = np.concatenate(members_all).astype(np.int64)
     return FusionResult(
         boxes=np.ascontiguousarray(fused[final]),

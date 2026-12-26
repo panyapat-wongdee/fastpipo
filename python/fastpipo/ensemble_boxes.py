@@ -122,6 +122,100 @@ _CLAMP_WARNINGS = {
 }
 
 
+def _joined_rows(boxes_list, scores_list, labels_list, thr, width):
+    """The rows of all models that pass the score filter, in the reference's order: float64 boxes `(m, width)`, float64
+    scores, int64 labels and model indices. None when a model needs a closer look (mixed dtypes, wrong shapes, labels
+    that are not finite) or no row is left: the general path decides."""
+    if not len(boxes_list) == len(scores_list) == len(labels_list):
+        return None
+    counts: list = []
+    parts: tuple = ([], [], [])
+    try:
+        for model in zip(boxes_list, scores_list, labels_list):
+            b, s, c = (np.asarray(x) for x in model)
+            counts.append(len(b))
+            if not len(b) == len(s) == len(c):
+                return None
+            if len(b) == 0:
+                continue
+            if b.ndim != 2 or b.shape[1] < width or s.ndim != 1 or c.ndim != 1:
+                return None
+            if b.dtype.kind not in "fiu" or s.dtype.kind != "f" or c.dtype.kind not in "fiu":
+                return None
+            for part, x in zip(parts, (b[:, :width], s, c)):
+                part.append(x)
+    except (TypeError, ValueError):  # ragged lists, scalars
+        return None
+    _, scores, labels = parts
+    if not scores or any(x.dtype != scores[0].dtype for x in scores) or any(x.dtype != labels[0].dtype for x in labels):
+        return None
+    box = np.concatenate(parts[0], dtype=np.float64, casting="unsafe")
+    score, label = np.concatenate(scores), np.concatenate(labels)
+    model_of = np.repeat(np.arange(len(counts), dtype=np.int64), counts)
+    below = _below(score, thr)
+    if below.any():
+        keep = ~below
+        box, score, label, model_of = box[keep], score[keep], label[keep], model_of[keep]
+        if not len(box):
+            return None
+    if label.dtype.kind == "f":
+        if not np.isfinite(label).all():
+            return None
+        label = np.trunc(label)
+    return np.ascontiguousarray(box), np.ascontiguousarray(score, dtype=np.float64), label.astype(np.int64), model_of
+
+
+def _clean_rows(boxes_list, scores_list, labels_list, thr, axes):
+    """The rows of `_prefilter` (2 axes) and `_prefilter_axes` when no row needs a repair, a skip or an error: corners in
+    order and in [0, 1], a size above 0, finite scores and labels. One pass over all models. None otherwise."""
+    from . import _core  # type: ignore[attr-defined]  # _core.pyi is generated at build time
+
+    rows = _joined_rows(boxes_list, scores_list, labels_list, thr, 2 * axes)
+    return rows if rows is not None and _core.rows_in_unit_range(rows[0], rows[1]) else None
+
+
+def _oriented_table(rows, geometry, weights):
+    """The table of the oriented fusions (label, score * weight, weight, model, geometry) and the exact labels, or None when
+    a weighted score is not finite."""
+    _, raw, label, model_of = rows
+    with np.errstate(all="ignore"):
+        product = _row_scores(raw, model_of, weights)
+    if not np.isfinite(product).all():
+        return None
+    table = np.empty((len(raw), 4 + geometry.shape[1]))
+    table[:, 0], table[:, 1], table[:, 2], table[:, 3] = label, product, weights.astype(np.float64)[model_of], model_of
+    table[:, 4:] = geometry
+    return table, label
+
+
+def _clean_rotated_rows(rows, weights):
+    """`_oriented_prefilter_rotated` when no box needs a repair or a skip, else None."""
+    if rows is None:
+        return None
+    box = rows[0]
+    low, high = box.min(axis=0), box.max(axis=0)  # NaN fails every comparison below
+    if not (min(low[:4]) >= 0 and max(high[:2]) <= 1 and max(high[2:4]) <= _oriented_fusion.MAX_EDGE
+            and (box[:, 2] * box[:, 3]).min() > 0 and np.isfinite(box[:, 4]).all()):
+        return None
+    w, h, angle = box[:, 2], box[:, 3], box[:, 4]
+    swap = w < h
+    geometry = np.empty_like(box)
+    geometry[:, :2] = box[:, :2]
+    geometry[:, 2], geometry[:, 3] = np.where(swap, h, w), np.where(swap, w, h)
+    geometry[:, 4] = _oriented_fusion.wrap_angle(np.where(swap, angle + 90, angle))
+    return _oriented_table(rows, geometry, weights)
+
+
+def _clean_quadrangle_rows(rows, weights):
+    """`_oriented_prefilter_quadrangle` when no box needs a repair or a skip, else None."""
+    if rows is None or not (rows[0].min() >= 0 and rows[0].max() <= 1):
+        return None
+    ordered = _oriented_fusion.order_quadrangle_rows(rows[0].reshape(-1, 4, 2))
+    if not _oriented_fusion.polygon_area_batched(ordered).min() > 0:
+        return None
+    return _oriented_table(rows, ordered.reshape(-1, 8), weights)
+
+
 def _needs_no_repair(x1, y1, x2, y2, scores):
     """Whether `_prefilter` would leave these rows as they are: ordered corners in [0, 1], positive area, finite scores.
     NaN fails every comparison, so such rows take the general path, which raises."""
@@ -138,6 +232,9 @@ def _needs_no_repair(x1, y1, x2, y2, scores):
 def _prefilter(boxes_list, scores_list, labels_list, thr):
     """`prefilter_boxes` of WBF and NMW, vectorized per model. Returns float64 boxes `(m, 4)`, raw scores,
     int64 labels and model indices of the rows that survive, in the reference's iteration order."""
+    clean = _clean_rows(boxes_list, scores_list, labels_list, thr, 2)
+    if clean is not None:
+        return clean
     parts_b, parts_s, parts_l, parts_t = [], [], [], []
     for t in range(len(boxes_list)):
         _length_check(boxes_list, scores_list, labels_list, t)
@@ -539,6 +636,9 @@ def _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, width):
 def _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, thr, weights):
     """`prefilter_boxes` of `weighted_boxes_fusion_rotated`. Rows `(m, 9)` in the reference's iteration order and
     their exact int64 labels, or None."""
+    clean = _clean_rotated_rows(_joined_rows(boxes_list, scores_list, labels_list, thr, 5), weights)
+    if clean is not None:
+        return clean
     parts, label_parts = [], []
     for t in range(len(boxes_list)):
         got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 5)
@@ -594,6 +694,9 @@ def _oriented_prefilter_rotated(boxes_list, scores_list, labels_list, thr, weigh
 def _oriented_prefilter_quadrangle(boxes_list, scores_list, labels_list, thr, weights):
     """`prefilter_boxes` of `weighted_boxes_fusion_quadrangle`. Rows `(m, 12)` in the reference's iteration order and
     their exact int64 labels, or None."""
+    clean = _clean_quadrangle_rows(_joined_rows(boxes_list, scores_list, labels_list, thr, 8), weights)
+    if clean is not None:
+        return clean
     parts, label_parts = [], []
     for t in range(len(boxes_list)):
         got = _oriented_model_rows(boxes_list, scores_list, labels_list, thr, t, 8)
@@ -698,6 +801,12 @@ def _prefilter_axes(boxes_list, scores_list, labels_list, thr, axes, zero_text, 
     model indices of the rows that survive, and `score * weights[t]` of each, in the reference's iteration order. The
     warnings come in the reference's order: the swaps of every axis, the clamps x1, x2, y1, y2, z1, z2, the zero-size
     skip, then an overflow of `score * weights[t]`."""
+    clean = _clean_rows(boxes_list, scores_list, labels_list, thr, axes)
+    if clean is not None and (weights.dtype == np.float64 or weights.dtype.kind in "iu"):
+        with np.errstate(all="ignore"):
+            product = _row_scores(clean[1], clean[3], weights)
+        if np.isfinite(product).all():  # an overflow warns in the reference's loop
+            return *clean, product
     names = "xyz"[:axes]
     parts_b, parts_s, parts_l, parts_t, parts_e = [], [], [], [], []
     for t in range(len(boxes_list)):

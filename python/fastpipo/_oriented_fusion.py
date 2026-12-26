@@ -334,7 +334,7 @@ def fuse(shape, rows, labels, weights, thr, conf_type, allows_overflow, pair_sea
     )
     # labels in first-seen order, each by descending weighted score with the FastPiPo tie rule
     if reference_order:
-        order = _reference_visit_order(labels, rows[:, 1], width)
+        order = _reference_visit_order(codes, rows[:, 1], width)
     else:
         order = _tie_order(envelope, rows[:, 1], codes)
     rows, corners = np.ascontiguousarray(rows[order]), np.ascontiguousarray(corners[order])

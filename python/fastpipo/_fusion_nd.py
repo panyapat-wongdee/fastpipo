@@ -150,7 +150,7 @@ def _fuse_rows(
     """
     codes, _ = _first_seen_codes(labels)
     if reference_order:
-        order = _reference_visit_order(labels, s_eff, 6 if dim == 1 else 8)
+        order = _reference_visit_order(codes, s_eff, 6 if dim == 1 else 8)
     else:
         order = _tie_order_nd(coords, s_eff, codes)
     # the core gets the labels themselves: a joined cluster stores its label in float32 (large labels stop matching)

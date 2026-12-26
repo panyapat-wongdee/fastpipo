@@ -357,7 +357,7 @@ def decode_yolo(
             results.append(_empty(5 if rotated else 4, extra_cols if extra_cols else None))
             continue
         if anchor.shape[0] > max_nms:
-            top = np.argsort(-score, kind="stable")[:max_nms]
+            top = _core.largest_first(score, max_nms)
             anchor, cls, score = anchor[top], cls[top], score[top]
         xywh = np.ascontiguousarray(img[:4, anchor].T)
         if rotated:

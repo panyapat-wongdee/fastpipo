@@ -7,35 +7,10 @@
 
 #include "checks.hpp"
 #include "fastpipo/detail/parallel.hpp"
+#include "pairwise_sum.hpp"
 
 namespace fastpipo {
 namespace {
-
-// NumPy's float64 `add.reduce` over a contiguous array: below 8 elements left to right, up to 128
-// eight accumulators combined as ((r0+r1)+(r2+r3))+((r4+r5)+(r6+r7)) then the tail, above 128 two
-// halves split at n/2 rounded down to a multiple of 8 (docs/semantics.md, "Where NumPy stays in
-// charge").
-double pairwise_sum(const double* a, std::size_t n) {
-    if (n < 8) {
-        double r = 0.0;
-        for (std::size_t i = 0; i < n; ++i) r += a[i];
-        return r;
-    }
-    if (n <= 128) {
-        double r[8];
-        for (int j = 0; j < 8; ++j) r[j] = a[j];
-        std::size_t i = 8;
-        const std::size_t end = n - (n % 8);
-        for (; i < end; i += 8)
-            for (int j = 0; j < 8; ++j) r[j] += a[i + j];
-        double res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-        for (; i < n; ++i) res += a[i];
-        return res;
-    }
-    std::size_t n2 = n / 2;
-    n2 -= n2 % 8;
-    return pairwise_sum(a, n2) + pairwise_sum(a + n2, n - n2);
-}
 
 constexpr double kSpacing1 = std::numeric_limits<double>::epsilon();  // np.spacing(1)
 // v0.21: the OKS of the head against every queued instance is independent; a queue of at least
@@ -70,7 +45,7 @@ double oks_scratch(const T* g, const T* x, double area_g, double area_x, const O
         terms[count++] = std::exp(-e);
     }
     if (count == 0) return 0.0;
-    const double mean = pairwise_sum(terms, count) / static_cast<double>(count);
+    const double mean = detail::pairwise_sum(terms, count) / static_cast<double>(count);
     return static_cast<double>(static_cast<float>(mean));
 }
 

@@ -34,7 +34,9 @@ OwnedCrops dense_to_crops(const std::uint8_t* dense, std::size_t n, std::int32_t
 // Writes n * image_h * image_w bytes (0 or 1); `out` is fully written. With `out_is_zero` the
 // caller guarantees `out` is already zero (a calloc'ed buffer, whose untouched pages the OS maps
 // lazily) and only the crop rows are written.
-void crops_to_dense(const CropSet& c, std::uint8_t* out, bool out_is_zero = false);
+// With `rows`, plane k of `out` is mask rows[k] (`count` of them) instead of every mask in order.
+void crops_to_dense(const CropSet& c, std::uint8_t* out, bool out_is_zero = false,
+                    const std::int64_t* rows = nullptr, std::size_t count = 0);
 
 // Number of True pixels of crop i.
 std::int64_t crop_area(const CropSet& c, std::size_t i);

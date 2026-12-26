@@ -17,10 +17,10 @@ planning document outside the repository; never add it, or quote its personal se
 ### Selling point
 
 Every number below comes from the full run of 25 Dec 2026 on a Google Colab T4 (High-RAM) runtime
-(`benchmarks/results/v0.25/`, page `docs/benchmarks.md`): FastPiPo 0.24.0 at 1 thread (0.25.0 for
-`masks.e2e.inference_slicer` and `fusion.nd.e2e.luna16`, measured again later that day), SAHI 0.16.0 numba, supervision
-0.34.2, ensemble-boxes 1.0.11, Ultralytics 8.4.254, torch 2.16.0. `benchmarks/README.md` lists each claim with its
-benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, older references.
+(`benchmarks/results/v0.25/`, page `docs/benchmarks.md`): FastPiPo 0.24.0 at 1 thread, SAHI 0.16.0 numba, supervision
+0.34.2, ensemble-boxes 1.0.11, Ultralytics 8.4.254, torch 2.16.0. Fusion, OBB, masks and the supervision slicer were
+measured again on 26 Dec with 0.25.0 (`dc1bd12`; LUNA16 on 25 Dec, `ad3f581`), SAHI 0.18.0 and Ultralytics 8.4.259.
+`benchmarks/README.md` lists each claim with its benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, older references.
 
 - Position (decided after spike step 0): array-native merging for tiled detection on GPU. Per-tile model outputs are
   shifted to full-image coordinates and merged with greedy NMM that matches SAHI exactly, returning arrays without
@@ -30,23 +30,23 @@ benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, 
   limit: the gain is large only for dense images with fast inference; at imgsz 1280 batch 1 it is 1.06–1.10×. The greedy
   NMM postprocess call alone: drop-in 4.5–16× faster than SAHI numba from 1,000 synthetic boxes and 4.4–7.6× on the real
   sets from 611 boxes, arrays 27–67× and 20–46×.
-- supervision users: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` is 1.10–1.83× (NMS) and 1.08–1.26×
+- supervision users: `InferenceSlicer(overlap_filter=NONE)` + `fastpipo.supervision` is 1.12–1.81× (NMS) and 1.09–1.24×
   (NMM) faster end to end than supervision 0.34's own filter on dense VisDrone images (1,097 to 8,279 boxes) and
-  1.00–1.04× on sparse ones. supervision 0.34 made its filters much faster; the large factors of 0.33 are gone.
+  1.01–1.04× on sparse ones. supervision 0.34 made its filters much faster; the large factors of 0.33 are gone.
 - Soft-NMS and weighted box fusion: `fastpipo.ensemble_boxes` is a drop-in for the six HBB functions of ensemble-boxes
-  1.0.11 and returns the same bits: WBF 6.2–21×, soft-NMS 10–22×, NMW 15–906× (the reference is quadratic), NMS 1.8–23×
-  faster at the post-processing level; supervision's soft-NMS 20–134× and WBF 14–49×. End to end the gain is small unless
-  boxes are many: a three-pass TTA on dense VisDrone images is 1.14–1.29× faster, `InferenceSlicer(NONE)` +
-  `with_soft_nms` 1.5–3.2× and + WBF 1.3–1.8×. Say so; there was no speed gate.
-- Oriented boxes: `InferenceSlicer(NONE)` + `with_nms` / `with_nmm` 5.8–23× / 4.2–10× on dense DOTA images, 1.3–1.8× on
+  1.0.11 and returns the same bits: WBF 8.9–22×, soft-NMS 9.6–21×, NMW 21–905× (the reference is quadratic), NMS 1.9–23×
+  faster at the post-processing level; supervision's soft-NMS 19–139× and WBF 15–43×. End to end the gain is small unless
+  boxes are many: a three-pass TTA on dense VisDrone images is 1.16–1.31× faster, `InferenceSlicer(NONE)` +
+  `with_soft_nms` 1.4–3.1× and + WBF 1.3–1.7×. Say so; there was no speed gate.
+- Oriented boxes: `InferenceSlicer(NONE)` + `with_nms` / `with_nmm` 5.9–24× / 4.2–11× on dense DOTA images, 1.4–1.8× on
   images with many tiles. `weighted_boxes_fusion_rotated` and `_quadrangle` return the bits of ensemble-boxes 1.0.11 (also
-  with tied scores), 15–62× and 73–195× faster at 1,000–10,000 boxes; oriented `with_soft_nms` 279–823× faster than
-  supervision's. End to end, a three-pass TTA on dense DOTA images is 1.8–4.0× (rotated) and 2.8–10× (quadrangle) faster,
-  1.04–1.11× where whole-image inference finds few boxes, and `InferenceSlicer(NONE)` + `with_soft_nms` 1.4–23×. Say so;
+  with tied scores), 16–63× and 81–220× faster at 1,000–10,000 boxes; oriented `with_soft_nms` 273–747× faster than
+  supervision's. End to end, a three-pass TTA on dense DOTA images is 1.7–4.0× (rotated) and 2.8–10× (quadrangle) faster,
+  1.05–1.12× where whole-image inference finds few boxes, and `InferenceSlicer(NONE)` + `with_soft_nms` 1.4–25×. Say so;
   there was no speed gate.
 - 3D and 1D fusion: `weighted_boxes_fusion_3d` and `_1d` (drop-in) and the native `fpp.weighted_boxes_fusion` on
-  `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 30× to 574× faster on 1,000 to 10,000
-  synthetic boxes. End to end, 1D (ActionFormer on THUMOS14, 12,000 candidates per video) is 4.0× to 6.6× faster. 3D
+  `(N, 2, 3)` and `(N, 2)` return the bits of ensemble-boxes 1.0.11 and are 41× to 584× faster on 1,000 to 10,000
+  synthetic boxes. End to end, 1D (ActionFormer on THUMOS14, 12,000 candidates per video) is 4.2× to 6.3× faster. 3D
   (MONAI lung nodule detection on a LUNA16 scan, flip TTA) is 1.00×: inference takes 158 s and the reference's fusion 37
   to 511 ms (FastPiPo's 1.2 to 3.4 ms). Claim no gain there. State both.
 - Ultralytics tiling: `fpp.tile_grid(semantics="ultralytics")`, `merge_tiles(semantics="ultralytics")` and
@@ -54,11 +54,12 @@ benchmark. Do not quote older numbers (CHANGELOG, decision log): other machine, 
   Ultralytics. There is no `model.predict` adapter: Ultralytics' merge takes 3 to 4 ms of a 0.62 to 1.56 s call and
   swapping it gave 0.98–1.00×. Do not pitch it as faster; on arrays the merge is 5.8–53× faster than `ops.merge_tiles` on
   synthetic scenes.
-- Masks: no end-to-end claim (1.02–1.10×). `with_nmm` alone (0.25.0) is 1.8–2.0× faster than supervision 0.34's on
-  `compact_masks=True` and 2.6× on dense masks.
+- Masks: no end-to-end claim (1.03–1.09×). `with_nmm` alone (0.25.0) is 1.8–2.0× faster than supervision 0.34's on
+  `compact_masks=True` and 2.5× on dense masks;
+  `with_fusion` 1.9–4.2× on dense and 6.4–19× on compact masks (19–39× on boxes, 76–235× on oriented boxes).
 - Threads (every FastPiPo row at 1 and 4 threads): a by-product, not the pitch, and opt-in (the default is 1 thread).
-  4 threads gain where work splits (20,000 boxes: greedy NMM and NMS on arrays 2.0–2.5×, WBF 2.1–2.2×, soft-NMS 1.3–1.7×;
-  heatmap smoothing 2.1–2.7×; mask crop windows 1.1–2.0×); end to end 0.97–1.06×.
+  4 threads gain where work splits (20,000 boxes: greedy NMM and NMS on arrays 2.0–2.5×, WBF 1.8–2.4×, soft-NMS 1.3–1.8×;
+  heatmap smoothing 2.1–2.7×; mask crop windows 1.1–2.0×); end to end 0.97–1.09×.
 - Reference versions: the native API defaults to the newest rule of a reference that changed behavior and keeps the
   older one behind an option (SAHI 0.16.0 `semantics="sahi"`, `"sahi_0_15"` for 0.14.2 to 0.15.0 and `"sahi_0_14_1"` for
   0.14.1; supervision 0.33 soft-NMS, `semantics="supervision_0_32"` for 0.32.3; Ultralytics 8.4.231 `max_det=1000`, `max_det=300` for 8.4.222);
@@ -156,7 +157,7 @@ Ultralytics 8.4.259, transformers 5.27.1, ensemble-boxes 1.0.11 (test and benchm
 one), plus the previous pins (SAHI 0.14.1, supervision 0.32.3, torch 2.11.0, Ultralytics 8.4.222, transformers 5.26.0)
 in `requirements-legacy.txt` for `golden-legacy`, which also runs the SAHI goldens on SAHI 0.15.0. mmpose 1.3.2 and rtmlib 0.0.16 are downloaded wheels
 (`FASTPIPO_MMPOSE_WHEEL`, `FASTPIPO_RTMLIB_WHEEL`), never installed. The benchmarks use the same reference versions
-(`requirements-bench.txt`; the published run was measured with SAHI 0.16.0 and Ultralytics 8.4.254). Pin them in test requirements and CI.
+(`requirements-bench.txt`; the SAHI and Ultralytics parts of the published run have SAHI 0.16.0 and Ultralytics 8.4.254). Pin them in test requirements and CI.
 
 ### C++ design
 

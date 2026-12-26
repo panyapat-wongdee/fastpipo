@@ -67,18 +67,18 @@ Every public function: the [API reference](https://github.com/panyapat-wongdee/f
 ## Performance
 
 Google Colab, T4 High-RAM runtime (Tesla T4, 8 logical CPUs of an Intel Xeon at 2.00 GHz, 51 GB of memory), FastPiPo
-0.24.0 (masks and 3D: 0.25.0) on one thread against the warmed-up references (SAHI 0.16.0 with numba, supervision 0.34.2,
-ensemble-boxes 1.0.11, Ultralytics 8.4.254), 25 Dec 2026. Single-machine numbers, not final ones; every case with median
-and p95 is on the
+on one thread against the warmed-up references, 25 and 26 Dec 2026: the SAHI and Ultralytics rows with FastPiPo 0.24.0, SAHI
+0.16.0 (numba) and Ultralytics 8.4.254, the rest with 0.25.0, supervision 0.34.2 and ensemble-boxes 1.0.11. Single-machine
+numbers, not final ones; every case with median and p95 is on the
 [benchmark page](https://github.com/panyapat-wongdee/fastpipo/blob/main/docs/benchmarks.md).
 
 | Task | End to end | Post-processing call alone |
 | --- | --- | --- |
 | Tiled detection with SAHI (VisDrone, imgsz 640, batch 8) | arrays 1.30× to 1.41× on dense images, 1.05× to 1.11× on sparse ones; drop-in classes 1.03× to 1.16× | greedy NMM from 1,000 boxes: arrays 27× to 67×, drop-in classes 4.5× to 16× |
-| supervision's `InferenceSlicer` (VisDrone) | NMS 1.10× to 1.83×, NMM 1.08× to 1.26× on dense images; 1.00× to 1.04× on sparse ones | |
-| Oriented boxes (DOTA, `InferenceSlicer`) | NMS 5.8× to 23×, NMM 4.2× to 10× on dense images; 1.3× to 1.8× on images with many tiles | NMS 462× to 1,300×, NMM 275× to 425× (1,374 to 2,989 boxes) |
-| Fusion and TTA (`fastpipo.ensemble_boxes`) | 1.14× to 1.29× (VisDrone); rotated 1.8× to 4.0×, quadrangle 2.8× to 10× (dense DOTA images) | WBF 6.2× to 21×, soft-NMS 10× to 22× |
-| 1D and 3D fusion | 1D 4.0× to 6.6× (THUMOS14); 3D none, 1.00× (LUNA16) | 1D 30× to 196×, 3D 35× to 574× (synthetic) |
+| supervision's `InferenceSlicer` (VisDrone) | NMS 1.12× to 1.81×, NMM 1.09× to 1.24× on dense images; 1.01× to 1.04× on sparse ones | from 1,000 synthetic boxes: NMS 14× to 488×, NMM 10× to 105× |
+| Oriented boxes (DOTA, `InferenceSlicer`) | NMS 5.9× to 24×, NMM 4.2× to 11× on dense images; 1.4× to 1.8× on images with many tiles | NMS 465× to 1,330×, NMM 268× to 431× (1,374 to 2,989 boxes) |
+| Fusion and TTA (`fastpipo.ensemble_boxes`) | 1.16× to 1.31× (VisDrone); rotated 1.7× to 4.0×, quadrangle 2.8× to 10× (dense DOTA images) | WBF 8.9× to 22×, soft-NMS 9.6× to 21× |
+| 1D and 3D fusion | 1D 4.2× to 6.3× (THUMOS14); 3D none, 1.00× (LUNA16) | 1D 41× to 208×, 3D 53× to 584× (synthetic) |
 
 Limits:
 
@@ -86,8 +86,8 @@ Limits:
   1.10×, and with slow inference there is none. 3D detection is such a case: on a LUNA16 CT scan inference takes
   over two minutes and the fusion at most half a second.
 - On a CPU, inference takes nearly all of the time, so expect no gain.
-- Masks: `with_nmm` alone is 1.8× to 2.6× faster than supervision 0.34's, but end to end the two are about equal (1.02× to
-  1.10×).
+- Masks: `with_nmm` alone is 1.8× to 2.5× faster than supervision 0.34's, but end to end the two are about equal (1.03× to
+  1.09×).
 - NMS is there for completeness: powerboxes is as fast on the smallest real set (210 boxes).
 - Swapping FastPiPo's merge into Ultralytics' `model.predict(tile=...)` gains nothing (0.98× to 1.00×).
 - Threads are opt-in (default 1); see the

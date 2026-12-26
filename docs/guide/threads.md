@@ -19,7 +19,7 @@ fpp.set_num_threads(1)  # back to the calling thread only
 - `OMP_NUM_THREADS` and torch's thread count do not change FastPiPo's count.
 
 The default is 1 because threads did not pay off in the pipelines FastPiPo targets: every end-to-end pipeline of the
-benchmark run measured 0.97× to 1.06× at 4 threads. Turn them on where your own measurement shows a gain,
+benchmark run measured 0.97× to 1.09× at 4 threads. Turn them on where your own measurement shows a gain,
 typically batch jobs that call FastPiPo back to back, or calls that take tens of milliseconds.
 
 ## When a call stays on one thread
@@ -39,14 +39,15 @@ typically batch jobs that call FastPiPo back to back, or calls that take tens of
 | Work | 4 threads vs 1 |
 | --- | --- |
 | Greedy NMM and NMS of 20,000 boxes on arrays / through the SAHI drop-in classes | 2.0× to 2.5× / 1.1× to 1.8× |
-| WBF and NMW of 20,000 boxes | 2.1× to 2.2× (the kernels alone 2.6× to 2.9×) |
-| Soft-NMS of 20,000 boxes | 1.3× to 1.7× |
-| 1D fusion of 12,000 candidates (THUMOS14) | 1.35× to 1.72× |
+| WBF and NMW of 20,000 boxes | 1.8× to 2.4× (the kernels alone 2.5× to 2.9×) |
+| Soft-NMS of 20,000 boxes | 1.3× to 1.8× |
+| 1D fusion of 12,000 candidates (THUMOS14) | 1.4× to 1.8× |
 | Mask crop windows (`resize_masks(output="crop")`), 100 to 300 masks at 1080×1920 / 20 masks at 2160×3840 | 1.4× to 2.0× / 1.1× to 1.2× |
-| Mask `with_nmm` after `InferenceSlicer(overlap_filter=NONE)`, dense masks | 1.85× |
+| Mask `with_nmm` after `InferenceSlicer(overlap_filter=NONE)`, dense masks | 2.2× |
+| supervision's `with_fusion` on 50 and 200 dense masks | 1.7× to 2.7× |
 | Heatmap smoothing (`gaussian_reflect`), 136 and 1,064 maps | 2.1× to 2.7× |
-| Below the size thresholds (every real VisDrone and DOTA set) | 0.92× to 1.07×, which is noise |
-| End to end (SAHI, supervision, TTA, Ultralytics, DOTA, THUMOS14) | 0.97× to 1.06× |
+| Below the size thresholds (every real VisDrone and DOTA set) | 0.92× to 1.06×, which is noise |
+| End to end (SAHI, supervision, TTA, Ultralytics, DOTA, THUMOS14) | 0.97× to 1.09× |
 
 Greedy NMM, NMS, soft-NMS and WBF visit boxes in score order, and that order decides the result, so each class runs
 on one thread; different classes and images run at once.

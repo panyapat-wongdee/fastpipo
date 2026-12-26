@@ -9,7 +9,8 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 - `fastpipo.supervision.with_fusion`: `Detections.with_fusion` (weighted box fusion, supervision 0.34 and later) computed by
   FastPiPo for boxes, oriented boxes and masks (dense and compact), with every argument of the method: `num_models`,
   `sources`, `source_weights`, `box_weights`, `can_seed`, `return_groups`. The result is the same, bit for bit.
-- Benchmark `fusion.with_fusion.synthetic` in the `quick` suite.
+- Benchmark `fusion.with_fusion.synthetic` in the `quick` suite: `with_fusion` is 19× to 39× faster than supervision 0.34's on
+  boxes, 76× to 235× on oriented boxes, 1.9× to 4.2× on dense masks and 6.4× to 19× on compact ones.
 - `fpp.average_flipped_heatmaps` and `fpp.average_flipped_simcc`: flip testing for ViTPose and SimCC models, with the bits of
   mmpose 1.3.2 and transformers.
 - `fpp.decode_simcc_3d` and `fpp.Pose3DResult`: 3D keypoints of RTMW3D and RTMPose3d, with the bits of rtmlib 0.0.16.
@@ -22,16 +23,17 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 - Every current speed number (README, `docs/`) comes from one new run on that runtime, `benchmarks/results/v0.25/`; the runs
   `v0.19` to `v0.21` are removed (git history: commit `f1cc3fe`). The machine is another one and the references are newer, so
   many numbers moved. Lower (inference takes longer on the T4, and SAHI 0.16.0 and supervision 0.34 are faster): tiled
-  detection with SAHI end to end 1.05× to 1.41× (arrays), `InferenceSlicer` with NMS or NMM on dense images 1.08× to 1.83×,
-  1D fusion on THUMOS14 4.0× to 6.6×. Higher (0.24.0 has faster kernels): NMS of the ensemble-boxes drop-in 1.8× to
-  23×, oriented `with_nmm` 275× to 425×, the Ultralytics merge on arrays 5.8× to 53×. The mask and
-  the 3D end-to-end benchmarks were measured with 0.25.0, the others with 0.24.0. 3D detection (LUNA16) gains nothing end to
-  end (1.00×): inference takes over two minutes per scan.
+  detection with SAHI end to end 1.05× to 1.41× (arrays), `InferenceSlicer` with NMS or NMM on dense images 1.09× to 1.81×,
+  1D fusion on THUMOS14 4.2× to 6.3×. Higher (0.24.0 has faster kernels): NMS of the ensemble-boxes drop-in 1.9× to
+  23×, oriented `with_nmm` 268× to 431×, the Ultralytics merge on arrays 5.8× to 53×. Fusion, masks, oriented boxes and the
+  supervision slicer were measured with 0.25.0, the others, whose code 0.25.0 does not change, with 0.24.0. 3D detection
+  (LUNA16) gains nothing end to end (1.00×): inference takes over two minutes per scan.
 - `fastpipo.supervision.with_nmm` and `with_nms` read the run lengths of a `CompactMask` in one step instead of mask by mask,
   and greedy NMM on masks no longer copies a mask that nothing joins or counts the pixels of pairs that cannot have
   changed. The results are the same. `with_nmm` on compact masks is now 1.8× to 2.0× faster than supervision 0.34's; 0.24.0
   took 1.4 to 1.7 times as long as supervision.
-- Faster, with the same results:
+- Faster, with the same results (on the Colab runtime the ensemble-boxes drop-in now gains 8.9× to 22× for WBF, was 6.2× to
+  21×, and 3.9× to 30× for the experimental WBF, was 1.4× to 8.3×):
   - `with_nms`, `with_soft_nms` and `with_fusion` on dense masks write the masks of the result from their crops, and
     `fpp.mask_iou(a, a)` computes the crops of `a` once;
   - `weighted_boxes_fusion_experimental` and `clustering="seed"` fuse their clusters in C++;
@@ -39,6 +41,9 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
   - `average_flipped_heatmaps` and `average_flipped_simcc` are one pass over the inputs;
   - `decode_yolo(rotated=True)` on dense scenes, `decode_yolo` with more candidates than `max_nms`, `decode_ssd`, and
     `with_soft_nms` on compact masks.
+- The kernel of weighted box fusion with supervision's rule takes 7% to 12% longer on plain boxes than in 0.24.0, from 5,000
+  boxes: one C++ loop now serves boxes, oriented boxes, masks and every option of `with_fusion`. The call is 15× to 43× faster
+  than supervision's.
 - The 3D benchmark runs the detector as its MONAI bundle does, with the sliding window for large scans: it needs 11 GB of GPU
   memory instead of 25 GB. It measures one scan, and the ranking of all 67 scans that chose it is no longer built.
 - The benchmark inputs: the ActionFormer checkpoint of THUMOS14 is a zip archive in spite of its name, and `run.py fetch`
@@ -50,7 +55,8 @@ FastPiPo follows semantic versioning. While the major version is 0, the API may 
 - Tests: random goldens for the SAHI and supervision adapters that compare every field of the result (category ids and names,
   `data`, `metadata`, tracker ids, masks, shifts), and the supervision adapter without everything that supervision 0.36.0 is
   announced to remove. Random goldens for the ensemble-boxes drop-in, YOLO decoding, keypoint NMS and the tile grid.
-- New benchmark `merge.supervision_filters.synthetic`: supervision's `with_nms` and `with_nmm` on boxes, in the `quick` suite.
+- New benchmark `merge.supervision_filters.synthetic`: supervision's `with_nms` and `with_nmm` on boxes, in the `quick` suite
+  (8.5× to 488× and 9.7× to 105× faster).
 - `benchmarks/colab.py full --again NAME...` measures benchmarks of an existing run again at the present commit.
 
 ### Fixed

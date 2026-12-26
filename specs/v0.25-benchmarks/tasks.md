@@ -30,7 +30,7 @@
 
 ## Task 7: benchmark of supervision's box filters — done 26 Dec 2026
 
-- [x] `merge.supervision_filters.synthetic` in the `quick` suite. No published number yet.
+- [x] `merge.supervision_filters.synthetic` in the `quick` suite. Published since Task 13.
 
 ## Task 8: NumPy 2.6.0rc1 — done 26 Dec 2026
 
@@ -80,8 +80,10 @@
 - [x] After it: the full suite on the newest pins, 9,126 passed, 15 skipped; 18 wall-clock tests; 299 C++ tests; Python 3.11
       with NumPy 1.26, 8,337 passed; the changed areas on the previous pins, 2,678 passed; format, clang-tidy on the changed
       files, mypy, documentation. No new parallel section.
-- [ ] No published number changes. Some benchmarks time code that this task made faster, so new numbers need a run on Colab
-      (developer).
+- [x] Measured again on Colab, 26 Dec 2026, one VM: the 23 benchmarks that time code changed since the first run, no error and every
+      compared case equal. LUNA16 stays (the change is under a millisecond of a call of 158 s). Every claim updated. One got
+      slower: the kernel of supervision's WBF rule on plain boxes, 7% to 12% from 5,000 boxes, the price of one loop for every geometry and option
+      (phase 2).
 
 ## Task 14: checks
 

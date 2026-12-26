@@ -1,7 +1,7 @@
 {
   "benchmark": "masks.window.synthetic",
   "level": "kernel",
-  "notes": "resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way. An 8-thread row that runs right after a slow single-threaded reference wakes its workers on clocked-down cores and can be slower than the 1-thread row (docs/guide/threads.md, 'The first call after a pause').",
+  "notes": "resize_masks(output='crop') decodes one window per mask against the dense decode followed by CropMasks.from_dense (the v0.8 crop path) on small masks (1.6% of the pixels set). The ratio shrinks as the masks grow, because the dense decode touches the whole image either way. On a machine whose idle cores clock down, a multi-threaded row that runs right after a slow single-threaded reference can be slower than its 1-thread row (docs/guide/threads.md, 'The first call after a pause').",
   "mode": "full",
   "config": {
     "cases": [
@@ -54,26 +54,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 7.181436000792019,
-          "p95_ms": 7.8403125513432315,
-          "mean_ms": 7.261935850146983,
-          "min_ms": 6.915994999872055,
+          "median_ms": 7.2098979999282164,
+          "p95_ms": 11.0075588501104,
+          "mean_ms": 7.732670750010584,
+          "min_ms": 6.78006899988759,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 68.82479899923055,
-          "p95_ms": 73.51622639980633,
-          "mean_ms": 69.66992614989067,
-          "min_ms": 66.09451699841884,
+          "median_ms": 71.11833900012243,
+          "p95_ms": 77.27330954962781,
+          "mean_ms": 71.98309400002927,
+          "min_ms": 68.31180600011066,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 22.35652499985008,
-          "p95_ms": 23.964116050137818,
-          "mean_ms": 22.50698520010701,
-          "min_ms": 21.49523499974748,
+          "median_ms": 23.23285550005494,
+          "p95_ms": 25.012402400284373,
+          "mean_ms": 23.32991215000675,
+          "min_ms": 21.89124400001674,
           "n": 20,
           "noisy": false
         }
@@ -83,10 +83,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 4.255227499015746,
-          "p95_ms": 5.109731750235369,
-          "mean_ms": 4.406792449935892,
-          "min_ms": 4.057762000229559,
+          "median_ms": 5.069775000265508,
+          "p95_ms": 6.100905700304793,
+          "mean_ms": 5.066851899982794,
+          "min_ms": 4.074985999977798,
           "n": 20,
           "noisy": false
         }
@@ -112,26 +112,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 12.556024001241894,
-          "p95_ms": 14.616688300884562,
-          "mean_ms": 12.951190000239876,
-          "min_ms": 11.635285000011208,
+          "median_ms": 12.313347500139571,
+          "p95_ms": 14.647589099899962,
+          "mean_ms": 12.583012649997727,
+          "min_ms": 11.138650000248163,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 71.86696250028035,
-          "p95_ms": 74.4885154498661,
-          "mean_ms": 71.6651127499972,
-          "min_ms": 69.01052899956994,
+          "median_ms": 70.3654420001385,
+          "p95_ms": 74.27039794972643,
+          "mean_ms": 70.96400740001627,
+          "min_ms": 68.62633600030676,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 23.158005999903253,
-          "p95_ms": 24.643332050618486,
-          "mean_ms": 23.425280999890674,
-          "min_ms": 22.195329000169295,
+          "median_ms": 21.952002500029266,
+          "p95_ms": 22.553370400191852,
+          "mean_ms": 21.92602419997911,
+          "min_ms": 20.86810399987371,
           "n": 20,
           "noisy": false
         }
@@ -141,10 +141,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 6.346357499751321,
-          "p95_ms": 6.75398995017531,
-          "mean_ms": 6.112384149855643,
-          "min_ms": 5.286622999847168,
+          "median_ms": 6.031058499956998,
+          "p95_ms": 7.096752399684192,
+          "mean_ms": 5.95889155003988,
+          "min_ms": 5.20260400026018,
           "n": 20,
           "noisy": false
         }
@@ -170,26 +170,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 2.740714499850583,
-          "p95_ms": 3.031253599510819,
-          "mean_ms": 2.778332700017927,
-          "min_ms": 2.5768100003915606,
+          "median_ms": 2.72096049980064,
+          "p95_ms": 3.0659560498406795,
+          "mean_ms": 2.7611796999735816,
+          "min_ms": 2.426664999802597,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 51.96027649981261,
-          "p95_ms": 52.940836851303175,
-          "mean_ms": 51.89438979969054,
-          "min_ms": 50.38265199982561,
+          "median_ms": 53.15225300000748,
+          "p95_ms": 63.6433476998036,
+          "mean_ms": 55.06368105000092,
+          "min_ms": 51.23474099991654,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 14.789489498980402,
-          "p95_ms": 15.125873899251019,
-          "mean_ms": 14.787850549964787,
-          "min_ms": 14.298608999524731,
+          "median_ms": 14.371888000141553,
+          "p95_ms": 15.828434750142156,
+          "mean_ms": 14.823661550053657,
+          "min_ms": 13.675405999947543,
           "n": 20,
           "noisy": false
         }
@@ -199,10 +199,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 2.573838500211423,
-          "p95_ms": 2.748008649177791,
-          "mean_ms": 2.588006300084089,
-          "min_ms": 2.432462999422569,
+          "median_ms": 2.527548000216484,
+          "p95_ms": 2.9168803000175103,
+          "mean_ms": 2.566422500012777,
+          "min_ms": 2.3483740001211117,
           "n": 20,
           "noisy": false
         }
@@ -228,26 +228,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 3.23274600032164,
-          "p95_ms": 3.5873368004104123,
-          "mean_ms": 3.2691153999621747,
-          "min_ms": 3.064492000703467,
+          "median_ms": 3.027591000090979,
+          "p95_ms": 3.296192449943192,
+          "mean_ms": 3.0714273499597766,
+          "min_ms": 2.8604159997485112,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 51.87337450024643,
-          "p95_ms": 55.49977090086031,
-          "mean_ms": 52.298233449891995,
-          "min_ms": 48.76148400035163,
+          "median_ms": 52.19861599994147,
+          "p95_ms": 54.85377849965971,
+          "mean_ms": 52.55080785004793,
+          "min_ms": 50.54077100021459,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 14.359208000314538,
-          "p95_ms": 15.586826100206965,
-          "mean_ms": 14.558399600082339,
-          "min_ms": 13.454694000756717,
+          "median_ms": 14.390791500090927,
+          "p95_ms": 14.76116360031483,
+          "mean_ms": 14.402166750051038,
+          "min_ms": 13.967409000088082,
           "n": 20,
           "noisy": false
         }
@@ -257,10 +257,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 2.779041999929177,
-          "p95_ms": 3.093428400370613,
-          "mean_ms": 2.836040800139017,
-          "min_ms": 2.477886000633589,
+          "median_ms": 2.627899999879446,
+          "p95_ms": 2.7814620000071955,
+          "mean_ms": 2.6468646000466833,
+          "min_ms": 2.502667000044312,
           "n": 20,
           "noisy": false
         }
@@ -286,26 +286,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 11.55108700004348,
-          "p95_ms": 13.606012199124962,
-          "mean_ms": 11.77585525019822,
-          "min_ms": 10.952001000987366,
+          "median_ms": 10.855133499944714,
+          "p95_ms": 12.454044900027839,
+          "mean_ms": 11.129632400002265,
+          "min_ms": 10.13495100005457,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 192.02518850033812,
-          "p95_ms": 209.505633099252,
-          "mean_ms": 195.3114971501236,
-          "min_ms": 185.5472240004019,
+          "median_ms": 195.70152000005692,
+          "p95_ms": 205.25557929970546,
+          "mean_ms": 197.68095814995377,
+          "min_ms": 191.28810000029262,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 55.76946249948378,
-          "p95_ms": 57.90634890081492,
-          "mean_ms": 55.78425754993077,
-          "min_ms": 54.07806800030812,
+          "median_ms": 54.48811550013488,
+          "p95_ms": 57.40267889996176,
+          "mean_ms": 55.021250800018606,
+          "min_ms": 52.79382499975327,
           "n": 20,
           "noisy": false
         }
@@ -315,10 +315,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 7.41976049994264,
-          "p95_ms": 8.16628910088184,
-          "mean_ms": 7.525472050292592,
-          "min_ms": 7.090117998814094,
+          "median_ms": 7.349130000193327,
+          "p95_ms": 8.232067050198566,
+          "mean_ms": 7.451252500050032,
+          "min_ms": 7.0082550000734045,
           "n": 20,
           "noisy": false
         }
@@ -344,26 +344,26 @@
       "check": "unchecked",
       "stats": {
         "crop_window": {
-          "median_ms": 8.847764999700303,
-          "p95_ms": 9.942179599056544,
-          "mean_ms": 9.054665050098265,
-          "min_ms": 8.226021000155015,
+          "median_ms": 8.996764000130497,
+          "p95_ms": 9.569914899770993,
+          "mean_ms": 9.002919250042396,
+          "min_ms": 8.158010999977705,
           "n": 20,
           "noisy": false
         },
         "dense_then_from_dense": {
-          "median_ms": 188.20205100018939,
-          "p95_ms": 207.64346359947012,
-          "mean_ms": 190.3772455500075,
-          "min_ms": 182.48685499929707,
+          "median_ms": 191.5159365000818,
+          "p95_ms": 217.56411590004063,
+          "mean_ms": 196.35868294999455,
+          "min_ms": 188.68973200005712,
           "n": 20,
           "noisy": false
         },
         "dense_only": {
-          "median_ms": 51.62935350017506,
-          "p95_ms": 52.844959950198245,
-          "mean_ms": 51.63683959972332,
-          "min_ms": 50.14597099943785,
+          "median_ms": 50.61802150021322,
+          "p95_ms": 54.23409290019663,
+          "mean_ms": 51.43139060000976,
+          "min_ms": 49.43189799996617,
           "n": 20,
           "noisy": false
         }
@@ -373,10 +373,10 @@
       },
       "stats_default_threads": {
         "crop_window": {
-          "median_ms": 6.462833500336274,
-          "p95_ms": 7.639512700279738,
-          "mean_ms": 6.680452150249039,
-          "min_ms": 6.251376000363962,
+          "median_ms": 6.495158999769046,
+          "p95_ms": 7.4129049999328345,
+          "mean_ms": 6.632239399937134,
+          "min_ms": 6.080342000132077,
           "n": 20,
           "noisy": false
         }
@@ -385,11 +385,11 @@
   ],
   "conditions": {
     "start": {
-      "time": 1798195251.2171378,
+      "time": 1798273404.0542822,
       "loadavg": [
-        1.6494140625,
-        1.55712890625,
-        1.24951171875
+        1.29150390625,
+        1.06103515625,
+        0.705078125
       ],
       "gpus": [
         {
@@ -400,11 +400,11 @@
       ]
     },
     "end": {
-      "time": 1798195306.0706944,
+      "time": 1798273454.616976,
       "loadavg": [
-        2.25634765625,
-        1.7646484375,
-        1.34033203125
+        1.87744140625,
+        1.265625,
+        0.79638671875
       ],
       "gpus": [
         {

@@ -65,9 +65,9 @@ r = fpp.merge_tiles(boxes, scores, class_ids, tile_counts=counts, tiles=tiles, m
   Noisy maps, and images less than 8 times larger than the maps, are resized class by class, 2 to 4 times slower.
 
 The rules are in [semantics](../semantics.md#v08-classification-and-mask-rules). Where FastPiPo is not faster: the
-SAHI drop-in with masks is 1.00× to 1.02× (SAHI's polygon merge dominates), and supervision's slicer end to end 1.02× to
-1.10×. `with_nmm` alone is faster than supervision 0.34's: 2.6× on dense masks and 1.8× to 2.0× on compact ones
-([benchmark page](../benchmarks.md), `masks.*`).
+SAHI drop-in with masks is 0.98× to 1.05× (SAHI's polygon merge dominates), and supervision's slicer end to end 1.03× to
+1.09×. Alone, `with_nmm` is faster than supervision 0.34's: 2.5× on dense masks and 1.8× to 2.0× on compact ones. So is
+`with_fusion`: 1.9× to 4.2× and 6.4× to 19× ([benchmark page](../benchmarks.md), `masks.*` and `fusion.with_fusion.*`).
 
 ## See also
 

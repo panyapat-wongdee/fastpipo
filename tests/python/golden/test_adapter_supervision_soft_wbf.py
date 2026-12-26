@@ -192,7 +192,7 @@ def _forbid_public_kernels(monkeypatch):
 
     for name in ("box_soft_non_max_suppression", "oriented_box_soft_non_max_suppression", "box_weighted_box_fusion",
                  "mask_soft_non_max_suppression"):
-        monkeypatch.setattr(nms, name, boom)
+        monkeypatch.setattr(nms, name, boom, raising=False)  # supervision 0.36 has none of them
 
 
 @pytest.mark.skipif(not versions.sv_033(), reason="supervision 0.32.3 does not deprecate its array functions")

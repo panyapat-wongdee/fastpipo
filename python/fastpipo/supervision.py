@@ -114,7 +114,11 @@ def _masks_ok(detections) -> bool:
         return False  # supervision's mask path ignores the corners; keep its exact behavior
     mask = detections.mask
     if isinstance(mask, np.ndarray):
-        return mask.dtype == np.bool_ and mask.ndim == 3 and mask.shape[0] == len(detections)
+        # supervision counts the pixels that a masked array hides as background; `CropMasks` would not see them
+        return (
+            mask.dtype == np.bool_ and mask.ndim == 3 and mask.shape[0] == len(detections)
+            and not isinstance(mask, np.ma.MaskedArray)
+        )
     try:
         from supervision import CompactMask
     except ImportError:  # pragma: no cover

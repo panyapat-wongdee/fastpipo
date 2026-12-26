@@ -12,6 +12,7 @@ from fastpipo import supervision as fsv
 sv = pytest.importorskip("supervision")
 from supervision import CompactMask, OverlapMetric  # noqa: E402
 
+import versions  # noqa: E402
 from test_mask_merge_golden import blobs, inputs  # noqa: E402
 
 
@@ -225,3 +226,20 @@ def test_merge_tiles_masks_equal_slicer():
     want = own_nms(image)
     o = np.argsort(n.keep)  # supervision's NMS filter keeps input order
     assert np.array_equal(n.boxes[o], want.xyxy) and np.array_equal(n.masks.to_dense()[o], np.asarray(want.mask))
+
+
+@pytest.mark.skipif(not versions.sv_033(), reason="supervision 0.32.3 raises for a masked array")
+@pytest.mark.parametrize("method", ["with_nms", "with_nmm", "with_soft_nms"])
+def test_hidden_pixels_of_a_masked_array_are_background(method):
+    # supervision counts the pixels that a `np.ma.MaskedArray` hides as background.
+    masks = np.zeros((2, 20, 20), bool)
+    masks[0, :10, :10] = masks[1, :10, :9] = True
+    hidden = np.zeros_like(masks)
+    hidden[0, 5:] = True
+    det = sv.Detections(xyxy=np.array([[0, 0, 10, 10], [0, 0, 9, 10]], np.float32), mask=np.ma.MaskedArray(masks, hidden),
+                        confidence=np.array([0.9, 0.8], np.float32), class_id=np.zeros(2, int))
+    want, got = getattr(det, method)(0.7), getattr(fsv, method)(det, 0.7)
+    assert len(want) == len(got) == 2  # IoU 45 / 95; without the mask 90 / 100
+    assert np.array_equal(got.confidence, want.confidence) and type(got.mask) is type(want.mask)
+    assert np.array_equal(np.ma.getmaskarray(got.mask), np.ma.getmaskarray(want.mask))
+    assert np.array_equal(np.ma.getdata(got.mask), np.ma.getdata(want.mask))
